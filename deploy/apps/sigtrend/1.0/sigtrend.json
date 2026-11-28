@@ -1,1 +1,1 @@
-{"id":"sigtrend","name":"Signal Trend","ver":"1.0","desc":"A chart of one repeater's SNR over the last hour, minute by minute, against the decode floor.","icon":"signal"}
+{"id":"sigtrend","name":"SNR Trend","ver":"1.0","desc":"A chart of one repeater's SNR over the last hour, minute by minute, against the decode floor.","icon":"signal"}
