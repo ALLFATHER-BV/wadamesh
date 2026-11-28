@@ -15357,20 +15357,19 @@ static void toggleGpsCb(lv_event_t* e) {   // GPS on/off switch (VALUE_CHANGED)
 // start/end window (30-min slots, may wrap past midnight). Unconditional (not
 // board-gated) so both the sound chokepoint and the status-bar icon code can call
 // it on every board. Silently inactive if the RTC hasn't been set yet.
-#if defined(TLORA_PAGER)
-// Two more ways to be quiet on the Pager, on top of the timed window: "Quiet now"
-// (hold Shift: on until held again, not kept over a restart) and lying face down
-// (Settings > Sound, off by default). Either one counts as Do Not Disturb.
+// "Quiet now": Do Not Disturb until switched off, whatever the time, on top of the
+// timed window. The DND chip in the control panel and the Home widget switch it
+// (hold Shift too on the Pager); not kept over a restart. Lying face down (Pager,
+// M9, Settings > Sound, off by default) also counts as Do Not Disturb.
 static bool s_quiet_manual = false;
+#if defined(TLORA_PAGER)
 static uint32_t s_pager_input_seq = 0;   // moves on with every key, chord, turn and click
 #endif
 #if defined(TLORA_PAGER) || defined(HAS_M9_IMU)
 static bool s_face_down    = false;
 #endif
 static bool dndActive() {
-#if defined(TLORA_PAGER)
   if (s_quiet_manual) return true;
-#endif
 #if defined(TLORA_PAGER) || defined(HAS_M9_IMU)
   if (s_face_down) return true;
 #endif
@@ -15386,13 +15385,11 @@ static bool dndActive() {
   return (start <= end) ? (t >= start && t < end) : (t >= start || t < end);
 }
 
-#if defined(TLORA_PAGER)
 static void quietNowToggleCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
   s_quiet_manual = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
   updateGlobalStatusBar();
 }
-#endif
 #if defined(TLORA_PAGER) || defined(HAS_M9_IMU)
 static void pagerFaceDownSettingChanged(bool on);
 static void pagerPickupSettingChanged(bool on);
@@ -21664,7 +21661,7 @@ static void buildSoundPage() {
   {
     // Do Not Disturb: no chime in a daily window (it may wrap past midnight).
     lv_obj_t* c = setCard("Do Not Disturb");
-    setSwitchRow(c, "Do Not Disturb", "Silences the message sounds between these times every day. Messages still arrive.",
+    setSwitchRow(c, "Do Not Disturb", "Between these times every day, messages arrive without a sound, a buzz or a lit screen.",
                  touchPrefsGetDndEnabled(), toggleDndCb);
     s_dnd_start_lbl = setStepperRow(c, "From", nullptr, "-30m", "+30m", dndStartMinusCb, dndStartPlusCb, nullptr, nullptr);
     dndStartLabelRefresh();
@@ -21673,6 +21670,11 @@ static void buildSoundPage() {
 #if defined(TLORA_PAGER)
     setSwitchRow(c, "Quiet now", "Do Not Disturb until you switch it off. Holding Shift does the same from anywhere.",
                  s_quiet_manual, quietNowToggleCb);
+#else
+    setSwitchRow(c, "Quiet now", "Do Not Disturb until you switch it off. The DND chip in the control panel does the same.",
+                 s_quiet_manual, quietNowToggleCb);
+#endif
+#if defined(TLORA_PAGER)
 #if !defined(WADA_ZERO)
     setSwitchRow(c, "Quiet when face down", "Lying face down, the screen goes off and the Pager stays silent "
                  "(no sound, no vibration). Picking it up ends it. Keeps the motion sensor on, a little more power.",
@@ -23873,8 +23875,11 @@ static void wifiKickScan() {
 #elif defined(TLORA_PAGER)
   wifiQueueScanWhenReady();                          // main task owns any cold STA allocation
 #else
-  if (WiFi.status() == WL_CONNECTED) s_wifiscan_drop_req = true;
-  else                               wifiQueueScanWhenReady();
+  // A saved network that is not around keeps the driver retrying the join, and a
+  // join in progress makes the sweep fail or never finish ("Scanning..." with no end,
+  // away from home). Stop that attempt first, exactly like a live link.
+  if (WiFi.status() == WL_CONNECTED || wifiConfigHasRuntime()) s_wifiscan_drop_req = true;
+  else                                                         wifiQueueScanWhenReady();
 #endif
 #endif
 }
@@ -23890,7 +23895,8 @@ static void wifiScanMainService() {
 #endif
   if (s_wifiscan_drop_req) {
     s_wifiscan_drop_req = false;
-    if (WiFi.status() == WL_CONNECTED) {
+    if (WiFi.status() == WL_CONNECTED ||
+        ((WiFi.getMode() & WIFI_MODE_STA) && wifiConfigHasRuntime())) {   // linked, or still trying to join
       wifiScanSetActive(true);            // gate main.cpp's reconnect-retry for the sweep
       WiFi.setAutoReconnect(false);       // don't auto-rejoin mid-sweep
       WiFi.disconnect(false, false);      // leave the BSS (keep cred + stored AP; NO eraseap)
@@ -62066,13 +62072,13 @@ static void ccLongNavCb(lv_event_t* e) {
   openSettingsCategory(cat);
   s_settings_from_cc = true;   // Back from here reopens the dropdown, not Home
 }
-// Do Not Disturb quick-toggle (control center). Flips the scheduled-silence master switch
-// (the time window lives in Settings > Sound, added with the DND feature); the chip's moon
-// fills with the accent while DND is on. All boards — DND itself isn't board-gated.
+// Do Not Disturb quick-toggle (control center): "Quiet now", on until tapped again. It used
+// to flip the timed window's master switch, so outside that window (22:00-06:00 by default)
+// the chip lit up and nothing went quiet. The window stays in Settings > Sound. All boards.
 static void ccDndCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-  const bool now_on = !touchPrefsGetDndEnabled();
-  touchPrefsSetDndEnabled(now_on);
+  const bool now_on = !s_quiet_manual;
+  s_quiet_manual = now_on;
   if (g_lv.task) g_lv.task->showAlert(now_on ? TR("Do Not Disturb on") : TR("Do Not Disturb off"), 800);
   refreshStatusLabels();   // update the status-bar DND moon right away
   openControlCenter();     // rebuild so the chip's icon + highlight flip
@@ -63034,7 +63040,7 @@ static void openControlCenter() {
   // a bell/bell-slash pair read as "notification sound", which is the separate Sound chip.
   // All boards; the time window lives in Settings > Sound.
   {
-    const bool dnd_on = touchPrefsGetDndEnabled();
+    const bool dnd_on = s_quiet_manual;
     ccToggle(row, UI_ICON_MOON, TR("DND"), dnd_on, ccDndCb, tw, th,
              CAT_SOUND, nullptr, CC_NAV_DND);
   }
@@ -71311,9 +71317,7 @@ static bool hwToggleOn(uint8_t id) {
     case HWT_BT: return bleRequestedOrEnabled();
 #endif
     case HWT_GPS: return g_lv.task && g_lv.task->getGPSState();
-#if defined(ESP32)
-    case HWT_DND: return touchPrefsGetDndEnabled();
-#endif
+    case HWT_DND: return s_quiet_manual;
 #if defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)
     case HWT_SOUND: return g_lv.task && !g_lv.task->isBuzzerQuiet();
 #endif
@@ -71340,9 +71344,7 @@ static void hwToggleFlip(uint8_t id) {
       break;
 #endif
     case HWT_GPS: g_lv.task->toggleGPS(); break;
-#if defined(ESP32)
-    case HWT_DND: touchPrefsSetDndEnabled(!touchPrefsGetDndEnabled()); break;
-#endif
+    case HWT_DND: s_quiet_manual = !s_quiet_manual; updateGlobalStatusBar(); break;
 #if defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)
     case HWT_SOUND:
       g_lv.task->toggleBuzzer();
@@ -88963,7 +88965,7 @@ void UITask::notify(UIEventType t) {
 #endif
 #if defined(HAS_TDECK_KEYBOARD) || defined(HAS_M9_KEYBOARD)
   // Same idea on the T-Deck and M9 (no notification LED): wake the screen + briefly light the keyboard.
-  if (touchPrefsGetMsgFlash() &&
+  if (touchPrefsGetMsgFlash() && !dndActive() &&
       (t == UIEventType::contactMessage || t == UIEventType::channelMessage || t == UIEventType::roomMessage)) {
     s_msgflash_until = millis() + 1600;
     s_msgflash_wake  = true;

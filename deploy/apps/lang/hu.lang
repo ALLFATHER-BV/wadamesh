@@ -2362,7 +2362,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Csend most
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2567,3 +2567,5 @@ Searching…	Keresés…
 Position found	Pozíció megtalálva
 Scrolling	Görgetés
 Fixed	Rögzített
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Minden nap ezek között az időpontok között az üzenetek hang, rezgés és a képernyő bekapcsolása nélkül érkeznek.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Ne zavarj, amíg ki nem kapcsolod. A vezérlőpult DND csempéje ugyanezt teszi.

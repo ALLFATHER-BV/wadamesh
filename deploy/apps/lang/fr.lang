@@ -2351,7 +2351,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Silence maintenant
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2557,3 +2557,5 @@ Searching…	Recherche…
 Position found	Position trouvée
 Scrolling	Défilement
 Fixed	Fixe
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Chaque jour entre ces heures, les messages arrivent sans son, sans vibration et sans allumer l'écran.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Ne pas déranger jusqu'à ce que vous le désactiviez. La tuile DND du panneau de contrôle fait de même.
