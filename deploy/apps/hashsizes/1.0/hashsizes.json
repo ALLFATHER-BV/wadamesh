@@ -1,0 +1,1 @@
+{"id":"hashsizes","name":"Hash Sizes","ver":"1.0","desc":"Share of relayed floods using 1, 2, 3 or 4-byte repeater hashes over the last 5, 15 or 60 minutes.","icon":"chart"}
