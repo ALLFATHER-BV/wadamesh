@@ -4,7 +4,10 @@
 -- request, other) in one-minute buckets covering the last hour. The screen shows
 -- each kind's count and share as a bar over the last 5, 15 or 60 minutes, and
 -- below that how the frames travelled: flooded or routed directly, and how many
--- were heard with no repeater in between.
+-- of the floods were heard with no repeater in between.
+--
+-- "0 hops" counts floods only: on a directly routed frame the hop field means
+-- something else (hops still to go), so those are left out of it.
 --
 -- Receive-only: it never transmits and saves nothing. It counts radio metadata
 -- only, never message content. Counting starts when the app opens (plus the few
@@ -76,9 +79,14 @@ local function record(p, t)
   local k = CLASS[p.type] or OTHER
   b[k] = b[k] + 1
   local r = p.route
-  if r == 0 or r == 1 then b[FLOOD] = b[FLOOD] + 1
-  elseif r == 2 or r == 3 then b[DIRECT] = b[DIRECT] + 1 end
-  if p.hops == 0 then b[ZERO] = b[ZERO] + 1 end
+  if r == 0 or r == 1 then
+    b[FLOOD] = b[FLOOD] + 1
+    -- Only a flood's hop count says how far the frame came. On a frame routed
+    -- directly the field holds the hops still to go.
+    if p.hops == 0 then b[ZERO] = b[ZERO] + 1 end
+  elseif r == 2 or r == 3 then
+    b[DIRECT] = b[DIRECT] + 1
+  end
 end
 
 -- ---- screen ----------------------------------------------------------------
