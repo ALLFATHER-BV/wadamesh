@@ -49,6 +49,7 @@ local X0, CW                           -- the content column, capped on wide scr
 local mode, closed = "pick", false
 local can_ping, epaper = true, false
 local targets, cand, loading, c_off = {}, {}, true, 0
+local nfav = 0                         -- favourites among the candidates
 local rows, rows_n, row_y0, row_h = {}, 1, 0, 0
 local shown = {}
 local page = 0
@@ -94,18 +95,22 @@ end
 
 -- ---- the repeaters to choose from ------------------------------------------
 -- The contacts are read a page at a time. Each repeater is kept as one string
--- that starts with how long ago it was heard, so sorting the strings (done by
--- the firmware) puts the most recently heard first.
+-- that starts with 0 for a favourite and 1 for the rest, then how long ago it
+-- was heard, so sorting the strings (done by the firmware) puts the favourites
+-- first and, within each group, the most recently heard first. A favourite is
+-- kept even when the list of candidates is full, so it is always offered.
 local function load_step()
   if closed then return end
   local ok, cl = pcall(mesh.contacts, c_off, PAGE)
   local got = (ok and type(cl) == "table") and #cl or 0
   for i = 1, got do
     local c = cl[i]
-    if c.pubkey and c.type == REP and #cand < MAXC then
+    local fav = c.favorite and true or false
+    if c.pubkey and c.type == REP and (#cand < MAXC or (fav and nfav < MAXT)) then
       local ago = c.ago_s or 0
       if ago < 0 then ago = 0 end
-      cand[#cand + 1] = string.format("%010d\1%s\1%s", ago, c.pubkey:lower(), c.name or "?")
+      if fav then nfav = nfav + 1 end
+      cand[#cand + 1] = string.format("%d%010d\1%s\1%s", fav and 0 or 1, ago, c.pubkey:lower(), c.name or "?")
     end
   end
   c_off = c_off + got
@@ -116,7 +121,8 @@ local function load_step()
   loading = false
   table.sort(cand)
   for i = 1, math.min(#cand, MAXT) do
-    local ago, pk, name = cand[i]:match("^(%d+)\1(%x+)\1(.*)$")
+    local grp, ago, pk, name = cand[i]:match("^(%d)(%d+)\1(%x+)\1(.*)$")
+    if grp == "0" then name = "* " .. name end       -- a favourite
     targets[i] = { pk = pk, name = name, ago = tonumber(ago) or 0 }
   end
   cand = {}
