@@ -1,1 +1,0 @@
-{"id":"homerep","name":"Home Reps","ver":"1.0","desc":"Which repeater each sender's channel messages enter the mesh by, with counts. No message text is kept.","icon":"group","requires":"sdk_ext"}

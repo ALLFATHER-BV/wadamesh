@@ -1,4 +1,4 @@
--- Traffic Mix (Lua): what the channel is being used for.
+-- TrafficMix (Lua): what the channel is being used for.
 --
 -- Every received frame is counted by kind (text, channel, advert, ack, path,
 -- request, other) in one-minute buckets covering the last hour. The screen shows

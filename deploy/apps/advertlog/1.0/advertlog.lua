@@ -1,0 +1,485 @@
+-- Advert Log (Lua): the nodes heard advertising, and which of them are new.
+--
+-- An advert is the one frame that carries its sender's key, so it both names a
+-- node and shows it was audible from here. This app lists each node whose advert
+-- arrives: signal, hops and when it was last heard. A node is marked "new" when
+-- its key was not among the contacts at the moment the app opened, whether or
+-- not the device has since added it. Nodes that answered a discovery probe from
+-- another app this session are listed too.
+--
+-- Receive-only: it never transmits and saves nothing. Keys are only shown as the
+-- 8-character prefix the firmware hands out, and are not stored or sent.
+--
+-- Contacts can number 2000, too many names to keep in memory. The app keeps the
+-- key prefixes only, as integers, and reads the contact pages again when it
+-- needs the name of a node in the list.
+--
+-- Input: the app has no on_input. Everything that can be picked is one of the
+-- firmware's own cursor stops (buttons, and row labels made pickable with
+-- on_press), so every board drives it the way it drives the rest of the
+-- interface, with nothing here that depends on which board it is.
+local ui, sys, mesh, timer = wada.ui, wada.sys, wada.mesh, wada.timer
+local tr = sys.tr or function(x) return x end
+local C = ui.colors
+local WARN = C.warn or 0xE8A33D
+local app = {}
+
+local MAXN = 64                        -- nodes kept; the one heard longest ago goes first
+local PAGE = 100                       -- contacts read per step
+local RESCAN_MS = 30000                -- shortest gap between two name lookups
+local PROBE_MS = 10000                 -- how often the probe answers are read
+local ADV = 4                          -- MeshCore payload type of an advert
+-- The SNR each spreading factor can still decode (Semtech SX126x datasheet).
+local SF_LIMIT = { [5]=-2.5, [6]=-5, [7]=-7.5, [8]=-10, [9]=-12.5, [10]=-15, [11]=-17.5, [12]=-20 }
+local SORTS = { "recent", "new", "snr" }
+local TYPE_NAME = { tr("Chat"), tr("Repeater"), tr("Room"), tr("Sensor") }
+
+local text_w = ui.text_w or function(s, size) return #s * ui.text_h(size) // 2 end
+
+local W, H, M, G, PAD, BH, LH12, LH16
+local X0, CW                           -- the content column, capped on wide screens
+local mode, closed = "main", false
+local tab, order, count = {}, {}, 0
+local dirty = true
+local sort_i = 1
+local rows, rows_n, row_y0, row_h = {}, 1, 0, 0
+local shown = {}                       -- the node drawn on each row
+local page = 0
+local col, head = {}, {}
+local sum_l, sum_w, empty_l
+local limit                            -- SNR floor of the current spreading factor
+local base, base_done = {}, false      -- contact key prefixes when the app opened
+local scanning, need_scan, scan_end = false, false, 0
+local probe_at = 0
+local det, dv = nil, {}
+local build_main, build_detail
+
+local function fmt_ago(ms)
+  local s = ms // 1000
+  if s < 0 then s = 0 end
+  if s < 60 then return s .. "s" end
+  if s < 3600 then return (s // 60) .. "m" end
+  if s < 86400 then return (s // 3600) .. "h" end
+  return (s // 86400) .. "d"
+end
+
+local function grade(m)
+  if m >= 10 then return C.good end
+  if m >= 5 then return WARN end
+  return C.bad
+end
+
+-- Shorten s to fit w pixels, cutting on a UTF-8 character boundary. A label with
+-- a width wraps instead of clipping, so single lines clip their own text.
+local function fit(s, w, size)
+  if text_w(s, size) <= w then return s end
+  local n = #s
+  while n > 1 do
+    n = n - 1
+    while n > 1 and ((s:byte(n + 1) or 0) & 0xC0) == 0x80 do n = n - 1 end
+    local t = s:sub(1, n) .. ".."
+    if text_w(t, size) <= w then return t end
+  end
+  return s:sub(1, 1)
+end
+
+-- ---- the list --------------------------------------------------------------
+local function is_new(e) return base_done and not base[e.kn] end
+
+-- The entry for a key prefix, made if needed. A full list drops the node heard
+-- longest ago.
+local function entry(pk, t)
+  local e = tab[pk]
+  if e then return e end
+  if count >= MAXN then
+    local vi = 1
+    for i = 2, count do
+      if order[i].last < order[vi].last then vi = i end
+    end
+    local v = table.remove(order, vi)
+    tab[v.pk] = nil
+    count = count - 1
+    if det == v then det = nil end
+  end
+  e = { pk = pk, kn = tonumber(pk, 16) or 0, n = 0, first = t, last = t }
+  tab[pk] = e
+  count = count + 1
+  order[count] = e
+  need_scan = true                     -- its name, if it is or becomes a contact
+  dirty = true
+  return e
+end
+
+-- One received frame, heard at time t.
+local function record(p, t)
+  if p.type ~= ADV or not p.pubkey then return end
+  local e = entry(p.pubkey:lower(), t)
+  e.n = e.n + 1
+  if t < e.first then e.first = t end
+  if t >= e.last or not e.rssi then
+    e.last = t
+    e.rssi, e.snr, e.hops, e.via = p.rssi, p.snr, p.hops or 0, p.last_hop
+  end
+  dirty = true
+end
+
+-- Nodes that answered a discovery probe this session. This app sends none; the
+-- answers are there when another app (Wardrive, for one) has probed.
+local function read_probes(now)
+  if not mesh.discovered then return end
+  local ok, hits = pcall(mesh.discovered)
+  if not ok or type(hits) ~= "table" then return end
+  for i = 1, math.min(#hits, MAXN) do
+    local h = hits[i]
+    if h.pubkey then
+      local t = now - (h.last_ms_ago or 0)
+      local e = entry(h.pubkey:lower(), t)
+      if not e.probed then e.probed = true; dirty = true end
+      e.their = h.their_snr
+      local f = now - (h.first_ms_ago or h.last_ms_ago or 0)
+      if f < e.first then e.first = f end
+      if t > e.last or not e.rssi then
+        if t > e.last then e.last = t end
+        e.rssi, e.snr, e.hops, e.via = h.rssi, h.snr, h.hops or 0, nil
+        dirty = true
+      end
+    end
+  end
+end
+
+-- ---- contacts --------------------------------------------------------------
+-- One pass over the contact pages, a page per step. Every pass fills in the name
+-- and type of the nodes in the list; the first pass also records which keys were
+-- contacts when the app opened.
+local function scan(off, first)
+  if closed then return end
+  local ok, cl = pcall(mesh.contacts, off, PAGE)
+  local got = (ok and type(cl) == "table") and #cl or 0
+  for i = 1, got do
+    local c = cl[i]
+    local pk = c.pubkey
+    if pk then
+      pk = pk:lower()
+      if first then
+        local kn = tonumber(pk, 16)
+        if kn then base[kn] = true end
+      end
+      local e = tab[pk]
+      if e and c.name and (e.name ~= c.name or e.ctype ~= c.type) then
+        e.name, e.ctype, e.fit = c.name, c.type, nil
+        dirty = true
+      end
+    end
+  end
+  if got == PAGE then
+    timer.after(first and 80 or 150, function() scan(off + got, first) end)
+    return
+  end
+  scanning, scan_end = false, sys.millis()
+  if first then
+    base_done = true
+    for i = 1, count do order[i].fit = nil end
+    dirty = true
+  end
+end
+
+local function start_scan(first)
+  scanning, need_scan = true, false
+  scan(0, first)
+end
+
+-- ---- main screen -----------------------------------------------------------
+local function before(a, b)
+  local m = SORTS[sort_i]
+  if m == "new" then
+    local na, nb = is_new(a), is_new(b)
+    if na ~= nb then return na end
+  elseif m == "snr" then
+    local sa, sb = a.snr or -999, b.snr or -999
+    if sa ~= sb then return sa > sb end
+  end
+  if a.last ~= b.last then return a.last > b.last end
+  return a.pk < b.pk
+end
+
+local function title(e)
+  local s = e.name or e.pk
+  if is_new(e) then s = tr("new") .. " " .. s end
+  return s
+end
+
+-- The list is drawn a page at a time: as many rows as fit, with buttons to turn
+-- the page. Nothing scrolls, so the layout is the same on every screen.
+local function make_row(i)
+  local ry = row_y0 + (i - 1) * row_h + G
+  local row = {}
+  -- The name label spans the whole row and is the row's cursor stop and tap
+  -- target; the figures are drawn over its empty right-hand part.
+  row.name = ui.label("", col.x_name, ry, 12, C.text); row.name:width(CW - 2 * PAD)
+  if row.name.on_press then
+    row.name:on_press(function(kind)
+      if kind ~= "long" then build_detail(shown[i]) end
+    end)
+  end
+  row.snr = ui.label("", col.x_snr, ry, 12, C.text); row.snr:width(col.w_snr, "right")
+  if col.rssi then
+    row.rssi = ui.label("", col.x_rssi, ry, 12, C.sub); row.rssi:width(col.w_rssi, "right")
+  end
+  row.hops = ui.label("", col.x_hops, ry, 12, C.text); row.hops:width(col.w_hops, "right")
+  row.ago = ui.label("", col.x_ago, ry, 12, C.sub); row.ago:width(col.w_ago, "right")
+  rows[i] = row
+  return row
+end
+
+local function paint()
+  if mode ~= "main" then return end
+  if dirty then table.sort(order, before); dirty = false end
+  local pages = math.max(1, (count + rows_n - 1) // rows_n)
+  if page > pages - 1 then page = pages - 1 end
+  if page < 0 then page = 0 end
+  local now = sys.millis()
+  local nnew = 0
+  for i = 1, count do
+    if is_new(order[i]) then nnew = nnew + 1 end
+  end
+  local s
+  if base_done then s = string.format(tr("%d nodes, %d new"), count, nnew)
+  else s = string.format(tr("%d nodes, reading contacts"), count) end
+  if pages > 1 then s = string.format("%d/%d  %s", page + 1, pages, s) end
+  sum_l:set(fit(s, sum_w, 12))
+  local m = SORTS[sort_i]
+  head.name:color(m == "new" and C.accent or C.sub)
+  head.snr:color(m == "snr" and C.accent or C.sub)
+  head.ago:color(m == "recent" and C.accent or C.sub)
+  for i = 1, rows_n do
+    local e = order[page * rows_n + i]
+    local row = rows[i]
+    if e and not row then row = make_row(i) end
+    shown[i] = e
+    if row then
+      if e then
+        if not e.fit then e.fit = fit(title(e), col.w_name, 12) end
+        row.name:set(e.fit)
+        row.name:color(is_new(e) and C.accent or C.text)
+        if e.rssi then
+          row.snr:set(string.format("%.1f", e.snr))
+          row.snr:color(limit and grade(e.snr - limit) or C.text)
+          if row.rssi then row.rssi:set(tostring(e.rssi)) end
+          row.hops:set(tostring(e.hops))
+        else
+          row.snr:set("--"); row.snr:color(C.sub)
+          if row.rssi then row.rssi:set("--") end
+          row.hops:set("--")
+        end
+        row.ago:set(fmt_ago(now - e.last))
+      else
+        row.name:set(""); row.snr:set(""); row.hops:set(""); row.ago:set("")
+        if row.rssi then row.rssi:set("") end
+      end
+    end
+  end
+  if count > 0 then empty_l:set("")
+  else empty_l:set(tr("Listening. Nodes appear as their adverts arrive.")) end
+end
+
+local function next_sort()
+  sort_i = sort_i % #SORTS + 1
+  dirty, page = true, 0
+  paint()
+end
+
+local function turn(d)
+  page = page + d
+  paint()
+end
+
+build_main = function()
+  mode, det = "main", nil
+  if ui.clear then ui.clear() end
+  rows, shown = {}, {}
+  local y = M
+
+  -- top line: the summary, then Sort and the two page buttons
+  local names = { tr("Sort"), "<", ">" }
+  local acts = { next_sort, function() turn(-1) end, function() turn(1) end }
+  local bws, total = {}, 0
+  for i, t in ipairs(names) do
+    bws[i] = math.max(BH, text_w(t, 16) + 2 * PAD)   -- at least square, for a finger
+    total = total + bws[i] + G
+  end
+  sum_w = CW - total - 2 * PAD
+  sum_l = ui.label("", X0 + PAD, y + (BH - LH12) // 2, 12, C.text)
+  local bx = X0 + CW - total + G
+  for i, t in ipairs(names) do
+    ui.button(t, bx, y, bws[i], BH, acts[i])
+    bx = bx + bws[i] + G
+  end
+  y = y + BH + G
+
+  -- columns, right to left: ago, hops, RSSI (when there is room), SNR; the name takes the rest
+  col = {}
+  col.w_ago  = math.max(text_w("59m", 12), text_w(tr("Ago"), 12)) + G
+  col.w_hops = math.max(text_w("63", 12), text_w(tr("Hops"), 12)) + PAD
+  col.w_rssi = math.max(text_w("-120", 12), text_w(tr("RSSI"), 12)) + PAD
+  col.w_snr  = math.max(text_w("-12.5", 12), text_w(tr("SNR"), 12)) + PAD
+  col.rssi = CW >= text_w("0", 12) * 44
+  col.x_ago = X0 + CW - PAD - col.w_ago
+  col.x_hops = col.x_ago - col.w_hops
+  col.x_rssi = col.rssi and (col.x_hops - col.w_rssi) or col.x_hops
+  col.x_snr = col.x_rssi - col.w_snr
+  col.x_name = X0 + PAD
+  col.w_name = col.x_snr - col.x_name - G
+  for i = 1, count do order[i].fit = nil end
+
+  local function hd(s, x, w)
+    local l = ui.label(s, x, y, 12, C.sub)
+    l:width(w, "right")
+    return l
+  end
+  head = {}
+  head.name = ui.label(fit(tr("Node"), col.w_name, 12), col.x_name, y, 12, C.sub)
+  head.snr = hd(tr("SNR"), col.x_snr, col.w_snr)
+  if col.rssi then hd(tr("RSSI"), col.x_rssi, col.w_rssi) end
+  hd(tr("Hops"), col.x_hops, col.w_hops)
+  head.ago = hd(tr("Ago"), col.x_ago, col.w_ago)
+  y = y + LH12 + G
+
+  row_h = LH12 + 2 * G
+  rows_n = math.max(1, math.min(16, (H - y - M - 2 * G) // row_h))
+  if ui.panel then ui.panel(X0, y, CW, rows_n * row_h + 2 * G, C.panel, G) end
+  row_y0 = y + G
+  empty_l = ui.label("", X0 + PAD, row_y0 + G, 12, C.sub); empty_l:width(CW - 2 * PAD, "center")
+  dirty = true
+  paint()
+end
+
+-- ---- detail card -----------------------------------------------------------
+local function paint_detail()
+  local e = det
+  if mode ~= "detail" then return end
+  if not e then build_main(); return end   -- the node was dropped from the list
+  local now = sys.millis()
+  dv[1]:set(e.pk)
+  dv[2]:set(e.ctype and (TYPE_NAME[e.ctype] or tostring(e.ctype)) or "--")
+  if not base_done then dv[3]:set(tr("checking")); dv[3]:color(C.sub)
+  elseif base[e.kn] then dv[3]:set(tr("yes")); dv[3]:color(C.text)
+  elseif e.name then dv[3]:set(tr("added since")); dv[3]:color(C.accent)
+  else dv[3]:set(tr("no")); dv[3]:color(C.accent) end
+  dv[4]:set(tostring(e.n))
+  if e.rssi then
+    dv[5]:set(string.format("%.1f dB", e.snr))
+    dv[5]:color(limit and grade(e.snr - limit) or C.text)
+    dv[6]:set(e.rssi .. " dBm")
+    if e.hops == 0 then dv[7]:set(tr("direct"))
+    elseif e.via then dv[7]:set(string.format(tr("%d, via %s"), e.hops, e.via))
+    else dv[7]:set(tostring(e.hops)) end
+  else
+    dv[5]:set("--"); dv[6]:set("--"); dv[7]:set("--")
+  end
+  dv[8]:set(string.format(tr("%s ago"), fmt_ago(now - e.first)))
+  dv[9]:set(string.format(tr("%s ago"), fmt_ago(now - e.last)))
+end
+
+build_detail = function(e)
+  if not e or not ui.clear then return end   -- older firmware cannot swap screens
+  mode, det, dv = "detail", e, {}
+  ui.clear()
+  local y = M
+  local back = tr("Back")
+  local bw = math.min(text_w(back, 12) + 3 * PAD, CW // 2)
+  ui.label(fit(title(e), CW - bw - 3 * PAD, 16), X0 + PAD, y + (BH - LH16) // 2, 16,
+           is_new(e) and C.accent or C.text, true)
+  ui.button(back, X0 + CW - bw, y, bw, BH, build_main)
+  y = y + math.max(BH, LH16) + G
+
+  local keys = { tr("Key"), tr("Type"), tr("In contacts"), tr("Adverts"), tr("SNR"), tr("RSSI"),
+                 tr("Hops"), tr("First heard"), tr("Last heard") }
+  local step = LH12 + G
+  -- one column of readings, or two when they would not fit a short, wide screen
+  local cols = 1
+  if y + #keys * step > H - M and CW >= text_w("0", 12) * 40 then cols = 2 end
+  local per = (#keys + cols - 1) // cols
+  local cw = (CW - 2 * PAD) // cols
+  local kw = 0
+  for _, k in ipairs(keys) do
+    local w = text_w(k, 12)
+    if w > kw then kw = w end
+  end
+  kw = math.min(kw, cw * 3 // 5) + PAD
+  for i, k in ipairs(keys) do
+    local cx = X0 + PAD + ((i - 1) // per) * cw
+    local cy = y + ((i - 1) % per) * step
+    ui.label(fit(k, kw - PAD, 12), cx, cy, 12, C.sub)
+    dv[i] = ui.label("", cx + kw, cy, 12, C.text)
+  end
+  y = y + per * step + G
+
+  local note
+  if e.probed and e.their then
+    note = string.format(tr("Answered a discovery probe; it heard this radio at %.1f dB."), e.their)
+  elseif e.probed then
+    note = tr("Answered a discovery probe.")
+  elseif not e.name then
+    note = tr("An advert's name is not available to apps; a node shows its name once it is a contact.")
+  end
+  if note then
+    local nw = CW - 2 * PAD
+    local nl = ui.text_lines and ui.text_lines(note, nw, 12) or 2
+    if y + nl * LH12 <= H - M then
+      local l = ui.label(note, X0 + PAD, y, 12, C.sub); l:width(nw)
+    end
+  end
+  paint_detail()
+end
+
+-- ---- callbacks -------------------------------------------------------------
+function app.on_open(w, h)
+  W, H = w, h
+  LH12, LH16 = ui.text_h(12), ui.text_h(16)
+  M = math.max(1, math.min(w, h) // 50)
+  G = math.max(1, LH12 // 4)
+  PAD = 2 * G
+  BH = LH12 + 2 * PAD                              -- button height
+  CW = math.min(W - 2 * M, text_w("0", 12) * 60)   -- cap the column on wide screens
+  X0 = (W - CW) // 2
+  local caps = sys.caps and sys.caps() or {}
+  local st = mesh.stats()
+  limit = st and SF_LIMIT[st.sf]
+  local now = sys.millis()
+  -- the adverts from before the app opened, oldest first (the log holds 16 frames)
+  local ok, log = pcall(mesh.rx_log)
+  if ok and type(log) == "table" then
+    for i = #log, 1, -1 do
+      local p = log[i]
+      record(p, now - (p.ago_ms or 0))
+    end
+  end
+  read_probes(now)
+  probe_at = now
+  build_main()
+  start_scan(true)
+  -- e-paper redraws are slow and visible: refresh the ages less often there
+  timer.every(caps.epaper and 5000 or 1000)
+end
+
+function app.on_packet(p)
+  record(p, sys.millis())
+end
+
+function app.on_tick(dt)
+  local now = sys.millis()
+  local st = mesh.stats()
+  limit = st and SF_LIMIT[st.sf]
+  if now - probe_at >= PROBE_MS then
+    probe_at = now
+    read_probes(now)
+  end
+  if need_scan and not scanning and now - scan_end >= RESCAN_MS then start_scan(false) end
+  if mode == "detail" then paint_detail() else paint() end
+end
+
+function app.on_close()
+  closed = true
+end
+
+return app
