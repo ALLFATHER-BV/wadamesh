@@ -12,6 +12,13 @@
 -- The firmware keeps a short log of its own, which fills the list at opening;
 -- after that the app keeps the last MAXF frames itself.
 --
+-- Names come from the contacts, read 100 at a time after opening. An advert
+-- carries its sender's key, so it shows that contact's name. An addressed frame
+-- carries one byte of each key: a name is shown only when exactly one contact
+-- (or this radio) has that byte, the byte itself otherwise. On the card, a
+-- repeater in the path is named when exactly one repeater or room matches its
+-- hash. Frames of other kinds carry nothing that says who sent them.
+--
 -- Input: the app has no on_input. Everything that can be picked is one of the
 -- firmware's own cursor stops (buttons, and row labels made pickable with
 -- on_press), so every board drives it the way it drives the rest of the
@@ -23,6 +30,11 @@ local WARN = C.warn or 0xE8A33D
 local app = {}
 
 local MAXF = 250                       -- frames kept
+local PAGE = 100                       -- contacts read per step
+local MAXK = 500                       -- advert keys remembered for naming
+local RESCAN_MS = 60000                -- shortest gap between two passes over the contacts
+local REP  = mesh.NODE_REPEATER or 2
+local ROOM = mesh.NODE_ROOM or 3
 -- The SNR each spreading factor can still decode (Semtech SX126x datasheet).
 local SF_LIMIT = { [5]=-2.5, [6]=-5, [7]=-7.5, [8]=-10, [9]=-12.5, [10]=-15, [11]=-17.5, [12]=-20 }
 -- MeshCore payload types
@@ -58,6 +70,12 @@ local sum_l, sum_w, empty_l
 local limit                            -- SNR floor of the current spreading factor
 local det, d_age
 local build_main, build_detail
+local closed = false
+local who = {}                         -- key byte (2 hex) -> { n = contacts with it, first name }
+local byfirst = {}                     -- first hash byte -> { pubkey, name, ... } of repeaters and rooms
+local seen, advname, nseen = {}, {}, 0 -- advert keys heard; the names found for them
+local c_off, first_pass = 0, true      -- the contacts pass under way
+local scanning, unnamed, scan_end = false, false, 0
 
 local function fmt_ago(ms)
   local s = ms // 1000
@@ -90,11 +108,104 @@ end
 
 local function type_name(ty) return TN[ty] or ("T" .. tostring(ty)) end
 
+-- ---- names -----------------------------------------------------------------
+local function add_byte(pk, name)
+  local b = pk:sub(1, 2)
+  local l = who[b]
+  if not l then l = { n = 0 }; who[b] = l end
+  l.n = l.n + 1
+  if l.n == 1 then l[1] = name end
+end
+
+-- One pass over the contacts, 100 per step. The first pass files every contact
+-- by its first key byte, and the repeaters and rooms for hop names. Every pass
+-- names the advert keys heard so far; a key first heard after a pass is named
+-- by the next one.
+local function scan()
+  if closed then return end
+  local ok, cl = pcall(mesh.contacts, c_off, PAGE)
+  local got = (ok and type(cl) == "table") and #cl or 0
+  for i = 1, got do
+    local c = cl[i]
+    if c.pubkey and c.name then
+      local pk = c.pubkey:lower()
+      if seen[pk] then advname[pk] = c.name end
+      if first_pass then
+        add_byte(pk, c.name)
+        if c.type == REP or c.type == ROOM then
+          local b = pk:sub(1, 2)
+          local l = byfirst[b]
+          if not l then l = {}; byfirst[b] = l end
+          l[#l + 1] = pk; l[#l + 1] = c.name
+        end
+      end
+    end
+  end
+  c_off = c_off + got
+  if got == PAGE then timer.after(150, scan); return end
+  scanning, first_pass, c_off = false, false, 0
+  scan_end = sys.millis()
+end
+
+local function start_scan()
+  if scanning or closed then return end
+  scanning, unnamed, c_off = true, false, 0
+  scan()
+end
+
+-- A key byte as a row shows it: the name when only one node has it. Not while
+-- the contacts are still being read: a byte that looks like one node's so far
+-- may turn out to be shared.
+local function side(b)
+  local l = who[b]
+  if not first_pass and l and l.n == 1 then return l[1] end
+  return b
+end
+
+-- The same byte for the card: the byte, then whose it is.
+local function side_long(b)
+  if first_pass then return b end
+  local l = who[b]
+  if not l then return b .. " " .. tr("(not a contact)") end
+  if l.n == 1 then return b .. " " .. l[1] end
+  return b .. " " .. string.format(tr("(%d contacts)"), l.n)
+end
+
+-- A hop hash with the repeater's name when exactly one repeater or room matches.
+local function hop_text(h)
+  local l = byfirst[h:sub(1, 2)]
+  local n, name = 0, nil
+  if l then
+    for i = 1, #l, 2 do
+      if l[i]:sub(1, #h) == h then
+        n = n + 1
+        if n == 1 then name = l[i + 1] end
+      end
+    end
+  end
+  if n == 1 then return h .. " " .. name end
+  if n > 1 then return h .. " " .. string.format(tr("(%d known)"), n) end
+  return h
+end
+
 -- ---- the log ---------------------------------------------------------------
 -- One received frame, heard at time t.
 local function record(p, t)
   local who = p.pubkey
-  if not who and p.src and p.dst then who = p.src .. ">" .. p.dst end
+  if who then
+    who = who:lower()
+    if not seen[who] then
+      if nseen >= MAXK then            -- start over with the keys still in the log
+        seen, advname, nseen = {}, {}, 0
+        for _, f in pairs(buf) do
+          if f[2] == 4 and f[7] and not seen[f[7]] then seen[f[7]] = true; nseen = nseen + 1 end
+        end
+      end
+      seen[who] = true
+      nseen = nseen + 1
+      unnamed = true
+    end
+  elseif p.src and p.dst then who = p.src:lower() .. ">" .. p.dst:lower() end
   local path = false
   local pt = p.path
   if pt and #pt > 0 then
@@ -109,8 +220,10 @@ end
 
 local function row_title(f)
   local s = type_name(f[TY])
-  if f[WHO] then s = s .. " " .. f[WHO] end
-  return s
+  local w = f[WHO]
+  if not w then return s end
+  if f[TY] == 4 then return s .. " " .. (advname[w] or w) end
+  return s .. " " .. side(w:sub(1, 2)) .. ">" .. side(w:sub(4, 5))
 end
 
 -- ---- main screen -----------------------------------------------------------
@@ -286,7 +399,10 @@ build_detail = function(f)
 
   local ty, route, len = f[TY], f[RL] // 1000, f[RL] % 1000
   local who_key, who_val = tr("From > to"), f[WHO] or "--"
-  if ty == 4 then who_key = tr("Key") end
+  if ty == 4 then
+    who_key = tr("Key")
+    if f[WHO] and advname[f[WHO]] then who_val = f[WHO] .. " " .. advname[f[WHO]] end
+  end
   local margin, mcol = "--", C.sub
   if limit then
     local m = f[SN] - limit
@@ -326,11 +442,16 @@ build_detail = function(f)
 
   local note
   if f[PA] then
-    note = string.format(tr("Path: %s"), f[PA])
+    local hops = {}
+    for h in f[PA]:gmatch("%S+") do
+      hops[#hops + 1] = (h == ".." or first_pass) and h or hop_text(h)
+    end
+    note = string.format(tr("Path: %s"), table.concat(hops, ", "))
   elseif route == 0 or route == 1 then
     note = tr("Path: none, the sender was heard directly.")
   elseif f[WHO] and ty ~= 4 then
-    note = tr("From and to are one byte of each key; several nodes can share one.")
+    note = string.format(tr("From %s, to %s. One byte of each key; several nodes can share one."),
+                         side_long(f[WHO]:sub(1, 2)), side_long(f[WHO]:sub(4, 5)))
   end
   if note then
     local nw = CW - 2 * PAD
@@ -366,7 +487,12 @@ function app.on_open(w, h)
       record(p, now - (p.ago_ms or 0))
     end
   end
+  local okme, me = pcall(mesh.self)
+  if okme and type(me) == "table" and me.pubkey then
+    add_byte(me.pubkey:lower(), me.name or tr("this radio"))
+  end
   build_main()
+  start_scan()
   -- e-paper redraws are slow and visible: refresh less often there
   timer.every(caps.epaper and 5000 or 1000)
 end
@@ -378,7 +504,12 @@ end
 function app.on_tick(dt)
   local st = mesh.stats()
   limit = st and SF_LIMIT[st.sf]
+  if unnamed and not scanning and sys.millis() - scan_end >= RESCAN_MS then start_scan() end
   if mode == "detail" then paint_detail() else paint() end
+end
+
+function app.on_close()
+  closed = true
 end
 
 return app
