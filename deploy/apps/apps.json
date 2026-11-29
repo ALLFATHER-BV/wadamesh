@@ -189,6 +189,16 @@
       "desc": "A small to-do list: tasks sorted into short groups, marked urgent or done, kept on the device. Contributed by hamm-spec.",
       "icon": "list",
       "seed": false
+    },
+    {
+      "id": "homebase",
+      "name": "HomeBase",
+      "ver": "1.1",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Family check-in, reach-home test, and storm board for MeshCore. Big I'm OK / Heading Home / NEED HELP buttons with GPS, ping your home repeater, and a simple offline-first community bulletin.",
+      "requires": "sdk_ext",
+      "seed": false
     }
   ]
 }
