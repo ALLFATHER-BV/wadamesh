@@ -63145,6 +63145,27 @@ static void powerOffNow() {
   gpio_hold_en((gpio_num_t)PIN_TFT_LEDA_CTL);
   gpio_deep_sleep_hold_en();                      // released in HeltecV4Board::begin on wake
 #endif
+#if defined(HAS_TDECK_MAX)
+  // The Max is not the Pro: its peripheral power enables live behind the
+  // XL9555, which stays powered in deep sleep and keeps its output latches.
+  // The generic deep-sleep path above therefore leaves the SX1262 in RX (its
+  // rail is still HIGH), the GPS rail up if it was enabled, and the speaker
+  // amp/frontlight/keyboard light latched on. Park them here. The wake below
+  // is a full reboot, and TDeckMaxBoard::begin() re-applies the XL9555 boot
+  // state (LoRa on, GPS off, amp off) and releases the NSS hold before the
+  // radio is re-initialised.
+  radio_driver.powerOff();
+  board.gpsPowerOff();
+  board.setAmpEnabled(false);
+  display.turnOff();
+#if defined(HAS_PAGER_KEYBOARD)
+  pagerKeyboardSetBacklight(0);
+#endif
+  // Keep the radio deselected through deep sleep. P_LORA_NSS is an RTC GPIO
+  // on the ESP32-S3; TDeckMaxBoard::begin() releases the hold on wake.
+  digitalWrite(P_LORA_NSS, HIGH);
+  rtc_gpio_hold_en((gpio_num_t)P_LORA_NSS);
+#endif
 #if defined(PIN_USER_BTN)
   const gpio_num_t wake = (gpio_num_t)PIN_USER_BTN;   // GPIO0, trackball click, active-low
   // CRITICAL: the trackball button is held HIGH by a pull-up while idle and
