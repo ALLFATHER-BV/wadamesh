@@ -32,6 +32,7 @@ local app = {}
 local MAXS = 120                       -- nodes kept; the one heard longest ago goes first
 local MAXP = 8                         -- routes kept per sender; the one used longest ago goes first
 local PAGE = 100                       -- contacts read per step
+local NAME_MAX = 10                    -- bytes of a repeater name shown in a route row
 local REP  = mesh.NODE_REPEATER or 2
 local ROOM = mesh.NODE_ROOM or 3
 local ADV  = 4                         -- MeshCore payload type: advert
@@ -313,9 +314,34 @@ local function p_before(a, b)
   return a.key < b.key
 end
 
+-- A hop as the routes list shows it: the repeater's name, cut short so that
+-- several fit on a row, when exactly one repeater or room matches; the hash
+-- otherwise. The route's own screen gives the full names.
+local function hop_short(h)
+  local l = byfirst[h:sub(1, 2)]
+  local n, name = 0, nil
+  if l then
+    for i = 1, #l, 2 do
+      if l[i]:sub(1, #h) == h then
+        n = n + 1
+        if n == 1 then name = l[i + 1] end
+      end
+    end
+  end
+  if n ~= 1 then return h end
+  if #name > NAME_MAX then
+    local k = NAME_MAX
+    while k > 1 and ((name:byte(k + 1) or 0) & 0xC0) == 0x80 do k = k - 1 end
+    name = name:sub(1, k)
+  end
+  return name
+end
+
 local function route_text(p)
   if p.key == "" then return DIRECT end
-  return p.key
+  local t, n = {}, 0
+  for h in p.key:gmatch("[^>]+") do n = n + 1; t[n] = hop_short(h) end
+  return table.concat(t, ">")
 end
 
 local function paint_main()
