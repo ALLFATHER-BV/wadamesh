@@ -8731,6 +8731,24 @@ static void navTabMemLeaving() {
 }
 #endif
 
+// A close control: the ✕ badge, a "Close" button, or the Tanmatsu's "✕  Close".
+// Not "✕  Block" and the like, which are real actions.
+static bool navIsCloseControl(lv_obj_t* o) {
+  if (!o || !lv_obj_is_valid(o)) return false;
+  const char* close_word = TR("Close");
+  const size_t sym_len = strlen(LV_SYMBOL_CLOSE);
+  const uint32_t n = lv_obj_get_child_cnt(o);
+  for (uint32_t i = 0; i < n; ++i) {
+    lv_obj_t* c = lv_obj_get_child(o, i);
+    if (!lv_obj_check_type(c, &lv_label_class)) continue;
+    const char* t = lv_label_get_text(c);
+    if (!t) continue;
+    if (strcmp(t, LV_SYMBOL_CLOSE) == 0 || strcmp(t, close_word) == 0) return true;
+    if (strncmp(t, LV_SYMBOL_CLOSE, sym_len) == 0 && strstr(t + sym_len, close_word)) return true;
+  }
+  return false;
+}
+
 static void navMaybeRebuild() {
   if (!s_nav_group) return;
   if (s_nav_tip_box && !lv_obj_has_flag(s_nav_tip_box, LV_OBJ_FLAG_HIDDEN) && g_lv.task &&
@@ -8999,6 +9017,19 @@ static void navMaybeRebuild() {
       for (int i = 0; i < n2; i++) {
         lv_obj_t* o = s_nav_objs[i];
         if (o && lv_obj_is_valid(o) && !lv_obj_has_flag(o, NAV_HMOVE_FLAG)) { lv_group_focus_obj(o); break; }
+      }
+    }
+  }
+  // No screen asked for a particular start: never open on a close / ✕ button
+  // (it is usually created first, so LVGL's default lands on it). Take the first
+  // other control; a screen whose only control is Close keeps it.
+  if (!focus_set && navIsCloseControl(lv_group_get_focused(s_nav_group))) {
+    const int n3 = s_nav_count < kNavMax ? s_nav_count : kNavMax;
+    for (int i = 0; i < n3; i++) {
+      lv_obj_t* o = s_nav_objs[i];
+      if (o && lv_obj_is_valid(o) && !lv_obj_has_flag(o, NAV_HMOVE_FLAG) && !navIsCloseControl(o)) {
+        lv_group_focus_obj(o);
+        break;
       }
     }
   }
@@ -16426,6 +16457,14 @@ static lv_obj_t* createSettingsModal(const char* title, SettingsModalKind kind) 
 #else
   lv_label_set_text(close_lbl, TR("Close"));
 #endif
+    // The fixed width fits "Close" at Normal only: boards whose size presets grow
+    // the font but not the geometry (the M9) and longer translations clipped it.
+    lv_point_t ts;
+    lv_txt_get_size(&ts, lv_label_get_text(close_lbl),
+                    lv_obj_get_style_text_font(close_lbl, LV_PART_MAIN), 0, 0,
+                    LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const lv_coord_t fit_w = ts.x + SC(16);
+    if (fit_w > lv_obj_get_style_width(close_btn, LV_PART_MAIN)) lv_obj_set_width(close_btn, fit_w);
   }
   lv_obj_center(close_lbl);
 
@@ -38429,6 +38468,15 @@ static lv_obj_t* ctOpenOptionSheet(const char* title){
   lv_obj_set_style_text_font(ttl, &g_font_16, LV_PART_MAIN);
   return card;
 }
+// Keypad boards: open a sheet on its active option, not on the close X that
+// ctOpenOptionSheet creates first.
+static void ctSheetFocusInitial(lv_obj_t* b){
+#if CAP_KEYPAD_NAV
+  if(b){ s_nav_focus_hint = b; navMarkDirty(); }
+#else
+  (void)b;
+#endif
+}
 static void openContactsSortSheet(){
   for(int i=0;i<7;++i) s_ct_filter_btns[i]=nullptr;   // the filter sheet's buttons are gone now
   lv_obj_t* card = ctOpenOptionSheet(TR("Sort by"));
@@ -38483,6 +38531,7 @@ static void openContactsFilterSheet(){
   s_ct_filter_btns[4] = ctSheetOption(card, TR("Has location"),   ctFilterOptCb, 4, g_lv.contacts_filter==4);
   s_ct_filter_btns[5] = ctSheetOption(card, TR("Direct (0-hop)"), ctFilterOptCb, 5, g_lv.contacts_filter==5);
   fixedActionPaginate(card, 2, lv_obj_get_child_cnt(card));
+  ctSheetFocusInitial(s_ct_filter_btns[g_lv.contacts_filter < 7 ? g_lv.contacts_filter : 0]);
 }
 static void openContactsFilterSheetCb(lv_event_t* e){ if(lv_event_get_code(e)==LV_EVENT_CLICKED) openContactsFilterSheet(); }
 // The Chats filter dropdown (All / Channels / Direct) in the same option sheet.
@@ -38497,8 +38546,13 @@ static void openChatsFilterSheetCb(lv_event_t* e){
   for(int i=0;i<CONTACTS_SORT_COUNT;++i) s_ct_sort_btns[i]=nullptr;   // neither Contacts sheet is open now
   for(int i=0;i<7;++i) s_ct_filter_btns[i]=nullptr;
   lv_obj_t* card = ctOpenOptionSheet("Filter");
-  for(uint8_t f=0; f<3; ++f) ctSheetOption(card, chatsFilterName(f), chatsFilterOptCb, f, s_chats_filter==f);
+  lv_obj_t* active = nullptr;
+  for(uint8_t f=0; f<3; ++f){
+    lv_obj_t* b = ctSheetOption(card, chatsFilterName(f), chatsFilterOptCb, f, s_chats_filter==f);
+    if(!active || s_chats_filter==f) active = b;
+  }
   fixedActionPaginate(card, 2, lv_obj_get_child_cnt(card));
+  ctSheetFocusInitial(active);
 }
 
 // A click event for running a button's callback from an action-list row.
