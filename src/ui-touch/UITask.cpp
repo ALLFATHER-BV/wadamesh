@@ -55972,7 +55972,7 @@ static bool m9IsGlobalShortcutKey(int key) {
     case M9_KEY_MAP:
     case M9_KEY_CTRL:
     case M9_KEY_GPS_LONG:
-    case M9_KEY_TRIANGLE:
+    case M9_KEY_DPAD_CENTER:
       return true;
     default:
       return false;
@@ -59042,12 +59042,16 @@ static bool m9HandleNavKey(int key) {
         navPushTap(LV_KEY_ENTER);
       }
       s_nav_show = true; if (g_lv.task) g_lv.task->noteUserInput(); return true;
-    case M9_KEY_TRIANGLE: {
-      // Triangle key (#609): the focused item's hold action (a chat row's menu, etc.).
+    case M9_KEY_DPAD_CENTER: {
+      // D-pad centre (#609): the focused item's hold action (a chat row's menu, etc.).
       // Holding Enter does the same, but its long-press code can't be relied on. A
       // chat's own settings are reached through the conversation header (#623).
-      if (s_setup_root || s_apppage_close || anyPopupOpen()) return true;
       lv_obj_t* foc = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
+      // A text field's hold action is its Cut/Copy/Paste/Sym menu, and most fields live
+      // in a popup (Add contact, Create/Join channel, Wi-Fi password): let a focused
+      // field through the popup guard so the centre can paste there (#940).
+      const bool field = foc && lv_obj_is_valid(foc) && lv_obj_check_type(foc, &lv_textarea_class);
+      if (!field && (s_setup_root || s_apppage_close || anyPopupOpen())) return true;
       if (foc && lv_obj_is_valid(foc)) lv_event_send(foc, LV_EVENT_LONG_PRESSED, nullptr);
       s_nav_show = true; if (g_lv.task) g_lv.task->noteUserInput(); return true;
     }
@@ -59715,7 +59719,7 @@ static void handleHwKey(int key) {
     // The M9 d-pad emits raw sentinel bytes no app understands (sendKey maps
     // only LV_KEY_*/printables) — feed them through the same steer/press
     // channel the T-Deck trackball uses, so store apps (Snake, 2048, …) are
-    // playable here: arrows -> swipe, d-pad centre -> also a synthetic tap
+    // playable here: arrows -> swipe, Enter -> also a synthetic tap
     // (store apps' "tap to start / retry" listens for type=="down").
     switch (key) {
       case M9_KEY_UP:    luaAppSteer(0, -1); if (g_lv.task) g_lv.task->noteUserInput(); return;
@@ -59739,7 +59743,7 @@ if (g_lv.task && g_lv.task->isManualLock()) {
     return;
   }
 #if defined(HAS_M9_KEYBOARD)
-    // The d-pad centre and keyboard Enter share M9_KEY_ENTER. Two presses in a
+    // Enter (M9_KEY_ENTER; the d-pad centre is M9_KEY_DPAD_CENTER). Two presses in a
     // short window unlock; any other key cancels the sequence, so arrow behavior
     // remains unchanged. Keep ENTER_LONG as a compatibility fallback.
     static uint32_t s_m9_unlock_tap_ms = 0;
@@ -59804,6 +59808,15 @@ if (g_lv.task && g_lv.task->isManualLock()) {
   // including Lua apps, pickers and active text fields. Dispatch it before any
   // of those contexts can interpret or swallow the sentinel byte.
   if (m9IsGlobalShortcutKey(key) && m9HandleNavKey(key)) return;
+
+  // The Cut/Copy/Paste menu is not in the popup registry, so Back would close the
+  // screen beneath it (or leave edit mode). Back closes just the menu (#940).
+  if (key == M9_KEY_HW_BACK && s_txtmenu) {
+    txtMenuHide();
+    s_nav_show = true;
+    if (g_lv.task) g_lv.task->noteUserInput();
+    return;
+  }
 
   // The glyph grid has a private selection model (shared with the T-Deck
   // trackball). Drive it directly so arrows cannot escape the modal and OK
@@ -59882,6 +59895,15 @@ if (g_lv.task && g_lv.task->isManualLock()) {
 #if SPELL_KEY_NAV
   if (m9SpellRowHandleKey(key)) return;
 #endif
+  // Hold OK while typing: the field's Cut/Copy/Paste menu, as it is from navigate mode.
+  // Edit mode ends so the d-pad walks the menu instead of the caret (#940).
+  if (ta && key == M9_KEY_ENTER_LONG) {
+    s_nav_ta_editing = false;
+    lv_event_send(ta, LV_EVENT_LONG_PRESSED, nullptr);
+    s_nav_show = true;
+    if (g_lv.task) g_lv.task->noteUserInput();
+    return;
+  }
   if (m9HandleArrowKey(key, ta)) return;    // ← runs BEFORE the if(!ta) split
 #endif
   if (!ta) {
