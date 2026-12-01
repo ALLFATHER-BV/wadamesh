@@ -1098,7 +1098,7 @@ These are left intentionally unset/unwired rather than guessed:
       Map key re-press is discoverable and was a no-op before.)
 
     **Resolved this pass:**
-    - Lock-screen unlock: double-pressing the d-pad center within 700 ms now
+    - Lock-screen unlock: double-pressing OK (Enter) within 700 ms now
       unlocks; the first press reveals the lock screen and any other key
       cancels the sequence, so directional navigation is unchanged. The
       controller's `M9_KEY_ENTER_LONG` remains a compatibility fallback.

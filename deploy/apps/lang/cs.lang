@@ -487,7 +487,7 @@ Lock wallpaper set	Tapeta zamykací obrazovky nastavena
 Lock when screen off	Zamknout při vypnutí obrazovky
 Locking…	Zamykání…
 Locks when screen off\n(hold Backspace to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí podržte Backspace)
-Locks when screen off\n(double-press d-pad center to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí dvakrát stiskněte střed D-padu)
+Locks when screen off\n(double-press OK to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí dvakrát stiskněte OK)
 Locks when screen off\n(hold the trackball to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí podržte trackball)
 Locks when screen off\n(press Volume Down to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí stiskněte snížení hlasitosti)
 Locks when screen off\n(press the button to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí stiskněte tlačítko)
@@ -996,7 +996,7 @@ e.g. mesh	např. mesh
 from	od
 h  to	h  až
 hold Backspace to unlock	podržením Backspace odemknete
-double-press d-pad center to unlock	dvojitým stiskem středu D-padu odemknete
+double-press OK to unlock	dvojitým stiskem OK odemknete
 hold the trackball to unlock	podržením trackballu odemknete
 press the button to unlock	stisknutím tlačítka odemknete
 press the BOOT button to unlock	stisknutím tlačítka BOOT odemknete

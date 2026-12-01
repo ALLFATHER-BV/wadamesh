@@ -20089,7 +20089,7 @@ static void lockOnScreenOffToggleCb(lv_event_t* e) {
   // M9 wording is the double-press from #407, which changed the gesture itself;
   // #409 branched before that and still described the old hold. Its Wio L2 arm
   // is kept as written, since that board's gesture is unaffected.
-  const char* unlock_hint = on ? TR("Locks when screen off\n(double-press d-pad center to unlock)") : TR("Screen-off just dims");
+  const char* unlock_hint = on ? TR("Locks when screen off\n(double-press OK to unlock)") : TR("Screen-off just dims");
 #elif defined(HAS_WIO_TRACKER_L2)
   const char* unlock_hint = on ? TR("Locks when screen off\n(hold the wake button to unlock)") : TR("Screen-off just dims");
 #elif defined(HAS_TDISPLAY_P4)
@@ -56849,7 +56849,7 @@ static void lockHintText(char* out, size_t cap) {
 #elif defined(HAS_PAGER_KEYBOARD)
   const char* h = TR("hold Backspace to unlock");
 #elif defined(HAS_THINKNODE_M9)
-  const char* h = TR("double-press d-pad center to unlock");
+  const char* h = TR("double-press OK to unlock");
 #elif defined(HAS_WIO_TRACKER_L2)
   const char* h = TR("hold the wake button to unlock");
 #elif defined(HAS_TDISPLAY_P4)

@@ -489,7 +489,7 @@ Lock wallpaper set	Тапетът за заключване е зададен
 Lock when screen off	Заключване при изключен екран
 Locking…	Заключване…
 Locks when screen off\n(hold Backspace to unlock)	Заключва се при изгасен екран\n(задръж Backspace за отключване)
-Locks when screen off\n(double-press d-pad center to unlock)	Заключва се при изключен екран\n(натиснете два пъти центъра на d-pad за отключване)
+Locks when screen off\n(double-press OK to unlock)	Заключва се при изключен екран\n(натиснете два пъти OK за отключване)
 Locks when screen off\n(hold the trackball to unlock)	Заключва се при изключен екран\n(задръжте тракбола за отключване)
 Locks when screen off\n(press Volume Down to unlock)	Заключва се при изключен екран\n(натиснете Сила надолу за отключване)
 Locks when screen off\n(press the button to unlock)	Заключва се при изключен екран\n(натиснете бутона за отключване)
@@ -1002,7 +1002,7 @@ e.g. mesh	напр. mesh
 from	от
 h  to	ч  до
 hold Backspace to unlock	задръж Backspace за отключване
-double-press d-pad center to unlock	натиснете два пъти центъра на d-pad за отключване
+double-press OK to unlock	натиснете два пъти OK за отключване
 hold the trackball to unlock	задръжте топчето за отключване
 press the button to unlock	натиснете бутона за отключване
 press the BOOT button to unlock	натиснете бутона BOOT за отключване

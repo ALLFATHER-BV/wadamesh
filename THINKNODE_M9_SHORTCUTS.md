@@ -145,8 +145,8 @@ After inserting a symbol, focus returns to the originating text field.
 
 ## Lock screen
 
-**Hold OK** to unlock: the keyboard's hardware long-press stands in for the
-hold-to-unlock other boards do by touch. With "Flash on new message" enabled,
+**Double-press OK** (or hold it) to unlock: the keyboard's hardware long-press
+stands in for the hold-to-unlock other boards do by touch. With "Flash on new message" enabled,
 an incoming message wakes (or lock-reveals) the screen and pulses the keyboard
 backlight.
 

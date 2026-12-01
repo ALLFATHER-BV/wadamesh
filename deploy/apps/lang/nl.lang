@@ -489,7 +489,7 @@ Lock wallpaper set	Vergrendelachtergrond ingesteld
 Lock when screen off	Vergrendelen bij scherm uit
 Locking…	Vergrendelen…
 Locks when screen off\n(hold Backspace to unlock)	Vergrendelt bij scherm uit\n(houd Backspace vast om te ontgrendelen)
-Locks when screen off\n(double-press d-pad center to unlock)	Vergrendelt bij scherm uit\n(druk tweemaal op het midden van de d-pad om te ontgrendelen)
+Locks when screen off\n(double-press OK to unlock)	Vergrendelt bij scherm uit\n(druk tweemaal op OK om te ontgrendelen)
 Locks when screen off\n(hold the trackball to unlock)	Vergrendelt bij scherm uit\n(houd de trackball vast om te ontgrendelen)
 Locks when screen off\n(press Volume Down to unlock)	Vergrendelt bij scherm uit\n(druk op Volume Omlaag om te ontgrendelen)
 Locks when screen off\n(press the button to unlock)	Vergrendelt bij scherm uit\n(druk op de knop om te ontgrendelen)
@@ -999,7 +999,7 @@ e.g. mesh	bijv. mesh
 from	van
 h  to	u  tot
 hold Backspace to unlock	houd Backspace vast om te ontgrendelen
-double-press d-pad center to unlock	druk tweemaal op het midden van de d-pad om te ontgrendelen
+double-press OK to unlock	druk tweemaal op OK om te ontgrendelen
 hold the trackball to unlock	houd de trackball vast om te ontgrendelen
 press the button to unlock	druk op de knop om te ontgrendelen
 press the BOOT button to unlock	druk op de BOOT-knop om te ontgrendelen
