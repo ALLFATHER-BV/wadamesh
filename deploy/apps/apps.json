@@ -380,6 +380,57 @@
       "requires": "sdk_ext",
       "icon": "signal",
       "seed": false
+    },
+    {
+      "id": "meshdepth",
+      "name": "Mesh Depth",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "How many hops away each advertising node is: fewest and most hops per node, and nodes per distance as bars.",
+      "icon": "chart",
+      "seed": false
+    },
+    {
+      "id": "backbone",
+      "name": "Backbone",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "Repeaters ranked by how many flood paths they are on, over the last 5, 15 or 60 minutes.",
+      "icon": "chart",
+      "seed": false
+    },
+    {
+      "id": "routeflap",
+      "name": "Route Flap",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "Nodes whose adverts keep arriving by a different route, with the number of changes. Select one for its routes.",
+      "icon": "list",
+      "seed": false
+    },
+    {
+      "id": "pktsizes",
+      "name": "Pkt Sizes",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "Average frame length and airtime share per frame type, and frames per size range, over 5, 15 or 60 minutes.",
+      "icon": "chart",
+      "seed": false
+    },
+    {
+      "id": "echotest",
+      "name": "Echo Test",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "Posts one test message to a channel on Send and lists the repeaters heard repeating it, with signal.",
+      "requires": "sdk_ext",
+      "icon": "radio",
+      "seed": false
     }
   ]
 }
