@@ -72,7 +72,7 @@ volatile sig_atomic_t s_quit = 0;
 void onSignal(int) { s_quit = 1; }
 
 // ---- overlays: screens of our own over the UI (help, boot log, HUD, the easter egg) ----
-enum Overlay { OV_NONE, OV_HELP, OV_BOOT, OV_HUD, OV_EGG };
+enum Overlay { OV_NONE, OV_HELP, OV_BOOT, OV_HUD, OV_EGG, OV_QUIT };
 Overlay s_ov = OV_NONE;
 bool s_ov_dirty = false;
 TermCanvas s_cv;
@@ -687,7 +687,37 @@ std::string ctlScreenshot();   // below
 void ctlHud() { openHud(); }
 void ctlSac() { eggStart(); }
 
-uint32_t s_esc_down_ms = 0;   // ESC: short press = Back, long press (guide) = Home
+uint32_t s_esc_down_ms = 0;   // ESC: short press = Back, long press (guide) = Home, 3 s = quit
+
+// Holding ESC quits WADAMESH (as Ctrl+Q), like the other Cardputer Zero apps. From 1 s a
+// countdown says so; letting go before 3 s is still the long press (Home).
+constexpr uint32_t kEscQuitShowMs = 1000, kEscQuitMs = 3000;
+int s_quit_shown = -1;
+void escHoldTick() {
+  if (!s_esc_down_ms || (s_ov != OV_NONE && s_ov != OV_QUIT)) return;
+  const uint32_t held = millis() - s_esc_down_ms;
+  if (held >= kEscQuitMs) {
+    fprintf(stderr, "[zero] ESC held 3 s: quitting\n");
+    s_esc_down_ms = 0;
+    s_quit = 1;
+    return;
+  }
+  if (held < kEscQuitShowMs) return;
+  const int left = (int)((kEscQuitMs - held + 999) / 1000);
+  if (s_ov == OV_QUIT && left == s_quit_shown) return;
+  s_ov = OV_QUIT; s_quit_shown = left;
+  s_cv.resize(s_fb.w, s_fb.h);
+  s_cv.clear(C_BG);
+  const int cw = TermCanvas::cellW();
+  char b[32];
+  snprintf(b, sizeof b, "%d", left);
+  s_cv.text((s_cv.w - cw * 2) / 2, s_cv.h / 2 - 34, b, C_AMBER, 2);
+  const char* l1 = "keep holding ESC: quit";
+  const char* l2 = "let go: Home";
+  s_cv.text((s_cv.w - (int)strlen(l1) * cw) / 2, s_cv.h / 2 + 4, l1, C_TEXT);
+  s_cv.text((s_cv.w - (int)strlen(l2) * cw) / 2, s_cv.h / 2 + 22, l2, C_DIM);
+  s_ov_dirty = true;
+}
 
 void keyEvent(int code, int value) {
   const bool down = value != 0;   // 1 press, 2 autorepeat
@@ -715,6 +745,7 @@ void keyEvent(int code, int value) {
     if (value == 0 && s_esc_down_ms) {
       const bool longp = millis() - s_esc_down_ms >= 600;
       s_esc_down_ms = 0;
+      if (s_ov == OV_QUIT) { s_quit_shown = -1; closeOverlay(); }
       if (longp) { for (int i = 0; i < 4; ++i) webKeyPush(0x1B); webKeyPush('h'); }
       else webKeyPush(0x1B);
     }
@@ -857,6 +888,7 @@ bool wadaHostStep() {
   bootTick();
   hudTick();
   eggTick();
+  escHoldTick();
   fbPresent(false);
   return !s_quit;
 }

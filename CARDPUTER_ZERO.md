@@ -187,7 +187,7 @@ Press **`fn` + `H`** on the device for this card. Any key closes it.
 | `F` `X` | up / down |
 | `Z` `C` | left / right |
 | `OK` (Enter) | select; in a message field, send |
-| `ESC` | back. **Hold** it to go Home |
+| `ESC` | back. **Hold** it to go Home; keep holding for 3 s to quit (a countdown shows, let go to cancel) |
 | `4` `5` `6` `7` `8` | the tabs under the screen: Messages, Contacts, Home, Map, Settings |
 | `1` | system HUD |
 | `2` | Linux shell |
@@ -197,7 +197,7 @@ Press **`fn` + `H`** on the device for this card. Any key closes it.
 | `fn` + `U` / `I` | screen brightness down / up |
 | `fn` + `J` | screenshot (PNG in `/var/lib/wadamesh-zero`) |
 | `fn` + `H` | key help |
-| `Ctrl` + `Q` | quit (the M5 launcher comes back) |
+| `Ctrl` + `Q` | quit (the M5 launcher comes back), the same as holding `ESC` for 3 s |
 
 In a text field, on the PIN screen and in Lua apps that read the keyboard, every key types
 what's printed on it: `F` is an F, `1` is a 1. Outside them, the shortcuts above apply.
@@ -470,12 +470,12 @@ are hidden on this build.
 
 **Boot mode** (`./install.sh`, the default): the `wadamesh-zero` service starts at power-on
 and owns the LCD. M5Stack's launcher (APPLaunch) is paused while WADAMESH runs and resumed
-when it stops. `Ctrl`+`Q` quits WADAMESH and gives you the launcher back; in the launcher,
+when it stops. `Ctrl`+`Q`, or holding `ESC` for 3 s, quits WADAMESH and gives you the launcher back; in the launcher,
 the **WADAMESH** icon starts it again.
 
 **Launcher mode** (`./install.sh --launcher`): nothing starts at boot. You get M5Stack's
 launcher as usual, with a **WADAMESH** icon among the other apps. Open it to run WADAMESH;
-`Ctrl`+`Q`, or holding `ESC` (the launcher's own rule for every app), takes you back.
+`Ctrl`+`Q`, or holding `ESC` for 3 s, takes you back.
 
 Switch any time by running the installer again with or without `--launcher`. Turn boot mode
 off by hand with `sudo systemctl disable --now wadamesh-zero`.
