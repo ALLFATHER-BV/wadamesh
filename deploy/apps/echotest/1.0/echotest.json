@@ -1,0 +1,1 @@
+{"id":"echotest","name":"Echo Test","ver":"1.0","desc":"Posts one test message to a channel on Send and lists the repeaters heard repeating it, with signal.","icon":"radio","requires":"sdk_ext"}
