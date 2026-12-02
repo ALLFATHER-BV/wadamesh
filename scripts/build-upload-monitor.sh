@@ -38,7 +38,8 @@ TANMATSU_ENV="tanmatsu_standalone"
 TANMATSU_BUILD="$ROOT/tanmatsu/build.sh"
 # The M5Stack Cardputer Zero is a Linux computer, not a firmware target: this handle
 # builds its .deb (scripts/build/zero-release.sh: Docker on a Mac, ZERO_NATIVE=1 on arm64
-# Linux) and "uploads" it by installing it over SSH on ZERO_HOST (e.g. ZERO_HOST=pi@zero).
+# Linux) and "uploads" it by installing it over SSH on --host (or ZERO_HOST), e.g.
+# --host pi@zero or a Tailscale name/IP when away from home.
 ZERO_ENV="cardputer_zero"
 ZERO_RELEASE="$ROOT/scripts/build/zero-release.sh"
 
@@ -87,29 +88,53 @@ zero_build() {
   echo "[ZERO] $ZERO_DEB"
 }
 
-# zero_install: copies ZERO_DEB to ZERO_HOST and installs it with apt. --erase purges
-# the package and the data folder first (chats, settings, identity: a clean device).
+# zero_install: copies ZERO_DEB to ZERO_HOST and installs it with apt, step by step with
+# scp's transfer meter and apt's progress bar. --erase purges the package and the data
+# folder first (chats, settings, identity: a clean device).
 zero_install() {
-  local host="${ZERO_HOST:-}" deb_name
+  local host="${ZERO_HOST:-}" deb_name want got bytes t0 t1 tty=() steps=4 n=0
   if [ -z "$host" ]; then
-    echo "[ZERO] Set ZERO_HOST to the Cardputer Zero (e.g. ZERO_HOST=pi@<zero-ip>)." >&2
+    echo "[ZERO] Give the Cardputer Zero's SSH host: --host pi@<zero-ip> (or ZERO_HOST=...)." >&2
     return 1
   fi
+  [ -t 1 ] && tty=(-t)   # a terminal on the far side: apt draws its bar, sudo can ask
+  [ "$ERASE_FIRST" = true ] && steps=5
   deb_name="$(basename "$ZERO_DEB")"
-  if ! ssh -o ConnectTimeout=10 "$host" true; then
+  want="${deb_name#wadamesh_}"; want="${want%_arm64.deb}"
+  bytes="$(wc -c < "$ZERO_DEB" | tr -d ' ')"
+
+  n=$((n + 1)); echo "[ZERO] $n/$steps Connecting to $host"
+  if ! got="$(ssh -o ConnectTimeout=15 "$host" 'echo "$(hostname) $(uname -m), wadamesh $(dpkg-query -W -f "\${Version}" wadamesh 2>/dev/null || echo "not installed")"')"; then
     echo "[ZERO] can't reach $host over SSH" >&2; return 1
   fi
+  echo "[ZERO]     $got"
   if ssh "$host" test -f /etc/systemd/system/wadamesh-zero.service; then
-    echo "[ZERO] warning: $host also has the tarball install (wadamesh-zero.service);" >&2
-    echo "       run ./uninstall.sh from its folder so the two don't fight over the LCD." >&2
+    echo "[ZERO]     warning: the tarball install is there too (wadamesh-zero.service);" >&2
+    echo "[ZERO]     run ./uninstall.sh from its folder so the two don't fight over the LCD." >&2
   fi
   if [ "$ERASE_FIRST" = true ]; then
-    echo "[ZERO] Erase: purging wadamesh and /var/lib/wadamesh-zero on $host"
-    ssh "$host" 'sudo apt-get purge -y wadamesh 2>/dev/null; sudo rm -rf /var/lib/wadamesh-zero' || return 1
+    n=$((n + 1)); echo "[ZERO] $n/$steps Erasing: purging wadamesh and /var/lib/wadamesh-zero"
+    ssh ${tty+"${tty[@]}"} "$host" 'sudo apt-get purge -y wadamesh 2>/dev/null; sudo rm -rf /var/lib/wadamesh-zero' || return 1
   fi
-  echo "[ZERO] Installing $deb_name on $host"
-  scp -q "$ZERO_DEB" "$host:/tmp/$deb_name" || return 1
-  ssh "$host" "sudo apt-get install -y --allow-downgrades /tmp/$deb_name && rm -f /tmp/$deb_name" || return 1
+
+  n=$((n + 1)); echo "[ZERO] $n/$steps Uploading $deb_name ($((bytes / 1024)) KB)"
+  t0="$(date +%s)"
+  scp "$ZERO_DEB" "$host:/tmp/$deb_name" || return 1
+  t1="$(date +%s)"
+  echo "[ZERO]     uploaded in $(format_duration "$((t1 - t0))") ($(( bytes / 1024 / ( t1 > t0 ? t1 - t0 : 1 ) )) KB/s)"
+
+  n=$((n + 1)); echo "[ZERO] $n/$steps Installing with apt"
+  t0="$(date +%s)"
+  ssh ${tty+"${tty[@]}"} "$host" "sudo apt-get -o Dpkg::Progress-Fancy=1 install -y --allow-downgrades /tmp/$deb_name; rc=\$?; rm -f /tmp/$deb_name; exit \$rc" || return 1
+  t1="$(date +%s)"
+  echo "[ZERO]     installed in $(format_duration "$((t1 - t0))")"
+
+  n=$((n + 1)); echo "[ZERO] $n/$steps Checking"
+  got="$(ssh "$host" 'dpkg-query -W -f "\${Version}" wadamesh' 2>/dev/null || true)"
+  if [ "$got" != "$want" ]; then
+    echo "[ZERO]     expected wadamesh $want on $host, found ${got:-nothing}" >&2; return 1
+  fi
+  echo "[ZERO]     wadamesh $got is installed on $host"
 }
 
 # zero_monitor: the boot service's log when boot mode is on; in launcher mode nothing
@@ -244,7 +269,7 @@ Devices:
                              badge.team launcher; needs PORT= (its ESP32-P4)
   --cardputer-zero           M5Stack Cardputer Zero: builds the .deb (Docker, or
                              ZERO_NATIVE=1 on arm64 Linux) and installs it over SSH
-                             on ZERO_HOST; --erase purges it and its data first
+                             on --host; --erase purges it and its data first
 
 Options:
   --erase, -E             Erase flash before upload
@@ -253,6 +278,8 @@ Options:
                           With no device, build every PlatformIO environment
                           plus all four T-Display P4 variants and the Tanmatsu
                           standalone image (skipped if ESP-IDF is not installed)
+  --host USER@HOST        Cardputer Zero only: the SSH host to install on (any name
+                          or IP ssh accepts, e.g. a Tailscale one); default ZERO_HOST
   --help, -h              Show this help
 
 With no device flag, an interactive shell prompts for a target. A non-interactive
@@ -260,7 +287,7 @@ upload defaults to --tdeck. Set PIO=/path/to/pio to override the CLI executable.
 For the T-Display P4, set PORT=/dev/cu.usbmodemXXXX to pick the serial port
 (idf.py auto-detects otherwise). The Tanmatsu needs PORT: it shows two USB serial
 ports (ESP32-P4 and ESP32-C6), and flashing another P4 board by mistake replaces it.
-The Cardputer Zero needs ZERO_HOST=user@host (SSH, with sudo there). Its .deb is
+The Cardputer Zero needs --host user@host or ZERO_HOST (SSH, with sudo there). Its .deb is
 versioned from git describe (WADA_FW_TAG=beta_N overrides).
 EOF
 }
@@ -393,6 +420,10 @@ while [ $# -gt 0 ]; do
     --erase|-E)     ERASE_FIRST=true ;;
     --fullclean|-F) FULLCLEAN=true ;;
     --just-build|-B) JUST_BUILD=true ;;
+    --host)
+      [ $# -ge 2 ] || { echo "--host needs USER@HOST" >&2; exit 2; }
+      ZERO_HOST="$2"; shift ;;
+    --host=*)       ZERO_HOST="${1#--host=}" ;;
     --help|-h)      show_usage; exit 0 ;;
     *)
       echo "Unknown argument: $1" >&2
@@ -551,7 +582,7 @@ if is_zero_env "$ENV_NAME"; then
     echo "The Cardputer Zero builds in Docker: start Docker (or ZERO_NATIVE=1 on arm64 Linux)." >&2
     exit 1
   fi
-  [ -n "${ZERO_HOST:-}" ] || { echo "Set ZERO_HOST to the Cardputer Zero (e.g. ZERO_HOST=pi@<zero-ip>)." >&2; exit 1; }
+  [ -n "${ZERO_HOST:-}" ] || { echo "Give the Cardputer Zero's SSH host: --host pi@<zero-ip> (or ZERO_HOST=...)." >&2; exit 1; }
   start="$(date +%s)"
   zero_build || exit 1
   zero_install || exit 1
