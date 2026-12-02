@@ -1,0 +1,123 @@
+#!/bin/sh
+# Sets up MeshCoreRPI's companion (raspberrypimc-companion) for the Cap LoRa-1262 on the
+# Cardputer Zero: writes /etc/raspberrypimc/companion.env with the Cap's pins, adds a
+# systemd drop-in that powers the Cap before the radio opens, and starts the service.
+# Radio settings (frequency, SF, ...) are left to WADAMESH: values in the env file would
+# override the saved ones at every start.
+#   --if-new  only when MeshCoreRPI is installed and not configured yet (no companion.env);
+#             otherwise do nothing. The installers run it this way.
+set -e
+ENV=/etc/raspberrypimc/companion.env
+DROPIN=/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.conf
+PROGRAM=/usr/lib/raspberrypimc/companion/program
+
+IF_NEW=0
+case "${1:-}" in
+  -h|--help)
+    echo "Usage: wadamesh-zero-setup-radio [--if-new]"
+    echo "Configures and starts MeshCoreRPI's companion for the Cap LoRa-1262 (needs sudo)."
+    echo "  --if-new  only if the companion is installed and has no $ENV yet"
+    exit 0 ;;
+  --if-new) IF_NEW=1 ;;
+  "") ;;
+  *) echo "wadamesh-zero-setup-radio: unknown option $1 (see --help)" >&2; exit 2 ;;
+esac
+[ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
+
+if [ "$IF_NEW" = 1 ]; then
+  systemctl cat raspberrypimc-companion.service >/dev/null 2>&1 || exit 0   # nothing to set up yet
+  [ ! -e "$ENV" ] || exit 0                                                 # already configured: leave it
+  if ! command -v i2cset >/dev/null 2>&1; then   # (no apt-get here: a package install holds the lock)
+    echo "Radio: install i2c-tools, then run wadamesh-zero-setup-radio to set up the Cap LoRa-1262." >&2
+    exit 0
+  fi
+  echo "Setting up MeshCoreRPI's companion for the Cap LoRa-1262..."
+fi
+
+if ! systemctl cat raspberrypimc-companion.service >/dev/null 2>&1; then
+  cat >&2 <<'EOF'
+MeshCoreRPI's companion isn't installed (no raspberrypimc-companion.service).
+Build and install it on a Linux arm64 machine (https://github.com/engperini/MeshCoreRPI):
+  bash RaspberryPiMC/build_deb.sh companion
+  sudo apt install ./RaspberryPiMC/dist/raspberrypimc-native-companion_*_arm64.deb
+then run wadamesh-zero-setup-radio again.
+EOF
+  exit 1
+fi
+command -v i2cset >/dev/null 2>&1 || apt-get install -y i2c-tools
+if [ -f "$PROGRAM" ] && ! grep -qa RPI_TCXO_MV "$PROGRAM"; then
+  echo "warning: this MeshCoreRPI build can't set the TCXO voltage (RPI_TCXO_MV) and uses 1.8 V;" >&2
+  echo "         Caps with a 3.0 V TCXO won't receive or transmit until it's updated." >&2
+fi
+if systemctl is-enabled meshzero.service >/dev/null 2>&1; then
+  echo "Disabling meshzero.service (stock meshtasticd): it fights the companion for the radio."
+  systemctl disable --now meshzero.service || true
+fi
+
+TMP=$(mktemp)
+cat > "$TMP" <<'EOF'
+# MeshCoreRPI companion for the M5Stack Cardputer Zero + Cap LoRa-1262 (SX1262),
+# written by wadamesh-zero-setup-radio. Radio settings live in the companion's saved
+# settings (set them in WADAMESH); RPI_FREQ_HZ/SF/BW_HZ/CR/TX_DBM here would override
+# them at every start.
+RPI_RADIO_DRIVER=sx1262
+RPI_DATA_DIR=/var/lib/raspberrypimc/userdata
+# SPI0 CE1 (/dev/spidev0.1); the kernel drives chip select.
+RPI_SPI_DEV_PREFIX=/dev/spidev
+RPI_SPI_BUS=0
+RPI_SPI_CS=1
+RPI_CS_PIN=-1
+RPI_SPI_SPEED_HZ=8000000
+RPI_RESET_PIN=26
+RPI_BUSY_PIN=22
+RPI_IRQ_PIN=23
+RPI_TXEN_PIN=-1
+RPI_RXEN_PIN=-1
+RPI_USE_DIO2_RF=1
+RPI_USE_TCXO=1
+RPI_TCXO_MV=3000
+RPI_COMPANION_TCP_PORT=5000
+RPI_COMPANION_BLE_ENABLE=0
+RPI_COMPANION_WEB_ENABLE=0
+RPI_ADVERT_INTERVAL_MIN=0
+EOF
+mkdir -p "$(dirname "$ENV")"
+if [ -f "$ENV" ] && ! cmp -s "$TMP" "$ENV"; then
+  BAK="$ENV.bak.$(date +%Y%m%d%H%M%S)"
+  cp -p "$ENV" "$BAK"
+  echo "Saved the old $ENV as $BAK"
+fi
+install -m 644 "$TMP" "$ENV"; rm -f "$TMP"
+
+mkdir -p "$(dirname "$DROPIN")"
+cat > "$DROPIN" <<'EOF'
+# Written by wadamesh-zero-setup-radio: power the Cap LoRa-1262 before the companion
+# opens the radio. The 5 V EXT rail on, the Cap's RESET line routed to GPIO26
+# (ext_usb_gpio_fun low), then PI4IOE5V6408 (I2C1 0x43) P0 high: output, not high-Z.
+[Service]
+ExecStartPre=/bin/sh -c 'echo 1 > /sys/class/leds/ext_5v_out/brightness; echo 0 > /sys/class/leds/ext_usb_gpio_fun/brightness; sleep 0.3'
+ExecStartPre=/bin/sh -c 'o=$(i2cget -y 1 0x43 0x05) && i2cset -y 1 0x43 0x05 $((o | 1)) && d=$(i2cget -y 1 0x43 0x03) && i2cset -y 1 0x43 0x03 $((d | 1)) && z=$(i2cget -y 1 0x43 0x07) && i2cset -y 1 0x43 0x07 $((z & 0xFE))'
+EOF
+# An earlier hand-made drop-in doing the same would run twice; drop it.
+rm -f /etc/systemd/system/raspberrypimc-companion.service.d/cap-power.conf
+
+systemctl daemon-reload
+systemctl enable raspberrypimc-companion.service >/dev/null 2>&1
+systemctl restart raspberrypimc-companion.service
+echo "Starting the companion..."
+i=0
+while [ $i -lt 15 ]; do
+  ss -tln 2>/dev/null | grep -q ':5000 ' && break
+  sleep 1; i=$((i + 1))
+done
+DIAG=$(journalctl -u raspberrypimc-companion --since "-1min" --no-pager -o cat 2>/dev/null | grep 'radio-diag' | tail -n 1)
+if ! systemctl is-active --quiet raspberrypimc-companion.service || ! ss -tln 2>/dev/null | grep -q ':5000 '; then
+  echo "The companion didn't come up. Check: journalctl -u raspberrypimc-companion" >&2
+  exit 1
+fi
+case "$DIAG" in
+  *'"dev_errors":0,'*) echo "Radio OK: the companion is listening on port 5000." ;;
+  "") echo "The companion is listening on port 5000 (no radio report yet)." ;;
+  *) echo "The companion is up, but the radio reported errors:" >&2; echo "  $DIAG" >&2 ;;
+esac
+systemctl try-restart 'wadamesh-zero.service' 'wadamesh-zero@*.service' 2>/dev/null || true

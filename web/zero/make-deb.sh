@@ -1,7 +1,7 @@
 #!/bin/sh
 # Packs web/zero/out/wadamesh-zero (from build.sh) into web/zero/out/wadamesh_<V>_arm64.deb,
 # laid out for the CardputerZero app store (CardputerZero/packages):
-#   /usr/bin/wadamesh-*                         the programs
+#   /usr/bin/wadamesh-*                         the programs (wadamesh-zero-setup-radio: the Cap radio)
 #   /usr/share/APPLaunch/...                    the launcher icon (launcher mode, the default)
 #   /usr/lib/systemd/system/wadamesh-zero@.service   boot mode, opt-in per user:
 #                                               sudo systemctl enable --now wadamesh-zero@$USER
@@ -28,7 +28,7 @@ mkdir -p "$B" "$S/hooks" "$A/applications" "$A/share/images" "$PKG/usr/lib/syste
          "$PKG/usr/share/doc/wadamesh" "$PKG/DEBIAN"
 
 for f in wadamesh-zero wadamesh-desktop; do install -m 755 "$SRC/$f" "$B/$f"; done
-for f in wadamesh-zero-run wadamesh-hdmi wadamesh-cli wadamesh-launch; do
+for f in wadamesh-zero-run wadamesh-hdmi wadamesh-cli wadamesh-launch wadamesh-zero-setup-radio; do
   sed 's#/usr/local/bin/#/usr/bin/#g' "$SRC/$f" > "$B/$f"; chmod 755 "$B/$f"
 done
 # One unit per user (the image's default user differs: pi, or whoever set the Zero up).
@@ -63,6 +63,7 @@ Architecture: arm64
 Maintainer: ALLFATHER-BV <hey@allfather.io>
 Installed-Size: $SIZE
 Depends: libc6, libstdc++6, libsdl2-2.0-0, python3
+Recommends: raspberrypimc-native-companion, i2c-tools
 Section: hamradio
 Priority: optional
 Homepage: https://github.com/ALLFATHER-BV/wadamesh
@@ -71,6 +72,9 @@ Description: WADAMESH MeshCore client for the M5Stack Cardputer Zero
  and keyboard, using its LoRa companion radio. Starts from the launcher; boot
  mode (owns the LCD from power-on) is one command:
    sudo systemctl enable --now wadamesh-zero@\$USER
+ The radio is MeshCoreRPI's companion (raspberrypimc-native-companion);
+ Installing sets it up for the Cap LoRa-1262 when it isn't configured yet;
+ wadamesh-zero-setup-radio does it again at any time.
  Also included: wadamesh-cli for SSH and bots, and an HDMI desktop mode.
 EOF
 # Maintainer scripts: the store rejects rm of system paths and sudoers edits; keep them plain.
@@ -89,6 +93,7 @@ if [ "$1" = configure ]; then
   fi
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
+    /usr/bin/wadamesh-zero-setup-radio --if-new || true   # MeshCoreRPI installed, not configured yet
     systemctl try-restart 'wadamesh-zero@*.service' || true
   fi
 fi

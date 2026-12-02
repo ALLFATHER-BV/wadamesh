@@ -11,7 +11,7 @@ for a in "$@"; do
   case "$a" in --launcher) MODE=launcher ;; --hdmi-autostart) AUTO=1 ;; esac
 done
 DATA=/var/lib/wadamesh-zero
-for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch; do [ ! -f "$f" ] || sudo install -m 755 "$f" /usr/local/bin/ || true; done
+for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch wadamesh-zero-setup-radio; do [ ! -f "$f" ] || sudo install -m 755 "$f" /usr/local/bin/ || true; done
 # The service runs as the user who installs it (the image's default is pi).
 SVC=$(mktemp); sed "s/^User=pi$/User=$USER/" wadamesh-zero.service > "$SVC"
 sudo install -m 644 "$SVC" /etc/systemd/system/wadamesh-zero.service; rm -f "$SVC"
@@ -35,10 +35,13 @@ if [ -d /usr/share/APPLaunch ]; then
 fi
 dpkg -s libsdl2-2.0-0 >/dev/null 2>&1 || sudo apt-get install -y libsdl2-2.0-0
 sudo systemctl daemon-reload
+sudo /usr/local/bin/wadamesh-zero-setup-radio --if-new || true   # MeshCoreRPI installed, not configured yet
 if [ "$MODE" = boot ]; then sudo systemctl enable wadamesh-zero; else sudo systemctl disable --now wadamesh-zero 2>/dev/null || true; sudo systemctl restart APPLaunch.service 2>/dev/null || true; fi
 echo
 echo "Installed ($MODE mode)."
 echo "  LCD now:       sudo systemctl restart wadamesh-zero"
+systemctl cat raspberrypimc-companion.service >/dev/null 2>&1 ||
+  echo "  Radio:         install MeshCoreRPI's companion, then: wadamesh-zero-setup-radio"
 echo "  From SSH:      wadamesh-cli status | wadamesh-cli tail | wadamesh-cli send '#public' 'hi'"
 echo "  Bot hook:      cp $DATA/hooks/on-message.example $DATA/hooks/on-message"
 echo "  HDMI desktop:  WADAMESH in the desktop menu, or wadamesh-hdmi --start / --stop (experimental)"

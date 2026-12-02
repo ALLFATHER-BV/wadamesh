@@ -22,7 +22,7 @@ pkill -TERM -f /usr/local/bin/wadamesh-zero 2>/dev/null || true
 # the service pauses M5Stack's launcher while it runs; make sure it's running again
 sudo pkill -CONT -f M5CardputerZero 2>/dev/null || true
 
-for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch; do
+for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch wadamesh-zero-setup-radio; do
   sudo rm -f "/usr/local/bin/$f"
 done
 sudo rm -f /usr/share/applications/wadamesh.desktop /etc/sudoers.d/wadamesh
