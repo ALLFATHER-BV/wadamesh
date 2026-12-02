@@ -2556,3 +2556,8 @@ Searching…	Zoeken…
 Position found	Positie gevonden
 Scrolling	Scrollend
 Fixed	Vast
+Set in the system Settings	In te stellen in de systeem-Instellingen
+These follow the system Settings.	Deze volgen de systeem-Instellingen.
+Volume follows the system Settings.	Het volume volgt de systeem-Instellingen.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi hoort bij het systeem: zet het aan of uit en verbind met netwerken in de systeeminstellingen, of met nmtui in de shell.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth hoort bij het systeem: zet het aan of uit en koppel apparaten in de systeeminstellingen, of met bluetoothctl in de shell.

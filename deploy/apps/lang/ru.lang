@@ -2558,3 +2558,8 @@ Searching…	Поиск…
 Position found	Позиция найдена
 Scrolling	Прокрутка
 Fixed	Фиксированная
+Set in the system Settings	Задаётся в системных Настройках
+These follow the system Settings.	Следуют системным Настройкам.
+Volume follows the system Settings.	Громкость следует системным Настройкам.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi принадлежит системе: включайте его и подключайтесь к сетям в системных настройках или командой nmtui в оболочке.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth принадлежит системе: включайте его и сопрягайте устройства в системных настройках или командой bluetoothctl в оболочке.

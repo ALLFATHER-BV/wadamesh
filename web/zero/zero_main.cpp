@@ -17,7 +17,7 @@
 //   4 5 6 7 8          the tabs under the screen (Messages, Contacts, Home, Map, Settings)
 //   1                  system HUD (G: GPX track log, W: Wi-Fi log, S: shell)
 //   2                  drop to a Linux shell on the LCD; `exit` comes back
-//   fn+H key help      fn+J screenshot      fn+U/I brightness      Ctrl+Q quit
+//   fn+H key help      fn+J screenshot      fn+U/I brightness (shown)  Ctrl+Q quit
 //   (1, 2, F X Z C and 4-8 type normally in a text field, the PIN pad and Lua apps)
 #include <Arduino.h>
 #include "WebDisplay.h"
@@ -34,6 +34,7 @@
 #include "zero_sys.h"
 #include "zero_ctl.h"
 #include "zero_battery.h"
+#include "zero_settings.h"
 #include "BackendSelect.h"
 #include "WebMesh.h"
 
@@ -64,6 +65,7 @@ extern WebDisplay display;   // board.cpp
 void wadaZeroNavArrow(int dir);   // src/ui-touch/UITask.cpp (WADA_ZERO): 2D focus move
 bool wadaZeroUiWantsKeys();       // ... a text field, the PIN pad or a Lua app has the keys
 bool wadaZeroPhosphor();          // ... the Phosphor look is on
+void wadaZeroShowBrightness();    // ... the brightness level pill (read-only: the system's)
 extern MyMesh& the_mesh;
 extern void (*g_wada_restart_hook)();   // compat/src/arduino_host.cpp: ESP.restart() calls it
 
@@ -321,45 +323,6 @@ bool typingNow() {
   if (webEditing()) return true;
   return focusedTextareaIn(lv_layer_top(), 0) || focusedTextareaIn(lv_scr_act(), 0);
 }
-
-// Fn + U / I: the LCD backlight (first /sys/class/backlight device), in 10 % steps.
-void backlightStep(int dir) {
-  DIR* d = opendir("/sys/class/backlight");
-  if (!d) return;
-  std::string dev;
-  for (dirent* e; (e = readdir(d));) if (e->d_name[0] != '.') { dev = std::string("/sys/class/backlight/") + e->d_name; break; }
-  closedir(d);
-  if (dev.empty()) return;
-  int cur = 0, max = 0;
-  if (FILE* f = fopen((dev + "/max_brightness").c_str(), "r")) { fscanf(f, "%d", &max); fclose(f); }
-  if (FILE* f = fopen((dev + "/brightness").c_str(), "r")) { fscanf(f, "%d", &cur); fclose(f); }
-  if (max <= 0) return;
-  int step = max / 10 > 0 ? max / 10 : 1;
-  int v = cur + dir * step;
-  if (v < step) v = step;   // never fully dark
-  if (v > max) v = max;
-  if (FILE* f = fopen((dev + "/brightness").c_str(), "w")) { fprintf(f, "%d", v); fclose(f); }
-}
-
-// At start: a backlight left at 0 (the stock launcher's screen-off) shows nothing at all.
-void backlightEnsureOn() {
-  DIR* d = opendir("/sys/class/backlight");
-  if (!d) return;
-  for (dirent* e; (e = readdir(d));) {
-    if (e->d_name[0] == '.') continue;
-    std::string dev = std::string("/sys/class/backlight/") + e->d_name;
-    int cur = 0, max = 0;
-    if (FILE* f = fopen((dev + "/max_brightness").c_str(), "r")) { fscanf(f, "%d", &max); fclose(f); }
-    if (FILE* f = fopen((dev + "/brightness").c_str(), "r")) { fscanf(f, "%d", &cur); fclose(f); }
-    if (FILE* f = fopen((dev + "/bl_power").c_str(), "w")) { fprintf(f, "0"); fclose(f); }
-    if (max > 0 && cur == 0) {
-      if (FILE* f = fopen((dev + "/brightness").c_str(), "w")) { fprintf(f, "%d", max * 8 / 10); fclose(f); }
-      fprintf(stderr, "[zero] backlight %s was 0, set to %d/%d\n", e->d_name, max * 8 / 10, max);
-    }
-  }
-  closedir(d);
-}
-
 
 // ---- key help (fn + H) -----------------------------------------------------------------
 void showHelp() {
@@ -775,9 +738,9 @@ void keyEvent(int code, int value) {
     case KEY_PAGEUP: for (int i = 0; i < 5; ++i) webKeyPush(0xB5); return;
     case KEY_PAGEDOWN: for (int i = 0; i < 5; ++i) webKeyPush(0xB6); return;
     case KEY_HOME: webKeyPush(0x1B); webKeyPush(0x1B); webKeyPush(0x1B); return;   // back out to Home
-    case KEY_BRIGHTNESSUP: backlightStep(+1); return;     // fn + I
-    case KEY_BRIGHTNESSDOWN: backlightStep(-1); return;   // fn + U
-    case KEY_VOLUMEUP: case KEY_VOLUMEDOWN: case KEY_MUTE:   // fn + D / S / A: no sound here yet
+    case KEY_BRIGHTNESSUP: case KEY_BRIGHTNESSDOWN:       // fn + I / U: the launcher's Settings set it
+      wadaZeroShowBrightness(); return;
+    case KEY_VOLUMEUP: case KEY_VOLUMEDOWN: case KEY_MUTE:   // fn + D / S / A: the system's volume
     case KEY_PLAYPAUSE: case KEY_PREVIOUSSONG: case KEY_NEXTSONG: return;
     case KEY_SYSRQ: saveScreenshot(); return;   // fn + J (PrintScreen)
     case KEY_END: case KEY_INSERT: return;
@@ -882,6 +845,7 @@ bool wadaHostStep() {
   wadaBoardStep();
   shellTick();
   if (s_shell_pid > 0) {   // the shell owns the LCD; a 2 s ESC hold takes it back
+    zeroBacklightFollow(zeroSysBrightnessPct());   // lit, whatever the idle UI behind it did
     if (s_shell_esc_down && millis() - s_shell_esc_down > 2000) { s_shell_esc_down = 0; endShell(); }
     return !s_quit;
   }
@@ -889,6 +853,7 @@ bool wadaHostStep() {
   hudTick();
   eggTick();
   escHoldTick();
+  zeroBacklightFollow(display.brightness());   // the UI's level: the system's, or 0 while asleep
   fbPresent(false);
   return !s_quit;
 }
@@ -926,7 +891,7 @@ int main(int argc, char** argv) {
   if (!fbOpen(fb_path.c_str(), rotate)) return 1;
   fbBuildMaps();
   ttyGraphics(true);
-  backlightEnsureOn();
+  zeroSysRestoreBacklight();   // lit at the system's level (the launcher's screen-off leaves it at 0)
   // Another program drawing to the same framebuffer (the stock M5CardputerZero launcher)
   // overwrites us; say so, since the fix is to stop it.
   if (FILE* p = popen("fuser /dev/fb0 2>/dev/null", "r")) {
@@ -974,6 +939,7 @@ int main(int argc, char** argv) {
   wadaBoardFlush();
   if (s_kbd >= 0) { ioctl(s_kbd, EVIOCGRAB, 0); close(s_kbd); }
   if (s_fb.mem) memset(s_fb.mem, 0, s_fb.len);
+  zeroSysRestoreBacklight();   // lit at the system's level for the launcher, even if we quit asleep
   ttyGraphics(false);
   fflush(stdout);
   _exit(0);

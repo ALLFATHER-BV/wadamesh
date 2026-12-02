@@ -201,6 +201,10 @@ static bool s_city_on_home = false;
 #include "NotifyAlert.h"       // host-tested: what a new message sounds and buzzes (#730)
 #if defined(WADA_ZERO)
 #include "zero_hw.h"         // the Cardputer Zero's system hardware (web/zero)
+#include "zero_settings.h"   // ... and its system settings: brightness, screen timeout, volume
+#endif
+#if defined(WADA_ZERO)
+static void zeroTimeoutText(uint32_t secs, char* out, size_t cap);
 #endif
 #if defined(DOC_CAPTURE)
 extern int g_cst_debug;          // Constellation.cpp: profiling knob for capture builds
@@ -21136,12 +21140,23 @@ static void buildDisplayPage() {
   // The screen: how long it stays lit.
   {
     lv_obj_t* c = setCard("Screen");
+#if defined(WADA_ZERO)
+    {   // the system's, as are the brightness and volume: set in the launcher's Settings
+      char to[24], br[16];
+      zeroTimeoutText(g_lv.task ? g_lv.task->getScreenTimeoutSecs() : zeroSysScreenOffSecs(), to, sizeof to);
+      snprintf(br, sizeof br, "%d%%", zeroSysBrightnessPct());
+      setInfoRow(c, "Screen timeout", to);
+      setInfoRow(c, "Brightness", br);
+      setNote(c, "These follow the system Settings.");
+    }
+#else
     const uint8_t timeout_index = touchPrefsScreenTimeoutIndex(g_lv.task ? g_lv.task->getScreenTimeoutSecs() : 30);
     g_set_modal.screen_to_slider = setSliderRow(c, "Screen timeout", "", 0, TOUCH_SCREEN_TIMEOUT_COUNT - 1,
                                                 timeout_index, screenTimeoutSliderChangedCb,
                                                 screenTimeoutSliderReleasedCb, TR("30 sec"), TR("Never"),
                                                 &g_set_modal.screen_to_value);
     screenTimeoutLabelRefresh(timeout_index);
+#endif
 #if defined(HAS_TANMATSU)
     // The envelope LED: a flash on a new message, a soft breath while any are unread.
     setSwitchRow(c, "Message LED", "Flashes on a new message and breathes while any are unread.",
@@ -21613,9 +21628,22 @@ static void buildSoundPage() {
 #endif
 #if defined(HAS_TDECK_GT911) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
     defined(HAS_WIO_TRACKER_L2) || defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(WADA_ZERO)
+    {   // the system's volume: set in the launcher's Settings, WADAMESH plays at it
+      bool muted = false;
+      const int v = zeroSysVolumePct(&muted);
+      char val[40];
+      if (muted)      snprintf(val, sizeof val, "%s", TR("Off"));
+      else if (v < 0) snprintf(val, sizeof val, "%s", TR("System"));
+      else            snprintf(val, sizeof val, "%d%%", v);
+      setInfoRow(c, "Volume", val);
+      setNote(c, "Volume follows the system Settings.");
+    }
+#else
     s_vol_val_lbl = setStepperRow(c, "Volume", nullptr, LV_SYMBOL_MINUS, LV_SYMBOL_PLUS,
                                   volumeStepCb, volumeStepCb, (void*)(intptr_t)-10, (void*)(intptr_t)10);
     lv_label_set_text_fmt(s_vol_val_lbl, "%d%%", (int)touchPrefsGetSoundVolume());
+#endif
 #endif
   }
 #if defined(HAS_UI_VIBRATE)
@@ -55585,11 +55613,21 @@ static void pagerQuickLevelRefresh() {
     hint = TR("Shift + click: volume");
   } else {
     v = s_ql_vol >= 0 ? s_ql_vol : touchPrefsGetSoundVolume();
+#if defined(WADA_ZERO)
+    bool muted = false;
+    v = zeroSysVolumePct(&muted);
+    if (v < 0) v = 0;
+    if (muted) v = 0;
+#endif
     lv_label_set_text_fmt(s_ql_title, "%s  %s", v ? LV_SYMBOL_VOLUME_MAX : LV_SYMBOL_MUTE, TR("Volume"));
     hint = (g_lv.task && g_lv.task->isBuzzerQuiet()) ? TR("Sound is off")
          : dndActive()                               ? TR("Do Not Disturb is on")
                                                      : TR("Shift + click: brightness");
   }
+#if defined(WADA_ZERO)
+  if (!(s_ql_mode == 1 && ((g_lv.task && g_lv.task->isBuzzerQuiet()) || dndActive())))
+    hint = TR("Set in the system Settings");
+#endif
   lv_label_set_text_fmt(s_ql_value, "%d%%", v);
   lv_label_set_text(s_ql_hint, hint);
   lv_bar_set_value(s_ql_bar, v, LV_ANIM_OFF);
@@ -55600,6 +55638,11 @@ static void pagerQuickLevelRefresh() {
 }
 
 static void pagerQuickLevelStep(int delta) {
+#if defined(WADA_ZERO)
+  (void)delta;   // read-only: the system's levels, set in the launcher's Settings
+  pagerQuickLevelRefresh();
+  return;
+#endif
   if (s_ql_mode == 0) {
     int v = (int)pagerBrightnessNow() + delta * 5;
     if (v < 5) v = 5; if (v > 100) v = 100;
@@ -62388,6 +62431,9 @@ static void ccToggle(lv_obj_t* parent, const char* sym, const char* label,
 #define HAS_CC_BRIGHTNESS 1
 static uint8_t s_brightness_pct = 100;
 static void applyBrightness(uint8_t pct) {
+#if defined(WADA_ZERO)
+  pct = (uint8_t)zeroSysBrightnessPct();   // the launcher's Settings own it (web/zero/zero_settings.cpp)
+#endif
   if (pct < 5)   pct = 5;
   if (pct > 100) pct = 100;
   s_brightness_pct = pct;
@@ -62930,7 +62976,10 @@ static void openControlCenter() {
   lv_obj_set_style_pad_all(bl, 4, LV_PART_KNOB);   // smaller knob to match the thin bar
   lv_obj_add_event_cb(bl, ccBrightnessCb,        LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(bl, ccBrightnessReleaseCb, LV_EVENT_RELEASED,      nullptr);
-#if defined(TLORA_PAGER)
+#if defined(WADA_ZERO)
+  lv_obj_add_state(bl, LV_STATE_DISABLED);   // the system's level, shown; set in the launcher's Settings
+  navSetTip(bl, TR("Brightness"), nullptr, TR("Set in the system Settings"));
+#elif defined(TLORA_PAGER)
   navSetTip(bl, TR("Brightness"), nullptr, TR("Enter, then turn the wheel"));
 #else
   navSetTip(bl, TR("Brightness"));
@@ -84415,7 +84464,11 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 #if CAP_WEB_FIXED_CODE
   g_web_auth.setFixed(touchPrefsGetWebFixedCode());   // before any web feature arms a code (#837)
 #endif
+#if defined(WADA_ZERO)
+  uint32_t to_s = zeroSysScreenOffSecs();   // the launcher's Settings own it (web/zero/zero_settings.cpp)
+#else
   uint16_t to_s = touchPrefsGetScreenTimeoutSecs();
+#endif
   _screen_timeout_ms = static_cast<uint32_t>(to_s) * 1000u;
 #if defined(HAS_TDECK_PRO)
   // Unlike an LCD, the e-paper keeps showing the previous live UI after power
@@ -93780,6 +93833,22 @@ bool wadaZeroUiWantsKeys() {
   if (s_pin_root) return true;
   if (luaAppIsOpen() && luaAppHasOnInput()) return true;
   return false;
+}
+#endif
+
+#if defined(WADA_ZERO)
+// fn + U / I: the brightness pill, showing the system's level (web/zero/zero_main.cpp).
+void wadaZeroShowBrightness() {
+  s_ql_mode = 0;
+  pagerQuickLevelRefresh();
+}
+
+// "5 min", "1 hr", "Never": the system's screen timeout as Settings shows it.
+static void zeroTimeoutText(uint32_t secs, char* out, size_t cap) {
+  if (!secs)                  snprintf(out, cap, "%s", TR("Never"));
+  else if (secs % 3600 == 0)  snprintf(out, cap, "%u hr", (unsigned)(secs / 3600));
+  else if (secs % 60 == 0)    snprintf(out, cap, "%u min", (unsigned)(secs / 60));
+  else                        snprintf(out, cap, "%u sec", (unsigned)secs);
 }
 #endif
 

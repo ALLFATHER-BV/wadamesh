@@ -2567,3 +2567,8 @@ Searching…	Keresés…
 Position found	Pozíció megtalálva
 Scrolling	Görgetés
 Fixed	Rögzített
+Set in the system Settings	A rendszer Beállításaiban állítható
+These follow the system Settings.	Ezek a rendszer Beállításait követik.
+Volume follows the system Settings.	A hangerő a rendszer Beállításait követi.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	A Wi-Fi a rendszeré: a rendszer beállításaiban vagy a shellben az nmtui-val kapcsold és csatlakozz hálózatokhoz.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	A Bluetooth a rendszeré: a rendszer beállításaiban vagy a shellben a bluetoothctl-lel kapcsold és párosíts eszközöket.

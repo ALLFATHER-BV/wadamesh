@@ -2558,3 +2558,8 @@ Searching…	Suche…
 Position found	Position gefunden
 Scrolling	Scrollen
 Fixed	Fest
+Set in the system Settings	In den System-Einstellungen festlegen
+These follow the system Settings.	Diese folgen den System-Einstellungen.
+Volume follows the system Settings.	Die Lautstärke folgt den System-Einstellungen.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	WLAN gehört zum System: schalte es und verbinde Netzwerke in den System-Einstellungen oder mit nmtui in der Shell.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth gehört zum System: schalte es und kopple Geräte in den System-Einstellungen oder mit bluetoothctl in der Shell.

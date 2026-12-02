@@ -102,6 +102,8 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
   CRT scanlines. Phosphor is only on the Cardputer Zero.
 - **Screenshots** (`fn` + `J`) as PNGs, ready for a bug report or a post.
 - **Sound**: message, channel and advert tones on the speaker.
+- **System settings**: the brightness, screen timeout and volume set in the launcher's Settings
+  app. WADAMESH shows them and follows them; it doesn't keep its own.
 - **Real battery** from the BQ27220 fuel gauge: percentage, current, charging.
 - **GPS** from gpsd or the Cap LoRa-1262: position, speed, satellites, feeding the map and
   the city locator.
@@ -194,7 +196,7 @@ Press **`fn` + `H`** on the device for this card. Any key closes it.
 | `fn` + `F` `X` `Z` `C` | the arrows while typing (left/right move the cursor) |
 | `fn` + `L` / `M` | page up / page down |
 | `fn` + `K` | Home |
-| `fn` + `U` / `I` | screen brightness down / up |
+| `fn` + `U` / `I` | show the screen brightness (set it in the launcher's Settings) |
 | `fn` + `J` | screenshot (PNG in `/var/lib/wadamesh-zero`) |
 | `fn` + `H` | key help |
 | `Ctrl` + `Q` | quit (the M5 launcher comes back), the same as holding `ESC` for 3 s |
@@ -450,11 +452,16 @@ the full terminal feel, also set **Background** to none.
 
 ## Sound, battery and the rest of the hardware
 
+The brightness, the screen timeout and the volume belong to the system, like Wi-Fi and
+Bluetooth. Set them in the launcher's Settings app (it keeps them in
+`~/.config/cardputerzero/config.json`, `brightness`, `dark_time` and `volume`); WADAMESH reads
+them when it starts. Its own Brightness, Screen timeout and Volume controls only show them.
+
 | Part | Used for |
 |---|---|
-| ST7789V3 1.9" LCD (`/dev/fb0`) | the UI, scaled from WADAMESH's 480x222 Pager layout with an area-averaging filter so text stays crisp; backlight on `fn`+`U`/`I` |
+| ST7789V3 1.9" LCD (`/dev/fb0`) | the UI, scaled from WADAMESH's 480x222 Pager layout with an area-averaging filter so text stays crisp. Lit at the system's brightness, dark after the system's screen timeout, and back at the system's level when WADAMESH quits |
 | TCA8418 keyboard | every key, read from evdev; M5Stack's `fn` and `sym` layers come from the kernel driver |
-| ES8389 codec + AW8737A amp + speaker | notification tones. With the desktop's PipeWire running (it holds the card) they go through PipeWire to the ES8389 output by name, so HDMI being the default sink doesn't matter |
+| ES8389 codec + AW8737A amp + speaker | notification tones, at the system's volume (muted when the system is). With the desktop's PipeWire running (it holds the card) they go through PipeWire to the ES8389 output by name, so HDMI being the default sink doesn't matter |
 | BQ27220 fuel gauge | the battery percentage, voltage, current and charging state |
 | Cap LoRa-1262: SX1262 | the mesh, through MeshCoreRPI |
 | Cap LoRa-1262: GPS | position, map, city locator, GPX and Wi-Fi logs |
@@ -513,11 +520,11 @@ Command-line options of `wadamesh-zero`: `--tcp HOST:PORT` (default in the servi
 
 | Symptom | Fix |
 |---|---|
-| Black screen, but the log shows the UI running | The backlight was left at 0 by another program; WADAMESH turns it on at start. Check `cat /sys/class/backlight/*/brightness` |
+| Black screen, but the log shows the UI running | The backlight was left at 0 by another program; WADAMESH sets it to the system's brightness at start. Check `cat /sys/class/backlight/*/brightness` |
 | Screen flickers between WADAMESH and the launcher | Something else draws on `/dev/fb0`. The service pauses `M5CardputerZero`; check `sudo fuser -v /dev/fb0` |
 | Radio receives but never transmits | `meshzero.service` (stock meshtasticd) is fighting MeshCoreRPI for the GPIOs: `sudo systemctl disable --now meshzero` |
 | "companion not answering" in the boot log | MeshCoreRPI isn't up yet, or not on port 5000. `systemctl status raspberrypimc-companion` |
-| No sound | `journalctl -u wadamesh-zero \| grep audio` should name a PipeWire sink or the ES8389 card. Check Settings > Sound isn't muted |
+| No sound | `journalctl -u wadamesh-zero \| grep audio` should name a PipeWire sink or the ES8389 card. Check Settings > Sound is on, and the system volume (launcher Settings, or `wpctl status`) isn't 0 or muted |
 | No GPS fix | Outdoors, a few minutes from cold. `journalctl -u wadamesh-zero \| grep gps` should say "NMEA at ... baud" or "gpsd has ..." |
 | `/dev/serial0 is in use` | Another program reads the GPS. Stop it, or set `WADA_ZERO_GPS=off` |
 | City name never shows | `cities.bin` in the data folder, GPS on, City on Home on, and a fix |
