@@ -1,7 +1,13 @@
 #!/bin/sh
 # Started from M5Stack's launcher (APPLaunch): run WADAMESH in the foreground. If the boot
-# service already has the screen, it hands over by stopping; holding ESC in the launcher
-# returns home as for any app.
-sudo -n systemctl stop wadamesh-zero 2>/dev/null
+# service has the screen, it pauses while this copy runs and comes back after; holding ESC
+# in the launcher returns home as for any app.
+BIN=$(dirname "$(readlink -f "$0")")
+"$BIN/wadamesh-hdmi" --menu >/dev/null 2>&1
+if [ -d /run/wadamesh-zero ] && touch /run/wadamesh-zero/pause 2>/dev/null; then
+  trap 'rm -f /run/wadamesh-zero/pause' EXIT
+  trap 'exit 143' INT TERM HUP
+  pkill -u "$(id -u)" -f "^$BIN/wadamesh-zero( |\$)" && sleep 1
+fi
 export WADA_DATA_DIR=/var/lib/wadamesh-zero
-exec /usr/local/bin/wadamesh-zero --tcp 127.0.0.1:5000
+"$BIN/wadamesh-zero" --tcp 127.0.0.1:5000

@@ -2,6 +2,7 @@
 # Builds wadamesh for the M5Stack Cardputer Zero on a 64-bit Linux PC (Debian/Ubuntu):
 #   sudo apt install cmake ninja-build g++-aarch64-linux-gnu libsdl2-dev
 #   web/zero/build.sh            -> web/zero/out/wadamesh-zero.tar.gz (copy it to the Zero)
+#                                   and web/zero/out/wadamesh_<V>_arm64.deb (make-deb.sh; needs dpkg-deb)
 # WADA_FW_TAG=beta_N bakes a release tag in (scripts/build/zero-release.sh does this in Docker).
 set -e
 ZERO="$(cd "$(dirname "$0")" && pwd)"; WEB="$(dirname "$ZERO")"
@@ -20,3 +21,4 @@ cp -r "$ZERO/dist/." "$OUT/"
 cp "$WEB/../scripts/build/make_cities.py" "$OUT/"
 (cd "$ZERO/out" && tar czf wadamesh-zero.tar.gz wadamesh-zero)
 echo "-> $ZERO/out/wadamesh-zero.tar.gz"
+"$ZERO/make-deb.sh"
