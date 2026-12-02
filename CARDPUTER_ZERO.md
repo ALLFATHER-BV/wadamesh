@@ -93,17 +93,21 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
 - 2D navigation: the arrows move to whatever is really above, below, left or right, like
   the T-Deck's trackball (the Pager's knob only goes forwards and backwards).
 - A terminal **boot log** with real probe results: LCD, keyboard, battery, network, city
-  file, GPS, the mesh link, your radio settings.
-- A **system HUD**: IP, SSID, mesh link, radio, battery, GPS fix and satellites, CPU temperature,
-  load, uptime, memory, disk, logger state. Refreshes every second.
+  file, GPS, Wi-Fi and Bluetooth, USB devices, the mesh link, your radio settings.
+- A **system HUD**: IP, SSID, mesh link, radio, battery, GPS fix and satellites, Wi-Fi and
+  Bluetooth, sensors and USB devices, CPU temperature, load, uptime, memory, disk, logger state.
+  Refreshes every second.
 - A **Linux shell** on the LCD, one key away. The mesh keeps running behind it.
 - **Four looks**: Regular, Neon, Pastel and **Phosphor**, a green-on-black terminal theme with
   CRT scanlines. Phosphor is only on the Cardputer Zero.
 - **Screenshots** (`fn` + `J`) as PNGs, ready for a bug report or a post.
 - **Sound**: message, channel and advert tones on the speaker.
 - **Real battery** from the BQ27220 fuel gauge: percentage, current, charging.
-- **GPS** from the Cap LoRa-1262: position, speed, satellites, feeding the map and the
-  city locator.
+- **GPS** from gpsd or the Cap LoRa-1262: position, speed, satellites, feeding the map and
+  the city locator.
+- **The system's hardware as it is**: the Wi-Fi and Bluetooth pages, the Control Center and
+  Settings > Device > Hardware show what Linux is doing (network, signal, connected Bluetooth
+  devices, USB attachments, sensors), live.
 - **City locator**: "Now in Sacramento" and the city name on Home, offline, from US Census
   boundaries.
 - **GPX track logging** and **Wi-Fi logging** in WiGLE's CSV format, both off until you turn
@@ -212,7 +216,9 @@ Press **`1`**. The HUD covers the UI with everything you'd otherwise SSH in to c
 | `mesh` | the companion link and your node |
 | `radio` | frequency, spreading factor, bandwidth, TX power |
 | `batt` | charge, voltage, current, charging |
-| `gps` | position and satellites, or "searching sky" |
+| `gps` | position and satellites, "searching sky", or where it reads from (gpsd, the port) |
+| `rf` | Wi-Fi (signal when connected) and Bluetooth: on, off or connected devices |
+| `hw` | sensor readings and the number of USB devices |
 | `cpu` | temperature, load, uptime |
 | `mem` | memory in use and free disk |
 | `logs` | the GPX and Wi-Fi loggers, recording or off |
@@ -309,6 +315,12 @@ battery  100%  4.18 V  +120 mA  charging
 gps      38.58160, -121.4944  11 sats
 net      wlan0 10.0.0.69 home-wifi
 system   CardputerZero  up 3h02m11s  load 0.31  48 C  mem 214/352 MB
+gps src  /dev/serial0
+wi-fi    home-wifi (-45 dBm)
+bluetooth On
+usb      USB 10/100 LAN
+motion   bmi270, bmm150
+sensors  none found
 
 $ wadamesh-cli send "#public" "hello from the Cardputer Zero"
 sent
@@ -324,7 +336,7 @@ dm  Alice: see you at 8
 
 | Command | |
 |---|---|
-| `status` | node, link, radio, battery, GPS, network, system |
+| `status` | node, link, radio, battery, GPS, network, system, and the hardware (Wi-Fi, Bluetooth, USB, sensors) |
 | `contacts` | every contact with its type (chat, repeater, room, sensor) |
 | `channels` | channel slots and names |
 | `send #channel text` | post to a channel (`#public` matches `Public`) |
@@ -383,11 +395,17 @@ without the service's extra permissions.
   <img src="web/zero/docs/img/home-city.png" width="400" alt="City on Home">
 </p>
 
-**GPS.** WADAMESH reads the Cap LoRa-1262's GPS straight from the EXT UART
-(`/dev/serial0`), working out the speed (115200, 9600 or 38400) by itself. Turn it on in
-**Settings > GPS**. The first fix outdoors takes a few minutes from cold; after that it's
-quick. If another program already reads that port (gpsd, a MeshCore build using the GPS),
-WADAMESH leaves it alone and says so in the log.
+**GPS.** WADAMESH uses the system's GPS. When **gpsd** is running and has a receiver (a USB
+GPS it picked up, or a port you listed in its `DEVICES`), WADAMESH reads the fix from gpsd,
+so other programs can share it. Otherwise it reads the Cap LoRa-1262's GPS straight from the
+EXT UART (`/dev/serial0`), working out the speed (115200, 9600 or 38400) by itself. The
+Zero's stock gpsd has no receiver (`DEVICES=""`), so out of the box that's the Cap's port.
+
+**Settings > GPS** is the switch: off closes the port and the gpsd connection, so another
+program can have them. The first fix outdoors takes a few minutes from cold; after that it's
+quick. If another program already reads the port (a MeshCore build using the GPS), WADAMESH
+leaves it alone and says so in the HUD and the log. Settings > Device > Hardware shows where
+the GPS comes from.
 
 **City locator.** "Now in Sacramento", and the city's name in Home's corner instead of your
 node name, from US Census place boundaries, entirely offline. Nothing is sent. To set it up:
@@ -440,7 +458,9 @@ the full terminal feel, also set **Background** to none.
 | BQ27220 fuel gauge | the battery percentage, voltage, current and charging state |
 | Cap LoRa-1262: SX1262 | the mesh, through MeshCoreRPI |
 | Cap LoRa-1262: GPS | position, map, city locator, GPX and Wi-Fi logs |
-| Wi-Fi / Ethernet | SSH, the Store, map tiles; WADAMESH's own Wi-Fi and Bluetooth pages explain that Linux owns them |
+| Wi-Fi / Ethernet | SSH, the Store, map tiles. Linux owns them: WADAMESH's Wi-Fi page and the Control Center show the network and signal, and say where to change it |
+| Bluetooth | Linux owns it: the Bluetooth page shows on/off and the connected devices |
+| USB devices, sensors | listed in Settings > Device > Hardware, the HUD and `wadamesh-cli status`: USB devices (no hubs), the IIO and hwmon temperature, humidity, pressure and light sensors, and the motion sensors present |
 | HDMI + USB-A | desktop mode with a mouse and keyboard |
 
 The WADAMESH settings that belong to the Pager's hardware (its charger, its motion sensor)
@@ -476,8 +496,10 @@ Environment variables (add them as `Environment=` lines in the service):
 
 | Variable | |
 |---|---|
-| `WADA_ZERO_GPS` | `off`, or another port than `/dev/serial0` |
+| `WADA_ZERO_GPS` | another port than `/dev/serial0`, `gpsd` for gpsd only, or `off` |
 | `WADA_ZERO_GPS_BAUD` | a fixed baud rate instead of auto |
+| `WADA_ZERO_GPS_FORCE=1` | read the port even if another program has it open |
+| `WADA_ZERO_GPSD` | gpsd's `host:port` (default `127.0.0.1:2947`), or `off` to skip gpsd |
 | `WADA_ZERO_AUDIO=off` | silence |
 | `WADA_ZERO_APLAY` | another player for tones (raw S16_LE mono on stdin) |
 | `WADA_ZERO_BOOTLOG=0` | skip the boot log |
@@ -496,7 +518,7 @@ Command-line options of `wadamesh-zero`: `--tcp HOST:PORT` (default in the servi
 | Radio receives but never transmits | `meshzero.service` (stock meshtasticd) is fighting MeshCoreRPI for the GPIOs: `sudo systemctl disable --now meshzero` |
 | "companion not answering" in the boot log | MeshCoreRPI isn't up yet, or not on port 5000. `systemctl status raspberrypimc-companion` |
 | No sound | `journalctl -u wadamesh-zero \| grep audio` should name a PipeWire sink or the ES8389 card. Check Settings > Sound isn't muted |
-| No GPS fix | Outdoors, a few minutes from cold. `journalctl -u wadamesh-zero \| grep gps` should say "NMEA at ... baud" |
+| No GPS fix | Outdoors, a few minutes from cold. `journalctl -u wadamesh-zero \| grep gps` should say "NMEA at ... baud" or "gpsd has ..." |
 | `/dev/serial0 is in use` | Another program reads the GPS. Stop it, or set `WADA_ZERO_GPS=off` |
 | City name never shows | `cities.bin` in the data folder, GPS on, City on Home on, and a fix |
 | A key does the wrong thing | Run with `WADA_ZERO_KEYDEBUG=1` and open an issue with the keycodes |
@@ -533,7 +555,7 @@ The Cardputer Zero is a new board in that build:
 - `-DWADA_ZERO=ON` lays the UI out as the T-Lora Pager (480x222, keyboard-first, the
   closest shipping form factor) and replaces the SDL window with `web/zero/zero_main.cpp`:
   framebuffer output, evdev input, the overlays (boot log, HUD, key help), the shell, and
-  the board's hardware (`zero_battery.cpp`, `zero_gps.cpp`, `zero_audio.cpp`).
+  the board's hardware (`zero_battery.cpp`, `zero_gps.cpp`, `zero_hw.cpp`, `zero_audio.cpp`).
 - `wadamesh-desktop` is the normal host build with SDL2 loaded at run time
   (`web/desktop/sdl2_dlshim.c`), so it cross-compiles without an arm64 SDL2.
 - Changes to shared source are `#if defined(WADA_ZERO)` blocks: the board's name and ID,
@@ -570,7 +592,9 @@ generated by `gen_help.py` and `gen_font.py` in the same folder.
 - **Signal, Discover, Spectrum, RF Monitor, Wardrive**: these need the radio itself, which
   MeshCoreRPI owns. A companion protocol extension could bring them over.
 - **Camera, IR, the Grove port and other Caps**: available to Lua apps and Linux programs,
-  not used by WADAMESH itself.
+  not used by WADAMESH itself. Sensors Linux knows about are shown, not used.
+- **Sensor telemetry over the mesh**: MeshCoreRPI answers telemetry requests itself, so the
+  sensors WADAMESH shows aren't sent; that needs MeshCoreRPI to read them.
 - **A `.deb` and a CardputerZero Store listing.**
 
 Issues and pull requests welcome.

@@ -29,6 +29,7 @@
 #include "miniz.h"
 #include "zero_help.h"
 #include "zero_gps.h"
+#include "zero_hw.h"
 #include "zero_term.h"
 #include "zero_sys.h"
 #include "zero_ctl.h"
@@ -423,7 +424,15 @@ void bootProbe(const std::string& kbd) {
 }
 void bootAfterBegin() {
   const ZeroGpsStatus g = zeroGpsStatus();
-  bootAdd(g.port ? 0 : 1, g.port ? "gps: " + g.path : "gps: not reading (port busy or absent)");
+  bootAdd(g.source.empty() ? 1 : 0, "gps: " + zeroGpsSourceText(g));
+  const ZeroHw h = zeroHw();
+  if (h.valid) {
+    char b[160];
+    snprintf(b, sizeof b, "rf: wifi %s, bt %s", !h.wifi.present ? "none" : h.wifi.blocked ? "off" : h.wifi.connected ? h.wifi.ssid.c_str() : "on",
+             !h.bt.present ? "none" : (h.bt.blocked || !h.bt.powered) ? "off" : "on");
+    bootAdd(0, b);
+    for (const ZeroUsbDevice& u : h.usb) bootAdd(0, "usb: " + u.id + " " + u.name);
+  }
   bootAdd(3, "mesh: linking companion ...");
 }
 void bootTick() {
@@ -475,8 +484,27 @@ void hudDraw() {
   snprintf(b, sizeof b, "%d%% %.2fV %+dmA%s", bat.soc, bat.mv / 1000.0, bat.ma, bat.charging ? " chg" : bat.full ? " full" : "");
   row("batt", b, bat.soc < 15 ? C_RED : C_TEXT);
   if (g.fix) snprintf(b, sizeof b, "%.5f,%.5f %dsat", g.lat, g.lon, g.sats);
-  else snprintf(b, sizeof b, "%s", g.nmea ? "searching sky..." : g.port ? "no nmea" : "off");
+  else if (g.nmea) snprintf(b, sizeof b, "searching sky... %s", g.source == "gpsd" ? "(gpsd)" : "");
+  else snprintf(b, sizeof b, "%s", zeroGpsSourceText(g).c_str());
   row("gps", b, g.fix ? C_TEXT : C_AMBER);
+  const ZeroHw hw = zeroHw();
+  {
+    std::string rf = "wifi ";
+    if (!hw.wifi.present) rf += "none";
+    else if (hw.wifi.blocked) rf += hw.wifi.hard_blocked ? "off (switch)" : "off";
+    else if (hw.wifi.connected) rf += hw.wifi.dbm ? std::to_string(hw.wifi.dbm) + "dBm" : "up";
+    else rf += "on";
+    rf += "  bt ";
+    if (!hw.bt.present) rf += "none";
+    else if (hw.bt.blocked || !hw.bt.powered) rf += "off";
+    else rf += hw.bt.connected.empty() ? "on" : std::to_string(hw.bt.connected.size()) + " conn";
+    row("rf", rf, C_TEXT);
+    std::string hs;
+    for (const ZeroSensorReading& r : hw.sensors) hs += (hs.empty() ? "" : " ") + r.text;
+    if (!hw.usb.empty()) hs += (hs.empty() ? "" : "  ") + std::string("usb ") + std::to_string(hw.usb.size());
+    if (hs.empty()) hs = hw.motion.empty() ? "no sensors" : "imu";
+    row("hw", hs, C_TEXT);
+  }
   if (sy.cpu_temp_c > 0) snprintf(b, sizeof b, "%.1fC load %.2f up %s", sy.cpu_temp_c, sy.load1, zeroUptimeText(sy.uptime_s).c_str());
   else snprintf(b, sizeof b, "load %.2f up %s", sy.load1, zeroUptimeText(sy.uptime_s).c_str());
   row("cpu", b, sy.cpu_temp_c > 70 ? C_AMBER : C_TEXT);
@@ -804,6 +832,7 @@ void zeroRestart() {
   if (s_shell_pid > 0) endShell();
   zeroCtlShutdown();
   zeroGpsShutdown();
+  zeroHwShutdown();
   if (s_kbd >= 0) { ioctl(s_kbd, EVIOCGRAB, 0); close(s_kbd); s_kbd = -1; }
   if (s_fb.mem) { munmap(s_fb.mem, s_fb.len); s_fb.mem = nullptr; }
   if (s_fb.fd >= 0) close(s_fb.fd);
@@ -887,6 +916,7 @@ int main(int argc, char** argv) {
 
   const char* bl = getenv("WADA_ZERO_BOOTLOG");
   const bool bootlog = !(bl && !strcmp(bl, "0"));
+  zeroHwBegin();   // before the UI, so its Wi-Fi / Bluetooth / Hardware pages have the state
   if (bootlog) { bootProbe(kbd_path); bootTick(); fbPresent(true); }
   g_wada_link_hook = [](int state, const char* name, const char* via, const char*) {
     s_link_up = state != 0;
@@ -908,6 +938,7 @@ int main(int argc, char** argv) {
   if (s_shell_pid > 0) endShell();
   zeroCtlShutdown();
   zeroGpsShutdown();
+  zeroHwShutdown();
   wadaBoardFlush();
   if (s_kbd >= 0) { ioctl(s_kbd, EVIOCGRAB, 0); close(s_kbd); }
   if (s_fb.mem) memset(s_fb.mem, 0, s_fb.len);
