@@ -1,0 +1,1 @@
+{"id":"chanstats","name":"Chan Stats","ver":"1.0","desc":"Messages per channel over the last 5, 15 or 60 minutes, and who sent them. Counts only; no message text is kept.","icon":"message","requires":"sdk_ext"}

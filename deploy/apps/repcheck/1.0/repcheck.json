@@ -1,0 +1,1 @@
+{"id":"repcheck","name":"Rep Check","ver":"1.0","desc":"Traces a set of repeaters one by one on Start: round trip, signal both ways, hops. Transmits one trace each.","icon":"radio","requires":"sdk_ext"}

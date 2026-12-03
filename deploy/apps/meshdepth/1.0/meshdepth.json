@@ -1,0 +1,1 @@
+{"id":"meshdepth","name":"Mesh Depth","ver":"1.0","desc":"How many hops away each advertising node is: fewest and most hops per node, and nodes per distance as bars.","icon":"chart"}

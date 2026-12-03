@@ -1,0 +1,1 @@
+{"id":"msgpaths","name":"Msg Paths","ver":"1.0","desc":"The repeater routes channel messages take to reach you, per sender, with counts. No message text is kept.","icon":"message","requires":"sdk_ext"}

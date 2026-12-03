@@ -1,0 +1,515 @@
+-- Packet Log (Lua): the frames this radio receives, one row each.
+--
+-- RF Monitor shows totals and a chart; this is the per-frame view. Every frame
+-- that arrives while the app is open becomes a row: its type, who it names (if
+-- the frame carries that), SNR, RSSI, hops and age, newest first. A frame can be
+-- picked for a card with its route, size, margin and the repeaters it came
+-- through. The Filter button narrows the list to one kind of frame.
+--
+-- Receive-only: it never transmits and saves nothing. It shows radio metadata
+-- only, never message content.
+--
+-- The firmware keeps a short log of its own, which fills the list at opening;
+-- after that the app keeps the last MAXF frames itself.
+--
+-- Names come from the contacts, read 100 at a time after opening. An advert
+-- carries its sender's key, so it shows that contact's name. An addressed frame
+-- carries one byte of each key: a name is shown only when exactly one contact
+-- (or this radio) has that byte, the byte itself otherwise. On the card, a
+-- repeater in the path is named when exactly one repeater or room matches its
+-- hash. Frames of other kinds carry nothing that says who sent them.
+--
+-- Input: the app has no on_input. Everything that can be picked is one of the
+-- firmware's own cursor stops (buttons, and row labels made pickable with
+-- on_press), so every board drives it the way it drives the rest of the
+-- interface, with nothing here that depends on which board it is.
+local ui, sys, mesh, timer = wada.ui, wada.sys, wada.mesh, wada.timer
+local tr = sys.tr or function(x) return x end
+local C = ui.colors
+local WARN = C.warn or 0xE8A33D
+local app = {}
+
+local MAXF = 250                       -- frames kept
+local PAGE = 100                       -- contacts read per step
+local MAXK = 500                       -- advert keys remembered for naming
+local RESCAN_MS = 60000                -- shortest gap between two passes over the contacts
+local REP  = mesh.NODE_REPEATER or 2
+local ROOM = mesh.NODE_ROOM or 3
+-- The SNR each spreading factor can still decode (Semtech SX126x datasheet).
+local SF_LIMIT = { [5]=-2.5, [6]=-5, [7]=-7.5, [8]=-10, [9]=-12.5, [10]=-15, [11]=-17.5, [12]=-20 }
+-- MeshCore payload types
+local TN = { [0]="REQ", [1]="RSP", [2]="TXT", [3]="ACK", [4]="ADV", [5]="GRP", [6]="DAT", [7]="ANO",
+             [8]="PTH", [9]="TRC", [10]="MPT", [11]="CTL", [15]="RAW" }
+local TLONG = { [0]=tr("Request"), [1]=tr("Response"), [2]=tr("Text message"), [3]=tr("Ack"),
+                [4]=tr("Advert"), [5]=tr("Channel text"), [6]=tr("Channel data"),
+                [7]=tr("Anonymous request"), [8]=tr("Path"), [9]=tr("Trace"), [10]=tr("Multipart"),
+                [11]=tr("Control"), [15]=tr("Raw") }
+local ROUTE = { [0]=tr("Flood, region code"), [1]=tr("Flood"), [2]=tr("Direct"), [3]=tr("Direct, region code") }
+-- The Filter button steps through these; a type not named here is "Other".
+local FILTERS = { tr("All"), "TXT", "GRP", "ADV", "ACK", "PTH", tr("Other") }
+local CLASS = { [2]=2, [5]=3, [6]=3, [4]=4, [3]=5, [8]=6 }
+local OTHER = 7
+
+-- A frame is kept as a short array, which costs about half the memory of a
+-- table with named fields.
+local T, TY, RS, SN, HO, RL, WHO, PA = 1, 2, 3, 4, 5, 6, 7, 8
+
+local text_w = ui.text_w or function(s, size) return #s * ui.text_h(size) // 2 end
+
+local W, H, M, G, PAD, BH, LH12, LH16
+local X0, CW                           -- the content column, capped on wide screens
+local mode = "main"
+local buf, top = {}, 0                 -- ring of frames; top counts every frame recorded
+local hold                             -- the newest frame shown while a later page is open
+local filter = 1
+local rows, rows_n, row_y0, row_h = {}, 1, 0, 0
+local shown = {}                       -- the frame drawn on each row
+local page = 0
+local col = {}
+local sum_l, sum_w, empty_l
+local limit                            -- SNR floor of the current spreading factor
+local det, d_age
+local build_main, build_detail
+local closed = false
+local who = {}                         -- key byte (2 hex) -> { n = contacts with it, first name }
+local byfirst = {}                     -- first hash byte -> { pubkey, name, ... } of repeaters and rooms
+local seen, advname, nseen = {}, {}, 0 -- advert keys heard; the names found for them
+local c_off, first_pass = 0, true      -- the contacts pass under way
+local scanning, unnamed, scan_end = false, false, 0
+
+local function fmt_ago(ms)
+  local s = ms // 1000
+  if s < 0 then s = 0 end
+  if s < 60 then return s .. "s" end
+  if s < 3600 then return (s // 60) .. "m" end
+  if s < 86400 then return (s // 3600) .. "h" end
+  return (s // 86400) .. "d"
+end
+
+local function grade(m)
+  if m >= 10 then return C.good end
+  if m >= 5 then return WARN end
+  return C.bad
+end
+
+-- Shorten s to fit w pixels, cutting on a UTF-8 character boundary. A label with
+-- a width wraps instead of clipping, so single lines clip their own text.
+local function fit(s, w, size)
+  if text_w(s, size) <= w then return s end
+  local n = #s
+  while n > 1 do
+    n = n - 1
+    while n > 1 and ((s:byte(n + 1) or 0) & 0xC0) == 0x80 do n = n - 1 end
+    local t = s:sub(1, n) .. ".."
+    if text_w(t, size) <= w then return t end
+  end
+  return s:sub(1, 1)
+end
+
+local function type_name(ty) return TN[ty] or ("T" .. tostring(ty)) end
+
+-- ---- names -----------------------------------------------------------------
+local function add_byte(pk, name)
+  local b = pk:sub(1, 2)
+  local l = who[b]
+  if not l then l = { n = 0 }; who[b] = l end
+  l.n = l.n + 1
+  if l.n == 1 then l[1] = name end
+end
+
+-- One pass over the contacts, 100 per step. The first pass files every contact
+-- by its first key byte, and the repeaters and rooms for hop names. Every pass
+-- names the advert keys heard so far; a key first heard after a pass is named
+-- by the next one.
+local function scan()
+  if closed then return end
+  local ok, cl = pcall(mesh.contacts, c_off, PAGE)
+  local got = (ok and type(cl) == "table") and #cl or 0
+  for i = 1, got do
+    local c = cl[i]
+    if c.pubkey and c.name then
+      local pk = c.pubkey:lower()
+      if seen[pk] then advname[pk] = c.name end
+      if first_pass then
+        add_byte(pk, c.name)
+        if c.type == REP or c.type == ROOM then
+          local b = pk:sub(1, 2)
+          local l = byfirst[b]
+          if not l then l = {}; byfirst[b] = l end
+          l[#l + 1] = pk; l[#l + 1] = c.name
+        end
+      end
+    end
+  end
+  c_off = c_off + got
+  if got == PAGE then timer.after(150, scan); return end
+  scanning, first_pass, c_off = false, false, 0
+  scan_end = sys.millis()
+end
+
+local function start_scan()
+  if scanning or closed then return end
+  scanning, unnamed, c_off = true, false, 0
+  scan()
+end
+
+-- A key byte as a row shows it: the name when only one node has it. Not while
+-- the contacts are still being read: a byte that looks like one node's so far
+-- may turn out to be shared.
+local function side(b)
+  local l = who[b]
+  if not first_pass and l and l.n == 1 then return l[1] end
+  return b
+end
+
+-- The same byte for the card: the byte, then whose it is.
+local function side_long(b)
+  if first_pass then return b end
+  local l = who[b]
+  if not l then return b .. " " .. tr("(not a contact)") end
+  if l.n == 1 then return b .. " " .. l[1] end
+  return b .. " " .. string.format(tr("(%d contacts)"), l.n)
+end
+
+-- A hop hash with the repeater's name when exactly one repeater or room matches.
+local function hop_text(h)
+  local l = byfirst[h:sub(1, 2)]
+  local n, name = 0, nil
+  if l then
+    for i = 1, #l, 2 do
+      if l[i]:sub(1, #h) == h then
+        n = n + 1
+        if n == 1 then name = l[i + 1] end
+      end
+    end
+  end
+  if n == 1 then return h .. " " .. name end
+  if n > 1 then return h .. " " .. string.format(tr("(%d known)"), n) end
+  return h
+end
+
+-- ---- the log ---------------------------------------------------------------
+-- One received frame, heard at time t.
+local function record(p, t)
+  local who = p.pubkey
+  if who then
+    who = who:lower()
+    if not seen[who] then
+      if nseen >= MAXK then            -- start over with the keys still in the log
+        seen, advname, nseen = {}, {}, 0
+        for _, f in pairs(buf) do
+          if f[2] == 4 and f[7] and not seen[f[7]] then seen[f[7]] = true; nseen = nseen + 1 end
+        end
+      end
+      seen[who] = true
+      nseen = nseen + 1
+      unnamed = true
+    end
+  elseif p.src and p.dst then who = p.src:lower() .. ">" .. p.dst:lower() end
+  local path = false
+  local pt = p.path
+  if pt and #pt > 0 then
+    path = table.concat(pt, " ")
+    -- a very long path is cut short by the firmware; the last hop is still known
+    if p.last_hop and pt[#pt] ~= p.last_hop then path = path .. " .. " .. p.last_hop end
+  end
+  top = top + 1
+  buf[(top - 1) % MAXF + 1] = { t, p.type or -1, p.rssi or 0, p.snr or 0, p.hops or 0,
+                                (p.route or 9) * 1000 + (p.len or 0), who or false, path }
+end
+
+local function row_title(f)
+  local s = type_name(f[TY])
+  local w = f[WHO]
+  if not w then return s end
+  if f[TY] == 4 then return s .. " " .. (advname[w] or w) end
+  return s .. " " .. side(w:sub(1, 2)) .. ">" .. side(w:sub(4, 5))
+end
+
+-- ---- main screen -----------------------------------------------------------
+-- The log is drawn a page at a time: as many rows as fit, with buttons to turn
+-- the page. Nothing scrolls, so the layout is the same on every screen.
+local function make_row(i)
+  local ry = row_y0 + (i - 1) * row_h + G
+  local row = {}
+  -- The name label spans the whole row and is the row's cursor stop and tap
+  -- target; the figures are drawn over its empty right-hand part.
+  row.name = ui.label("", col.x_name, ry, 12, C.text); row.name:width(CW - 2 * PAD)
+  if row.name.on_press then
+    row.name:on_press(function(kind)
+      if kind ~= "long" then build_detail(shown[i]) end
+    end)
+  end
+  row.snr = ui.label("", col.x_snr, ry, 12, C.text); row.snr:width(col.w_snr, "right")
+  if col.rssi then
+    row.rssi = ui.label("", col.x_rssi, ry, 12, C.sub); row.rssi:width(col.w_rssi, "right")
+  end
+  row.hops = ui.label("", col.x_hops, ry, 12, C.text); row.hops:width(col.w_hops, "right")
+  row.ago = ui.label("", col.x_ago, ry, 12, C.sub); row.ago:width(col.w_ago, "right")
+  rows[i] = row
+  return row
+end
+
+local function paint()
+  if mode ~= "main" then return end
+  local oldest = math.max(1, top - MAXF + 1)
+  local vtop = hold or top
+  local first = page * rows_n
+  local n = 0
+  for i = 1, rows_n do shown[i] = nil end
+  for s = vtop, oldest, -1 do
+    local f = buf[(s - 1) % MAXF + 1]
+    if filter == 1 or (CLASS[f[TY]] or OTHER) == filter then
+      n = n + 1
+      if n > first and n <= first + rows_n then shown[n - first] = f end
+    end
+  end
+  local pages = math.max(1, (n + rows_n - 1) // rows_n)
+  if page > pages - 1 then               -- the page emptied (old frames left the log)
+    page = pages - 1
+    if page == 0 then hold = nil end
+    return paint()
+  end
+
+  local kept = top - oldest + 1
+  if top == 0 then kept = 0 end
+  local s
+  if filter == 1 then s = string.format(tr("%d frames"), n)
+  else s = string.format(tr("%s: %d of %d"), FILTERS[filter], n, kept) end
+  if pages > 1 then s = string.format("%d/%d  %s", page + 1, pages, s) end
+  if hold and top > hold then s = s .. string.format(tr("  +%d new"), top - hold) end
+  sum_l:set(fit(s, sum_w, 12))
+
+  local now = sys.millis()
+  for i = 1, rows_n do
+    local f = shown[i]
+    local row = rows[i]
+    if f and not row then row = make_row(i) end
+    if row then
+      if f then
+        row.name:set(fit(row_title(f), col.w_name, 12))
+        row.snr:set(string.format("%.1f", f[SN]))
+        row.snr:color(limit and grade(f[SN] - limit) or C.text)
+        if row.rssi then row.rssi:set(tostring(f[RS])) end
+        row.hops:set(tostring(f[HO]))
+        row.ago:set(fmt_ago(now - f[T]))
+      else
+        row.name:set(""); row.snr:set(""); row.hops:set(""); row.ago:set("")
+        if row.rssi then row.rssi:set("") end
+      end
+    end
+  end
+  if n > 0 then empty_l:set("")
+  elseif kept > 0 then empty_l:set(tr("No frame of this kind in the log."))
+  else empty_l:set(tr("Listening. Frames appear as they arrive.")) end
+end
+
+local function next_filter()
+  filter = filter % #FILTERS + 1
+  page, hold = 0, nil
+  paint()
+end
+
+-- Page 1 follows the radio. A later page stays on the frames it was opened
+-- on, so rows do not move while they are being read; new frames are counted in
+-- the summary and show on returning to page 1.
+local function turn(d)
+  local p = page + d
+  if p <= 0 then
+    page, hold = 0, nil
+  else
+    if not hold then hold = top end
+    page = p
+  end
+  paint()
+end
+
+build_main = function()
+  mode, det, d_age = "main", nil, nil
+  if ui.clear then ui.clear() end
+  rows, shown = {}, {}
+  local y = M
+
+  -- top line: the summary, then Filter and the two page buttons
+  local names = { tr("Filter"), "<", ">" }
+  local acts = { next_filter, function() turn(-1) end, function() turn(1) end }
+  local bws, total = {}, 0
+  for i, t in ipairs(names) do
+    bws[i] = math.max(BH, text_w(t, 16) + 2 * PAD)   -- at least square, for a finger
+    total = total + bws[i] + G
+  end
+  sum_w = CW - total - 2 * PAD
+  sum_l = ui.label("", X0 + PAD, y + (BH - LH12) // 2, 12, C.text)
+  local bx = X0 + CW - total + G
+  for i, t in ipairs(names) do
+    ui.button(t, bx, y, bws[i], BH, acts[i])
+    bx = bx + bws[i] + G
+  end
+  y = y + BH + G
+
+  -- columns, right to left: ago, hops, RSSI (when there is room), SNR; the frame takes the rest
+  col = {}
+  col.w_ago  = math.max(text_w("59m", 12), text_w(tr("Ago"), 12)) + G
+  col.w_hops = math.max(text_w("63", 12), text_w(tr("Hops"), 12)) + PAD
+  col.w_rssi = math.max(text_w("-120", 12), text_w(tr("RSSI"), 12)) + PAD
+  col.w_snr  = math.max(text_w("-12.5", 12), text_w(tr("SNR"), 12)) + PAD
+  col.rssi = CW >= text_w("0", 12) * 44
+  col.x_ago = X0 + CW - PAD - col.w_ago
+  col.x_hops = col.x_ago - col.w_hops
+  col.x_rssi = col.rssi and (col.x_hops - col.w_rssi) or col.x_hops
+  col.x_snr = col.x_rssi - col.w_snr
+  col.x_name = X0 + PAD
+  col.w_name = col.x_snr - col.x_name - G
+
+  local function hd(s, x, w)
+    local l = ui.label(s, x, y, 12, C.sub)
+    l:width(w, "right")
+  end
+  ui.label(fit(tr("Frame"), col.w_name, 12), col.x_name, y, 12, C.sub)
+  hd(tr("SNR"), col.x_snr, col.w_snr)
+  if col.rssi then hd(tr("RSSI"), col.x_rssi, col.w_rssi) end
+  hd(tr("Hops"), col.x_hops, col.w_hops)
+  hd(tr("Ago"), col.x_ago, col.w_ago)
+  y = y + LH12 + G
+
+  row_h = LH12 + 2 * G
+  rows_n = math.max(1, math.min(16, (H - y - M - 2 * G) // row_h))
+  if ui.panel then ui.panel(X0, y, CW, rows_n * row_h + 2 * G, C.panel, G) end
+  row_y0 = y + G
+  empty_l = ui.label("", X0 + PAD, row_y0 + G, 12, C.sub); empty_l:width(CW - 2 * PAD, "center")
+  paint()
+end
+
+-- ---- detail card -----------------------------------------------------------
+local function paint_detail()
+  if mode ~= "detail" or not det or not d_age then return end
+  d_age:set(string.format(tr("%s ago"), fmt_ago(sys.millis() - det[T])))
+end
+
+build_detail = function(f)
+  if not f or not ui.clear then return end   -- older firmware cannot swap screens
+  mode, det = "detail", f
+  ui.clear()
+  local y = M
+  local back = tr("Back")
+  local bw = math.min(text_w(back, 12) + 3 * PAD, CW // 2)
+  ui.label(fit(row_title(f), CW - bw - 3 * PAD, 16), X0 + PAD, y + (BH - LH16) // 2, 16, C.accent, true)
+  ui.button(back, X0 + CW - bw, y, bw, BH, build_main)
+  y = y + math.max(BH, LH16) + G
+
+  local ty, route, len = f[TY], f[RL] // 1000, f[RL] % 1000
+  local who_key, who_val = tr("From > to"), f[WHO] or "--"
+  if ty == 4 then
+    who_key = tr("Key")
+    if f[WHO] and advname[f[WHO]] then who_val = f[WHO] .. " " .. advname[f[WHO]] end
+  end
+  local margin, mcol = "--", C.sub
+  if limit then
+    local m = f[SN] - limit
+    margin, mcol = string.format("%.1f dB", m), grade(m)
+  end
+  local lines = {
+    { tr("Type"), string.format("%s (%d)", TLONG[ty] or "?", ty) },
+    { tr("Route"), ROUTE[route] or "?" },
+    { tr("Hops"), f[HO] == 0 and tr("0, heard directly") or tostring(f[HO]) },
+    { tr("SNR"), string.format("%.1f dB", f[SN]) },
+    { tr("RSSI"), f[RS] .. " dBm" },
+    { tr("Margin"), margin, mcol },
+    { tr("Size"), string.format(tr("%d bytes"), len) },
+    { who_key, who_val },
+    { tr("Heard"), "" },
+  }
+  local step = LH12 + G
+  -- one column of readings, or two when they would not fit a short, wide screen
+  local cols = 1
+  if y + #lines * step > H - M and CW >= text_w("0", 12) * 40 then cols = 2 end
+  local per = (#lines + cols - 1) // cols
+  local cw = (CW - 2 * PAD) // cols
+  local kw = 0
+  for _, l in ipairs(lines) do
+    local w = text_w(l[1], 12)
+    if w > kw then kw = w end
+  end
+  kw = math.min(kw, cw * 3 // 5) + PAD
+  for i, l in ipairs(lines) do
+    local cx = X0 + PAD + ((i - 1) // per) * cw
+    local cy = y + ((i - 1) % per) * step
+    ui.label(fit(l[1], kw - PAD, 12), cx, cy, 12, C.sub)
+    local v = ui.label(fit(l[2], cw - kw, 12), cx + kw, cy, 12, l[3] or C.text)
+    if i == #lines then d_age = v end
+  end
+  y = y + per * step + G
+
+  local note
+  if f[PA] then
+    local hops = {}
+    for h in f[PA]:gmatch("%S+") do
+      hops[#hops + 1] = (h == ".." or first_pass) and h or hop_text(h)
+    end
+    note = string.format(tr("Path: %s"), table.concat(hops, ", "))
+  elseif route == 0 or route == 1 then
+    note = tr("Path: none, the sender was heard directly.")
+  elseif f[WHO] and ty ~= 4 then
+    note = string.format(tr("From %s, to %s. One byte of each key; several nodes can share one."),
+                         side_long(f[WHO]:sub(1, 2)), side_long(f[WHO]:sub(4, 5)))
+  end
+  if note then
+    local nw = CW - 2 * PAD
+    local room = (H - M - y) // LH12
+    if room >= 1 then
+      local nl = ui.text_lines and ui.text_lines(note, nw, 12) or 2
+      if nl > room then note = fit(note, nw, 12) end   -- no room to wrap: one clipped line
+      local l = ui.label(note, X0 + PAD, y, 12, C.sub); l:width(nw)
+    end
+  end
+  paint_detail()
+end
+
+-- ---- callbacks -------------------------------------------------------------
+function app.on_open(w, h)
+  W, H = w, h
+  LH12, LH16 = ui.text_h(12), ui.text_h(16)
+  M = math.max(1, math.min(w, h) // 50)
+  G = math.max(1, LH12 // 4)
+  PAD = 2 * G
+  BH = LH12 + 2 * PAD                              -- button height
+  CW = math.min(W - 2 * M, text_w("0", 12) * 60)   -- cap the column on wide screens
+  X0 = (W - CW) // 2
+  local caps = sys.caps and sys.caps() or {}
+  local st = mesh.stats()
+  limit = st and SF_LIMIT[st.sf]
+  -- the frames from before the app opened, oldest first
+  local now = sys.millis()
+  local ok, log = pcall(mesh.rx_log)
+  if ok and type(log) == "table" then
+    for i = #log, 1, -1 do
+      local p = log[i]
+      record(p, now - (p.ago_ms or 0))
+    end
+  end
+  local okme, me = pcall(mesh.self)
+  if okme and type(me) == "table" and me.pubkey then
+    add_byte(me.pubkey:lower(), me.name or tr("this radio"))
+  end
+  build_main()
+  start_scan()
+  -- e-paper redraws are slow and visible: refresh less often there
+  timer.every(caps.epaper and 5000 or 1000)
+end
+
+function app.on_packet(p)
+  record(p, sys.millis())
+end
+
+function app.on_tick(dt)
+  local st = mesh.stats()
+  limit = st and SF_LIMIT[st.sf]
+  if unnamed and not scanning and sys.millis() - scan_end >= RESCAN_MS then start_scan() end
+  if mode == "detail" then paint_detail() else paint() end
+end
+
+function app.on_close()
+  closed = true
+end
+
+return app

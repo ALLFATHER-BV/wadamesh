@@ -1,0 +1,1 @@
+{"id":"hopcounts","name":"Hop Counts","ver":"1.0","desc":"How many repeaters flooded frames came through, as bars over the last 5, 15 or 60 minutes, with the average.","icon":"chart"}
