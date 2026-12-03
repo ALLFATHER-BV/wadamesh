@@ -21118,10 +21118,13 @@ static void navPosPickCb(lv_event_t* e) {
 }
 #endif
 
+static void displayBrightnessRow(lv_obj_t* card);   // defined with the Control Center brightness
+
 static void buildDisplayPage() {
-  // The screen: how long it stays lit.
+  // The screen: how bright it is and how long it stays lit.
   {
     lv_obj_t* c = setCard("Screen");
+    displayBrightnessRow(c);
     const uint8_t timeout_index = touchPrefsScreenTimeoutIndex(g_lv.task ? g_lv.task->getScreenTimeoutSecs() : 30);
     g_set_modal.screen_to_slider = setSliderRow(c, "Screen timeout", "", 0, TOUCH_SCREEN_TIMEOUT_COUNT - 1,
                                                 timeout_index, screenTimeoutSliderChangedCb,
@@ -62503,7 +62506,24 @@ static void ccBrightnessCb(lv_event_t* e) {
 static void ccBrightnessReleaseCb(lv_event_t* e) {
   touchPrefsSetBrightness((uint8_t)lv_slider_get_value(lv_event_get_target(e)));  // persist
 }
+// Settings > Display > Screen: the Control Center's brightness, where people look for it (#941).
+static lv_obj_t* s_disp_bright_value = nullptr;
+static void dispBrightnessChangedCb(lv_event_t* e) {
+  ccBrightnessCb(e);
+  if (s_disp_bright_value && lv_obj_is_valid(s_disp_bright_value))
+    lv_label_set_text_fmt(s_disp_bright_value, "%d%%", (int)s_brightness_pct);
+}
 #endif
+static void displayBrightnessRow(lv_obj_t* card) {
+#if defined(HAS_CC_BRIGHTNESS)
+  char v[8];
+  snprintf(v, sizeof v, "%d%%", (int)s_brightness_pct);
+  setSliderRow(card, "Brightness", v, 5, 100, s_brightness_pct, dispBrightnessChangedCb, ccBrightnessReleaseCb,
+               nullptr, nullptr, &s_disp_bright_value);
+#else
+  (void)card;
+#endif
+}
 #if defined(HAS_CC_KBD_BACKLIGHT)
 static void ccKbdBlCb(lv_event_t* e) {
   applyKbdBacklight((uint8_t)lv_slider_get_value(lv_event_get_target(e)));
