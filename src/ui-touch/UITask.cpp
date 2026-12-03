@@ -43157,6 +43157,10 @@ static bool s_map_show_contacts  = true;
 static bool s_map_tile_debug     = false;  // developer: tile-pipeline diagnostic overlay on the zoom line (off by default)
 static bool s_map_direct_only    = false;  // when true, only 0-hop (directly-heard) contacts appear
 static bool s_map_fav_only       = false;  // when true, only favourite contacts appear (saved as "map_fav")
+// Contact names beside the dots once zoomed in (#934): without a touchscreen a bare dot
+// can't be tapped to see who it is. Saved as "map_names" (absent = on).
+static bool s_map_marker_names   = true;
+constexpr uint8_t k_map_names_min_zoom = 15;
 
 // Apply the coords/tile-line visibility flags to the two corner labels. Safe to
 // call before the labels exist (null-guarded); invoked at map build + on toggle.
@@ -43687,6 +43691,32 @@ static void renderMapMarkers() {
     // pan handler instead of being swallowed by the marker.
     lv_obj_clear_flag(m.obj, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(m.obj, LV_OBJ_FLAG_SCROLLABLE);
+    // Name chip beside the dot (#934). A child of the marker, so it goes with it, and
+    // not clickable, so the canvas tap scan is unchanged. Flips left near the right edge.
+    if (s_map_marker_names && s_map_zoom >= k_map_names_min_zoom) {
+      const char* nm = contactShownName(c.id.pub_key, c.name);
+      if (nm[0]) {
+        lv_obj_add_flag(m.obj, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+        lv_obj_t* lbl = lv_label_create(m.obj);
+        lv_label_set_text(lbl, nm);
+        lv_obj_set_style_text_font(lbl, &g_font_12, LV_PART_MAIN);
+        lv_point_t tsz;
+        lv_txt_get_size(&tsz, nm, &g_font_12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (tsz.x > 104) {   // a long name: one line, cut with "..."
+          lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
+          lv_obj_set_size(lbl, 110, tsz.y + 2);
+        }
+        lv_obj_set_style_text_color(lbl, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(lbl, lv_color_hex(0x101418), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(lbl, LV_OPA_70, LV_PART_MAIN);
+        lv_obj_set_style_radius(lbl, 3, LV_PART_MAIN);
+        lv_obj_set_style_pad_hor(lbl, 3, LV_PART_MAIN);
+        lv_obj_set_style_pad_ver(lbl, 1, LV_PART_MAIN);
+        lv_obj_clear_flag(lbl, LV_OBJ_FLAG_CLICKABLE);
+        if (sx > k_map_canvas_w * 2 / 3) lv_obj_align(lbl, LV_ALIGN_RIGHT_MID, -14, 0);
+        else                             lv_obj_align(lbl, LV_ALIGN_LEFT_MID, 14, 0);
+      }
+    }
     ++slot;
   }
   s_map_markers_drawn = slot - 1;   // slot 0 is self
@@ -44170,6 +44200,15 @@ static void mapOptFavOnlyCb(lv_event_t* e) {
 #if defined(ESP32)
   const uint8_t v = s_map_fav_only ? 1 : 0;
   touchPrefsSetBlob("map_fav", &v, 1);
+#endif
+  renderMapMarkers();
+}
+static void mapOptNamesCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  s_map_marker_names = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+#if defined(ESP32)
+  const uint8_t v = s_map_marker_names ? 1 : 0;
+  touchPrefsSetBlob("map_names", &v, 1);
 #endif
   renderMapMarkers();
 }
@@ -44699,6 +44738,7 @@ static void openMapOptionControls(MapOptionsView view) {
       { "Show coordinates",    s_map_show_coords,   mapOptCoordsCb     },
       { "Show tile z/x/y",     s_map_show_tilexyz,  mapOptTileXYZCb    },
       { "Show contacts",       s_map_show_contacts, mapOptContactsCb   },
+      { "Names at zoom 15+",   s_map_marker_names,  mapOptNamesCb      },
       { "Direct (0-hop) only", s_map_direct_only,   mapOptDirectOnlyCb },
       { "Favorites only",      s_map_fav_only,      mapOptFavOnlyCb    },
 #if CAP_TRACKS
@@ -83983,6 +84023,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   s_map_tile_debug    = touchPrefsGetMapTileDebug();      // developer: tile-pipeline diagnostic overlay
   s_map_show_contacts = touchPrefsGetMapShowContacts();
   { uint8_t v = 0; s_map_fav_only = touchPrefsGetBlob("map_fav", &v, 1) == 1 && v; }   // map options: Favorites only
+  { uint8_t v = 1; s_map_marker_names = touchPrefsGetBlob("map_names", &v, 1) != 1 || v; }   // map options: Names at zoom 15+
 #if CAP_MAP_PMTILES
   { uint8_t v = 0; s_map_zoom_fit = touchPrefsGetBlob("map_zfit", &v, 1) == 1 && v; }  // map options: map zoom levels only
 #endif
