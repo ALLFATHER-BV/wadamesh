@@ -2837,3 +2837,8 @@ s	s
 this radio	este rádio
 waiting for the answer	aguardando resposta
 yes	sim
+Capped at this frequency's limit when sent.	Limitada ao máximo desta frequência ao enviar.
+Expansion module	Módulo de expansão
+Sent at %d dBm: the limit at this frequency	Enviado a %d dBm: o limite nesta frequência
+TX dBm is the power at the antenna: the radio chip plus %d dB from the amplifier.	TX dBm é a potência na antena: o chip de rádio mais %d dB do amplificador.
+The two look the same. Pick Pager 1W for the 1 W module: its amplifier adds about 8 dB, and TX dBm then shows the power at the antenna.	Os dois parecem iguais. Escolha Pager 1W para o módulo de 1 W: o amplificador dele adiciona cerca de 8 dB, e o TX dBm passa a mostrar a potência na antena.

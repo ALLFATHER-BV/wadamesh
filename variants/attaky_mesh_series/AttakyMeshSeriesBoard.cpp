@@ -2,6 +2,7 @@
 
 #include "AttakyMeshSeriesBoard.h"
 #include "AttakySharedI2C.h"
+#include "AttakyPager.h"
 #include <SPI.h>
 #include <Wire.h>
 
@@ -21,6 +22,8 @@ void AttakyMeshSeriesBoard::begin() {
       }
 
       rtc_gpio_hold_dis((gpio_num_t)P_LORA_NSS);
+      // Pager RXEN, held HIGH through sleep below. Releasing an unheld pin (Junior) is a no-op.
+      rtc_gpio_hold_dis((gpio_num_t)ATTAKY_PAGER_RXEN_PIN);
       rtc_gpio_deinit((gpio_num_t)P_LORA_DIO_1);
     }
 
@@ -43,6 +46,12 @@ void AttakyMeshSeriesBoard::begin() {
     rtc_gpio_pulldown_en((gpio_num_t)P_LORA_DIO_1);
 
     rtc_gpio_hold_en((gpio_num_t)P_LORA_NSS);
+
+    // The radio keeps listening for the DIO1 wake, so a Pager's RF switch must stay on RX.
+    if (attakyPagerDetected()) {
+      digitalWrite(ATTAKY_PAGER_RXEN_PIN, HIGH);
+      rtc_gpio_hold_en((gpio_num_t)ATTAKY_PAGER_RXEN_PIN);
+    }
 
     if (pin_wake_btn < 0) {
       esp_sleep_enable_ext1_wakeup( (1L << P_LORA_DIO_1), ESP_EXT1_WAKEUP_ANY_HIGH);

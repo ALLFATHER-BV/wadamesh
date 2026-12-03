@@ -2849,3 +2849,8 @@ s	s
 this radio	toto rádio
 waiting for the answer	čekám na odpověď
 yes	ano
+Capped at this frequency's limit when sent.	Při odeslání omezeno na limit této frekvence.
+Expansion module	Rozšiřující modul
+Sent at %d dBm: the limit at this frequency	Odesláno s %d dBm: limit této frekvence
+TX dBm is the power at the antenna: the radio chip plus %d dB from the amplifier.	TX dBm je výkon na anténě: rádiový čip plus %d dB ze zesilovače.
+The two look the same. Pick Pager 1W for the 1 W module: its amplifier adds about 8 dB, and TX dBm then shows the power at the antenna.	Oba vypadají stejně. Pro 1W modul zvolte Pager 1W: jeho zesilovač přidá asi 8 dB a TX dBm pak ukazuje výkon na anténě.

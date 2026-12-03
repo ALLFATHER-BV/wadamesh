@@ -2835,3 +2835,8 @@ s	s
 this radio	това радио
 waiting for the answer	чакам отговора
 yes	да
+Capped at this frequency's limit when sent.	Ограничава се до лимита за тази честота при изпращане.
+Expansion module	Разширителен модул
+Sent at %d dBm: the limit at this frequency	Изпратено с %d dBm: лимитът за тази честота
+TX dBm is the power at the antenna: the radio chip plus %d dB from the amplifier.	TX dBm е мощността на антената: радиочипът плюс %d dB от усилвателя.
+The two look the same. Pick Pager 1W for the 1 W module: its amplifier adds about 8 dB, and TX dBm then shows the power at the antenna.	Двата изглеждат еднакво. Изберете Pager 1W за 1 W модула: усилвателят му добавя около 8 dB и тогава TX dBm показва мощността на антената.

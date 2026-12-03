@@ -22,7 +22,7 @@ USB) and the [GitHub releases](https://github.com/ALLFATHER-BV/wadamesh/releases
 | Heltec V4-R8 + Expansion Kit V2 | ESP32-S3 (8 MB octal PSRAM), SX1262 | 2.4" touch (CHSC6x) | Web flasher | Beta (new in beta_45) | As the V4 plus microSD and the Expansion Kit sensors; buzzer supported |
 | LilyGo T-Display P4 | ESP32-P4 + ESP32-C6, SX1262 or LR2021 | AMOLED or TFT-LCD, touch | Web flasher | Beta (new in beta_45) | Four panel/radio builds; AMOLED + SX1262 hardware-tested, the other combinations need validation |
 | Elecrow CrowPanel Advanced 10.1 | ESP32-P4 + ESP32-C6, external SX1262 | 10.1" EK79007 MIPI-DSI 1024x600 touch (GT911) | Web flasher (beta) | Experimental (new in beta_97), not yet tested on hardware | One image per board revision (V1.0, V1.1, V1.2); SX1262 in the wireless slot; no battery reading, sound or GPS |
-| Attaky Mesh Series | ESP32-S3, SX1262 | Touch display + front D-pad | Web flasher | Beta (new in beta_47) | Community port by attakygit (#158/#169); detachable keyboard supported; the front D-pad + SELECT navigate the UI |
+| Attaky Mesh Series | ESP32-S3, SX1262 | Touch display + front D-pad | Web flasher | Beta (new in beta_47) | Community port by attakygit (#158/#169); detachable keyboard supported; the front D-pad + SELECT navigate the UI; LoRa Junior, Pager and Pager 1W expansions detected at boot (#955) |
 | LilyGo T-Watch S3 | ESP32-S3 (8 MB PSRAM), SX1262 | 1.54" 240x240 ST7789 touch (FT6x36), crown button | Web flasher (beta) | Experimental (new in beta_107) | Community port by Kelfitas (#904); AXP2101 power, crown locks / peeks / unlocks; no GPS on the plain S3 (the S3 Plus GNSS is not wired yet), no SD |
 | M5Stack Cardputer Zero + Cap LoRa-1262 | Raspberry Pi CM0 (Linux), SX1262 via MeshCoreRPI | 1.9" 320x170 ST7789V3, 46-key TCA8418 keyboard; HDMI desktop mode | Release `.deb` (`sudo apt install ./wadamesh_<N>_arm64.deb`, or the CardputerZero app store) or archive `wadamesh-zero.tar.gz` with `install.sh` (or `web/zero/build.sh`) ([guide](CARDPUTER_ZERO.md)); not web-flashable | Experimental (new in beta_107, community port) | Hardware-tested: display, keyboard, radio, GPS, battery gauge, city locator, sound, HDMI desktop mode (in a window). Runs as a native Linux app beside a MeshCore companion |
 
@@ -100,6 +100,23 @@ USB) and the [GitHub releases](https://github.com/ALLFATHER-BV/wadamesh/releases
   tabs left to right, F11 steps the keyboard light through off, low, medium and
   high (the level is kept across reboots), Caps Lock lights its LEDs,
   and Shift, Sym and Alt apply to the next key. Alt+Backspace goes back.
+- **Attaky Mesh Series**: one build serves every LoRa expansion. At boot the
+  radio is started on a crystal (LoRa Junior, Ra-01SH) and, if that fails, on a
+  1.8 V TCXO (LoRa Pager / Pager 1W, EBYTE E22); the serial log says which was
+  found. With a Pager fitted the firmware also drives its RX-enable line
+  (IO15), and enables its microSD slot (CS IO39 on the LoRa SPI bus, for files
+  and maps only: the data store stays on internal flash, since the module can be
+  swapped), passive buzzer (IO40) and vibration motor (AW9523 P14). With the
+  Junior fitted none of those are touched and the Sound and Vibration cards are
+  hidden. The Pager and Pager 1W cannot be told apart, so Radio settings shows
+  an "Expansion module" choice while a Pager is fitted. On Pager 1W, TX dBm in
+  the touch UI is the power at the antenna: the chip's power plus a nominal
+  8 dB from the amplifier (not yet measured on hardware). The stored setting,
+  the companion app and the CLI keep using the chip's power (-9..22 dBm).
+  Whenever an amplifier adds gain, the transmitted power is also capped to the
+  regional limit for the frequency (433.05-434.79 MHz: 10 dBm, 863-870 MHz:
+  14 dBm, 869.4-869.65 MHz: 27 dBm, 902-928 MHz: 30 dBm) without changing the
+  saved value.
 - **RAK WisMesh Tap V2**: newest port, touch-driven. The browser-flash path is
   fresh; if the flasher cannot open the serial port, put the board in download
   mode manually and retry, and please report it.

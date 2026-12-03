@@ -2836,3 +2836,8 @@ s	s
 this radio	acest radio
 waiting for the answer	se așteaptă răspunsul
 yes	da
+Capped at this frequency's limit when sent.	La trimitere se limitează la maximul acestei frecvențe.
+Expansion module	Modul de extensie
+Sent at %d dBm: the limit at this frequency	Trimis la %d dBm: limita pe această frecvență
+TX dBm is the power at the antenna: the radio chip plus %d dB from the amplifier.	TX dBm este puterea la antenă: cipul radio plus %d dB de la amplificator.
+The two look the same. Pick Pager 1W for the 1 W module: its amplifier adds about 8 dB, and TX dBm then shows the power at the antenna.	Cele două arată la fel. Alege Pager 1W pentru modulul de 1 W: amplificatorul lui adaugă circa 8 dB, iar TX dBm arată atunci puterea la antenă.

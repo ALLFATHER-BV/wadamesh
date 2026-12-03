@@ -10,6 +10,11 @@ extern "C" void set_boot_phase(int phase);
 #include <RadioLib.h>
 #include <helpers/radiolib/RadioLibWrappers.h>
 #include <AttakyMeshSeriesBoard.h>
+#include <AttakyPager.h>
+// platformio.ini defines SX126X_DIO3_TCXO_VOLTAGE as this variable, so radio_init()
+// can bring the radio up on the crystal (Junior) or the TCXO (Pager) path. Must be
+// declared before CustomSX1262.h, which reads the macro.
+extern float attaky_radio_tcxo_v;
 #include <helpers/radiolib/CustomSX1262Wrapper.h>
 #include <helpers/AutoDiscoverRTCClock.h>
 #include "../../src/helpers/ClockFloorRTC.h"

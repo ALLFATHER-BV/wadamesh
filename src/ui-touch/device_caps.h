@@ -273,7 +273,9 @@
   #define CAP_TOUCH        1
   #define CAP_ROTATABLE    1   // landscape (ROT_90) by default; portrait for the build without a keyboard
   #define CAP_LARGE_SCREEN 0
-  #define CAP_SD           0
+  #define CAP_SD           1   // microSD on the Pager / Pager 1W expansion only (CS IO39, LoRa SPI bus);
+                               // with the Junior fitted the card simply never mounts. Files and maps
+                               // only: the data store stays on internal flash (the module can be swapped)
   #define CAP_FILESYSTEM   0
   #define CAP_GPS          1
   #define CAP_OTA          1
@@ -693,7 +695,7 @@
 // compiler command line, so they are all genuinely visible at this point.
 #if defined(HAS_TDECK_GT911) || defined(HELTEC_V4_BUZZER_PIN) || defined(TLORA_PAGER) || \
     defined(THINKNODE_M9_BUZZER_PIN) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
-    defined(HAS_WIO_TRACKER_L2)
+    defined(HAS_WIO_TRACKER_L2) || defined(ATTAKY_BUZZER_PIN)
   #define CAP_SOUND 1
 #else
   #define CAP_SOUND 0
