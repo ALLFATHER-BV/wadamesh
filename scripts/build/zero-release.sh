@@ -13,7 +13,8 @@
 # On a Mac (Apple Silicon or Intel with arm64 emulation) it builds in a Debian trixie
 # arm64 container: the Zero's image is Debian 13, and the UI needs glibc >= 2.38
 # (strlcpy), so a bookworm build does not compile. On an arm64 Linux host with the
-# packages below installed it builds natively (ZERO_NATIVE=1).
+# packages below installed it builds natively (ZERO_NATIVE=1). Docker that isn't running is
+# started for the build and stopped again afterwards (scripts/build/ensure-docker.sh).
 #
 # The binary is verified to carry the tag before the archive is accepted.
 set -euo pipefail
@@ -26,7 +27,10 @@ if [ -n "${ZERO_NATIVE:-}" ]; then
   WADA_FW_TAG="$TAG" "$ROOT/web/zero/build.sh"
   cp "$ROOT/web/zero/out/wadamesh-zero.tar.gz" "$ROOT"/web/zero/out/wadamesh_*_arm64.deb "$OUT/"
 else
-  command -v docker >/dev/null || { echo "zero-release: docker not found (or run on arm64 Linux with ZERO_NATIVE=1)" >&2; exit 1; }
+  # Starts Docker if it isn't running, and stops it again when the build is done.
+  DOCKER_STATE="$("$ROOT/scripts/build/ensure-docker.sh")" ||
+    { echo "zero-release: Docker isn't available (or run on arm64 Linux with ZERO_NATIVE=1)" >&2; exit 1; }
+  [ "$DOCKER_STATE" != started ] || trap '"$ROOT/scripts/build/ensure-docker.sh" --stop || true' EXIT
   # The tree is copied into the container (read-only mount), so the host's web/build-*
   # dirs and fetched deps never mix with a Linux build. third_party is cached in a volume.
   docker run --rm --platform linux/arm64 -e WADA_FW_TAG="$TAG" \

@@ -42,6 +42,8 @@ TANMATSU_BUILD="$ROOT/tanmatsu/build.sh"
 # --host pi@zero or a Tailscale name/IP when away from home.
 ZERO_ENV="cardputer_zero"
 ZERO_RELEASE="$ROOT/scripts/build/zero-release.sh"
+ENSURE_DOCKER="$ROOT/scripts/build/ensure-docker.sh"
+ZERO_DOCKER_STARTED=false
 
 PIO="${PIO:-$(command -v pio || true)}"
 ENV_NAME=""
@@ -68,10 +70,22 @@ is_tanmatsu_env() { [ "$1" = "$TANMATSU_ENV" ]; }
 
 is_zero_env() { [ "$1" = "$ZERO_ENV" ]; }
 
-# Docker running, or an arm64 Linux host told to build natively.
+# Docker running (started here if it isn't), or an arm64 Linux host told to build natively.
+# Docker started here is stopped again by zero_docker_stop: after the install, or on exit.
 zero_toolchain_ready() {
+  local state
   [ -n "${ZERO_NATIVE:-}" ] && return 0
-  command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
+  state="$("$ENSURE_DOCKER")" || return 1
+  if [ "$state" = started ]; then
+    ZERO_DOCKER_STARTED=true
+    trap zero_docker_stop EXIT
+  fi
+}
+
+zero_docker_stop() {
+  [ "$ZERO_DOCKER_STARTED" = true ] || return 0
+  ZERO_DOCKER_STARTED=false
+  "$ENSURE_DOCKER" --stop || true
 }
 
 # zero_build: builds the .deb for this checkout and sets ZERO_DEB. The tag is
@@ -486,7 +500,7 @@ if [ "$JUST_BUILD" = true ]; then
     env_start="$(date +%s)"
     if is_zero_env "$ENV_NAME"; then
       if ! zero_toolchain_ready; then
-        results+=("skip  $ENV_NAME  (Docker not running; or ZERO_NATIVE=1 on arm64 Linux)")
+        results+=("skip  $ENV_NAME  (Docker couldn't be started; or ZERO_NATIVE=1 on arm64 Linux)")
         continue
       fi
       if zero_build; then
@@ -579,13 +593,14 @@ fi
 
 if is_zero_env "$ENV_NAME"; then
   if ! zero_toolchain_ready; then
-    echo "The Cardputer Zero builds in Docker: start Docker (or ZERO_NATIVE=1 on arm64 Linux)." >&2
+    echo "The Cardputer Zero builds in Docker, which couldn't be started: start it (or ZERO_NATIVE=1 on arm64 Linux)." >&2
     exit 1
   fi
   [ -n "${ZERO_HOST:-}" ] || { echo "Give the Cardputer Zero's SSH host: --host pi@<zero-ip> (or ZERO_HOST=...)." >&2; exit 1; }
   start="$(date +%s)"
   zero_build || exit 1
   zero_install || exit 1
+  zero_docker_stop   # the build is done; Docker isn't needed to follow the log
   end="$(date +%s)"
   echo "[ZERO] Build/install completed in $(format_duration "$((end - start))")."
   zero_monitor

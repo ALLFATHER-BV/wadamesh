@@ -646,6 +646,8 @@ While developing, `scripts/build-upload-monitor.sh --cardputer-zero --host pi@<z
 (any host ssh can reach, e.g. a Tailscale name; or set `ZERO_HOST`) builds the `.deb` of your checkout (versioned from `git describe`, e.g. `109+5.gabc1234`),
 installs it on the Zero over SSH, and follows the boot service's log if boot mode is on.
 `--erase` purges the package and `/var/lib/wadamesh-zero` first; `--just-build` only builds.
+If Docker isn't running, the build starts it (`scripts/build/ensure-docker.sh`) and stops it
+again once the install is done (or the build fails); Docker you had running is left alone.
 
 ## What's not here yet
 
