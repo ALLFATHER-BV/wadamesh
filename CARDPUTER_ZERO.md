@@ -143,8 +143,38 @@ MeshCore phone app does. Get MeshCoreRPI working first (the phone app connecting
 
 ## Install
 
-From a release, or from your own build (`web/zero/build.sh`, see
-[Building from source](#building-from-source)), you get **`wadamesh-zero.tar.gz`**.
+There are two ways, with the same programs: the **`.deb` package** (recommended, from the
+CardputerZero app store or a release) or the **`wadamesh-zero.tar.gz`** archive with its
+installer. Both come from a release or from your own build (`web/zero/build.sh`, see
+[Building from source](#building-from-source)). Use one or the other, not both.
+
+### The .deb package
+
+From the **CardputerZero app store** on the device, or a release's
+`wadamesh_<N>_arm64.deb` copied to the Zero:
+
+```sh
+sudo apt install ./wadamesh_109_arm64.deb
+```
+
+It installs in **launcher mode**: a **WADAMESH** icon in M5Stack's launcher, nothing at
+boot. For boot mode, one command (your user name goes after the `@`):
+
+```sh
+sudo systemctl enable --now wadamesh-zero@$USER    # boot mode on
+sudo systemctl disable --now wadamesh-zero@$USER   # and off again
+```
+
+The programs go in `/usr/bin`, the boot service is `wadamesh-zero@.service`, and your
+data folder `/var/lib/wadamesh-zero` is made for you. The HDMI desktop menu entry appears
+the first time WADAMESH starts; `wadamesh-hdmi --autostart on` opens it at every login.
+Updating is installing the newer package (or updating it in the store). `sudo apt remove
+wadamesh` removes it and keeps your data.
+
+Coming from the tarball? Remove that install first, from its folder: `./uninstall.sh`
+(your data stays), then install the package.
+
+### The tarball
 
 On your computer:
 
@@ -164,13 +194,14 @@ sudo systemctl restart wadamesh-zero
 
 The installer puts the programs in `/usr/local/bin`, the service in systemd, the desktop
 menu entry for HDMI (and, with `--hdmi-autostart`, opening it at login), the launcher icon, and an example bot in
-`/var/lib/wadamesh-zero/hooks`. It also adds `/etc/sudoers.d/wadamesh`, which lets your
-user run exactly `systemctl stop wadamesh-zero` and `systemctl start wadamesh-zero`
-without a password: HDMI desktop mode and the launcher icon use them to hand the radio
-link over, and nothing else is allowed. If the desktop's SDL2 library is missing it installs it.
+`/var/lib/wadamesh-zero/hooks`. If the desktop's SDL2 library is missing it installs it.
+No sudo rule is needed: HDMI desktop mode and the launcher icon hand the radio link over
+by leaving a pause file in `/run/wadamesh-zero`, which the service watches (the rule older
+versions added in `/etc/sudoers.d/wadamesh` is removed).
 
 Updating is the same steps with the new tarball. Your chats, settings and logs live in
-`/var/lib/wadamesh-zero` and are kept.
+`/var/lib/wadamesh-zero` and are kept. `./uninstall.sh` removes it again (`--purge` also
+deletes the data).
 
 ## Using it: keys
 
@@ -262,8 +293,8 @@ a browser, which is the lighter option if you want it big on the screen.
 | Its log | `cat /run/user/$(id -u)/wadamesh-hdmi.log` |
 | Fill the screen (needs `cma-128`, see below) | `WADA_FULLSCREEN=1 wadamesh-hdmi --start` |
 | Pick a screen when there are several | `WADA_DISPLAY=1 wadamesh-hdmi --start` |
-| Open by itself at login (experimental) | `./install.sh --hdmi-autostart` |
-| Stop opening at login | `rm ~/.config/autostart/wadamesh.desktop` |
+| Open by itself at login (experimental) | `wadamesh-hdmi --autostart on` (tarball: `./install.sh --hdmi-autostart`) |
+| Stop opening at login | `wadamesh-hdmi --autostart off` |
 
 ### How it works, and the rough edges
 
@@ -458,16 +489,19 @@ launcher as usual, with a **WADAMESH** icon among the other apps. Open it to run
 `Ctrl`+`Q`, or holding `ESC` (the launcher's own rule for every app), takes you back.
 
 Switch any time by running the installer again with or without `--launcher`. Turn boot mode
-off by hand with `sudo systemctl disable --now wadamesh-zero`.
+off by hand with `sudo systemctl disable --now wadamesh-zero`. With the `.deb`, launcher
+mode is the default and boot mode is `sudo systemctl enable --now wadamesh-zero@$USER`
+(`disable --now` to turn it off).
 
 ## Files and settings
 
 | Path | |
 |---|---|
-| `/usr/local/bin/wadamesh-zero` | the LCD program |
+| `/usr/local/bin/wadamesh-zero` (`.deb`: `/usr/bin`) | the LCD program |
+| `/usr/local/bin/wadamesh-zero-run` | what the boot service runs: the LCD program, paused while HDMI mode or the launcher icon has the radio link |
 | `/usr/local/bin/wadamesh-desktop`, `wadamesh-hdmi` | HDMI desktop mode and its launcher |
 | `/usr/local/bin/wadamesh-cli` | the command line client |
-| `/etc/systemd/system/wadamesh-zero.service` | boot mode |
+| `/etc/systemd/system/wadamesh-zero.service` (`.deb`: `/usr/lib/systemd/system/wadamesh-zero@.service`) | boot mode |
 | `/var/lib/wadamesh-zero/` | settings, chat history, `cities.bin`, screenshots, `wadamesh.sock` |
 | `/var/lib/wadamesh-zero/hooks/` | `on-message` and the example |
 | `/var/lib/wadamesh-zero/logs/` | GPX tracks, WiGLE CSVs |
@@ -501,7 +535,8 @@ Command-line options of `wadamesh-zero`: `--tcp HOST:PORT` (default in the servi
 | City name never shows | `cities.bin` in the data folder, GPS on, City on Home on, and a fix |
 | A key does the wrong thing | Run with `WADA_ZERO_KEYDEBUG=1` and open an issue with the keycodes |
 | HDMI: WADAMESH runs but isn't on the TV | See [If it doesn't show up](#if-it-doesnt-show-up); usually graphics memory (a window bigger than 800x480) or it was opened at login before the desktop was ready |
-| HDMI or the launcher icon leaves the LCD version running | The sudo rule is missing (`/etc/sudoers.d/wadamesh`); run `./install.sh` again |
+| HDMI or the launcher icon leaves the LCD version running | The service is from an older install without `/run/wadamesh-zero`: run `./install.sh` again (or reinstall the `.deb`) |
+| Two copies fight over the LCD after switching to the `.deb` | The tarball's service is still enabled: `sudo systemctl disable --now wadamesh-zero`, then `./uninstall.sh` from the tarball folder |
 | `wadamesh-cli: can't reach ...` | WADAMESH isn't running, or set `WADA_DATA_DIR` |
 
 Logs: `journalctl -u wadamesh-zero -f`.
@@ -548,7 +583,7 @@ On a 64-bit Linux PC (Debian or Ubuntu), cross-compiling for the Zero's arm64:
 sudo apt install cmake ninja-build g++-aarch64-linux-gnu libsdl2-dev python3
 git clone https://github.com/ALLFATHER-BV/wadamesh.git
 cd wadamesh
-web/zero/build.sh          # -> web/zero/out/wadamesh-zero.tar.gz
+web/zero/build.sh          # -> web/zero/out/wadamesh-zero.tar.gz and wadamesh_0~local_arm64.deb
 ```
 
 `build.sh` fetches the pinned third-party sources (`web/fetch-deps.sh`), copies the SDL2
@@ -564,6 +599,17 @@ into a raw RGB565 file.
 `web/zero/zero_help.h` (the key help) and `web/zero/zero_font.h` (the terminal font) are
 generated by `gen_help.py` and `gen_font.py` in the same folder.
 
+A release is built with `scripts/build/zero-release.sh beta_N` (Docker, Debian trixie
+arm64), which gives `wadamesh-zero.tar.gz` and `wadamesh_N_arm64.deb`; `make-deb.sh` packs
+the `.deb` (`WADA_FW_TAG=beta_N` sets its version to `N`). The CardputerZero app store
+listing (`app-builder.json`, icon, screenshots) is in `web/zero/packaging/`: publish a
+release's `.deb` from there with `czdev publish --deb <path to wadamesh_N_arm64.deb>`.
+
+While developing, `scripts/build-upload-monitor.sh --cardputer-zero --host pi@<zero-ip>`
+(any host ssh can reach, e.g. a Tailscale name; or set `ZERO_HOST`) builds the `.deb` of your checkout (versioned from `git describe`, e.g. `109+5.gabc1234`),
+installs it on the Zero over SSH, and follows the boot service's log if boot mode is on.
+`--erase` purges the package and `/var/lib/wadamesh-zero` first; `--just-build` only builds.
+
 ## What's not here yet
 
 - **Compass** on the map from the BMI270/BMM150: needs a calibration step first.
@@ -571,7 +617,6 @@ generated by `gen_help.py` and `gen_font.py` in the same folder.
   MeshCoreRPI owns. A companion protocol extension could bring them over.
 - **Camera, IR, the Grove port and other Caps**: available to Lua apps and Linux programs,
   not used by WADAMESH itself.
-- **A `.deb` and a CardputerZero Store listing.**
 
 Issues and pull requests welcome.
 

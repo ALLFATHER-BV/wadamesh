@@ -36,6 +36,12 @@ P4_BUILD="$ROOT/tdisplay_p4/build.sh"
 # app-store (AppFS) install is tanmatsu/tools/tan_flash.sh, not this script.
 TANMATSU_ENV="tanmatsu_standalone"
 TANMATSU_BUILD="$ROOT/tanmatsu/build.sh"
+# The M5Stack Cardputer Zero is a Linux computer, not a firmware target: this handle
+# builds its .deb (scripts/build/zero-release.sh: Docker on a Mac, ZERO_NATIVE=1 on arm64
+# Linux) and "uploads" it by installing it over SSH on --host (or ZERO_HOST), e.g.
+# --host pi@zero or a Tailscale name/IP when away from home.
+ZERO_ENV="cardputer_zero"
+ZERO_RELEASE="$ROOT/scripts/build/zero-release.sh"
 
 PIO="${PIO:-$(command -v pio || true)}"
 ENV_NAME=""
@@ -47,6 +53,7 @@ JUST_BUILD=false
 has_env() {
   is_p4_env "$1" && return 0
   is_tanmatsu_env "$1" && return 0
+  is_zero_env "$1" && return 0
   grep -q "^\[env:$1\]$" platformio.ini
 }
 
@@ -58,6 +65,90 @@ is_p4_env() {
 }
 
 is_tanmatsu_env() { [ "$1" = "$TANMATSU_ENV" ]; }
+
+is_zero_env() { [ "$1" = "$ZERO_ENV" ]; }
+
+# Docker running, or an arm64 Linux host told to build natively.
+zero_toolchain_ready() {
+  [ -n "${ZERO_NATIVE:-}" ] && return 0
+  command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
+}
+
+# zero_build: builds the .deb for this checkout and sets ZERO_DEB. The tag is
+# WADA_FW_TAG, else git describe (beta_N-K-gHASH -> package version N+K.gHASH).
+zero_build() {
+  local tag="${WADA_FW_TAG:-$(git -C "$ROOT" describe --tags --match 'beta_*' --dirty 2>/dev/null || echo local)}"
+  if [ "$FULLCLEAN" = true ]; then
+    rm -rf "$ROOT/web/build-zero-arm64" "$ROOT/web/build-desktop-arm64" "$ROOT/web/zero/out"
+  fi
+  echo "[ZERO] $(env_label "$ZERO_ENV"): building $tag"
+  "$ZERO_RELEASE" "$tag" || return 1
+  ZERO_DEB="$(ls "$ROOT/out/zero_$tag/"wadamesh_*_arm64.deb 2>/dev/null | head -1)"
+  [ -n "$ZERO_DEB" ] || { echo "[ZERO] no .deb in out/zero_$tag" >&2; return 1; }
+  echo "[ZERO] $ZERO_DEB"
+}
+
+# zero_install: copies ZERO_DEB to ZERO_HOST and installs it with apt, step by step with
+# scp's transfer meter and apt's progress bar. --erase purges the package and the data
+# folder first (chats, settings, identity: a clean device).
+zero_install() {
+  local host="${ZERO_HOST:-}" deb_name want got bytes t0 t1 tty=() steps=4 n=0
+  if [ -z "$host" ]; then
+    echo "[ZERO] Give the Cardputer Zero's SSH host: --host pi@<zero-ip> (or ZERO_HOST=...)." >&2
+    return 1
+  fi
+  [ -t 1 ] && tty=(-t)   # a terminal on the far side: apt draws its bar, sudo can ask
+  [ "$ERASE_FIRST" = true ] && steps=5
+  deb_name="$(basename "$ZERO_DEB")"
+  want="${deb_name#wadamesh_}"; want="${want%_arm64.deb}"
+  bytes="$(wc -c < "$ZERO_DEB" | tr -d ' ')"
+
+  n=$((n + 1)); echo "[ZERO] $n/$steps Connecting to $host"
+  if ! got="$(ssh -o ConnectTimeout=15 "$host" 'echo "$(hostname) $(uname -m), wadamesh $(dpkg-query -W -f "\${Version}" wadamesh 2>/dev/null || echo "not installed")"')"; then
+    echo "[ZERO] can't reach $host over SSH" >&2; return 1
+  fi
+  echo "[ZERO]     $got"
+  if ssh "$host" test -f /etc/systemd/system/wadamesh-zero.service; then
+    echo "[ZERO]     warning: the tarball install is there too (wadamesh-zero.service);" >&2
+    echo "[ZERO]     run ./uninstall.sh from its folder so the two don't fight over the LCD." >&2
+  fi
+  if [ "$ERASE_FIRST" = true ]; then
+    n=$((n + 1)); echo "[ZERO] $n/$steps Erasing: purging wadamesh and /var/lib/wadamesh-zero"
+    ssh ${tty+"${tty[@]}"} "$host" 'sudo apt-get purge -y wadamesh 2>/dev/null; sudo rm -rf /var/lib/wadamesh-zero' || return 1
+  fi
+
+  n=$((n + 1)); echo "[ZERO] $n/$steps Uploading $deb_name ($((bytes / 1024)) KB)"
+  t0="$(date +%s)"
+  scp "$ZERO_DEB" "$host:/tmp/$deb_name" || return 1
+  t1="$(date +%s)"
+  echo "[ZERO]     uploaded in $(format_duration "$((t1 - t0))") ($(( bytes / 1024 / ( t1 > t0 ? t1 - t0 : 1 ) )) KB/s)"
+
+  n=$((n + 1)); echo "[ZERO] $n/$steps Installing with apt"
+  t0="$(date +%s)"
+  ssh ${tty+"${tty[@]}"} "$host" "sudo apt-get -o Dpkg::Progress-Fancy=1 install -y --allow-downgrades /tmp/$deb_name; rc=\$?; rm -f /tmp/$deb_name; exit \$rc" || return 1
+  t1="$(date +%s)"
+  echo "[ZERO]     installed in $(format_duration "$((t1 - t0))")"
+
+  n=$((n + 1)); echo "[ZERO] $n/$steps Checking"
+  got="$(ssh "$host" 'dpkg-query -W -f "\${Version}" wadamesh' 2>/dev/null || true)"
+  if [ "$got" != "$want" ]; then
+    echo "[ZERO]     expected wadamesh $want on $host, found ${got:-nothing}" >&2; return 1
+  fi
+  echo "[ZERO]     wadamesh $got is installed on $host"
+}
+
+# zero_monitor: the boot service's log when boot mode is on; in launcher mode nothing
+# runs until WADAMESH is opened from the launcher, so there is nothing to follow.
+zero_monitor() {
+  local host="$ZERO_HOST"
+  if ssh "$host" 'systemctl is-enabled --quiet "wadamesh-zero@$(id -un)"'; then
+    echo "[ZERO] Restarting boot mode and following its log (Ctrl+C stops following)"
+    ssh -t "$host" 'u=$(id -un); sudo systemctl restart "wadamesh-zero@$u" && journalctl -f -u "wadamesh-zero@$u"'
+  else
+    echo "[ZERO] Installed in launcher mode: open WADAMESH from the launcher."
+    echo "       Boot mode: ssh $host 'sudo systemctl enable --now wadamesh-zero@\$(id -un)'"
+  fi
+}
 
 # Any board built by an ESP-IDF wrapper rather than PlatformIO.
 is_idf_env() { is_p4_env "$1" || is_tanmatsu_env "$1"; }
@@ -143,6 +234,7 @@ env_label() {
     "$P4_LCD_ENV")          echo "LilyGo T-Display P4 (LCD, SX1262)" ;;
     "$P4_LCD_LR2021_ENV")   echo "LilyGo T-Display P4 (LCD, LR2021)" ;;
     "$TANMATSU_ENV")        echo "Nicolai Electronics Tanmatsu (standalone, replaces launcher)" ;;
+    "$ZERO_ENV")            echo "M5Stack Cardputer Zero (.deb, Linux)" ;;
     *)                     echo "$1" ;;
   esac
 }
@@ -175,6 +267,9 @@ Devices:
   --tdisplay-p4-lcd-lr2021   LilyGo T-Display P4, HI8561 LCD + LR2021 (ESP-IDF)
   --tanmatsu                 Tanmatsu standalone image (ESP-IDF). REPLACES the
                              badge.team launcher; needs PORT= (its ESP32-P4)
+  --cardputer-zero           M5Stack Cardputer Zero: builds the .deb (Docker, or
+                             ZERO_NATIVE=1 on arm64 Linux) and installs it over SSH
+                             on --host; --erase purges it and its data first
 
 Options:
   --erase, -E             Erase flash before upload
@@ -183,6 +278,8 @@ Options:
                           With no device, build every PlatformIO environment
                           plus all four T-Display P4 variants and the Tanmatsu
                           standalone image (skipped if ESP-IDF is not installed)
+  --host USER@HOST        Cardputer Zero only: the SSH host to install on (any name
+                          or IP ssh accepts, e.g. a Tailscale one); default ZERO_HOST
   --help, -h              Show this help
 
 With no device flag, an interactive shell prompts for a target. A non-interactive
@@ -190,6 +287,8 @@ upload defaults to --tdeck. Set PIO=/path/to/pio to override the CLI executable.
 For the T-Display P4, set PORT=/dev/cu.usbmodemXXXX to pick the serial port
 (idf.py auto-detects otherwise). The Tanmatsu needs PORT: it shows two USB serial
 ports (ESP32-P4 and ESP32-C6), and flashing another P4 board by mistake replaces it.
+The Cardputer Zero needs --host user@host or ZERO_HOST (SSH, with sudo there). Its .deb is
+versioned from git describe (WADA_FW_TAG=beta_N overrides).
 EOF
 }
 
@@ -231,6 +330,7 @@ prompt_for_device() {
     "$P4_LCD_ENV"
     "$P4_LCD_LR2021_ENV"
     "$TANMATSU_ENV"
+    "$ZERO_ENV"
   )
   local available=()
   local env_name
@@ -316,9 +416,14 @@ while [ $# -gt 0 ]; do
     --tdisplay-p4-lcd) select_env "$P4_LCD_ENV" ;;
     --tdisplay-p4-lcd-lr2021) select_env "$P4_LCD_LR2021_ENV" ;;
     --tanmatsu)     select_env "$TANMATSU_ENV" ;;
+    --cardputer-zero) select_env "$ZERO_ENV" ;;
     --erase|-E)     ERASE_FIRST=true ;;
     --fullclean|-F) FULLCLEAN=true ;;
     --just-build|-B) JUST_BUILD=true ;;
+    --host)
+      [ $# -ge 2 ] || { echo "--host needs USER@HOST" >&2; exit 2; }
+      ZERO_HOST="$2"; shift ;;
+    --host=*)       ZERO_HOST="${1#--host=}" ;;
     --help|-h)      show_usage; exit 0 ;;
     *)
       echo "Unknown argument: $1" >&2
@@ -356,10 +461,10 @@ if [ "$JUST_BUILD" = true ]; then
     while IFS= read -r env_name; do
       [ -n "$env_name" ] && build_envs+=("$env_name")
     done < <(all_envs)
-    build_envs+=("$P4_ENV" "$P4_LR2021_ENV" "$P4_LCD_ENV" "$P4_LCD_LR2021_ENV" "$TANMATSU_ENV")
+    build_envs+=("$P4_ENV" "$P4_LR2021_ENV" "$P4_LCD_ENV" "$P4_LCD_LR2021_ENV" "$TANMATSU_ENV" "$ZERO_ENV")
   fi
   for env_name in "${build_envs[@]}"; do
-    is_idf_env "$env_name" || { need_pio; break; }
+    is_idf_env "$env_name" || is_zero_env "$env_name" || { need_pio; break; }
   done
   if [ "$ENV_EXPLICIT" = true ] && is_idf_env "$ENV_NAME"; then
     need_p4_toolchain
@@ -379,6 +484,21 @@ if [ "$JUST_BUILD" = true ]; then
     echo "[PIO] Building $(env_label "$ENV_NAME") ($ENV_NAME)"
     echo "===================================================================="
     env_start="$(date +%s)"
+    if is_zero_env "$ENV_NAME"; then
+      if ! zero_toolchain_ready; then
+        results+=("skip  $ENV_NAME  (Docker not running; or ZERO_NATIVE=1 on arm64 Linux)")
+        continue
+      fi
+      if zero_build; then
+        env_end="$(date +%s)"
+        results+=("ok    $ENV_NAME  $(format_duration "$((env_end - env_start))")  $(( $(wc -c < "$ZERO_DEB") / 1024 )) KB .deb")
+      else
+        env_end="$(date +%s)"
+        results+=("FAIL  $ENV_NAME  $(format_duration "$((env_end - env_start))")")
+        failed=$((failed + 1))
+      fi
+      continue
+    fi
     if is_tanmatsu_env "$ENV_NAME"; then
       if ! p4_toolchain_ready; then
         results+=("skip  $ENV_NAME  (ESP-IDF not installed)")
@@ -455,6 +575,21 @@ fi
 
 if [ "$ENV_EXPLICIT" = false ]; then
   prompt_for_device
+fi
+
+if is_zero_env "$ENV_NAME"; then
+  if ! zero_toolchain_ready; then
+    echo "The Cardputer Zero builds in Docker: start Docker (or ZERO_NATIVE=1 on arm64 Linux)." >&2
+    exit 1
+  fi
+  [ -n "${ZERO_HOST:-}" ] || { echo "Give the Cardputer Zero's SSH host: --host pi@<zero-ip> (or ZERO_HOST=...)." >&2; exit 1; }
+  start="$(date +%s)"
+  zero_build || exit 1
+  zero_install || exit 1
+  end="$(date +%s)"
+  echo "[ZERO] Build/install completed in $(format_duration "$((end - start))")."
+  zero_monitor
+  exit $?
 fi
 
 if is_tanmatsu_env "$ENV_NAME"; then

@@ -24,7 +24,7 @@ USB) and the [GitHub releases](https://github.com/ALLFATHER-BV/wadamesh/releases
 | Elecrow CrowPanel Advanced 10.1 | ESP32-P4 + ESP32-C6, external SX1262 | 10.1" EK79007 MIPI-DSI 1024x600 touch (GT911) | Web flasher (beta) | Experimental (new in beta_97), not yet tested on hardware | One image per board revision (V1.0, V1.1, V1.2); SX1262 in the wireless slot; no battery reading, sound or GPS |
 | Attaky Mesh Series | ESP32-S3, SX1262 | Touch display + front D-pad | Web flasher | Beta (new in beta_47) | Community port by attakygit (#158/#169); detachable keyboard supported; the front D-pad + SELECT navigate the UI |
 | LilyGo T-Watch S3 | ESP32-S3 (8 MB PSRAM), SX1262 | 1.54" 240x240 ST7789 touch (FT6x36), crown button | Web flasher (beta) | Experimental (new in beta_107) | Community port by Kelfitas (#904); AXP2101 power, crown locks / peeks / unlocks; no GPS on the plain S3 (the S3 Plus GNSS is not wired yet), no SD |
-| M5Stack Cardputer Zero + Cap LoRa-1262 | Raspberry Pi CM0 (Linux), SX1262 via MeshCoreRPI | 1.9" 320x170 ST7789V3, 46-key TCA8418 keyboard; HDMI desktop mode | Release archive `wadamesh-zero.tar.gz` (or `web/zero/build.sh`), then `install.sh` on the device ([guide](CARDPUTER_ZERO.md)); not web-flashable | Experimental (new in beta_107, community port) | Hardware-tested: display, keyboard, radio, GPS, battery gauge, city locator, sound, HDMI desktop mode (in a window). Runs as a native Linux app beside a MeshCore companion |
+| M5Stack Cardputer Zero + Cap LoRa-1262 | Raspberry Pi CM0 (Linux), SX1262 via MeshCoreRPI | 1.9" 320x170 ST7789V3, 46-key TCA8418 keyboard; HDMI desktop mode | Release `.deb` (`sudo apt install ./wadamesh_<N>_arm64.deb`, or the CardputerZero app store) or archive `wadamesh-zero.tar.gz` with `install.sh` (or `web/zero/build.sh`) ([guide](CARDPUTER_ZERO.md)); not web-flashable | Experimental (new in beta_107, community port) | Hardware-tested: display, keyboard, radio, GPS, battery gauge, city locator, sound, HDMI desktop mode (in a window). Runs as a native Linux app beside a MeshCore companion |
 
 ## Feature notes per board
 
@@ -192,7 +192,7 @@ USB) and the [GitHub releases](https://github.com/ALLFATHER-BV/wadamesh/releases
   program built from `web/` (`-DWADA_ZERO=ON`) in the T-Lora Pager layout, drawn to
   the LCD's framebuffer and driven by the keyboard through evdev. The radio is a
   MeshCore companion on the same Pi (MeshCoreRPI with the Cap LoRa-1262), reached
-  over the companion protocol. Releases carry `wadamesh-zero.tar.gz`; the full
+  over the companion protocol. Releases carry `wadamesh_<N>_arm64.deb` and `wadamesh-zero.tar.gz`; the full
   guide, including the HDMI desktop mode, `wadamesh-cli` and the bot hook, is
   [CARDPUTER_ZERO.md](CARDPUTER_ZERO.md).
 

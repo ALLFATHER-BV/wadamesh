@@ -11,7 +11,7 @@ for a in "$@"; do
   case "$a" in --launcher) MODE=launcher ;; --hdmi-autostart) AUTO=1 ;; esac
 done
 DATA=/var/lib/wadamesh-zero
-for f in wadamesh-zero wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch; do [ ! -f "$f" ] || sudo install -m 755 "$f" /usr/local/bin/ || true; done
+for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch; do [ ! -f "$f" ] || sudo install -m 755 "$f" /usr/local/bin/ || true; done
 # The service runs as the user who installs it (the image's default is pi).
 SVC=$(mktemp); sed "s/^User=pi$/User=$USER/" wadamesh-zero.service > "$SVC"
 sudo install -m 644 "$SVC" /etc/systemd/system/wadamesh-zero.service; rm -f "$SVC"
@@ -22,14 +22,9 @@ if [ "$AUTO" = 1 ]; then
 else
   rm -f "$HOME/.config/autostart/wadamesh.desktop"   # opened from the desktop menu instead
 fi
-# HDMI desktop mode and the launcher icon pause and resume the LCD version with sudo;
-# allow exactly those two commands without a password (nothing else).
-SUDOERS=$(mktemp)
-echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl stop wadamesh-zero, /usr/bin/systemctl start wadamesh-zero" > "$SUDOERS"
-if sudo visudo -cf "$SUDOERS" >/dev/null; then
-  sudo install -m 440 -o root -g root "$SUDOERS" /etc/sudoers.d/wadamesh
-fi
-rm -f "$SUDOERS"
+# HDMI desktop mode and the launcher icon pause the LCD version through a file in
+# /run/wadamesh-zero, as your user; the sudo rule older versions added is not needed.
+sudo rm -f /etc/sudoers.d/wadamesh
 sudo mkdir -p "$DATA/hooks" "$DATA/logs"
 sudo install -m 755 hooks/on-message.example "$DATA/hooks/on-message.example"
 sudo chown -R "$USER:$(id -gn)" "$DATA"
@@ -48,3 +43,4 @@ echo "  From SSH:      wadamesh-cli status | wadamesh-cli tail | wadamesh-cli se
 echo "  Bot hook:      cp $DATA/hooks/on-message.example $DATA/hooks/on-message"
 echo "  HDMI desktop:  WADAMESH in the desktop menu, or wadamesh-hdmi --start / --stop (experimental)"
 echo "  Launcher mode: ./install.sh --launcher      Boot mode: ./install.sh"
+echo "  Remove:        ./uninstall.sh  (--purge also deletes $DATA)"
