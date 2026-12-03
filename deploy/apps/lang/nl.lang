@@ -2835,3 +2835,8 @@ s	s
 this radio	deze radio
 waiting for the answer	wachten op antwoord
 yes	ja
+Capped at this frequency's limit when sent.	Bij verzenden begrensd tot de limiet van deze frequentie.
+Expansion module	Uitbreidingsmodule
+Sent at %d dBm: the limit at this frequency	Verzonden met %d dBm: de limiet op deze frequentie
+TX dBm is the power at the antenna: the radio chip plus %d dB from the amplifier.	TX dBm is het vermogen aan de antenne: de radiochip plus %d dB van de versterker.
+The two look the same. Pick Pager 1W for the 1 W module: its amplifier adds about 8 dB, and TX dBm then shows the power at the antenna.	De twee zien er hetzelfde uit. Kies Pager 1W voor de 1 W-module: de versterker voegt ongeveer 8 dB toe en TX dBm toont dan het vermogen aan de antenne.
