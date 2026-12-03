@@ -1405,6 +1405,8 @@ static bool uiCaptionCentred(lv_obj_t* btn, lv_obj_t* lbl) {
   return lv_obj_get_style_text_align(lbl, LV_PART_MAIN) == LV_TEXT_ALIGN_CENTER;
 }
 
+static bool isUiIconGlyph(const char* g);   // with the launcher tiles
+
 static lv_obj_t* uiButtonCaption(lv_obj_t* btn) {
   lv_obj_t* cap = nullptr;
   const uint32_t n = lv_obj_get_child_cnt(btn);
@@ -1420,6 +1422,9 @@ static lv_obj_t* uiButtonCaption(lv_obj_t* btn) {
   if (lm == LV_LABEL_LONG_SCROLL || lm == LV_LABEL_LONG_SCROLL_CIRCULAR) return nullptr;
   if (!uiCaptionCentred(btn, cap)) return nullptr;
   const char* t = lv_label_get_text(cap);
+  // A lone UI_ICON_* glyph lives only in g_font_16's chain: stepping it down to 14/12
+  // drew '*' in its place (the chat composer's chips at Large/Huge on the Pager / Zero).
+  if (t && isUiIconGlyph(t) && !t[3]) return nullptr;
   return (t && t[0]) ? cap : nullptr;
 }
 
