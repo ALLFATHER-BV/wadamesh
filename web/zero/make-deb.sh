@@ -73,8 +73,8 @@ Description: WADAMESH MeshCore client for the M5Stack Cardputer Zero
  mode (owns the LCD from power-on) is one command:
    sudo systemctl enable --now wadamesh-zero@\$USER
  The radio is MeshCoreRPI's companion (raspberrypimc-native-companion);
- Installing sets it up for the Cap LoRa-1262 when it isn't configured yet;
- wadamesh-zero-setup-radio does it again at any time.
+ it's set up for the Cap LoRa-1262 automatically, and kept up to date when
+ either package changes. wadamesh-zero-setup-radio does it again by hand.
  Also included: wadamesh-cli for SSH and bots, and an HDMI desktop mode.
 EOF
 # Maintainer scripts: the store rejects rm of system paths and sudoers edits; keep them plain.
@@ -93,9 +93,12 @@ if [ "$1" = configure ]; then
   fi
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
-    /usr/bin/wadamesh-zero-setup-radio --if-new || true   # MeshCoreRPI installed, not configured yet
+    /usr/bin/wadamesh-zero-setup-radio --auto || true   # MeshCoreRPI not set up yet, or out of date
     systemctl try-restart 'wadamesh-zero@*.service' || true
   fi
+elif [ "$1" = triggered ] && [ -d /run/systemd/system ]; then
+  # MeshCoreRPI's companion or i2c-tools was installed or upgraded (DEBIAN/triggers).
+  /usr/bin/wadamesh-zero-setup-radio --auto || true
 fi
 exit 0
 EOF
@@ -113,6 +116,8 @@ set -e
 if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
 exit 0
 EOF
+# Re-check the radio setup whenever MeshCoreRPI or i2c-tools is installed or upgraded.
+printf 'interest-noawait /usr/lib/raspberrypimc\ninterest-noawait /usr/sbin/i2cset\n' > "$PKG/DEBIAN/triggers"
 chmod 755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/prerm" "$PKG/DEBIAN/postrm"
 
 DEB="$ZERO/out/wadamesh_${VER}_arm64.deb"

@@ -140,17 +140,22 @@ git clone https://github.com/engperini/MeshCoreRPI && cd MeshCoreRPI
 bash RaspberryPiMC/build_deb.sh companion     # -> RaspberryPiMC/dist/raspberrypimc-native-companion_*_arm64.deb
 ```
 
-On the Zero, install it before WADAMESH, and installing WADAMESH sets it up for the Cap.
-Installed it afterwards? Run the setup yourself:
+On the Zero, install it; WADAMESH sets it up for the Cap by itself:
 
 ```sh
 sudo apt install ./raspberrypimc-native-companion_*_arm64.deb
-wadamesh-zero-setup-radio
 ```
 
-The WADAMESH install runs `wadamesh-zero-setup-radio --if-new`: only when the companion is
-installed and has no `/etc/raspberrypimc/companion.env` yet, so a radio you set up yourself
-is left alone. `wadamesh-zero-setup-radio` writes
+That happens through `wadamesh-zero-setup-radio --auto`, which installing or upgrading
+WADAMESH runs, the .deb runs again whenever the companion or i2c-tools is installed or
+upgraded (a dpkg trigger), and boot mode runs before each start. It does the setup when
+the companion isn't set up yet (no `companion.env`, or the untouched example the companion
+package puts there), and redoes it when the setup is out of date: a newer WADAMESH changed
+it, the companion build changed, or i2c-tools arrived. Otherwise it returns at once. It
+never overwrites a `companion.env` that isn't its own or that you've edited since; it says
+so instead. Run `wadamesh-zero-setup-radio` (no option) to set it up by hand at any time.
+
+`wadamesh-zero-setup-radio` writes
 `/etc/raspberrypimc/companion.env` with the Cap's pins (an existing one is kept as
 `companion.env.bak.*`), adds a drop-in that powers the Cap before the companion starts,
 disables `meshzero.service` if it's there, starts the companion and checks the radio. Run
@@ -213,10 +218,11 @@ On the Cardputer Zero (over SSH):
 ```sh
 tar xzf wadamesh-zero.tar.gz
 cd wadamesh-zero
-./install.sh                      # boot mode: WADAMESH owns the LCD from power-on
-# or: ./install.sh --launcher     # an app in M5Stack's launcher instead
-sudo systemctl restart wadamesh-zero
+./install.sh                      # launcher mode: a WADAMESH icon in M5Stack's launcher
+# or: ./install.sh --boot         # boot mode: WADAMESH owns the LCD from power-on
 ```
+
+Nothing starts at boot unless you choose `--boot`.
 
 The installer puts the programs in `/usr/local/bin`, the service in systemd, the desktop
 menu entry for HDMI (and, with `--hdmi-autostart`, opening it at login), the launcher icon, and an example bot in
@@ -505,19 +511,20 @@ are hidden on this build.
 
 ## Boot mode or launcher mode
 
-**Boot mode** (`./install.sh`, the default): the `wadamesh-zero` service starts at power-on
+**Launcher mode** (`./install.sh`, the default): nothing starts at boot. You get M5Stack's
+launcher as usual, with a **WADAMESH** icon among the other apps. Open it to run WADAMESH;
+`Ctrl`+`Q`, or holding `ESC` (the launcher's own rule for every app), takes you back.
+
+**Boot mode** (`./install.sh --boot`, opt-in): the `wadamesh-zero` service starts at power-on
 and owns the LCD. M5Stack's launcher (APPLaunch) is paused while WADAMESH runs and resumed
 when it stops. `Ctrl`+`Q` quits WADAMESH and gives you the launcher back; in the launcher,
 the **WADAMESH** icon starts it again.
 
-**Launcher mode** (`./install.sh --launcher`): nothing starts at boot. You get M5Stack's
-launcher as usual, with a **WADAMESH** icon among the other apps. Open it to run WADAMESH;
-`Ctrl`+`Q`, or holding `ESC` (the launcher's own rule for every app), takes you back.
-
-Switch any time by running the installer again with or without `--launcher`. Turn boot mode
-off by hand with `sudo systemctl disable --now wadamesh-zero`. With the `.deb`, launcher
-mode is the default and boot mode is `sudo systemctl enable --now wadamesh-zero@$USER`
-(`disable --now` to turn it off).
+Switch any time by running the installer again with or without `--boot`; running it
+without `--boot` turns boot mode off, so an update keeps WADAMESH out of the boot unless
+you ask again. Turn boot mode off by hand with `sudo systemctl disable --now wadamesh-zero`.
+The `.deb` is the same: launcher mode, and boot mode is
+`sudo systemctl enable --now wadamesh-zero@$USER` (`disable --now` to turn it off).
 
 ## Files and settings
 
@@ -529,6 +536,7 @@ mode is the default and boot mode is `sudo systemctl enable --now wadamesh-zero@
 | `/usr/local/bin/wadamesh-cli` | the command line client |
 | `/usr/local/bin/wadamesh-zero-setup-radio` | sets up MeshCoreRPI's companion for the Cap |
 | `/etc/raspberrypimc/companion.env`, `/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.conf` | the companion's Cap settings and power-up, written by `wadamesh-zero-setup-radio` |
+| `/var/lib/wadamesh-zero-setup-radio/stamp` | what that setup wrote and for which companion build, so `--auto` knows when to redo it |
 | `/etc/systemd/system/wadamesh-zero.service` (`.deb`: `/usr/lib/systemd/system/wadamesh-zero@.service`) | boot mode |
 | `/var/lib/wadamesh-zero/` | settings, chat history, `cities.bin`, screenshots, `wadamesh.sock` |
 | `/var/lib/wadamesh-zero/hooks/` | `on-message` and the example |

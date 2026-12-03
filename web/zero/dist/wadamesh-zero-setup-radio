@@ -4,58 +4,36 @@
 # systemd drop-in that powers the Cap before the radio opens, and starts the service.
 # Radio settings (frequency, SF, ...) are left to WADAMESH: values in the env file would
 # override the saved ones at every start.
-#   --if-new  only when MeshCoreRPI is installed and not configured yet (no companion.env);
-#             otherwise do nothing. The installers run it this way.
+#   --auto    only when needed: the companion isn't set up yet (no env, or its untouched
+#             example), or this setup is ours and out of date (a newer SETUP_VERSION, a
+#             different companion build, i2c-tools added, our files changed). Files edited
+#             by hand are left alone. The installers, the package triggers (companion or
+#             i2c-tools upgrades) and the boot service run it this way.
 set -e
 ENV=/etc/raspberrypimc/companion.env
+EXAMPLE=/usr/share/raspberrypimc/companion.env.example
 DROPIN=/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.conf
 PROGRAM=/usr/lib/raspberrypimc/companion/program
+STAMP=/var/lib/wadamesh-zero-setup-radio/stamp
+# Bump when the files below or the setup steps change, so --auto applies them everywhere.
+SETUP_VERSION=1
 
-IF_NEW=0
+AUTO=0
 case "${1:-}" in
   -h|--help)
-    echo "Usage: wadamesh-zero-setup-radio [--if-new]"
+    echo "Usage: wadamesh-zero-setup-radio [--auto]"
     echo "Configures and starts MeshCoreRPI's companion for the Cap LoRa-1262 (needs sudo)."
-    echo "  --if-new  only if the companion is installed and has no $ENV yet"
+    echo "  --auto  only if it isn't set up yet or this setup is out of date; hand edits are kept"
     exit 0 ;;
-  --if-new) IF_NEW=1 ;;
+  --auto|--if-new) AUTO=1 ;;
   "") ;;
   *) echo "wadamesh-zero-setup-radio: unknown option $1 (see --help)" >&2; exit 2 ;;
 esac
 [ "$(id -u)" = 0 ] || exec sudo "$0" "$@"
 
-if [ "$IF_NEW" = 1 ]; then
-  systemctl cat raspberrypimc-companion.service >/dev/null 2>&1 || exit 0   # nothing to set up yet
-  [ ! -e "$ENV" ] || exit 0                                                 # already configured: leave it
-  if ! command -v i2cset >/dev/null 2>&1; then   # (no apt-get here: a package install holds the lock)
-    echo "Radio: install i2c-tools, then run wadamesh-zero-setup-radio to set up the Cap LoRa-1262." >&2
-    exit 0
-  fi
-  echo "Setting up MeshCoreRPI's companion for the Cap LoRa-1262..."
-fi
-
-if ! systemctl cat raspberrypimc-companion.service >/dev/null 2>&1; then
-  cat >&2 <<'EOF'
-MeshCoreRPI's companion isn't installed (no raspberrypimc-companion.service).
-Build and install it on a Linux arm64 machine (https://github.com/engperini/MeshCoreRPI):
-  bash RaspberryPiMC/build_deb.sh companion
-  sudo apt install ./RaspberryPiMC/dist/raspberrypimc-native-companion_*_arm64.deb
-then run wadamesh-zero-setup-radio again.
-EOF
-  exit 1
-fi
-command -v i2cset >/dev/null 2>&1 || apt-get install -y i2c-tools
-if [ -f "$PROGRAM" ] && ! grep -qa RPI_TCXO_MV "$PROGRAM"; then
-  echo "warning: this MeshCoreRPI build can't set the TCXO voltage (RPI_TCXO_MV) and uses 1.8 V;" >&2
-  echo "         Caps with a 3.0 V TCXO won't receive or transmit until it's updated." >&2
-fi
-if systemctl is-enabled meshzero.service >/dev/null 2>&1; then
-  echo "Disabling meshzero.service (stock meshtasticd): it fights the companion for the radio."
-  systemctl disable --now meshzero.service || true
-fi
-
-TMP=$(mktemp)
-cat > "$TMP" <<'EOF'
+TMPENV=$(mktemp); TMPDROP=$(mktemp)
+trap 'rm -f "$TMPENV" "$TMPDROP"' EXIT
+cat > "$TMPENV" <<'EOF'
 # MeshCoreRPI companion for the M5Stack Cardputer Zero + Cap LoRa-1262 (SX1262),
 # written by wadamesh-zero-setup-radio. Radio settings live in the companion's saved
 # settings (set them in WADAMESH); RPI_FREQ_HZ/SF/BW_HZ/CR/TX_DBM here would override
@@ -81,16 +59,7 @@ RPI_COMPANION_BLE_ENABLE=0
 RPI_COMPANION_WEB_ENABLE=0
 RPI_ADVERT_INTERVAL_MIN=0
 EOF
-mkdir -p "$(dirname "$ENV")"
-if [ -f "$ENV" ] && ! cmp -s "$TMP" "$ENV"; then
-  BAK="$ENV.bak.$(date +%Y%m%d%H%M%S)"
-  cp -p "$ENV" "$BAK"
-  echo "Saved the old $ENV as $BAK"
-fi
-install -m 644 "$TMP" "$ENV"; rm -f "$TMP"
-
-mkdir -p "$(dirname "$DROPIN")"
-cat > "$DROPIN" <<'EOF'
+cat > "$TMPDROP" <<'EOF'
 # Written by wadamesh-zero-setup-radio: power the Cap LoRa-1262 before the companion
 # opens the radio. The 5 V EXT rail on, the Cap's RESET line routed to GPIO26
 # (ext_usb_gpio_fun low), then PI4IOE5V6408 (I2C1 0x43) P0 high: output, not high-Z.
@@ -98,8 +67,83 @@ cat > "$DROPIN" <<'EOF'
 ExecStartPre=/bin/sh -c 'echo 1 > /sys/class/leds/ext_5v_out/brightness; echo 0 > /sys/class/leds/ext_usb_gpio_fun/brightness; sleep 0.3'
 ExecStartPre=/bin/sh -c 'o=$(i2cget -y 1 0x43 0x05) && i2cset -y 1 0x43 0x05 $((o | 1)) && d=$(i2cget -y 1 0x43 0x03) && i2cset -y 1 0x43 0x03 $((d | 1)) && z=$(i2cget -y 1 0x43 0x07) && i2cset -y 1 0x43 0x07 $((z & 0xFE))'
 EOF
+
+sum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
+has_i2c() { command -v i2cset >/dev/null 2>&1 && echo yes || echo no; }
+stamped() { sed -n "s/^$1=//p" "$STAMP" 2>/dev/null; }
+stamp_text() {
+  printf 'version=%s\ncompanion=%s\ni2c=%s\nenv=%s\ndropin=%s' "$SETUP_VERSION" \
+    "$(sum "$PROGRAM")" "$(has_i2c)" "$(sum "$ENV")" "$(sum "$DROPIN")"
+}
+write_stamp() { mkdir -p "$(dirname "$STAMP")"; stamp_text > "$STAMP"; echo >> "$STAMP"; }
+
+if [ "$AUTO" = 1 ]; then
+  systemctl cat raspberrypimc-companion.service >/dev/null 2>&1 || exit 0   # nothing to set up yet
+  WHY=""
+  if [ ! -s "$ENV" ] || { [ -f "$EXAMPLE" ] && cmp -s "$ENV" "$EXAMPLE"; }; then
+    WHY="first setup"
+  elif [ -f "$STAMP" ]; then
+    if { [ "$(sum "$ENV")" != "$(stamped env)" ] || [ "$(sum "$DROPIN")" != "$(stamped dropin)" ]; } &&
+       ! { cmp -s "$TMPENV" "$ENV" && cmp -s "$TMPDROP" "$DROPIN"; }; then
+      echo "wadamesh-zero-setup-radio: $ENV or $DROPIN was changed by hand; leaving them." >&2
+      echo "  Run wadamesh-zero-setup-radio to replace them (the old env is kept as a backup)." >&2
+      exit 0
+    fi
+    [ "$(stamped version)" = "$SETUP_VERSION" ] || WHY="setup version $(stamped version) -> $SETUP_VERSION"
+    [ -n "$WHY" ] || [ "$(stamped companion)" = "$(sum "$PROGRAM")" ] || WHY="the companion changed"
+    [ -n "$WHY" ] || [ "$(stamped i2c)" = "$(has_i2c)" ] || WHY="i2c-tools changed"
+    [ -n "$WHY" ] || { cmp -s "$TMPENV" "$ENV" && cmp -s "$TMPDROP" "$DROPIN"; } || WHY="new settings"
+  elif grep -q 'written by wadamesh-zero-setup-radio' "$ENV"; then
+    # Set up by hand with an older helper, before stamps: adopt it if current, else update.
+    { cmp -s "$TMPENV" "$ENV" && cmp -s "$TMPDROP" "$DROPIN"; } || WHY="new settings"
+  else
+    exit 0   # someone else's configuration
+  fi
+  if [ -z "$WHY" ]; then
+    [ "$(cat "$STAMP" 2>/dev/null)" = "$(stamp_text)" ] || write_stamp
+    exit 0
+  fi
+  if [ "$(has_i2c)" = no ]; then   # (no apt-get here: a package install may hold the lock)
+    echo "Radio: install i2c-tools, then run wadamesh-zero-setup-radio to set up the Cap LoRa-1262." >&2
+    exit 0
+  fi
+  echo "Setting up MeshCoreRPI's companion for the Cap LoRa-1262 ($WHY)..."
+fi
+
+if ! systemctl cat raspberrypimc-companion.service >/dev/null 2>&1; then
+  cat >&2 <<'EOF'
+MeshCoreRPI's companion isn't installed (no raspberrypimc-companion.service).
+Build and install it on a Linux arm64 machine (https://github.com/engperini/MeshCoreRPI):
+  bash RaspberryPiMC/build_deb.sh companion
+  sudo apt install ./RaspberryPiMC/dist/raspberrypimc-native-companion_*_arm64.deb
+then run wadamesh-zero-setup-radio again.
+EOF
+  exit 1
+fi
+command -v i2cset >/dev/null 2>&1 || apt-get install -y i2c-tools
+if [ -f "$PROGRAM" ] && ! grep -qa RPI_TCXO_MV "$PROGRAM"; then
+  echo "warning: this MeshCoreRPI build can't set the TCXO voltage (RPI_TCXO_MV) and uses 1.8 V;" >&2
+  echo "         Caps with a 3.0 V TCXO won't receive or transmit until it's updated." >&2
+fi
+if systemctl is-enabled meshzero.service >/dev/null 2>&1; then
+  echo "Disabling meshzero.service (stock meshtasticd): it fights the companion for the radio."
+  systemctl disable --now meshzero.service || true
+fi
+
+mkdir -p "$(dirname "$ENV")"
+if [ -f "$ENV" ] && ! cmp -s "$TMPENV" "$ENV"; then
+  BAK="$ENV.bak.$(date +%Y%m%d%H%M%S)"
+  cp -p "$ENV" "$BAK"
+  echo "Saved the old $ENV as $BAK"
+fi
+install -m 644 "$TMPENV" "$ENV"
+chown --reference="$(dirname "$ENV")" "$ENV" 2>/dev/null || true
+
+mkdir -p "$(dirname "$DROPIN")"
+install -m 644 "$TMPDROP" "$DROPIN"
 # An earlier hand-made drop-in doing the same would run twice; drop it.
 rm -f /etc/systemd/system/raspberrypimc-companion.service.d/cap-power.conf
+write_stamp   # before starting: a radio that won't come up isn't retried at every boot
 
 systemctl daemon-reload
 systemctl enable raspberrypimc-companion.service >/dev/null 2>&1
@@ -120,4 +164,5 @@ case "$DIAG" in
   "") echo "The companion is listening on port 5000 (no radio report yet)." ;;
   *) echo "The companion is up, but the radio reported errors:" >&2; echo "  $DIAG" >&2 ;;
 esac
-systemctl try-restart 'wadamesh-zero.service' 'wadamesh-zero@*.service' 2>/dev/null || true
+# --auto runs from the installers and the service's own start, which restart WADAMESH themselves.
+[ "$AUTO" = 1 ] || systemctl try-restart 'wadamesh-zero.service' 'wadamesh-zero@*.service' 2>/dev/null || true

@@ -10,6 +10,8 @@ Environment=WADA_DATA_DIR=/var/lib/wadamesh-zero
 RuntimeDirectory=wadamesh-zero
 # fb0, the keyboard, the backlight and the console mode without running as root
 AmbientCapabilities=CAP_DAC_OVERRIDE CAP_SYS_TTY_CONFIG
+# as root (+): bring MeshCoreRPI's Cap setup up to date if it's missing or old (quick when not)
+ExecStartPre=-+/usr/local/bin/wadamesh-zero-setup-radio --auto
 # the stock launcher draws on the same LCD: pause it while WADAMESH runs
 ExecStartPre=-/usr/bin/pkill -STOP -f M5CardputerZero
 ExecStartPre=/bin/sleep 3

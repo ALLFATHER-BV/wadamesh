@@ -1,14 +1,14 @@
 #!/bin/sh
 # wadamesh for the M5Stack Cardputer Zero.
-#   ./install.sh             WADAMESH owns the LCD from boot (M5 launcher paused while it runs)
-#   ./install.sh --launcher  WADAMESH is an app in M5Stack's launcher; nothing starts at boot
+#   ./install.sh             WADAMESH is an app in M5Stack's launcher; nothing starts at boot
+#   ./install.sh --boot      WADAMESH owns the LCD from boot (M5 launcher paused while it runs)
 #   add --hdmi-autostart     also open the HDMI desktop version by itself at login (experimental)
 # Both: wadamesh-cli, the HDMI desktop mode, the launcher icon and an example bot hook.
 set -e
 cd "$(dirname "$0")"
-MODE=boot; AUTO=0
+MODE=launcher; AUTO=0
 for a in "$@"; do
-  case "$a" in --launcher) MODE=launcher ;; --hdmi-autostart) AUTO=1 ;; esac
+  case "$a" in --boot) MODE=boot ;; --launcher) MODE=launcher ;; --hdmi-autostart) AUTO=1 ;; esac
 done
 DATA=/var/lib/wadamesh-zero
 for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch wadamesh-zero-setup-radio; do [ ! -f "$f" ] || sudo install -m 755 "$f" /usr/local/bin/ || true; done
@@ -35,15 +35,15 @@ if [ -d /usr/share/APPLaunch ]; then
 fi
 dpkg -s libsdl2-2.0-0 >/dev/null 2>&1 || sudo apt-get install -y libsdl2-2.0-0
 sudo systemctl daemon-reload
-sudo /usr/local/bin/wadamesh-zero-setup-radio --if-new || true   # MeshCoreRPI installed, not configured yet
+sudo /usr/local/bin/wadamesh-zero-setup-radio --auto || true   # MeshCoreRPI not set up yet, or out of date
 if [ "$MODE" = boot ]; then sudo systemctl enable wadamesh-zero; else sudo systemctl disable --now wadamesh-zero 2>/dev/null || true; sudo systemctl restart APPLaunch.service 2>/dev/null || true; fi
 echo
 echo "Installed ($MODE mode)."
-echo "  LCD now:       sudo systemctl restart wadamesh-zero"
+[ "$MODE" = launcher ] || echo "  LCD now:       sudo systemctl restart wadamesh-zero"
 systemctl cat raspberrypimc-companion.service >/dev/null 2>&1 ||
   echo "  Radio:         install MeshCoreRPI's companion, then: wadamesh-zero-setup-radio"
 echo "  From SSH:      wadamesh-cli status | wadamesh-cli tail | wadamesh-cli send '#public' 'hi'"
 echo "  Bot hook:      cp $DATA/hooks/on-message.example $DATA/hooks/on-message"
 echo "  HDMI desktop:  WADAMESH in the desktop menu, or wadamesh-hdmi --start / --stop (experimental)"
-echo "  Launcher mode: ./install.sh --launcher      Boot mode: ./install.sh"
+echo "  Launcher mode: ./install.sh      Boot mode (starts at power-on): ./install.sh --boot"
 echo "  Remove:        ./uninstall.sh  (--purge also deletes $DATA)"

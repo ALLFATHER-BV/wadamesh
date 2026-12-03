@@ -35,6 +35,7 @@ fi
 
 if [ "$PURGE" = 1 ]; then
   sudo rm -rf "$DATA"
+  [ "$DEB" = 1 ] || sudo rm -rf /var/lib/wadamesh-zero-setup-radio   # the radio setup's stamp
   echo "WADAMESH and its data are removed."
 else
   echo "WADAMESH is removed. Its data is still in $DATA (./uninstall.sh --purge deletes it)."
