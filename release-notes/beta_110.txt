@@ -28,4 +28,4 @@ M5Stack Cardputer Zero: a .deb package for apt and the CardputerZero app store, 
 Compress: compress and decompress text with SMAZ, the compression MeshCore Open can use for messages (#946 by Momo8289).
 HomeBase 1.1: family check-in with I'm OK, Heading Home and NEED HELP, a reach-home test against your home repeater, and a storm board for a local channel (#938 by FinestDice17).
 Language store v37: every new string of this build and the new apps is in every language.
-Heltec V4: the diagnostic apps run in English there. Their translations in 14 languages do not fit in the V4's flash next to everything else; every other board downloads them with its language.
+Heltec V4: the diagnostic apps run in English there. Their translations in 14 languages do not fit in the V4's flash next to everything else; every other board downloads them with its language, except in Polish, which is translated so completely that the file would no longer fit the download.
