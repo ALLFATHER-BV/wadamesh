@@ -431,6 +431,15 @@
       "requires": "sdk_ext",
       "icon": "radio",
       "seed": false
+    },
+    {
+      "id": "gpsstatus",
+      "name": "GPS Status",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "desc": "GPS satellites: signal bars, sky plot, fix details and raw NMEA lines.",
+      "icon": "gps",
+      "seed": false
     }
   ]
 }
