@@ -2559,3 +2559,8 @@ Searching…	Se caută…
 Position found	Poziție găsită
 Scrolling	Derulare
 Fixed	Fixă
+Set in the system Settings	Se setează în Setările sistemului
+These follow the system Settings.	Urmează Setările sistemului.
+Volume follows the system Settings.	Volumul urmează Setările sistemului.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi aparține sistemului: pornește-l și conectează-te la rețele din setările sistemului sau cu nmtui în shell.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth aparține sistemului: pornește-l și asociază dispozitive din setările sistemului sau cu bluetoothctl în shell.

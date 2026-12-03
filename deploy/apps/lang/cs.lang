@@ -2573,3 +2573,8 @@ Searching…	Hledání…
 Position found	Poloha nalezena
 Scrolling	Posouvání
 Fixed	Pevné
+Set in the system Settings	Nastavuje se v systémovém Nastavení
+These follow the system Settings.	Řídí se systémovým Nastavením.
+Volume follows the system Settings.	Hlasitost se řídí systémovým Nastavením.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi patří systému: zapínejte ho a připojujte se k sítím v systémovém nastavení, nebo pomocí nmtui v shellu.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth patří systému: zapínejte ho a párujte zařízení v systémovém nastavení, nebo pomocí bluetoothctl v shellu.

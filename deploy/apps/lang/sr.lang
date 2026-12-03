@@ -2558,3 +2558,8 @@ Searching…	Тражење…
 Position found	Положај пронађен
 Scrolling	Померање
 Fixed	Фиксно
+Set in the system Settings	Подешава се у системским Подешавањима
+These follow the system Settings.	Прате системска Подешавања.
+Volume follows the system Settings.	Јачина звука прати системска Подешавања.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi припада систему: укључујте га и повезујте се на мреже у системским подешавањима или помоћу nmtui у љусци.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth припада систему: укључујте га и упарујте уређаје у системским подешавањима или помоћу bluetoothctl у љусци.

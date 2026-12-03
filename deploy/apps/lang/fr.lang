@@ -2557,3 +2557,8 @@ Searching…	Recherche…
 Position found	Position trouvée
 Scrolling	Défilement
 Fixed	Fixe
+Set in the system Settings	Se règle dans les Paramètres du système
+These follow the system Settings.	Ils suivent les Paramètres du système.
+Volume follows the system Settings.	Le volume suit les Paramètres du système.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Le Wi-Fi appartient au système : activez-le et rejoignez des réseaux dans les paramètres du système, ou avec nmtui dans le shell.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Le Bluetooth appartient au système : activez-le et appairez des appareils dans les paramètres du système, ou avec bluetoothctl dans le shell.

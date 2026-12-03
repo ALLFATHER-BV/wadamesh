@@ -2570,3 +2570,8 @@ Searching…	Szukam…
 Position found	Pozycja znaleziona
 Scrolling	Przewijanie
 Fixed	Stała
+Set in the system Settings	Ustawiane w systemowych Ustawieniach
+These follow the system Settings.	Zgodne z systemowymi Ustawieniami.
+Volume follows the system Settings.	Głośność jest zgodna z systemowymi Ustawieniami.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi należy do systemu: włączaj je i łącz się z sieciami w ustawieniach systemu lub poleceniem nmtui w powłoce.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth należy do systemu: włączaj go i paruj urządzenia w ustawieniach systemu lub poleceniem bluetoothctl w powłoce.

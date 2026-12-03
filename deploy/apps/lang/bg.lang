@@ -2558,3 +2558,8 @@ Searching…	Търсене…
 Position found	Позицията е намерена
 Scrolling	Превъртане
 Fixed	Фиксирано
+Set in the system Settings	Задава се в системните Настройки
+These follow the system Settings.	Следват системните Настройки.
+Volume follows the system Settings.	Силата на звука следва системните Настройки.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi е на системата: включвайте го и се свързвайте с мрежи от системните настройки или с nmtui в обвивката.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth е на системата: включвайте го и сдвоявайте устройства от системните настройки или с bluetoothctl в обвивката.

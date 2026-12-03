@@ -2558,3 +2558,8 @@ Searching…	Buscando…
 Position found	Posición encontrada
 Scrolling	Desplazamiento
 Fixed	Fija
+Set in the system Settings	Se ajusta en los Ajustes del sistema
+These follow the system Settings.	Siguen los Ajustes del sistema.
+Volume follows the system Settings.	El volumen sigue los Ajustes del sistema.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	El Wi-Fi es del sistema: actívalo y conéctate a redes en los ajustes del sistema o con nmtui en la terminal.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	El Bluetooth es del sistema: actívalo y empareja dispositivos en los ajustes del sistema o con bluetoothctl en la terminal.

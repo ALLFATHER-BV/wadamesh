@@ -2,11 +2,13 @@
 // Cardputer Zero sound: the UI's Pager audio path (ES8311 codec + I2S, see
 // sim_pager/driver/i2s.h) played on the Zero's ES8389 speaker through ALSA.
 // One `aplay` per tone/WAV, fed raw 16-bit mono PCM; the UI writes from its own
-// notification task, so a blocking pipe never stalls the screen.
+// notification task, so a blocking pipe never stalls the screen. Played as is: the
+// system's volume and mute (the launcher's Settings) are the only level.
 //   WADA_ZERO_AUDIO=off          silence
 //   WADA_ZERO_APLAY="aplay -D plughw:0,0"   another player / device
 #include "Es8311Codec.h"
 #include "driver/i2s.h"
+#include "zero_settings.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,13 +16,11 @@
 #include <string.h>
 #include <mutex>
 #include <string>
-#include <vector>
 
 namespace {
 std::mutex s_mu;
 FILE* s_pipe = nullptr;
 uint32_t s_rate = 16000;
-int s_volume = 70;     // the codec's volume percent
 bool s_mute = false;
 bool s_off = false, s_checked = false;
 
@@ -152,14 +152,45 @@ esp_err_t i2s_set_sample_rates(i2s_port_t, uint32_t rate) {
 esp_err_t i2s_write(i2s_port_t, const void* data, size_t n, size_t* written, uint32_t) {
   if (written) *written = n;
   std::lock_guard<std::mutex> l(s_mu);
-  if (s_mute || s_volume == 0 || !openPipe()) return ESP_OK;
-  const int16_t* in = (const int16_t*)data;
+  if (s_mute || !openPipe()) return ESP_OK;
   const size_t count = n / 2;
-  std::vector<int16_t> out(count);
-  for (size_t i = 0; i < count; ++i) out[i] = (int16_t)((int)in[i] * s_volume / 100);
-  if (fwrite(out.data(), 2, count, s_pipe) != count) closePipe();
+  if (fwrite(data, 2, count, s_pipe) != count) closePipe();
   return ESP_OK;
 }
 
 void Es8311Codec::setMute(bool m) { std::lock_guard<std::mutex> l(s_mu); s_mute = m; }
-void Es8311Codec::setVolumePercent(uint8_t v) { std::lock_guard<std::mutex> l(s_mu); s_volume = v > 100 ? 100 : v; }
+void Es8311Codec::setVolumePercent(uint8_t) {}   // the system's volume, not the app's
+
+int zeroSysVolumePct(bool* muted) {
+  if (muted) *muted = false;
+  std::string sink;
+  {
+    std::lock_guard<std::mutex> l(s_mu);
+    sink = pipewireSink();
+  }
+  if (!sink.empty()) {
+    int pct = -1;
+    if (FILE* p = popen((s_rt_env + " pactl get-sink-volume " + sink + " 2>/dev/null").c_str(), "r")) {
+      char line[256];
+      while (pct < 0 && fgets(line, sizeof line, p))   // "Volume: front-left: 26214 /  40% / -23.88 dB, ..."
+        for (const char* q = strchr(line, '%'); q && pct < 0; q = nullptr) {
+          const char* b = q;
+          while (b > line && b[-1] >= '0' && b[-1] <= '9') --b;
+          if (b < q) pct = atoi(b);
+        }
+      pclose(p);
+    }
+    if (pct >= 0) {
+      if (muted)
+        if (FILE* p = popen((s_rt_env + " pactl get-sink-mute " + sink + " 2>/dev/null").c_str(), "r")) {
+          char line[64] = {0};
+          if (fgets(line, sizeof line, p)) *muted = strstr(line, "yes") != nullptr;
+          pclose(p);
+        }
+      return pct;
+    }
+  }
+  long v = 0;
+  if (zeroLauncherSetting("volume", v)) return v < 0 ? 0 : (v > 100 ? 100 : (int)v);
+  return -1;
+}

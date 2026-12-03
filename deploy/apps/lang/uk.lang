@@ -2558,3 +2558,8 @@ Searching…	Пошук…
 Position found	Позицію знайдено
 Scrolling	Прокручування
 Fixed	Фіксована
+Set in the system Settings	Задається в системних Налаштуваннях
+These follow the system Settings.	Відповідають системним Налаштуванням.
+Volume follows the system Settings.	Гучність відповідає системним Налаштуванням.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi належить системі: вмикайте його та під'єднуйтеся до мереж у системних налаштуваннях або командою nmtui в оболонці.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth належить системі: вмикайте його та створюйте пари з пристроями в системних налаштуваннях або командою bluetoothctl в оболонці.

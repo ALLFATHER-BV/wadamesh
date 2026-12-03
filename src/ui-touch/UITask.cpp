@@ -199,6 +199,13 @@ static bool s_city_on_home = false;
 #include "ScreenIdleClock.h"   // host-tested: the screen timeout waits for the boot splash (#762)
 #include "LockedPaperRefresh.h" // host-tested: how often a retained e-paper lock frame is repainted
 #include "NotifyAlert.h"       // host-tested: what a new message sounds and buzzes (#730)
+#if defined(WADA_ZERO)
+#include "zero_hw.h"         // the Cardputer Zero's system hardware (web/zero)
+#include "zero_settings.h"   // ... and its system settings: brightness, screen timeout, volume
+#endif
+#if defined(WADA_ZERO)
+static void zeroTimeoutText(uint32_t secs, char* out, size_t cap);
+#endif
 #if defined(DOC_CAPTURE)
 extern int g_cst_debug;          // Constellation.cpp: profiling knob for capture builds
 #endif
@@ -9782,15 +9789,25 @@ static void deviceHardwareText(char* out, size_t cap) {
   if (n > 0 && (size_t)n < cap)
     snprintf(out + n, cap - n, "\n%s  %s", TR("Keyboard:"),
              attakyKeyboardPresent() ? TR("module attached") : TR("not attached"));
+#elif defined(WADA_ZERO)
+  // The system's hardware as Linux has it: GPS, Wi-Fi, Bluetooth, USB, sensors.
+  if (n > 0 && (size_t)n + 1 < cap) {
+    out[n++] = '\n';
+    wadaZeroHardwareText(out + n, cap - n);
+  }
 #endif
 }
 
 static void deviceRefreshLabels() {
+#if defined(WADA_ZERO)
+  char buf[768];
+#else
   char buf[160];
+#endif
   settingsLandingRefresh();
   if (s_device_hw_lbl && lv_obj_is_valid(s_device_hw_lbl)) {
     deviceHardwareText(buf, sizeof buf);
-    lv_label_set_text(s_device_hw_lbl, buf);
+    if (strcmp(lv_label_get_text(s_device_hw_lbl), buf) != 0) lv_label_set_text(s_device_hw_lbl, buf);
   }
 }
 // s_settings_sheet / s_settings_open_cat / s_settings_from_cc are declared ABOVE the nav
@@ -21123,12 +21140,23 @@ static void buildDisplayPage() {
   // The screen: how long it stays lit.
   {
     lv_obj_t* c = setCard("Screen");
+#if defined(WADA_ZERO)
+    {   // the system's, as are the brightness and volume: set in the launcher's Settings
+      char to[24], br[16];
+      zeroTimeoutText(g_lv.task ? g_lv.task->getScreenTimeoutSecs() : zeroSysScreenOffSecs(), to, sizeof to);
+      snprintf(br, sizeof br, "%d%%", zeroSysBrightnessPct());
+      setInfoRow(c, "Screen timeout", to);
+      setInfoRow(c, "Brightness", br);
+      setNote(c, "These follow the system Settings.");
+    }
+#else
     const uint8_t timeout_index = touchPrefsScreenTimeoutIndex(g_lv.task ? g_lv.task->getScreenTimeoutSecs() : 30);
     g_set_modal.screen_to_slider = setSliderRow(c, "Screen timeout", "", 0, TOUCH_SCREEN_TIMEOUT_COUNT - 1,
                                                 timeout_index, screenTimeoutSliderChangedCb,
                                                 screenTimeoutSliderReleasedCb, TR("30 sec"), TR("Never"),
                                                 &g_set_modal.screen_to_value);
     screenTimeoutLabelRefresh(timeout_index);
+#endif
 #if defined(HAS_TANMATSU)
     // The envelope LED: a flash on a new message, a soft breath while any are unread.
     setSwitchRow(c, "Message LED", "Flashes on a new message and breathes while any are unread.",
@@ -21600,9 +21628,22 @@ static void buildSoundPage() {
 #endif
 #if defined(HAS_TDECK_GT911) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
     defined(HAS_WIO_TRACKER_L2) || defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(WADA_ZERO)
+    {   // the system's volume: set in the launcher's Settings, WADAMESH plays at it
+      bool muted = false;
+      const int v = zeroSysVolumePct(&muted);
+      char val[40];
+      if (muted)      snprintf(val, sizeof val, "%s", TR("Off"));
+      else if (v < 0) snprintf(val, sizeof val, "%s", TR("System"));
+      else            snprintf(val, sizeof val, "%d%%", v);
+      setInfoRow(c, "Volume", val);
+      setNote(c, "Volume follows the system Settings.");
+    }
+#else
     s_vol_val_lbl = setStepperRow(c, "Volume", nullptr, LV_SYMBOL_MINUS, LV_SYMBOL_PLUS,
                                   volumeStepCb, volumeStepCb, (void*)(intptr_t)-10, (void*)(intptr_t)10);
     lv_label_set_text_fmt(s_vol_val_lbl, "%d%%", (int)touchPrefsGetSoundVolume());
+#endif
 #endif
   }
 #if defined(HAS_UI_VIBRATE)
@@ -23401,7 +23442,38 @@ static void bleKbdBuildPage(bool ble_active) {
 }
 #endif  // CAP_BLE_KEYBOARD
 
+#if defined(WADA_ZERO)
+// The Cardputer Zero's Wi-Fi and Bluetooth belong to Linux (NetworkManager, BlueZ): the
+// pages show what the system is doing, live (refreshSettingsSectionSubtitles re-texts
+// the label), and say where to change it.
+static bool s_zero_status_bt = false;   // which page wifi_sta_status_l belongs to
+static void zeroSystemStatusPage(bool bt) {
+  lv_obj_t* c = setCard("");
+  lv_obj_t* st = lv_label_create(c);
+  lv_obj_set_width(st, s_settings_content_w);
+  lv_label_set_long_mode(st, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_font(st, &g_font_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(st, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+  lv_obj_set_style_pad_left(st, 2, LV_PART_MAIN);
+  char line[256];
+  if (bt) wadaZeroBtText(line, sizeof line); else wadaZeroWifiText(line, sizeof line);
+  lv_label_set_text(st, line);
+  g_set_modal.wifi_sta_status_l = st;
+  s_zero_status_bt = bt;
+  if (bt)
+    setNote(c, "Bluetooth belongs to the system: switch it and pair devices in the system's settings, "
+               "or with bluetoothctl in the shell.", SET_TONE_INFO);
+  else
+    setNote(c, "Wi-Fi belongs to the system: switch it and join networks in the system's settings, "
+               "or with nmtui in the shell.", SET_TONE_INFO);
+}
+#endif
+
 static void buildBluetoothSettings() {
+#if defined(WADA_ZERO)
+  zeroSystemStatusPage(true);
+  return;
+#endif
 #if !CAP_BT_SETUP
   {   // the browser build: the page's bar picks the node and the link (CAP_BT_SETUP)
     lv_obj_t* c = setCard("");
@@ -24504,6 +24576,10 @@ static void buildMqttSettings() {
 }
 
 static void buildWifiSettings() {
+#if defined(WADA_ZERO)
+  zeroSystemStatusPage(false);
+  return;
+#endif
 #if !CAP_WIFI_SETUP
   {   // the browser build: online through the computer, the node chosen in the page's bar
     lv_obj_t* c = setCard("");
@@ -48095,9 +48171,15 @@ static void settingsCatValue(int c, char* out, size_t cap) {
       else if (WiFi.status() == WL_CONNECTED)   snprintf(out, cap, "%s", WiFi.SSID().c_str());
       else                                      snprintf(out, cap, "%s", TR("On"));
       break;
+#elif defined(WADA_ZERO)
+    case CAT_WIFI:
+      wadaZeroWifiBrief(out, cap);
+      break;
 #endif
     case CAT_BLUETOOTH:
-#if CAP_BT_SETUP
+#if defined(WADA_ZERO)
+      wadaZeroBtBrief(out, cap);
+#elif CAP_BT_SETUP
       snprintf(out, cap, "%s", bleRequestedOrEnabled() ? TR("On") : TR("Off"));
 #endif
       break;
@@ -48135,7 +48217,7 @@ static bool fixedSettingsCatValue(int c, char* out, size_t cap, bool group) {
   out[0] = '\0';
   if (group && c == CAT_PROFILE) c = CAT_RADIO;
   if (group && c == CAT_DISPLAY) c = CAT_THEME;
-#if !CAP_WIFI_SETUP && !CAP_BT_SETUP && CAP_GPS
+#if !CAP_WIFI_SETUP && !CAP_BT_SETUP && CAP_GPS && !defined(WADA_ZERO)
   if (group && c == CAT_WIFI) c = CAT_GPS;  // browser: location comes from the host
 #endif
   const char* status = nullptr;
@@ -55531,11 +55613,21 @@ static void pagerQuickLevelRefresh() {
     hint = TR("Shift + click: volume");
   } else {
     v = s_ql_vol >= 0 ? s_ql_vol : touchPrefsGetSoundVolume();
+#if defined(WADA_ZERO)
+    bool muted = false;
+    v = zeroSysVolumePct(&muted);
+    if (v < 0) v = 0;
+    if (muted) v = 0;
+#endif
     lv_label_set_text_fmt(s_ql_title, "%s  %s", v ? LV_SYMBOL_VOLUME_MAX : LV_SYMBOL_MUTE, TR("Volume"));
     hint = (g_lv.task && g_lv.task->isBuzzerQuiet()) ? TR("Sound is off")
          : dndActive()                               ? TR("Do Not Disturb is on")
                                                      : TR("Shift + click: brightness");
   }
+#if defined(WADA_ZERO)
+  if (!(s_ql_mode == 1 && ((g_lv.task && g_lv.task->isBuzzerQuiet()) || dndActive())))
+    hint = TR("Set in the system Settings");
+#endif
   lv_label_set_text_fmt(s_ql_value, "%d%%", v);
   lv_label_set_text(s_ql_hint, hint);
   lv_bar_set_value(s_ql_bar, v, LV_ANIM_OFF);
@@ -55546,6 +55638,11 @@ static void pagerQuickLevelRefresh() {
 }
 
 static void pagerQuickLevelStep(int delta) {
+#if defined(WADA_ZERO)
+  (void)delta;   // read-only: the system's levels, set in the launcher's Settings
+  pagerQuickLevelRefresh();
+  return;
+#endif
   if (s_ql_mode == 0) {
     int v = (int)pagerBrightnessNow() + delta * 5;
     if (v < 5) v = 5; if (v > 100) v = 100;
@@ -61404,6 +61501,11 @@ static void refreshSettingsSectionSubtitles() {
   }
 
   if (g_set_sec_sub[SEC_BLUETOOTH]) {
+#if defined(WADA_ZERO)
+    char bt[48];
+    wadaZeroBtBrief(bt, sizeof bt);
+    lv_label_set_text(g_set_sec_sub[SEC_BLUETOOTH], bt);
+#else
     // BLE coexists with Wi-Fi now, so it's simply Active when enabled.
     if (g_lv.task->hasBleCapability() && g_lv.task->isBleEnabled()) {
       lv_label_set_text(g_set_sec_sub[SEC_BLUETOOTH], TR("Active"));
@@ -61416,6 +61518,7 @@ static void refreshSettingsSectionSubtitles() {
       lv_label_set_text(g_set_sec_sub[SEC_BLUETOOTH], TR("Inactive"));
 #endif
     }
+#endif
   }
 
   // Wi-Fi row subtitle: brief connection state (handled on its own dedicated page).
@@ -61435,6 +61538,10 @@ static void refreshSettingsSectionSubtitles() {
                             ssid[0] ? ssid : "(none)",
                             wifiStaStatusBrief(static_cast<int>(WiFi.status())));
     }
+#elif defined(WADA_ZERO)
+    char w[48];
+    wadaZeroWifiBrief(w, sizeof w);
+    lv_label_set_text(g_set_sec_sub[SEC_WIFI], w);
 #else
     lv_label_set_text(g_set_sec_sub[SEC_WIFI], TR("n/a in this build"));
 #endif
@@ -61469,6 +61576,22 @@ static void refreshSettingsSectionSubtitles() {
         snprintf(line, sizeof(line), "%s", TR("No network chosen yet."));
       }
       lv_label_set_text(g_set_modal.wifi_sta_status_l, line);
+    }
+  }
+#elif defined(WADA_ZERO)
+  static uint32_t s_zero_hw_ms = 0;   // the system's snapshot changes every few seconds at most
+  if (millis() - s_zero_hw_ms >= 1000) {
+    s_zero_hw_ms = millis();
+    if (g_set_modal.wifi_sta_status_l) {   // the Wi-Fi or Bluetooth page: the system's state
+      char line[256];
+      if (s_zero_status_bt) wadaZeroBtText(line, sizeof line); else wadaZeroWifiText(line, sizeof line);
+      if (strcmp(lv_label_get_text(g_set_modal.wifi_sta_status_l), line) != 0)
+        lv_label_set_text(g_set_modal.wifi_sta_status_l, line);
+    }
+    if (s_device_hw_lbl && lv_obj_is_valid(s_device_hw_lbl)) {   // the Device page's Hardware card
+      char buf[768];
+      deviceHardwareText(buf, sizeof buf);
+      if (strcmp(lv_label_get_text(s_device_hw_lbl), buf) != 0) lv_label_set_text(s_device_hw_lbl, buf);
     }
   }
 #endif
@@ -61576,7 +61699,12 @@ static void toggleControlCenter() { if (s_cc_root) closeControlCenter(); else op
 // re-authentication release and recreate BLE live; no reboot is required.
 static void ccWifiCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-#if defined(ESP32)
+#if defined(WADA_ZERO)
+  // The system owns the radio: the tile shows its state and opens the page that says so.
+  closeControlCenter();
+  openSettingsCategory(CAT_WIFI);
+  s_settings_from_cc = true;
+#elif defined(ESP32)
   // Existing stacks apply live in the main loop; a cold Pager temporarily
   // releases NimBLE so Wi-Fi can claim its allocation first.
   const bool on = wifiConfigGetRadioEnabled();
@@ -61587,6 +61715,13 @@ static void ccWifiCb(lv_event_t* e) {
 #endif
 }
 static void ccBleCb(lv_event_t* e) {
+#if defined(WADA_ZERO)
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  closeControlCenter();
+  openSettingsCategory(CAT_BLUETOOTH);
+  s_settings_from_cc = true;
+  return;
+#endif
   if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task ||
       !g_lv.task->hasBleCapability())
     return;
@@ -62296,6 +62431,9 @@ static void ccToggle(lv_obj_t* parent, const char* sym, const char* label,
 #define HAS_CC_BRIGHTNESS 1
 static uint8_t s_brightness_pct = 100;
 static void applyBrightness(uint8_t pct) {
+#if defined(WADA_ZERO)
+  pct = (uint8_t)zeroSysBrightnessPct();   // the launcher's Settings own it (web/zero/zero_settings.cpp)
+#endif
   if (pct < 5)   pct = 5;
   if (pct > 100) pct = 100;
   s_brightness_pct = pct;
@@ -62838,7 +62976,10 @@ static void openControlCenter() {
   lv_obj_set_style_pad_all(bl, 4, LV_PART_KNOB);   // smaller knob to match the thin bar
   lv_obj_add_event_cb(bl, ccBrightnessCb,        LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(bl, ccBrightnessReleaseCb, LV_EVENT_RELEASED,      nullptr);
-#if defined(TLORA_PAGER)
+#if defined(WADA_ZERO)
+  lv_obj_add_state(bl, LV_STATE_DISABLED);   // the system's level, shown; set in the launcher's Settings
+  navSetTip(bl, TR("Brightness"), nullptr, TR("Set in the system Settings"));
+#elif defined(TLORA_PAGER)
   navSetTip(bl, TR("Brightness"), nullptr, TR("Enter, then turn the wheel"));
 #else
   navSetTip(bl, TR("Brightness"));
@@ -62879,6 +63020,13 @@ static void openControlCenter() {
   wifi_on = wifiConfigGetRadioEnabled();
 #endif
   if (g_lv.task) ble_on = bleRequestedOrEnabled();
+#if defined(WADA_ZERO)
+  wifi_on = wadaZeroWifiOn();
+  ble_on = wadaZeroBtOn();
+  const bool bt_tile = wadaZeroBtPresent();
+#else
+  const bool bt_tile = !g_lv.task || g_lv.task->hasBleCapability();
+#endif
   lv_obj_t* row = lv_obj_create(card);
   lv_obj_remove_style_all(row);
 #if defined(HAS_TANMATSU)
@@ -62948,7 +63096,7 @@ static void openControlCenter() {
 #else
   int chip_count = 2;   // Wi-Fi, Theme always shown
 #endif
-  if (!g_lv.task || g_lv.task->hasBleCapability()) chip_count++;   // BT
+  if (bt_tile) chip_count++;   // BT
   chip_count++;   // GPS (toggle or info-only, always shown)
 #if CAP_KEYBOARD
   if (ccKbLightShown()) chip_count++;
@@ -62992,7 +63140,7 @@ static void openControlCenter() {
   // (GPS -> Radio & Mesh, where the location-sharing settings live).
   ccToggle(row, UI_ICON_WIFI, TR("Wi-Fi"), wifi_on, ccWifiCb, tw, th,
            CAT_WIFI, nullptr, CC_NAV_WIFI);
-  if (!g_lv.task || g_lv.task->hasBleCapability())
+  if (bt_tile)
     ccToggle(row, UI_ICON_BLUETOOTH, TR("BT"), ble_on, ccBleCb, tw, th,
              CAT_BLUETOOTH, nullptr, CC_NAV_BT);
 #if !CAP_GPS
@@ -84316,7 +84464,11 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 #if CAP_WEB_FIXED_CODE
   g_web_auth.setFixed(touchPrefsGetWebFixedCode());   // before any web feature arms a code (#837)
 #endif
+#if defined(WADA_ZERO)
+  uint32_t to_s = zeroSysScreenOffSecs();   // the launcher's Settings own it (web/zero/zero_settings.cpp)
+#else
   uint16_t to_s = touchPrefsGetScreenTimeoutSecs();
+#endif
   _screen_timeout_ms = static_cast<uint32_t>(to_s) * 1000u;
 #if defined(HAS_TDECK_PRO)
   // Unlike an LCD, the e-paper keeps showing the previous live UI after power
@@ -93681,6 +93833,22 @@ bool wadaZeroUiWantsKeys() {
   if (s_pin_root) return true;
   if (luaAppIsOpen() && luaAppHasOnInput()) return true;
   return false;
+}
+#endif
+
+#if defined(WADA_ZERO)
+// fn + U / I: the brightness pill, showing the system's level (web/zero/zero_main.cpp).
+void wadaZeroShowBrightness() {
+  s_ql_mode = 0;
+  pagerQuickLevelRefresh();
+}
+
+// "5 min", "1 hr", "Never": the system's screen timeout as Settings shows it.
+static void zeroTimeoutText(uint32_t secs, char* out, size_t cap) {
+  if (!secs)                  snprintf(out, cap, "%s", TR("Never"));
+  else if (secs % 3600 == 0)  snprintf(out, cap, "%u hr", (unsigned)(secs / 3600));
+  else if (secs % 60 == 0)    snprintf(out, cap, "%u min", (unsigned)(secs / 60));
+  else                        snprintf(out, cap, "%u sec", (unsigned)secs);
 }
 #endif
 

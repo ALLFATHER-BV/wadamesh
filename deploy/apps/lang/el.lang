@@ -2558,3 +2558,8 @@ Searching…	Αναζήτηση…
 Position found	Η θέση βρέθηκε
 Scrolling	Κύλιση
 Fixed	Σταθερή
+Set in the system Settings	Ορίζεται στις Ρυθμίσεις συστήματος
+These follow the system Settings.	Ακολουθούν τις Ρυθμίσεις συστήματος.
+Volume follows the system Settings.	Η ένταση ακολουθεί τις Ρυθμίσεις συστήματος.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Το Wi-Fi ανήκει στο σύστημα: ενεργοποιήστε το και συνδεθείτε σε δίκτυα από τις ρυθμίσεις συστήματος ή με το nmtui στο κέλυφος.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Το Bluetooth ανήκει στο σύστημα: ενεργοποιήστε το και αντιστοιχίστε συσκευές από τις ρυθμίσεις συστήματος ή με το bluetoothctl στο κέλυφος.
