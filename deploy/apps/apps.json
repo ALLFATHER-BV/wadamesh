@@ -199,6 +199,14 @@
       "desc": "Family check-in, reach-home test, and storm board for MeshCore. Big I'm OK / Heading Home / NEED HELP buttons with GPS, ping your home repeater, and a simple offline-first community bulletin.",
       "requires": "sdk_ext",
       "seed": false
+    },
+    {
+      "id": "compress",
+      "name": "Compress",
+      "ver": "1.0",
+      "released": "2026-12-03",
+      "desc": "Compress and decompress text with SMAZ, the compression MeshCore Open can use for messages. Paste a compressed message to read it, or compress your own.",
+      "seed": false
     }
   ]
 }

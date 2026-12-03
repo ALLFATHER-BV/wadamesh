@@ -275,23 +275,13 @@ local function send_checkin(kind, label_text)
     text = "NEED HELP - " .. me .. " at " .. lat_s .. "," .. lon_s .. " " .. now_str() .. " - please reply"
   end
 
-  -- Try DM to home contact first for NEED HELP, otherwise channel.
-  -- mesh.send_dm needs the private-send permission, send needs channel-send.
+  -- Every check-in, NEED HELP included, goes to the family channel. A repeater does
+  -- not show or pass on a text DM, yet sending one still reports success, so a DM to
+  -- the home repeater would have swallowed the call for help.
   local ok = false
   local err = ""
-  if kind == "NEED HELP" and S.home_name ~= nil and S.home_name ~= "" and S.home_name ~= "Home" then
-    if wada.mesh.send_dm then
-      ok, err = wada.mesh.send_dm(S.home_name, text)
-    end
-    if not ok then
-      -- fall through to channel, do not fail silently
-      ok = false
-    end
-  end
-  if not ok then
-    if wada.mesh.send then
-      ok, err = wada.mesh.send(S.family_channel, text)
-    end
+  if wada.mesh.send then
+    ok, err = wada.mesh.send(S.family_channel, text)
   end
 
   if ok then
@@ -544,7 +534,7 @@ local function build_setup()
   y = y + 16
   local warn = wada.ui.label("Must be a REPEATER, not a person.", 6, y, 12, wada.ui.colors.bad, true)
   y = y + 16
-  local expl = wada.ui.label("Use your home repeater's exact name. Test Home pings it. NEED HELP messages it first.", 6, y, 12, wada.ui.colors.sub)
+  local expl = wada.ui.label("Use your home repeater's exact name. Test Home pings it.", 6, y, 12, wada.ui.colors.sub)
   expl:width(S.w - 12)
   y = y + 30
   wada.ui.label("Home: " .. fmt_e6(S.home_lat_e6) .. "," .. fmt_e6(S.home_lon_e6), 6, y, 12, wada.ui.colors.sub)
