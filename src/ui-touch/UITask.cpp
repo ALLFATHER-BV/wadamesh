@@ -10783,8 +10783,6 @@ static lv_obj_t* actListMakeClose(lv_obj_t* parent, lv_coord_t size) {
   return x;
 }
 
-#if CAP_FIXED_NAVIGATION
-// A choice control receives the selected index. Standalone actions run their callback.
 // A slim scroll bar on a sheet or list that holds more than it shows. These panels are
 // built with lv_obj_remove_style_all(), which also strips LVGL's default bar, so a
 // sheet whose last rows sat just below its edge gave no sign there was more (asked for
@@ -10799,6 +10797,8 @@ static void sheetScrollHint(lv_obj_t* o) {
   lv_obj_set_style_bg_opa(o, LV_OPA_70, LV_PART_SCROLLBAR);
 }
 
+#if CAP_FIXED_NAVIGATION
+// A choice control receives the selected index. Standalone actions run their callback.
 static void openActionList(const char* title, const ActItem* items, int n, lv_obj_t* receiver = nullptr) {
 #else
 static void openActionList(const char* title, const ActItem* items, int n) {
