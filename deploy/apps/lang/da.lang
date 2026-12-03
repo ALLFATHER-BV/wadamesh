@@ -478,7 +478,7 @@ Lock wallpaper set	Låsebaggrund sat
 Lock when screen off	Lås når skærmen slukkes
 Locking…	Låser…
 Locks when screen off\n(hold Backspace to unlock)	Låser når skærmen slukkes\n(hold Backspace for at låse op)
-Locks when screen off\n(double-press d-pad center to unlock)	Låser når skærmen slukkes\n(dobbelttryk midt på d-pad for at låse op)
+Locks when screen off\n(double-press OK to unlock)	Låser når skærmen slukkes\n(dobbelttryk på OK for at låse op)
 Locks when screen off\n(hold the trackball to unlock)	Låser når skærmen slukkes\n(hold trackballen for at låse op)
 Locks when screen off\n(press Volume Down to unlock)	Låser når skærmen slukkes\n(tryk Lydstyrke ned for at låse op)
 Locks when screen off\n(press the button to unlock)	Låser når skærmen slukkes\n(tryk på knappen for at låse op)
@@ -987,7 +987,7 @@ e.g. mesh	fx mesh
 from	fra
 h  to	t  til
 hold Backspace to unlock	hold Backspace for at låse op
-double-press d-pad center to unlock	dobbelttryk midt på d-pad for at låse op
+double-press OK to unlock	dobbelttryk på OK for at låse op
 hold the trackball to unlock	hold trackballen for at låse op
 press the button to unlock	tryk på knappen for at låse op
 press the BOOT button to unlock	tryk på BOOT-knappen for at låse op

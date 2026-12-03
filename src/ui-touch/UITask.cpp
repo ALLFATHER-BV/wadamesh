@@ -8733,6 +8733,24 @@ static void navTabMemLeaving() {
 }
 #endif
 
+// A close control: the ✕ badge, a "Close" button, or the Tanmatsu's "✕  Close".
+// Not "✕  Block" and the like, which are real actions.
+static bool navIsCloseControl(lv_obj_t* o) {
+  if (!o || !lv_obj_is_valid(o)) return false;
+  const char* close_word = TR("Close");
+  const size_t sym_len = strlen(LV_SYMBOL_CLOSE);
+  const uint32_t n = lv_obj_get_child_cnt(o);
+  for (uint32_t i = 0; i < n; ++i) {
+    lv_obj_t* c = lv_obj_get_child(o, i);
+    if (!lv_obj_check_type(c, &lv_label_class)) continue;
+    const char* t = lv_label_get_text(c);
+    if (!t) continue;
+    if (strcmp(t, LV_SYMBOL_CLOSE) == 0 || strcmp(t, close_word) == 0) return true;
+    if (strncmp(t, LV_SYMBOL_CLOSE, sym_len) == 0 && strstr(t + sym_len, close_word)) return true;
+  }
+  return false;
+}
+
 static void navMaybeRebuild() {
   if (!s_nav_group) return;
   if (s_nav_tip_box && !lv_obj_has_flag(s_nav_tip_box, LV_OBJ_FLAG_HIDDEN) && g_lv.task &&
@@ -9001,6 +9019,19 @@ static void navMaybeRebuild() {
       for (int i = 0; i < n2; i++) {
         lv_obj_t* o = s_nav_objs[i];
         if (o && lv_obj_is_valid(o) && !lv_obj_has_flag(o, NAV_HMOVE_FLAG)) { lv_group_focus_obj(o); break; }
+      }
+    }
+  }
+  // No screen asked for a particular start: never open on a close / ✕ button
+  // (it is usually created first, so LVGL's default lands on it). Take the first
+  // other control; a screen whose only control is Close keeps it.
+  if (!focus_set && navIsCloseControl(lv_group_get_focused(s_nav_group))) {
+    const int n3 = s_nav_count < kNavMax ? s_nav_count : kNavMax;
+    for (int i = 0; i < n3; i++) {
+      lv_obj_t* o = s_nav_objs[i];
+      if (o && lv_obj_is_valid(o) && !lv_obj_has_flag(o, NAV_HMOVE_FLAG) && !navIsCloseControl(o)) {
+        lv_group_focus_obj(o);
+        break;
       }
     }
   }
@@ -16425,6 +16456,14 @@ static lv_obj_t* createSettingsModal(const char* title, SettingsModalKind kind) 
 #else
   lv_label_set_text(close_lbl, TR("Close"));
 #endif
+    // The fixed width fits "Close" at Normal only: boards whose size presets grow
+    // the font but not the geometry (the M9) and longer translations clipped it.
+    lv_point_t ts;
+    lv_txt_get_size(&ts, lv_label_get_text(close_lbl),
+                    lv_obj_get_style_text_font(close_lbl, LV_PART_MAIN), 0, 0,
+                    LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const lv_coord_t fit_w = ts.x + SC(16);
+    if (fit_w > lv_obj_get_style_width(close_btn, LV_PART_MAIN)) lv_obj_set_width(close_btn, fit_w);
   }
   lv_obj_center(close_lbl);
 
@@ -20055,7 +20094,7 @@ static void lockOnScreenOffToggleCb(lv_event_t* e) {
   // M9 wording is the double-press from #407, which changed the gesture itself;
   // #409 branched before that and still described the old hold. Its Wio L2 arm
   // is kept as written, since that board's gesture is unaffected.
-  const char* unlock_hint = on ? TR("Locks when screen off\n(double-press d-pad center to unlock)") : TR("Screen-off just dims");
+  const char* unlock_hint = on ? TR("Locks when screen off\n(double-press OK to unlock)") : TR("Screen-off just dims");
 #elif defined(HAS_WIO_TRACKER_L2)
   const char* unlock_hint = on ? TR("Locks when screen off\n(hold the wake button to unlock)") : TR("Screen-off just dims");
 #elif defined(HAS_TDISPLAY_P4)
@@ -38453,6 +38492,15 @@ static lv_obj_t* ctOpenOptionSheet(const char* title){
   lv_obj_set_style_text_font(ttl, &g_font_16, LV_PART_MAIN);
   return card;
 }
+// Keypad boards: open a sheet on its active option, not on the close X that
+// ctOpenOptionSheet creates first.
+static void ctSheetFocusInitial(lv_obj_t* b){
+#if CAP_KEYPAD_NAV
+  if(b){ s_nav_focus_hint = b; navMarkDirty(); }
+#else
+  (void)b;
+#endif
+}
 static void openContactsSortSheet(){
   for(int i=0;i<7;++i) s_ct_filter_btns[i]=nullptr;   // the filter sheet's buttons are gone now
   lv_obj_t* card = ctOpenOptionSheet(TR("Sort by"));
@@ -38507,6 +38555,7 @@ static void openContactsFilterSheet(){
   s_ct_filter_btns[4] = ctSheetOption(card, TR("Has location"),   ctFilterOptCb, 4, g_lv.contacts_filter==4);
   s_ct_filter_btns[5] = ctSheetOption(card, TR("Direct (0-hop)"), ctFilterOptCb, 5, g_lv.contacts_filter==5);
   fixedActionPaginate(card, 2, lv_obj_get_child_cnt(card));
+  ctSheetFocusInitial(s_ct_filter_btns[g_lv.contacts_filter < 7 ? g_lv.contacts_filter : 0]);
 }
 static void openContactsFilterSheetCb(lv_event_t* e){ if(lv_event_get_code(e)==LV_EVENT_CLICKED) openContactsFilterSheet(); }
 // The Chats filter dropdown (All / Channels / Direct) in the same option sheet.
@@ -38521,8 +38570,13 @@ static void openChatsFilterSheetCb(lv_event_t* e){
   for(int i=0;i<CONTACTS_SORT_COUNT;++i) s_ct_sort_btns[i]=nullptr;   // neither Contacts sheet is open now
   for(int i=0;i<7;++i) s_ct_filter_btns[i]=nullptr;
   lv_obj_t* card = ctOpenOptionSheet("Filter");
-  for(uint8_t f=0; f<3; ++f) ctSheetOption(card, chatsFilterName(f), chatsFilterOptCb, f, s_chats_filter==f);
+  lv_obj_t* active = nullptr;
+  for(uint8_t f=0; f<3; ++f){
+    lv_obj_t* b = ctSheetOption(card, chatsFilterName(f), chatsFilterOptCb, f, s_chats_filter==f);
+    if(!active || s_chats_filter==f) active = b;
+  }
   fixedActionPaginate(card, 2, lv_obj_get_child_cnt(card));
+  ctSheetFocusInitial(active);
 }
 
 // A click event for running a button's callback from an action-list row.
@@ -56044,7 +56098,7 @@ static bool m9IsGlobalShortcutKey(int key) {
     case M9_KEY_MAP:
     case M9_KEY_CTRL:
     case M9_KEY_GPS_LONG:
-    case M9_KEY_TRIANGLE:
+    case M9_KEY_DPAD_CENTER:
       return true;
     default:
       return false;
@@ -56873,7 +56927,7 @@ static void lockHintText(char* out, size_t cap) {
 #elif defined(HAS_PAGER_KEYBOARD)
   const char* h = TR("hold Backspace to unlock");
 #elif defined(HAS_THINKNODE_M9)
-  const char* h = TR("double-press d-pad center to unlock");
+  const char* h = TR("double-press OK to unlock");
 #elif defined(HAS_WIO_TRACKER_L2)
   const char* h = TR("hold the wake button to unlock");
 #elif defined(HAS_TDISPLAY_P4)
@@ -59120,12 +59174,16 @@ static bool m9HandleNavKey(int key) {
         navPushTap(LV_KEY_ENTER);
       }
       s_nav_show = true; if (g_lv.task) g_lv.task->noteUserInput(); return true;
-    case M9_KEY_TRIANGLE: {
-      // Triangle key (#609): the focused item's hold action (a chat row's menu, etc.).
+    case M9_KEY_DPAD_CENTER: {
+      // D-pad centre (#609): the focused item's hold action (a chat row's menu, etc.).
       // Holding Enter does the same, but its long-press code can't be relied on. A
       // chat's own settings are reached through the conversation header (#623).
-      if (s_setup_root || s_apppage_close || anyPopupOpen()) return true;
       lv_obj_t* foc = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
+      // A text field's hold action is its Cut/Copy/Paste/Sym menu, and most fields live
+      // in a popup (Add contact, Create/Join channel, Wi-Fi password): let a focused
+      // field through the popup guard so the centre can paste there (#940).
+      const bool field = foc && lv_obj_is_valid(foc) && lv_obj_check_type(foc, &lv_textarea_class);
+      if (!field && (s_setup_root || s_apppage_close || anyPopupOpen())) return true;
       if (foc && lv_obj_is_valid(foc)) lv_event_send(foc, LV_EVENT_LONG_PRESSED, nullptr);
       s_nav_show = true; if (g_lv.task) g_lv.task->noteUserInput(); return true;
     }
@@ -59793,7 +59851,7 @@ static void handleHwKey(int key) {
     // The M9 d-pad emits raw sentinel bytes no app understands (sendKey maps
     // only LV_KEY_*/printables) — feed them through the same steer/press
     // channel the T-Deck trackball uses, so store apps (Snake, 2048, …) are
-    // playable here: arrows -> swipe, d-pad centre -> also a synthetic tap
+    // playable here: arrows -> swipe, Enter -> also a synthetic tap
     // (store apps' "tap to start / retry" listens for type=="down").
     switch (key) {
       case M9_KEY_UP:    luaAppSteer(0, -1); if (g_lv.task) g_lv.task->noteUserInput(); return;
@@ -59817,7 +59875,7 @@ if (g_lv.task && g_lv.task->isManualLock()) {
     return;
   }
 #if defined(HAS_M9_KEYBOARD)
-    // The d-pad centre and keyboard Enter share M9_KEY_ENTER. Two presses in a
+    // Enter (M9_KEY_ENTER; the d-pad centre is M9_KEY_DPAD_CENTER). Two presses in a
     // short window unlock; any other key cancels the sequence, so arrow behavior
     // remains unchanged. Keep ENTER_LONG as a compatibility fallback.
     static uint32_t s_m9_unlock_tap_ms = 0;
@@ -59882,6 +59940,15 @@ if (g_lv.task && g_lv.task->isManualLock()) {
   // including Lua apps, pickers and active text fields. Dispatch it before any
   // of those contexts can interpret or swallow the sentinel byte.
   if (m9IsGlobalShortcutKey(key) && m9HandleNavKey(key)) return;
+
+  // The Cut/Copy/Paste menu is not in the popup registry, so Back would close the
+  // screen beneath it (or leave edit mode). Back closes just the menu (#940).
+  if (key == M9_KEY_HW_BACK && s_txtmenu) {
+    txtMenuHide();
+    s_nav_show = true;
+    if (g_lv.task) g_lv.task->noteUserInput();
+    return;
+  }
 
   // The glyph grid has a private selection model (shared with the T-Deck
   // trackball). Drive it directly so arrows cannot escape the modal and OK
@@ -59960,6 +60027,15 @@ if (g_lv.task && g_lv.task->isManualLock()) {
 #if SPELL_KEY_NAV
   if (m9SpellRowHandleKey(key)) return;
 #endif
+  // Hold OK while typing: the field's Cut/Copy/Paste menu, as it is from navigate mode.
+  // Edit mode ends so the d-pad walks the menu instead of the caret (#940).
+  if (ta && key == M9_KEY_ENTER_LONG) {
+    s_nav_ta_editing = false;
+    lv_event_send(ta, LV_EVENT_LONG_PRESSED, nullptr);
+    s_nav_show = true;
+    if (g_lv.task) g_lv.task->noteUserInput();
+    return;
+  }
   if (m9HandleArrowKey(key, ta)) return;    // ← runs BEFORE the if(!ta) split
 #endif
   if (!ta) {

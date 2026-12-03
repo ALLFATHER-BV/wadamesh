@@ -487,7 +487,7 @@ Lock wallpaper set	Zablokuj zestaw tapet
 Lock when screen off	Blokada przy wyłączonym ekranie
 Locking…	Blokowanie…
 Locks when screen off\n(hold Backspace to unlock)	Blokuje się po wyłączeniu ekranu\n (przytrzymaj Backspace, aby odblokować)
-Locks when screen off\n(double-press d-pad center to unlock)	Blokuje się przy wyłączonym ekranie\n (aby odblokować, naciśnij dwukrotnie środek pada kierunkowego)
+Locks when screen off\n(double-press OK to unlock)	Blokuje się przy wyłączonym ekranie\n (aby odblokować, naciśnij dwukrotnie OK)
 Locks when screen off\n(hold the trackball to unlock)	Blokuje się po wyłączeniu ekranu\n (przytrzymaj trackball, aby odblokować)
 Locks when screen off\n(press Volume Down to unlock)	Blokuje się po wyłączeniu ekranu\n (naciśnij przycisk zmniejszania głośności, aby odblokować)
 Locks when screen off\n(press the button to unlock)	Blokuje się po wyłączeniu ekranu\n (naciśnij przycisk, aby odblokować)
@@ -996,7 +996,7 @@ e.g. mesh	np. siatka
 from	z
 h  to	h do
 hold Backspace to unlock	przytrzymaj Backspace, aby odblokować
-double-press d-pad center to unlock	naciśnij dwukrotnie środek pada kierunkowego, aby odblokować
+double-press OK to unlock	naciśnij dwukrotnie OK, aby odblokować
 hold the trackball to unlock	przytrzymaj trackball, aby odblokować
 press the button to unlock	naciśnij przycisk, aby odblokować
 press the BOOT button to unlock	naciśnij przycisk BOOT, aby odblokować

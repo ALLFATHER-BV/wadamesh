@@ -7,13 +7,16 @@ this page is the five-minute tour that makes the board feel native.
 
 ## The inputs
 
-- **D-pad**: four arrows around a centre button (**OK**). Arrows move the
-  on-screen focus highlight; OK activates whatever is focused. **Holding OK**
+- **D-pad**: four arrows around a centre button. Arrows move the on-screen
+  focus highlight; the centre does the focused item's hold action (see the
+  table below). **OK** (Enter) activates whatever is focused. **Holding OK**
   is the board's long-press: it fires the held item's long-press action (a
   chat message's context menu, the SD row's hold-to-format) and unlocks the
-  lock screen.
+  lock screen. In a text field, the d-pad centre or holding OK opens the
+  Cut / Copy / Paste menu, also inside forms such as Add contact; **BACK**
+  closes just that menu.
 - **Function row**: dedicated keys for Chats, Home, Mentions, Advert, Map,
-  Back, Ctrl and Triangle (see the table below).
+  Back and Ctrl (see the table below).
 - **QWERTY keyboard**: the keyboard controller resolves Shift/symbol layers
   itself, so keys always deliver their final character. It latches one key at
   a time, which is why there are no chords on this board; long-press carries
@@ -56,7 +59,7 @@ under a running operation.
 | **MAP** | Jump to the Map tab; press again *on* the map to toggle pan mode | None |
 | **BACK** | Close the top layer (see above) | None |
 | **CTRL** | Open the Control Center (quick toggles, incl. the keyboard light: off / on / auto) | None |
-| **Triangle** | The focused item's hold action, e.g. a chat row's menu | None |
+| **D-pad centre** | The focused item's hold action, e.g. a chat row's menu or a text field's Cut / Copy / Paste menu | None |
 | **OK / Enter** | Activate the focused item; send a message; run a terminal command; newline in the editor | **Long-press the focused item / unlock the lock screen** |
 
 The **MSG**, **HOME**, **@**, **ADV**, **MAP**, and **CTRL** shortcuts remain
@@ -120,7 +123,7 @@ walks back to the input. Press **OK** on either button to open its picker.
 
 Right once more reaches Send, and Right past Send moves to the conversation
 header at the top of the screen. Press **OK** there to open the chat's settings,
-the same list that Triangle opens on its row in the chat list, without first
+the same list that the d-pad centre opens on its row in the chat list, without first
 walking Up through every message.
 
 In the symbol grid, use all four arrows to move the highlight and **OK** to
@@ -142,8 +145,8 @@ After inserting a symbol, focus returns to the originating text field.
 
 ## Lock screen
 
-**Hold OK** to unlock: the keyboard's hardware long-press stands in for the
-hold-to-unlock other boards do by touch. With "Flash on new message" enabled,
+**Double-press OK** (or hold it) to unlock: the keyboard's hardware long-press
+stands in for the hold-to-unlock other boards do by touch. With "Flash on new message" enabled,
 an incoming message wakes (or lock-reveals) the screen and pulses the keyboard
 backlight.
 

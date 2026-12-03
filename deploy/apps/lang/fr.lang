@@ -489,7 +489,7 @@ Lock wallpaper set	Fond de verrouillage défini
 Lock when screen off	Verrouiller écran éteint
 Locking…	Verrouillage…
 Locks when screen off\n(hold Backspace to unlock)	Se verrouille écran éteint\n(maintenez Retour pour déverrouiller)
-Locks when screen off\n(double-press d-pad center to unlock)	Verrouille écran éteint\n(appuyez deux fois au centre du pavé pour déverrouiller)
+Locks when screen off\n(double-press OK to unlock)	Verrouille écran éteint\n(appuyez deux fois sur OK pour déverrouiller)
 Locks when screen off\n(hold the trackball to unlock)	Verrouille écran éteint\n(maintenez le trackball pour déverrouiller)
 Locks when screen off\n(press Volume Down to unlock)	Verrouille écran éteint\n(appuyez sur Volume Bas pour déverrouiller)
 Locks when screen off\n(press the button to unlock)	Verrouille écran éteint\n(appuyez sur le bouton pour déverrouiller)
@@ -1001,7 +1001,7 @@ e.g. mesh	ex. mesh
 from	de
 h  to	h  à
 hold Backspace to unlock	maintenez Retour pour déverrouiller
-double-press d-pad center to unlock	appuyez deux fois au centre du pavé pour déverrouiller
+double-press OK to unlock	appuyez deux fois sur OK pour déverrouiller
 hold the trackball to unlock	maintenez la boule pour déverrouiller
 press the button to unlock	appuyez sur le bouton pour déverrouiller
 press the BOOT button to unlock	appuyez sur le bouton BOOT pour déverrouiller
