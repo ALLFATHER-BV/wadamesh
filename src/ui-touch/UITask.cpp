@@ -5219,6 +5219,7 @@ static uint32_t s_gps_acq_since = 0;
 // between position checks. Its state, for the status text and the bar's icon.
 static bool     s_gps_hw_on   = true;    // what the receiver was last told (true: as the GPS switch left it)
 static uint32_t s_gps_wake_at = 0;       // while resting: millis() of the next check (0: not resting)
+static uint32_t s_lua_gps_seen_ms = 0;   // millis() a Lua app last read the GPS (0: never)
 
 // compact = the top-bar dropdown, which must stay ONE line (it shares this string with the GPS
 // settings page, and a two-line version pushed the whole dropdown taller). The settings page asks
@@ -10784,6 +10785,20 @@ static lv_obj_t* actListMakeClose(lv_obj_t* parent, lv_coord_t size) {
 
 #if CAP_FIXED_NAVIGATION
 // A choice control receives the selected index. Standalone actions run their callback.
+// A slim scroll bar on a sheet or list that holds more than it shows. These panels are
+// built with lv_obj_remove_style_all(), which also strips LVGL's default bar, so a
+// sheet whose last rows sat just below its edge gave no sign there was more (asked for
+// on Discord: the contact sheet's last two rows). AUTO: drawn only while it overflows.
+static void sheetScrollHint(lv_obj_t* o) {
+  if (!o) return;
+  lv_obj_set_scrollbar_mode(o, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_set_style_width(o, 4, LV_PART_SCROLLBAR);
+  lv_obj_set_style_pad_right(o, 1, LV_PART_SCROLLBAR);
+  lv_obj_set_style_radius(o, 2, LV_PART_SCROLLBAR);
+  lv_obj_set_style_bg_color(o, lv_color_hex(COLOR_ACCENT), LV_PART_SCROLLBAR);
+  lv_obj_set_style_bg_opa(o, LV_OPA_70, LV_PART_SCROLLBAR);
+}
+
 static void openActionList(const char* title, const ActItem* items, int n, lv_obj_t* receiver = nullptr) {
 #else
 static void openActionList(const char* title, const ActItem* items, int n) {
@@ -10850,6 +10865,7 @@ static void openActionList(const char* title, const ActItem* items, int n) {
     lv_obj_set_style_pad_column(card, gap, LV_PART_MAIN);
   }
   lv_obj_set_scroll_dir(card, LV_DIR_VER);
+  sheetScrollHint(card);
   lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);   // taps on the card never reach the backdrop's dismiss
   lv_obj_align(card, LV_ALIGN_CENTER, 0, fixed ? 0 : top / 2);
 
@@ -13614,7 +13630,7 @@ static void openThreadActionSheet(int thread_idx, const char* name, bool is_chan
   lv_obj_set_pos(body, 0, title_h);
   lv_obj_set_size(body, card_w - 2 * pad, card_h - 2 * pad - title_h);
   lv_obj_set_style_pad_all(body, 0, LV_PART_MAIN);
-  if (card_scroll) lv_obj_set_scroll_dir(body, LV_DIR_VER);
+  if (card_scroll) { lv_obj_set_scroll_dir(body, LV_DIR_VER); sheetScrollHint(body); }
   else             lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
 
   const int col_gap = btn_gap;
@@ -26736,10 +26752,12 @@ static void openContactActionSheet(uint32_t mesh_idx, bool is_repeater, const ch
   const int frame_h = 2 * padding + head_h + (fixed ? 2 : 0);
   lv_obj_set_size(body, body_w, card_h - frame_h);
   lv_obj_set_style_pad_all(body, 0, LV_PART_MAIN);
-  if (body_content_h > card_h - frame_h)
+  if (body_content_h > card_h - frame_h) {
     lv_obj_set_scroll_dir(body, LV_DIR_VER);
-  else
+    sheetScrollHint(body);   // the last rows can sit just below the edge (Discord)
+  } else {
     lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
+  }
 
 #if defined(TLORA_PAGER)
   const int normal_col_gap = btn_gap;
@@ -39640,15 +39658,18 @@ struct LuaCatApp  { char id[20]; char name[28]; char ver[12]; char desc[72]; cha
 // by luaAppIconGlyph(); empty = the generic app symbol.
 struct LuaInstApp { char id[20]; char name[28]; char ver[12]; char icon[12]; };
 // The catalog reached 16 apps in beta_95, and the parse loop stops at the cap,
-// so a 17th row (or install) was silently never listed. PSRAM only.
-static const int kLuaCatMax = 40, kLuaInstMax = 40;
+// so a 17th row (or install) was silently never listed. It passed 40 with the
+// diagnostic apps (#936), so there is room for twice that now. PSRAM only.
+static const int kLuaCatMax = 96, kLuaInstMax = 64;
 static const int kLangCatMax = LANG_COUNT + 2, kLangInstMax = LANG_COUNT;
 static LuaCatApp* s_lua_cat = nullptr;      // PSRAM, allocated on first store use
 static int        s_lua_cat_n = 0;          // -1 = last fetch failed
 static LuaInstApp* s_lua_inst = nullptr;    // PSRAM (see luaStoreTablesReady)
 static int        s_lua_inst_n = 0;
+static int*       s_lua_view = nullptr;     // the Store list's filtered, sorted view (PSRAM)
+static storefilter::SortKey* s_lua_keys = nullptr;   // its sort keys, one per catalog row (PSRAM)
 static char*      s_luacat_buf = nullptr;   // catalog JSON (PSRAM, worker-filled)
-static const size_t kLuaCatBufMax = 24576;   // ~280 B per catalog row; PSRAM
+static const size_t kLuaCatBufMax = 49152;   // ~300 B per catalog row, kLuaCatMax rows with room; PSRAM
 static volatile bool s_luacat_request = false, s_luacat_done = false;
 static volatile bool s_luainst_request = false, s_luainst_done = false;
 static bool  s_luainst_ok = false;
@@ -43466,7 +43487,9 @@ static void mapPulseDoneCb(lv_anim_t* a) {
 }
 
 // pub: the other end, or nullptr for channel traffic (a ring around self).
-static void mapPulse(const uint8_t* pub, MapPulseKind kind) {
+// `at` (when non-null) gives the far end's position directly, for a node that is not
+// a contact (a Discovered repeater); otherwise `pub` is looked up in the contacts.
+static void mapPulseAt(const uint8_t* pub, const int32_t* at, MapPulseKind kind) {
   if (s_ui_muted || !s_map_pan_layer || !s_map_pulse_have_centre || !g_lv.task) return;
   if (g_lv.task->isScreenOff() || getActiveTab() != MAP_TAB_INDEX) return;
   const bool self_has = g_lv.task->getNodeLat() != 0.0 || g_lv.task->getNodeLon() != 0.0;
@@ -43474,7 +43497,11 @@ static void mapPulse(const uint8_t* pub, MapPulseKind kind) {
   MapPulse np = {};
   np.ring = true;
   np.inbound = kind != MAP_PULSE_OUT;
-  if (pub && s_map_show_contacts) {
+  if (at && (at[0] != 0 || at[1] != 0)) {
+    np.ring = false;
+    np.lat_e6 = at[0];
+    np.lon_e6 = at[1];
+  } else if (pub && s_map_show_contacts) {
     ContactInfo* c = the_mesh.lookupContactByPubKey(pub, PUB_KEY_SIZE);
     if (c && (c->gps_lat != 0 || c->gps_lon != 0)) {
       np.ring = false;
@@ -43557,6 +43584,8 @@ static void mapPulse(const uint8_t* pub, MapPulseKind kind) {
 // direct frame does not say who sent it on, so it is left out. Paced: at most one per
 // k_heard_gap_ms and none for the same node within k_heard_same_ms, so a busy mesh keeps a
 // readable map and the pulses' repaints stay bounded.
+static void mapPulse(const uint8_t* pub, MapPulseKind kind) { mapPulseAt(pub, nullptr, kind); }
+
 static void mapPulseFromRxLog(unsigned long now) {
   static uint32_t s_seen = 0;
   static unsigned long s_last_ms = 0;
@@ -43593,6 +43622,26 @@ static void mapPulseFromRxLog(unsigned long now) {
       if (memcmp(ci.id.pub_key, key, key_sz) != 0) continue;
       if (!have || (ci.type == ADV_TYPE_REPEATER && best.type != ADV_TYPE_REPEATER)) { best = ci; have = true; }
       if (best.type == ADV_TYPE_REPEATER) break;
+    }
+    if (!have && s_discovered) {
+      // Not a saved contact: a Discovered node with a position will do, so a repeater
+      // nobody added still lights its line (asked for on Discord).
+      for (int d = 0; d < DISCOVERED_MAX; ++d) {
+        const LvDiscoveredEntry& de = s_discovered[d];
+        if (!de.used || de.in_contacts) continue;
+        if (de.ci.gps_lat == 0 && de.ci.gps_lon == 0) continue;
+        if (memcmp(de.ci.id.pub_key, key, key_sz) != 0) continue;
+        if (!have || (de.ci.type == ADV_TYPE_REPEATER && best.type != ADV_TYPE_REPEATER)) { best = de.ci; have = true; }
+        if (best.type == ADV_TYPE_REPEATER) break;
+      }
+      if (have) {
+        const int32_t at[2] = { best.gps_lat, best.gps_lon };
+        mapPulseAt(best.id.pub_key, at, MAP_PULSE_HEARD);
+        memcpy(s_last_key, key, key_sz);
+        s_last_key_ms = now;
+        s_last_ms = now;
+        return;   // one per pass
+      }
     }
     if (!have) continue;
     mapPulse(best.id.pub_key, MAP_PULSE_HEARD);
@@ -63467,9 +63516,11 @@ static bool luaStoreTablesReady() {
   };
   s_lua_cat   = (LuaCatApp*)   ps(sizeof(LuaCatApp)  * kLuaCatMax);
   s_lua_inst  = (LuaInstApp*)  ps(sizeof(LuaInstApp) * kLuaInstMax);
+  s_lua_view  = (int*)         ps(sizeof(int) * kLuaCatMax);
+  s_lua_keys  = (storefilter::SortKey*)ps(sizeof(storefilter::SortKey) * kLuaCatMax);
   s_langcat   = (LangCatEntry*)ps(sizeof(LangCatEntry) * kLangCatMax);
   s_langinst  = (LangInst*)    ps(sizeof(LangInst) * kLangInstMax);
-  return s_lua_cat && s_lua_inst && s_langcat && s_langinst;
+  return s_lua_cat && s_lua_inst && s_lua_view && s_lua_keys && s_langcat && s_langinst;
 }
 
 static void luaStoreScanLangs() {
@@ -64399,10 +64450,11 @@ static void luaStoreRebuildList() {
   // order: the button callbacks carry the catalog index, and the update count
   // and re-parse rely on that order.
   const char* q = s_luastore_query;
-  static int view[kLuaCatMax];                 // static: the UI loop's stack is tight
+  int* const view = s_lua_view;                // PSRAM: kLuaCatMax ints is too much for stack or DRAM
+  if (!view || !s_lua_keys) return;            // allocated with the catalog (luaStoreTablesReady)
   int vn = 0, pinned = 0;
   {
-    static storefilter::SortKey keys[kLuaCatMax];
+    storefilter::SortKey* const keys = s_lua_keys;
     for (int i = 0; i < s_lua_cat_n; i++) {
       const LuaInstApp* in = luaStoreFindInstalled(s_lua_cat[i].id);
       keys[i] = { s_lua_cat[i].name, s_lua_cat[i].released, CAP_STORE_SEARCH && in && luaVerNewer(s_lua_cat[i].ver, in->ver) };
@@ -66264,8 +66316,8 @@ static void renderAppDrawer(bool scanInstalled) {
   static int order[kAppTiles + kLuaInstMax];   // fixed pages reach every installed app
   const int app_limit = fixedNavigationEnabled() ? kAppTiles + kLuaInstMax : 40;
 #else
-  static int order[40];
-  const int app_limit = 40;
+  static int order[kAppTiles + kLuaInstMax];   // every installed app gets a tile
+  const int app_limit = kAppTiles + kLuaInstMax;
 #endif
   const uint32_t hide = touchPrefsGetAppHide();
   for (int i = 0; i < kAppTiles; ++i) {
@@ -81153,6 +81205,7 @@ bool luaHostGps(double* lat, double* lon, int* sats, int* alt_m, uint32_t* fix_t
   // report NAN so the binding can omit the fields rather than publish a 0.
   if (speed_kmh)  *speed_kmh  = NAN;
   if (course_deg) *course_deg = NAN;
+  s_lua_gps_seen_ms = millis() | 1;   // an app reading positions keeps the GPS saver awake
   if (!g_lv.task || !g_lv.task->getGPSState() || !g_lv.task->getGpsFix()) return false;
   const double la = g_lv.task->getNodeLat(), lo = g_lv.task->getNodeLon();
   if (lat)  *lat  = la;
@@ -81221,8 +81274,11 @@ bool luaHostCompass(float* x, float* y, float* z, bool* overflow) {
 // Lists every app that has been ASKED (an entry in perms.kv) plus every INSTALLED
 // app, so an app that has not asked yet is visible with its answer pre-set rather
 // than appearing out of nowhere the first time it wants the radio.
-// user_data packs (app index << 4) | permission bit -- ids[] outlives the sheet.
-static char s_appperm_ids[12][24];
+// Every installed app, plus room for decisions that outlived their app. PSRAM: it
+// was 12 rows in DRAM, so the 13th installed app had no switches at all.
+static const int kAppPermMax = kLuaInstMax + 16;
+typedef char AppPermId[24];
+static AppPermId* s_appperm_ids = nullptr;
 // user_data packs (app index, permission bit) into one pointer. The shift MUST
 // stay wider than the widest permission bit: it was 4, and LUA_PERM_PROBE is 16,
 // so the probe switch overflowed straight into the index field. Toggling it
@@ -81237,13 +81293,58 @@ static void appPermsToggleCb(lv_event_t* e) {
   const intptr_t packed = (intptr_t)lv_event_get_user_data(e);
   const int idx = (int)(packed >> APPPERM_SHIFT);
   const int bit = (int)(packed & ((1 << APPPERM_SHIFT) - 1));
-  if (idx < 0 || idx >= 12 || !s_appperm_ids[idx][0]) return;
+  if (!s_appperm_ids || idx < 0 || idx >= kAppPermMax || !s_appperm_ids[idx][0]) return;
   const char* id = s_appperm_ids[idx];
   bool asked = false;
   int mask = luaHostAppPerms(id, &asked);
   if (lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED)) mask |= bit;
   else                                                            mask &= ~bit;
   luaPermWrite(id, mask);   // writing also RECORDS the decision (entry presence)
+}
+
+// Speaking in your name vs reading what arrives, each split again between channels
+// and private conversations. They are different risks -- posting to a channel you
+// are already in is not the same act as writing to one person as you, and channel
+// traffic is not your DMs -- so an app that wants more than one is given each.
+struct AppPermDef { const char* label; int bit; };
+static const AppPermDef k_app_perms[] = {
+  { "Post to channels as me", LUA_PERM_SEND },
+  { "Read channel messages", LUA_PERM_READ },
+  { "Send private messages as me", LUA_PERM_DM_SEND },
+  { "Read private messages", LUA_PERM_DM_READ },
+  { "Send discovery probes", LUA_PERM_PROBE },
+#if CAP_LUA_HW
+  { "Use the I2C bus and raw GPS data", LUA_PERM_HW },
+#endif
+};
+
+static void appPermsSummary(const char* id, char* out, size_t cap) {
+  bool asked = false;
+  const int mask = luaHostAppPerms(id, &asked);
+  int on = 0;
+  for (const auto& p : k_app_perms) if (mask & p.bit) on++;
+  if (on)          snprintf(out, cap, TR("%d allowed"), on);
+  else if (asked)  snprintf(out, cap, "%s", TR("None allowed"));
+  else             snprintf(out, cap, "%s", TR("Not asked yet"));
+}
+
+// Opens one app's switches in place of its summary row. The row is hidden, not
+// deleted: this runs inside its own click event.
+static void appPermsOpenCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  lv_obj_t* row = lv_event_get_current_target(e);
+  const int i = (int)(intptr_t)lv_event_get_user_data(e);
+  if (!s_appperm_ids || i < 0 || i >= kAppPermMax || !s_appperm_ids[i][0]) return;
+  lv_obj_t* c = lv_obj_get_parent(row);
+  if (!c) return;
+  lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
+  bool asked = false;
+  const int mask = luaHostAppPerms(s_appperm_ids[i], &asked);
+  for (const auto& p : k_app_perms)   // user_data packs the app index and the bit, one callback for all
+    setSwitchRow(c, TR(p.label), nullptr, (mask & p.bit) != 0, appPermsToggleCb,
+                 (void*)(intptr_t)((i << APPPERM_SHIFT) | p.bit));
+  if (!asked) setNote(c, "Not asked yet");
+  navMarkDirty();
 }
 
 static void buildAppPermsSettings() {
@@ -81256,9 +81357,14 @@ static void buildAppPermsSettings() {
   // Collect ids: everything installed, plus anything already in perms.kv (an app
   // can be removed while its decision lives on -- that decision must stay visible
   // and revocable, or a reinstall silently inherits an old yes).
-  auto& ids = s_appperm_ids;
+  if (!s_appperm_ids) {
+    void* m = heap_caps_calloc(kAppPermMax, sizeof(AppPermId), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    s_appperm_ids = (AppPermId*)(m ? m : calloc(kAppPermMax, sizeof(AppPermId)));
+    if (!s_appperm_ids) return;
+  }
+  AppPermId* ids = s_appperm_ids;
   int n = 0;
-  for (int i = 0; i < s_lua_inst_n && n < 12; ++i) {
+  for (int i = 0; i < s_lua_inst_n && n < kAppPermMax; ++i) {
     snprintf(ids[n], sizeof ids[n], "%s", s_lua_inst[i].id);
     n++;
   }
@@ -81267,7 +81373,7 @@ static void buildAppPermsSettings() {
     File f = s_ui_data_fs->open(path, "r");
     if (f) {
       char line[64];
-      while (f.available() && n < 12) {
+      while (f.available() && n < kAppPermMax) {
         const size_t got = f.readBytesUntil('\n', line, sizeof(line) - 1);
         line[got] = '\0';
         char* eq = strchr(line, '=');
@@ -81291,26 +81397,11 @@ static void buildAppPermsSettings() {
     for (int k = 0; k < s_lua_inst_n; ++k)
       if (strcmp(s_lua_inst[k].id, ids[i]) == 0 && s_lua_inst[k].name[0]) { title = s_lua_inst[k].name; break; }
     lv_obj_t* c = setCardIn(s_settings_inline_parent, title);
-    bool asked = false;
-    const int mask = luaHostAppPerms(ids[i], &asked);
-    // Speaking in your name vs reading what arrives, each split again between channels
-    // and private conversations. They are different risks -- posting to a channel you
-    // are already in is not the same act as writing to one person as you, and channel
-    // traffic is not your DMs -- so an app that wants more than one is given each.
-    struct { const char* label; int bit; } perms[] = {
-      { TR("Post to channels as me"), LUA_PERM_SEND },
-      { TR("Read channel messages"), LUA_PERM_READ },
-      { TR("Send private messages as me"), LUA_PERM_DM_SEND },
-      { TR("Read private messages"), LUA_PERM_DM_READ },
-      { TR("Send discovery probes"), LUA_PERM_PROBE },
-#if CAP_LUA_HW
-      { TR("Use the I2C bus and raw GPS data"), LUA_PERM_HW },
-#endif
-    };
-    for (const auto& p : perms)   // user_data packs the app index and the bit, one callback for all
-      setSwitchRow(c, p.label, nullptr, (mask & p.bit) != 0, appPermsToggleCb,
-                   (void*)(intptr_t)((i << APPPERM_SHIFT) | p.bit));
-    if (!asked) setNote(c, "Not asked yet");
+    // One summary row per app; its switches only once it is opened. Six switches for
+    // each of dozens of apps is more screen objects than the small boards can hold.
+    char summary[40];
+    appPermsSummary(ids[i], summary, sizeof summary);
+    setActionRow(c, UI_ICON_SHIELD_CHECK, "Permissions", summary, appPermsOpenCb, (void*)(intptr_t)i);
   }
 }
 
@@ -81457,6 +81548,7 @@ static void luaNmeaTap(const char* sentence) {
   if (s_lua_nmea_n < kLuaNmeaKeep) s_lua_nmea_n++;
 }
 void luaHostGpsTap(bool on) {
+  if (on) s_lua_gps_seen_ms = millis() | 1;   // reading sentences keeps the GPS saver awake
   if (on && !s_lua_nmea) {
     s_lua_nmea = (char(*)[84])psAlloc(sizeof(char[84]) * kLuaNmeaKeep);
     if (!s_lua_nmea) return;
@@ -86152,8 +86244,9 @@ int UITask::getGpsAltitude() {
 // ---- GPS saver ----------------------------------------------------------------------------
 // Awake, the receiver keeps going until it has held a fix for half a minute (the position
 // settles) or the sky has had three minutes; then it rests for the chosen interval and
-// looks again. While the map, the GPS page or Discover is on screen it stays awake, so a
-// live position is there when someone looks for it. The battery saver turns it on too.
+// looks again. While the map, the GPS page, Discover or a Lua app reading the GPS is on
+// screen it stays awake, so a live position is there when someone looks for it. The
+// battery saver turns it on too.
 static const uint8_t kGpsEveryMin[4] = { 2, 5, 15, 30 };
 static uint32_t s_gps_phase_at  = 0;   // millis() the current waking or rest began
 static uint32_t s_gps_fix_since = 0;   // millis() of the first fresh fix in this waking (0: none)
@@ -86161,6 +86254,9 @@ static bool gpsWantedLive() {
   if (trackRecording()) return true;   // a track needs every position, screen on or off
   if (g_lv.task && !g_lv.task->isScreenOff() && getActiveTab() == MAP_TAB_INDEX) return true;
   if (g_set_modal.gps_status) return true;   // the GPS page is open
+  // A Lua app that read the GPS in the last 15 s (a GPS status or tracker app): with the
+  // saver resting the receiver it would only see a stale fix and no sentences.
+  if (s_lua_gps_seen_ms && (uint32_t)(millis() - s_lua_gps_seen_ms) < 15000u) return true;
   return s_discover_root != nullptr;         // Discover logs positions as it scans
 }
 static void gpsSaverTick(uint32_t now) {
