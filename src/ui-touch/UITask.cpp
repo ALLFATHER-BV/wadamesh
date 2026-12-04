@@ -86194,7 +86194,7 @@ bool UITask::setNodeName(const char* s) {
   arabicUnshape(sanitized, _node_prefs->node_name, sizeof(_node_prefs->node_name));
   // Report the real write result — the "Name saved" toast used to show even
   // when the storage write silently failed.
-  return the_mesh.savePrefs();
+  return the_mesh.savePrefsOk();
 }
 
 bool UITask::setPosition(double lat, double lon) {

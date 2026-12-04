@@ -11,7 +11,8 @@ ESP32RTCClock fallback_clock;
 ClockFloorRTC rtc_clock(fallback_clock);
 
 #if ENV_INCLUDE_GPS
-MicroNMEALocationProvider gps(Serial1, &rtc_clock);
+NmeaGpsDriver gps_driver(Serial1);
+MicroNMEALocationProvider gps(gps_driver, &rtc_clock);
 EnvironmentSensorManager sensors(gps);
 #else
 EnvironmentSensorManager sensors;

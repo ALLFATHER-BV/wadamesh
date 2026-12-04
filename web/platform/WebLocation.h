@@ -36,7 +36,7 @@ public:
   void begin() override;                  // the UI switched the GPS on (or woke it from a rest)
   void stop() override;                   // off, or resting: the last fix is kept, as a receiver's is
   void loop() override {}
-  bool isEnabled() override { return _enabled; }
+  bool isActive() override { return _enabled; }
   void formatDiagnostics(char* out, size_t out_size) override;
 private:
   bool _enabled = false;

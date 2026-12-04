@@ -2,7 +2,7 @@
 
 # Issue #927: "Heard by N repeaters" often stays at "Sent" for short messages.
 #
-# After a transmit completes, MeshCore core-v1.18.0 leaves the radio in standby
+# After a transmit completes, MeshCore (core-v1.18.0, still in core-v1.19.0) leaves the radio in standby
 # until the main loop next reaches Dispatcher::loop() (isSendComplete ->
 # onSendFinished -> recvRaw/startRecv). On the touch UI that loop also renders
 # LVGL, and the frame right after a send (new bubble, alert) can run longer than
@@ -116,7 +116,7 @@ def apply_edits(source, edits, what):
         for old, new in edits:
             if source.count(old) != 1 or source.count(new) != 0:
                 raise RuntimeError(
-                    "%s does not match core-v1.18.0 (MeshCore version drift?)" % what
+                    "%s does not match the pinned core (core-v1.19.0; MeshCore version drift?)" % what
                 )
         patched = source
         for old, new in edits:
