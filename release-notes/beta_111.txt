@@ -1,0 +1,15 @@
+# beta_111 - MeshCore 1.19. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# Order: what this build is, fixes, new.
+
+Test build, on top of beta_110. The stable build is beta_109.
+
+# --- New ---
+MeshCore 1.19: wadamesh now runs on MeshCore 1.19 (meshcomod v1.19.0), and About says so. The merge of 1.19 into meshcomod is by oumike (meshcomod #69), asked for by catparty.
+
+# --- Fixes from MeshCore 1.19 ---
+A packet that arrives without a CRC is dropped by the radio layer instead of being handed to the mesh, and the radio library moves to RadioLib 7.8.1.
+A text message from another node must be valid UTF-8; one that is not is ignored instead of shown as garbage.
+Empty contact slots are skipped when adverts are matched, contacts are searched and a contact is removed.
+A flood sent with region scope 0 counts as unscoped, so it is passed on like any other flood.
+Companion app: a contact name sent by the app always ends inside its field, and a channel message frame that is too short to hold a message is refused instead of read past its end.
