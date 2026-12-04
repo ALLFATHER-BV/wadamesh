@@ -3,19 +3,19 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+#include <esp_pm.h>
+#if !CONFIG_PM_ENABLE || !CONFIG_FREERTOS_USE_TICKLESS_IDLE || !CONFIG_ESP_INT_WDT || \
+    !CONFIG_ESP_INT_WDT_CHECK_CPU1 || CONFIG_ESP_INT_WDT_TIMEOUT_MS != 300
+#error "The automatic light-sleep pilot needs PM, tickless idle and the 300 ms dual-core interrupt watchdog"
+#endif
+#endif
+
 namespace touchSleep {
 namespace {
-  // When the gate passes (device parked: screen off, no companion client, WiFi+BLE
-  // off, on battery, mesh idle) we THROTTLE the main loop with vTaskDelay instead of
-  // entering esp_light_sleep.
-  //
-  // Why not real light sleep: manual esp_light_sleep_start() from the Arduino loop
-  // task trips the Interrupt Watchdog in this build (dual-core, no PM framework,
-  // INT_WDT on both cores @ 300 ms, always-on companion/LVGL/USB tasks) — reliably,
-  // regardless of duration or wake-source handling. vTaskDelay is a standard scheduler
-  // yield: the FreeRTOS idle task halts the CPU (WFI) between 1 ms ticks, trimming the
-  // idle busy-spin draw, with zero watchdog/hang risk. The radio stays in RX; an
-  // incoming packet is serviced on the next loop iteration (<= THROTTLE_MS late).
+  // The bounded FreeRTOS park avoids the interrupt watchdog resets observed
+  // when the Arduino loop forced light sleep. The pilot lets ESP-IDF schedule
+  // automatic sleep inside that same park.
   constexpr uint32_t THROTTLE_MS = 50;
 
   uint64_t g_acc_idle_us = 0;     // cumulative time spent parked/throttled
@@ -39,6 +39,36 @@ namespace {
   uint32_t     g_cycle_count = 0;     // throttle cycles while parked (liveness counter)
   WakeReason   g_last_reason = WakeReason::None;
 
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+  esp_pm_lock_handle_t g_no_light_sleep = nullptr;
+  bool g_pm_configured = false;
+  bool g_pm_ready = false;
+  uint32_t g_pm_windows = 0;
+
+  void configureAutomaticSleep() {
+    if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "wada_idle", &g_no_light_sleep) != ESP_OK) return;
+    if (esp_pm_lock_acquire(g_no_light_sleep) != ESP_OK) {
+      esp_pm_lock_delete(g_no_light_sleep);
+      return;
+    }
+
+    const esp_pm_config_esp32s3_t config{240, 80, true};
+    g_pm_configured = esp_pm_configure(&config) == ESP_OK;
+    g_pm_ready = g_pm_configured;
+    if (!g_pm_ready) {
+      esp_pm_lock_release(g_no_light_sleep);
+      esp_pm_lock_delete(g_no_light_sleep);
+    }
+  }
+
+  void disableAutomaticSleep() {
+    g_pm_ready = false;
+    const esp_pm_config_esp32s3_t config{240, 80, false};
+    // Fail closed if a lock error also prevents disabling automatic sleep.
+    ESP_ERROR_CHECK(esp_pm_configure(&config));
+  }
+#endif
+
   // -1 = the gate passes; otherwise the (int)Blocker holding it shut.
   int gateBlocker() {
     if (!g_enabled) return (int)Blocker::Disabled;
@@ -55,7 +85,12 @@ namespace {
   }
 } // namespace
 
-void begin(const Hooks& hooks) { g_hooks = hooks; }
+void begin(const Hooks& hooks) {
+  g_hooks = hooks;
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+  configureAutomaticSleep();
+#endif
+}
 void onTransition(TransitionCb cb) { g_transition = cb; }
 void setEnabled(bool on) { g_enabled = on; }
 bool enabled() { return g_enabled; }
@@ -96,7 +131,21 @@ void loopEnd(uint32_t now_ms) {
   const uint64_t t0 = esp_timer_get_time();
   TickType_t park_ticks = pdMS_TO_TICKS(park_ms);
   if (park_ticks == 0) park_ticks = 1;
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+  bool pm_window = false;
+  if (g_pm_ready && g_hooks.lightSleepAllowed && g_hooks.lightSleepAllowed()) {
+    pm_window = esp_pm_lock_release(g_no_light_sleep) == ESP_OK;
+    if (!pm_window) disableAutomaticSleep();
+  }
+#endif
   vTaskDelay(park_ticks);
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+  if (pm_window) {
+    if (esp_pm_lock_acquire(g_no_light_sleep) != ESP_OK) disableAutomaticSleep();
+    ++g_pm_windows;
+    if (g_hooks.pollRadioAfterPark) g_hooks.pollRadioAfterPark();
+  }
+#endif
   g_acc_idle_us += (uint64_t)(esp_timer_get_time() - t0);
   g_cycle_count++;
   g_last_reason = WakeReason::Timer;   // a throttle is a timed yield
@@ -106,6 +155,12 @@ void loopEnd(uint32_t now_ms) {
 bool       isSleeping()      { return g_asleep_regime; }   // true while parked/throttling
 uint32_t   wakeCount()       { return g_cycle_count; }     // throttle cycles while parked
 WakeReason lastWakeReason()  { return g_last_reason; }
+
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+bool       pmOwnsCpuClock()   { return g_pm_configured; }
+bool       pmReady()          { return g_pm_ready; }
+uint32_t   pmWindowCount()    { return g_pm_windows; }
+#endif
 
 uint8_t blockedPct(Blocker b) {
   const int i = (int)b;

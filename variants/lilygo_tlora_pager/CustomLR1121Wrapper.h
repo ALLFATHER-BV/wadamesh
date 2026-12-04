@@ -30,6 +30,11 @@ public:
   bool isReceivingPacket() override {
     return ((CustomLR1121 *)_radio)->isReceiving();
   }
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+  bool pollRxDone() override {
+    return (static_cast<CustomLR1121*>(_radio)->getIrqStatus() & RADIOLIB_LR11X0_IRQ_RX_DONE) != 0;
+  }
+#endif
   float getCurrentRSSI() override {
     float rssi = -110;
     ((CustomLR1121 *)_radio)->getRssiInst(&rssi);
