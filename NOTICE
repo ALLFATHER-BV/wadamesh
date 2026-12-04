@@ -145,5 +145,11 @@ src/ui-touch/spell_dict_en.h)
     Cleaned and extended (mesh vocabulary, contractions) by
     scripts/build/build_spell_wordlist.py; the list stays under CC-BY-SA-4.0.
 
+IoTThinks PowerSaving Arduino Core 2.0.17 (optional ESP32-S3 light sleep builds)
+    Based on Arduino ESP32 2.0.17 (LGPL-2.1-or-later) and ESP-IDF 4.4.7.
+    Bundled components retain their respective licenses and copyright notices.
+    https://github.com/espressif/arduino-esp32/tree/2.0.17
+    https://github.com/IoTThinks/powersaving-arduino-lib/releases/tag/2.0.17
+
 This list is not exhaustive and is expanded as dependencies are vendored or
 added.
