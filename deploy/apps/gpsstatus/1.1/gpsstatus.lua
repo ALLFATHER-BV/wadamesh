@@ -14,7 +14,8 @@
 --   SV    the same bars upright, all the satellites at once, side by side.
 --           The bars have no names: a cursor marks one satellite, whose name
 --           and figures are spelled out above them. < and > move the cursor.
---           As on SH, a bar is kept once given, so the bars do not shift
+--           As on SH, a bar is kept once given, so the bars do not shift.
+--           Under each bar a line has the colour of its system
 --   Sky     where each satellite is, north at the top, the horizon at the edge
 --   Raw     the latest sentence of each kind, as the receiver sent it
 -- A satellite is named by a letter for its system and its number: G GPS,
@@ -77,6 +78,11 @@ local VIEW_NAME = { fix = tr("Fix"), signal = tr("SH"), sigv = tr("SV"), sky = t
 local SYS_OF = { GP = "G", GL = "R", GA = "E", GB = "C", BD = "C", GQ = "J", GI = "I" }
 local SYS_ID = { ["1"] = "G", ["2"] = "R", ["3"] = "E", ["4"] = "C", ["5"] = "J", ["6"] = "I" }
 local SYS_RANK = { G = 1, R = 2, E = 3, C = 4, J = 5, I = 6, ["?"] = 7 }
+-- SV draws a line under each bar in the colour of its system. Fixed colours:
+-- the theme's own (good, warn, bad) already mean signal strength there. They
+-- are far apart on purpose: blue, magenta, the text colour, yellow for the
+-- four systems most seen, then cyan and orange.
+local SYS_COLOR = { G = 0x2D7DFF, R = 0xFF2FD0, E = C.text, C = 0xFFE000, J = 0x00D5E0, I = 0xFF7A00 }
 local SYS_NAME = { G = "GPS", R = "GLONASS", E = "Galileo", C = "BeiDou", J = "QZSS", I = "NavIC" }
 local FIX_CAPS = { tr("Fix"), tr("Sats used / seen"), tr("Latitude"), tr("Longitude"), tr("Grid locator"),
                    tr("Altitude"), tr("Speed"), tr("Course"), tr("dB avg / top 4"), tr("DOP P / H / V"),
@@ -121,10 +127,12 @@ local key_l, key_w, key_ver = nil, 0, -1   -- the line that spells out the syste
 -- where the columns are, for a tap
 local sel_k, sel_i = nil, 1
 local info_l, info_w = nil, 0
-local cur_p, cur_at = nil, -1
+local cur_p, cur_at, cur_c = nil, -1, nil
 local sv_x, sv_y, sv_cw, sv_h, sv_ch, sv_bw, sv_by = 0, 0, 0, 0, 0, 0, 0
 local sv_cw_min, sv_cap, sv_made = 1, 1, 0   -- narrowest column; most columns; columns made
 local sv_mk, sv_mw, sv_my = 0, 0, 0    -- the cursor's height and width, and where it sits
+local sv_lh, sv_ly = 0, 0              -- the system lines: their height, and where they sit
+local info_dot, info_dot_c             -- beside the line about the satellite: its system's colour
 local down_x, down_y, down_ms
 -- SH and SV keep a bar for every satellite heard since the app was opened, so that the
 -- bars do not shift when one sets: its name -> a stand-in with no signal
@@ -760,7 +768,12 @@ local function paint_sigv(now)
       local col = rows[i]
       col.x = sv_x + (i - 1) * CW // cols + (cw - sv_bw) // 2
       col.st = nil
-      if col.track then col.track:pos(col.x, sv_by) end
+      if col.track then
+        col.track:pos(col.x, sv_by)
+        local lx = sv_x + (i - 1) * CW // cols
+        col.line:pos(lx, sv_ly)
+        col.line:size(math.max(1, sv_x + i * CW // cols - lx), sv_lh)
+      end
     end
     cur_at = -1
   end
@@ -781,13 +794,19 @@ local function paint_sigv(now)
                         cur.used and tr("in the fix") or tr("seen only"))
     end
     put(info_l, fit(s, info_w, 12))
+    if info_dot then
+      local c = cur and (SYS_COLOR[cur.label:sub(1, 1)] or C.sub) or C.bg
+      if info_dot_c ~= c then info_dot_c = c; info_dot:color(c, c) end
+    end
   end
+  -- the cursor has the colour of the system line above it
   local at = cur and (idx - 1) % rows_n or -1
-  if cur_p and cur_at ~= at then
-    cur_at = at
+  local cc = cur and (SYS_COLOR[cur.label:sub(1, 1)] or C.sub) or C.bg
+  if cur_p and (cur_at ~= at or cur_c ~= cc) then
+    cur_at, cur_c = at, cc
     if at >= 0 then
       cur_p:pos(sv_x + at * CW // rows_n + (sv_cw - sv_mw) // 2, sv_my)
-      cur_p:size(sv_mw, sv_mk); cur_p:color(C.accent, C.accent)
+      cur_p:size(sv_mw, sv_mk); cur_p:color(cc, cc)
     else
       cur_p:size(1, 1); cur_p:color(C.bg, C.bg)
     end
@@ -795,7 +814,15 @@ local function paint_sigv(now)
   for i = 1, math.max(rows_n, sv_made) do
     local r = i <= rows_n and sats[page * rows_n + i] or nil
     local col = rows[i] or (r and make_row(i))
-    if col then set_vbar(col, r) end
+    if col then
+      set_vbar(col, r)
+      -- under the bar, its system's colour: side by side, the lines of one
+      -- system run into one
+      if col.line then
+        local c = r and (SYS_COLOR[r.label:sub(1, 1)] or C.sub) or C.bg
+        if col.lc ~= c then col.lc = c; col.line:color(c, c) end
+      end
+    end
   end
 end
 
@@ -1090,25 +1117,36 @@ local function build_signal(y)
 end
 
 -- Upright bars, all the satellites at once: a line about the satellite under
--- the cursor, the bars, and the cursor under one of them. The bars carry no
+-- the cursor (with a square in the colour of its system), the bars, under each
+-- a line in the colour of its system, and the cursor under one of them. The bars carry no
 -- names, so that all of them fit: the line about the satellite has the name,
 -- with the system spelled out.
 local function build_sigv(y)
   local room = H - y - M
-  info_w = CW - 2 * PAD
-  info_l = ui.label("", X0 + PAD, y, 12, C.text, true)
+  local ix = X0 + PAD
+  info_dot, info_dot_c = nil, nil
+  if ui.panel then
+    local d = math.max(4, LH12 // 2)
+    info_dot = ui.panel(ix, y + (LH12 - d) // 2, d, d, C.bg, 0)
+    info_dot:color(C.bg, C.bg)
+    ix = ix + d + G
+  end
+  info_w = X0 + CW - PAD - ix
+  info_l = ui.label("", ix, y, 12, C.text, true)
   y = y + LH12 + G
   room = room - LH12 - G
   local cg = math.max(1, G // 2)
   sv_mk = math.max(3, G)
+  sv_lh = math.max(3, G)
   sv_cw_min = 3 * STROKE
   sv_cap = math.max(1, math.min(64, CW // sv_cw_min))
   sv_cw, sv_made, rows_n = 0, 0, 1                 -- laid out when first painted
   sv_y = y
-  sv_h = math.max(room, sv_mk + 2 * cg + 2)
-  sv_ch = sv_h - sv_mk - 2 * cg
+  sv_h = math.max(room, sv_lh + sv_mk + 3 * cg + 2)
+  sv_ch = sv_h - sv_lh - sv_mk - 3 * cg
   sv_by = y
-  sv_my = y + sv_ch + cg
+  sv_ly = y + sv_ch + cg
+  sv_my = sv_ly + sv_lh + cg
   local bars = ui.panel and true or false          -- no bars on firmware without panels
   if not bars then
     ui.label(fit(tr("No bars on this firmware"), info_w, 12), X0 + PAD, y, 12, C.sub)
@@ -1121,6 +1159,9 @@ local function build_sigv(y)
     if bars then
       col.track = ui.panel(col.x, sv_by, sv_bw, 1, C.bg, RAD)
       col.fill = ui.panel(col.x, sv_by, sv_bw, 1, C.bg, RAD)
+      local lx = sv_x + (i - 1) * CW // rows_n
+      col.line = ui.panel(lx, sv_ly, math.max(1, sv_x + i * CW // rows_n - lx), sv_lh, C.bg, 0)
+      col.line:color(C.bg, C.bg)
     end
     rows[i] = col
     sv_made = i
@@ -1180,7 +1221,7 @@ build = function()
   rows, shown, colr = {}, {}, {}
   dot, dot_c = nil, nil
   key_l, key_ver = nil, -1
-  info_l, cur_p, cur_at = nil, nil, -1
+  info_l, cur_p, cur_at, cur_c = nil, nil, -1, nil
   local v = view()
   local y = M
   if ui.scroll then ui.scroll(false) end           -- a scrolling page would take the buttons with it
