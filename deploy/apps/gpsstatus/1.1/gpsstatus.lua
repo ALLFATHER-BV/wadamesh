@@ -122,7 +122,7 @@ local sel_k, sel_i = nil, 1
 local info_l, info_w = nil, 0
 local cur_p, cur_at = nil, -1
 local sv_x, sv_y, sv_cw, sv_h, sv_ch, sv_bw, sv_by = 0, 0, 0, 0, 0, 0, 0
-local sv_cw_max, sv_cw_min, sv_cap, sv_made = 1, 1, 1, 0   -- widest and narrowest column; most columns; columns made
+local sv_cw_min, sv_cap, sv_made = 1, 1, 0   -- narrowest column; most columns; columns made
 local sv_mk, sv_mw, sv_my = 0, 0, 0    -- the cursor's height and width, and where it sits
 local down_x, down_y, down_ms
 -- SV keeps a bar for every satellite seen since the app was opened, so that the
@@ -740,19 +740,19 @@ local function paint_sigv(now)
   sel_i = idx
   local cur = sats[idx]
   sel_k = cur and cur.k or nil
-  -- every satellite gets a column: the more there are, the narrower. Only past
-  -- the narrowest a column can be are they paged, and then the page follows
-  -- the cursor.
+  -- every satellite gets a column, and together the columns take the whole
+  -- width: the more there are, the narrower. Only past the narrowest a column
+  -- can be are they paged, and then the page follows the cursor.
   local cols = math.max(1, math.min(n, sv_cap))
-  local cw = math.max(sv_cw_min, math.min(sv_cw_max, CW // cols))
+  local cw = math.max(sv_cw_min, CW // cols)
   if cw ~= sv_cw or cols ~= rows_n then
     sv_cw, rows_n = cw, cols
     sv_bw = math.max(1, cw - math.max(1, cw // 4))
-    sv_x = X0 + (CW - cols * cw) // 2
+    sv_x = X0
     sv_mw = math.min(cw, math.max(sv_bw, sv_mk))
     for i = 1, sv_made do
       local col = rows[i]
-      col.x = sv_x + (i - 1) * cw + (cw - sv_bw) // 2
+      col.x = sv_x + (i - 1) * CW // cols + (cw - sv_bw) // 2
       col.st = nil
       if col.track then col.track:pos(col.x, sv_by) end
     end
@@ -780,7 +780,7 @@ local function paint_sigv(now)
   if cur_p and cur_at ~= at then
     cur_at = at
     if at >= 0 then
-      cur_p:pos(sv_x + at * sv_cw + (sv_cw - sv_mw) // 2, sv_my)
+      cur_p:pos(sv_x + at * CW // rows_n + (sv_cw - sv_mw) // 2, sv_my)
       cur_p:size(sv_mw, sv_mk); cur_p:color(C.accent, C.accent)
     else
       cur_p:size(1, 1); cur_p:color(C.bg, C.bg)
@@ -1095,7 +1095,6 @@ local function build_sigv(y)
   room = room - LH12 - G
   local cg = math.max(1, G // 2)
   sv_mk = math.max(3, G)
-  sv_cw_max = text_w("00", 12) + 2 * G
   sv_cw_min = 3 * STROKE
   sv_cap = math.max(1, math.min(64, CW // sv_cw_min))
   sv_cw, sv_made, rows_n = 0, 0, 1                 -- laid out when first painted
@@ -1112,10 +1111,10 @@ local function build_sigv(y)
     cur_p:color(C.bg, C.bg)
   end
   make_row = function(i)
-    local col = { x = sv_x + (i - 1) * sv_cw + (sv_cw - sv_bw) // 2 }
+    local col = { x = sv_x + (i - 1) * CW // rows_n + (sv_cw - sv_bw) // 2 }
     if bars then
-      col.track = ui.panel(col.x, sv_by, sv_bw, 1, C.bg, sv_cw_max // 2)
-      col.fill = ui.panel(col.x, sv_by, sv_bw, 1, C.bg, sv_cw_max // 2)
+      col.track = ui.panel(col.x, sv_by, sv_bw, 1, C.bg, RAD)
+      col.fill = ui.panel(col.x, sv_by, sv_bw, 1, C.bg, RAD)
     end
     rows[i] = col
     sv_made = i
@@ -1277,7 +1276,7 @@ end
 local function tap(x, y)
   if view() ~= "sigv" or type(x) ~= "number" or type(y) ~= "number" then return end
   if sv_cw < 1 or y < sv_y or y >= sv_y + sv_h or x < sv_x then return end
-  local i = (math.floor(x) - sv_x) // sv_cw + 1
+  local i = (math.floor(x) - sv_x) * rows_n // CW + 1
   if i > rows_n then return end
   local sats = sat_list()
   local k = page * rows_n + i
