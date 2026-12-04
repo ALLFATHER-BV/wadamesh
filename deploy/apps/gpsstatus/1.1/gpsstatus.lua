@@ -17,7 +17,7 @@
 --   Sky     where each satellite is, north at the top, the horizon at the edge
 --   Raw     the latest sentence of each kind, as the receiver sent it
 -- A satellite is named by a letter for its system and its number: G GPS,
--- R GLONASS, E Galileo, C BeiDou, J QZSS, I NavIC. SH, SV and Sky spell out
+-- R GLONASS, E Galileo, C BeiDou, J QZSS, I NavIC. SH and Sky spell out
 -- the letters of the systems in view.
 -- It is for telling apart a receiver that is silent, one that is talking but
 -- sees no satellite (usually the antenna), and one that sees satellites too
@@ -762,13 +762,15 @@ local function paint_sigv(now)
   pages_now = pages
   page = (idx - 1) // rows_n
   head_line(now, pages, signal_line(m))
-  paint_key()
   if info_l then
     local s = tr("No satellite in view")
+    -- the system by its name, "GLONASS 12": this screen has no line for the letters
+    local sys_n = cur and SYS_NAME[cur.label:sub(1, 1)]
+    local name = cur and (sys_n and string.format("%s %02d", sys_n, cur.id) or cur.label)
     if cur and cur.gone then
-      s = cur.label .. "  " .. tr("not in view now")
+      s = name .. "  " .. tr("not in view now")
     elseif cur then
-      s = string.format("%s  %s dB  %s %s  %s %s  %s", cur.label, cur.snr or "-",
+      s = string.format("%s  %s dB  %s %s  %s %s  %s", name, cur.snr or "-",
                         tr("El"), cur.el or "-", tr("Az"), cur.az or "-",
                         cur.used and tr("in the fix") or tr("seen only"))
     end
@@ -1082,20 +1084,15 @@ local function build_signal(y)
 end
 
 -- Upright bars, all the satellites at once: a line about the satellite under
--- the cursor, the bars, the cursor under one of them, and last the line that
--- spells out the system letters. The bars carry no names, so that all of them
--- fit: the line about the satellite has the name.
+-- the cursor, the bars, and the cursor under one of them. The bars carry no
+-- names, so that all of them fit: the line about the satellite has the name,
+-- with the system spelled out.
 local function build_sigv(y)
   local room = H - y - M
   info_w = CW - 2 * PAD
   info_l = ui.label("", X0 + PAD, y, 12, C.text, true)
   y = y + LH12 + G
   room = room - LH12 - G
-  if room >= 6 * LH12 then
-    room = room - LH12 - G
-    key_w = CW - 2 * PAD
-    key_l = ui.label("", X0 + PAD, H - M - LH12, 12, C.sub)
-  end
   local cg = math.max(1, G // 2)
   sv_mk = math.max(3, G)
   sv_cw_max = text_w("00", 12) + 2 * G
