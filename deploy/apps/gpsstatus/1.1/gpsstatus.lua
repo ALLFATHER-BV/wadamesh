@@ -30,8 +30,12 @@
 -- it rests no sentence arrives and the first line says so; the app cannot wake
 -- it. Turn the GPS saver off to watch the receiver for longer.
 --
--- Input: the app has no on_input. Every control is a firmware button, so every
--- board drives it the way it drives the rest of the interface. The buttons stay
+-- Input: every control is a firmware button, so every board drives it the way
+-- it drives the rest of the interface. On a board with a touch screen the app
+-- also takes swipes: up or down turns the page, left or right changes screen
+-- (the trackball and the arrow keys do the same there). A board without touch
+-- gets no on_input, because the firmware would then hand its keys to the app
+-- and they could no longer reach the buttons. The buttons stay
 -- at the top: the page itself does not scroll, because the firmware would
 -- scroll the buttons away with it. What does not fit is paged with < and >.
 -- Where the width allows, each screen has its own button; elsewhere one button
@@ -49,6 +53,8 @@ local app = {}
 local POLL_MS = 50                     -- how often the firmware's 8 sentences are read
 local STALE_MS = 5000                  -- a sentence kind not seen this long is dropped
 local QUIET_MS = 5000                  -- nothing new for this long is reported
+local TOUCH_MS = 600                   -- a swipe this soon after a touch is the finger's
+local SWIPE_GAP_MS = 250               -- one swipe can be reported twice: act on it once
 local MAXE = 48                        -- sentence kinds kept
 local SNR_FULL = 50                    -- dB-Hz that fills a signal bar
 local SNR_WEAK, SNR_FAIR = 20, 30      -- below these a signal is weak, then fair
@@ -72,6 +78,7 @@ local closed = false
 local paint_ms, last_paint = 1000, 0
 local view_i, page = 1, 0
 local pages_now = 1                    -- pages on the screen as last painted
+local touching, touch_ms, swipe_ms = false, nil, nil
 local full = false                     -- raw sentences are being read
 local src_err                          -- why they are not, when they are not
 local ent, ent_n, bytext = {}, 0, {}   -- latest sentence of each kind; sentence text -> its entry
@@ -935,6 +942,43 @@ build = function()
   paint()
 end
 
+-- ---- input, on touch boards only --------------------------------------------
+-- Up and down turn the page, left and right change screen. The firmware reports
+-- a finger's swipe, the trackball and the arrow keys alike, but they mean
+-- opposite things: a finger drags the content (swipe up for what is below),
+-- the ball and the keys point at where to go (down for what is below). A swipe
+-- during or just after a touch on the page is taken to be the finger's.
+local function on_input(ev)
+  if closed or type(ev) ~= "table" then return end
+  local now = sys.millis()
+  local t = ev.type
+  if t == "down" or t == "up" then
+    -- the select key arrives as a tap at the centre of the page: not a finger
+    if ev.x == W // 2 and ev.y == H // 2 then return end
+    touching, touch_ms = t == "down", now
+    return
+  end
+  local dir, finger
+  if t == "swipe" then
+    dir = ev.dir
+    finger = touching or (touch_ms ~= nil and now - touch_ms < TOUCH_MS)
+  elseif t == "key" then
+    dir = ev.key
+  end
+  local d
+  if dir == "up" or dir == "left" then d = -1
+  elseif dir == "down" or dir == "right" then d = 1
+  else return end
+  if swipe_ms and now - swipe_ms < SWIPE_GAP_MS then return end
+  swipe_ms = now
+  if finger then d = -d end
+  if dir == "up" or dir == "down" then
+    if view() ~= "sky" and pages_now > 1 then turn(d) end
+  elseif full and ui.clear then
+    show((view_i - 1 + d) % #VIEWS + 1)
+  end
+end
+
 -- ---- callbacks -------------------------------------------------------------
 function app.on_open(w, h)
   W, H = w, h
@@ -950,6 +994,7 @@ function app.on_open(w, h)
   local caps = sys.caps and sys.caps() or {}
   -- e-paper redraws are slow and visible: repaint less often there
   paint_ms = caps.epaper and 5000 or 1000
+  if caps.touch then app.on_input = on_input end
   t_change = sys.millis()
   poll(t_change)                                   -- the first read is what asks for the permission
   full = src_err == nil
