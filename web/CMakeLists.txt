@@ -251,6 +251,15 @@ if(WADA_SIM_PAGER)
   endif()
   target_sources(wadamesh-host PRIVATE ${WEB}/sim_pager/SimPager.cpp ${SRC}/helpers/HardwareRtcClock.cpp ${SRC}/helpers/esp32/WebFileTransfer.cpp)
 endif()
+if(NOT EMSCRIPTEN AND NOT WADA_ZERO)
+  # The desktop window's icon (host_main.cpp): the app's PNG, embedded.
+  file(READ ${WEB}/zero/dist/wadamesh-icon.png _icon_hex HEX)
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," _icon_hex "${_icon_hex}")
+  file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/gen/wada_icon_png.h
+       "// generated from web/zero/dist/wadamesh-icon.png\nstatic const unsigned char kWadaIconPng[] = {${_icon_hex}};\n")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${WEB}/zero/dist/wadamesh-icon.png)
+  target_include_directories(wadamesh-host PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gen)
+endif()
 # The UI is warning-clean under the firmware's GCC flags, not under clang -Wall; keep
 # the host build readable. Errors are what matter here (they are the drift alarm).
 target_compile_options(wadamesh-host PRIVATE -w -fno-strict-aliasing)

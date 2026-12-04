@@ -2,5 +2,6 @@
 Type=Application
 Name=WADAMESH (HDMI)
 Exec=/usr/local/bin/wadamesh-hdmi --watch
+Icon=/usr/local/share/wadamesh/wadamesh.png
 Terminal=false
 X-GNOME-Autostart-enabled=true

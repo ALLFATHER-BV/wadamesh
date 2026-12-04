@@ -26,6 +26,7 @@ for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh
   sudo rm -f "/usr/local/bin/$f"
 done
 sudo rm -f /usr/share/applications/wadamesh.desktop /etc/sudoers.d/wadamesh
+sudo rm -rf /usr/local/share/wadamesh
 rm -f "$HOME/.config/autostart/wadamesh.desktop"
 # The launcher icon: the .deb owns the same files, so leave them if it's installed.
 if [ "$DEB" = 0 ] && [ -d /usr/share/APPLaunch ]; then

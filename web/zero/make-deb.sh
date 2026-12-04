@@ -5,7 +5,7 @@
 #   /usr/share/APPLaunch/...                    the launcher icon (launcher mode, the default)
 #   /usr/lib/systemd/system/wadamesh-zero@.service   boot mode, opt-in per user:
 #                                               sudo systemctl enable --now wadamesh-zero@$USER
-#   /usr/share/wadamesh/                        desktop menu entry, example hook, make_cities.py
+#   /usr/share/wadamesh/                        desktop menu entry + icon, example hook, make_cities.py
 #   /var/lib/wadamesh-zero                      data (made by postinst, kept on removal)
 # Version: WADA_FW_TAG=beta_N -> N; a dev build's git describe (beta_N-K-gHASH[-dirty])
 # -> N+K.gHASH[.dirty], after N and before N+1; anything else -> 0~<tag>, none -> 0~local.
@@ -39,8 +39,9 @@ sed -e 's#/usr/local/bin/#/usr/bin/#g' -e 's/^User=pi$/User=%i/' \
 sed 's#/usr/local/bin/#/usr/bin/#g' "$SRC/wadamesh-applaunch.desktop" > "$A/applications/wadamesh.desktop"
 install -m 644 "$SRC/wadamesh-icon.png" "$A/share/images/wadamesh.png"
 # A package may not write /usr/share/applications: wadamesh-hdmi --menu copies this per user.
-sed -e 's#/usr/local/bin/#/usr/bin/#g' -e '/^Exec=/i TryExec=/usr/bin/wadamesh-hdmi' \
-    "$SRC/wadamesh.desktop" > "$S/wadamesh.desktop"
+sed -e 's#/usr/local/bin/#/usr/bin/#g' -e 's#/usr/local/share/#/usr/share/#g' \
+    -e '/^Exec=/i TryExec=/usr/bin/wadamesh-hdmi' "$SRC/wadamesh.desktop" > "$S/wadamesh.desktop"
+install -m 644 "$SRC/wadamesh-icon.png" "$S/wadamesh.png"
 install -m 755 "$SRC/hooks/on-message.example" "$S/hooks/on-message.example"
 install -m 644 "$SRC/make_cities.py" "$S/make_cities.py"
 cat > "$PKG/usr/share/doc/wadamesh/copyright" <<'EOF'

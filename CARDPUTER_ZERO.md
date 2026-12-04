@@ -310,12 +310,30 @@ fine for `htop`, `ping`, `nmcli` and `journalctl -f`, less so for a text editor.
 > listed below. Reports and fixes are welcome.
 
 Plug a monitor or TV into the HDMI port and log in to the desktop. Open **WADAMESH** from
-the desktop menu (the Raspberry icon, top left). It opens in an 800x480 window in the
-**large-screen layout** (the one the Tanmatsu and the 5" CrowPanel use), with:
+the desktop menu (the Raspberry icon, top left, under **Internet**). It opens in an 800x480
+window in the **large-screen layout** (the one the Tanmatsu and the 5" CrowPanel use), with:
 
-- the mouse as the touch screen,
+- the mouse as the touch screen (the wheel scrolls, the right button goes back),
 - any USB keyboard, or a Bluetooth keyboard and mouse through a dongle on the USB-A port,
 - the same radio, chats and settings as the LCD version (same data folder).
+
+It's an ordinary desktop window with its own icon: drag its edges to resize it, and once
+the size settles (a moment after you let go) the UI lays itself out again for the new size.
+Only the tab you were on carries over; an open chat goes back to its list. The window's
+size, place, zoom and full screen are kept in `~/.config/wadamesh/desktop.conf`.
+
+| Key | Does |
+| --- | --- |
+| Esc, right mouse button, mouse Back | Back |
+| F11 or Alt+Enter | Full screen on and off (Shift+Esc also leaves it) |
+| Ctrl + / Ctrl - / Ctrl 0, Ctrl + wheel | Zoom in, out, back to automatic |
+| Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A | Copy, cut, paste and select all in a text field, with the desktop's clipboard |
+| Home, End, Page Up, Page Down, Delete | As in any editor |
+| F12 | Screenshot |
+| Ctrl+Q or Ctrl+W | Quit |
+
+On the Zero, full screen is a borderless window filling the screen (a real full-screen
+window froze under Xwayland); `WADA_REAL_FULLSCREEN=1` tries the real one.
 
 While it runs, the LCD version steps aside (both can't share the one radio link); close the
 window and the LCD version comes back. WADAMESH also has its own web link for running it in
@@ -331,7 +349,7 @@ a browser, which is the lighter option if you want it big on the screen.
 | Close it, LCD version comes back | `wadamesh-hdmi --stop` (or close the window) |
 | Is it open, and where | `wadamesh-hdmi --status` |
 | Its log | `cat /run/user/$(id -u)/wadamesh-hdmi.log` |
-| Fill the screen (needs `cma-128`, see below) | `WADA_FULLSCREEN=1 wadamesh-hdmi --start` |
+| Open it filling the screen, like F11 (needs `cma-128`, see below) | `WADA_FULLSCREEN=1 wadamesh-hdmi --start` |
 | Pick a screen when there are several | `WADA_DISPLAY=1 wadamesh-hdmi --start` |
 | Open by itself at login (experimental) | `wadamesh-hdmi --autostart on` (tarball: `./install.sh --hdmi-autostart`) |
 | Stop opening at login | `wadamesh-hdmi --autostart off` |
@@ -344,7 +362,12 @@ a browser, which is the lighter option if you want it big on the screen.
   runs but the desktop never shows it (`sudo dmesg` says `Failed to allocate from GEM DMA
   helper`). Changing `cma-64` to `cma-128` and rebooting lets `WADA_FULLSCREEN=1` fill the
   screen, but that leaves the 512 MB Zero short of everyday memory, so the window is the
-  default. Change it back to `cma-64` when you're done.
+  default. Change it back to `cma-64` when you're done. The same goes for making the window
+  much bigger by hand, F11 or maximizing it: if it vanishes, `rm ~/.config/wadamesh/desktop.conf`
+  brings back the 800x480 window.
+- **It's two processes.** `wadamesh-desktop` is the window, and it runs the UI as a second
+  `wadamesh-desktop` it starts again at a new size after a resize (and after a restart from
+  Settings). `pgrep -f wadamesh-desktop` lists both; stopping either one closes the app.
 - **It draws on the CPU, through X11.** The Pi's Mesa crashed (`dri2_query_image`) when SDL2
   showed a frame through the GPU under Wayland. `wadamesh-hdmi` finds the desktop's X
   server (Xwayland, `DISPLAY=:0` or `:1` depending on the boot) and draws with SDL2's

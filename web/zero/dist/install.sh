@@ -15,6 +15,7 @@ for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh
 # The service runs as the user who installs it (the image's default is pi).
 SVC=$(mktemp); sed "s/^User=pi$/User=$USER/" wadamesh-zero.service > "$SVC"
 sudo install -m 644 "$SVC" /etc/systemd/system/wadamesh-zero.service; rm -f "$SVC"
+sudo install -D -m 644 wadamesh-icon.png /usr/local/share/wadamesh/wadamesh.png
 sudo install -m 644 wadamesh.desktop /usr/share/applications/wadamesh.desktop
 if [ "$AUTO" = 1 ]; then
   mkdir -p "$HOME/.config/autostart"

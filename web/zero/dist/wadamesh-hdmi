@@ -11,8 +11,13 @@
 #   wadamesh-hdmi --autostart on|off   run --watch at login (experimental)
 #   wadamesh-hdmi --menu     put WADAMESH in this user's desktop menu (.deb install; the
 #                            LCD version and the launcher icon do it at each start)
-#   WADA_FULLSCREEN=1 wadamesh-hdmi   fill the screen (needs more graphics memory than the
-#                                     Zero has by default: dtoverlay=vc4-kms-v3d,cma-128)
+#   WADA_FULLSCREEN=1 wadamesh-hdmi   open filling the screen, as F11 does (needs more graphics
+#                                     memory than the Zero has by default: dtoverlay=vc4-kms-v3d,cma-128)
+# The window resizes freely (the UI lays itself out again once the size settles) and keeps
+# its size, place and zoom in ~/.config/wadamesh/desktop.conf. Keys: Ctrl+Q quit,
+# F11 / Alt+Enter full screen, Ctrl +/-/0 zoom, Ctrl+C/X/V/A in text fields, Esc or the
+# right mouse button = Back, F12 screenshot. wadamesh-desktop is two processes (the
+# window and its UI engine), so pgrep may list both.
 BIN=$(dirname "$(readlink -f "$0")")
 SHARE=/usr/share/wadamesh   # the .deb's copy of the desktop menu entry
 case "$1" in
@@ -41,7 +46,7 @@ case "$1" in
     esac
     exit 0 ;;
   --status)
-    if pid=$(pgrep -f "$BIN/wadamesh-desktop"); then
+    if pid=$(pgrep -o -f "$BIN/wadamesh-desktop"); then   # -o: the window, not its UI engine
       echo "open (pid $pid), $(grep -a -m1 'using display' "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/wadamesh-hdmi.log" 2>/dev/null)"
     else echo "not open"; fi
     exit 0 ;;

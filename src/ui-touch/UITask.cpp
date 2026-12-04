@@ -15791,10 +15791,17 @@ constexpr size_t CLIPBOARD_MAX = 640;   // must cover the largest copyable text 
                                         // plus the 600-byte label-staging buffer (clipboardSet's callers);
                                         // 192 silently truncated long copy/pastes (GH #120).
 static char s_clipboard[CLIPBOARD_MAX] = {0};
+#if defined(WADA_WEB)
+// The desktop app (web/platform/host_main.cpp) hands what the UI copies to the system clipboard.
+void (*g_wada_clipboard_out)(const char* utf8) = nullptr;
+#endif
 
 static void clipboardSet(const char* text, const char* tag) {
   if (!text) return;
   copyUtf8ReplacingMissingGlyphs(nullptr, s_clipboard, sizeof(s_clipboard), text, false);
+#if defined(WADA_WEB)
+  if (g_wada_clipboard_out) g_wada_clipboard_out(text);
+#endif
   if (g_lv.task) {
     char toast[60];
     snprintf(toast, sizeof(toast), TR("Copied %s"),
@@ -16046,6 +16053,48 @@ static bool txtPasteInto(lv_obj_t* ta) {
   taClearSelection(ta);
   return true;
 }
+
+#if defined(WADA_WEB)
+// Desktop shortcuts on the field being typed in (the one the UI's keyboard is bound to,
+// the mirror the user sees while the on-screen keys are up): 'c' copy (the selection, else
+// all of it), 'x' cut the selection, 'a' select all, 'v' paste `text` (the system
+// clipboard; line breaks become spaces, Enter would send), 'n' drop the selection (the caret
+// is about to move). False when no field is open.
+bool wadaWebFieldEdit(char op, const char* text) {
+  lv_obj_t* ta = g_lv.keyboard ? lv_keyboard_get_textarea(g_lv.keyboard) : nullptr;
+  if (!ta || !lv_obj_is_valid(ta)) return false;
+  const char* txt = lv_textarea_get_text(ta);
+  uint32_t s_cp = 0, e_cp = 0;
+  const bool sel = taHasSelection(ta, &s_cp, &e_cp);
+  if (op == 'n') {
+    if (sel) taClearSelection(ta);
+    return true;
+  }
+  if (op == 'a') {
+    const uint32_t len = _lv_txt_get_encoded_length(txt);
+    if (len) taSelectRange(ta, 0, len);
+  } else if (op == 'c' || op == 'x') {
+    if (!sel) { if (op == 'c' && txt && *txt) clipboardSet(txt, ""); return true; }
+    char buf[CLIPBOARD_MAX];
+    const uint32_t sb = taCpToByte(txt, s_cp), eb = taCpToByte(txt, e_cp);
+    uint32_t n = eb - sb; if (n >= CLIPBOARD_MAX) n = CLIPBOARD_MAX - 1;
+    memcpy(buf, txt + sb, n); buf[n] = '\0';
+    clipboardSet(buf, op == 'x' ? "cut" : "");
+    if (op == 'x') { taDeleteRange(ta, s_cp, e_cp); taClearSelection(ta); }
+  } else if (op == 'v' && text && *text) {
+    size_t o = 0;
+    for (const char* p = text; *p && o + 1 < sizeof s_clipboard; ++p) {
+      if (*p == '\r') continue;
+      s_clipboard[o++] = (*p == '\n' || *p == '\t') ? ' ' : *p;
+    }
+    s_clipboard[o] = '\0';
+    txtPasteInto(ta);
+    accentBoxHide();   // the paste's VALUE_CHANGED offers accents for its last letter
+  }
+  if (g_lv.task) g_lv.task->noteUserInput();
+  return true;
+}
+#endif
 
 static void txtMenuCellCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
@@ -58807,6 +58856,7 @@ static int cardKbUiKey(int raw) {
   // A keyboard that already speaks Unicode (the browser's: any script, emoji, the phone's
   // own keyboard) hands over text as BLE_KEY_TEXT | code point. A CardKB never sets it.
   if (raw & BLE_KEY_TEXT) return raw;
+  if (raw & BLE_KEY_SPECIAL) return raw;   // a desktop keyboard's Home/End/PgUp/PgDn/Delete (web build)
   switch (raw) {
     case 0x08:
     case 0x7F: return BLE_KEY_BACKSPACE;
@@ -78277,7 +78327,11 @@ static void buildUiTree() {
   if (g_lv.tabview) lv_tabview_set_act(g_lv.tabview, saved_tab, LV_ANIM_OFF);
   s_lv_tab_prev = static_cast<int>(saved_tab);
   if (g_lv.task) g_lv.task->onLvTabChanged(static_cast<int>(saved_tab));
-  if (!s_ui_muted) buildBootSplash();   // muted: straight to the UI, no animated logo
+  bool splash = !s_ui_muted;   // muted: straight to the UI, no animated logo
+#if defined(WADA_WEB)
+  if (getenv("WADA_NO_SPLASH")) splash = false;   // the desktop app laying the UI out again at a new window size
+#endif
+  if (splash) buildBootSplash();
   pushDiagLine("UI ready");
 }
 #endif  // HAS_TOUCH_UI
