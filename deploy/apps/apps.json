@@ -437,7 +437,7 @@
       "name": "GPS Status",
       "ver": "1.1",
       "released": "2026-12-03",
-      "desc": "GPS satellites: signal bars, sky plot, fix details and raw NMEA lines.",
+      "desc": "GPS satellites: signal bars, sky plot, fix details and raw NMEA lines. Turn the GPS saver and Battery saver off.",
       "icon": "gps",
       "seed": false
     }

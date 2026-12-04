@@ -464,9 +464,9 @@ local function trouble(now)
   -- A silent receiver is switched off, or resting: with the GPS saver or the
   -- battery saver on, the firmware rests it between fixes, and an app on screen
   -- does not keep it awake. The app has no way to tell which, or to wake it.
-  if not got then return tr("No data: GPS off or resting") end
+  if not got then return tr("No data: GPS on? Savers off?") end
   if now - t_change > QUIET_MS then
-    return string.format(tr("Quiet %s: GPS resting?"), fmt_ago(now - t_change))
+    return string.format(tr("Quiet %s: turn the savers off"), fmt_ago(now - t_change))
   end
   return nil
 end
