@@ -315,7 +315,11 @@ window in the **large-screen layout** (the one the Tanmatsu and the 5" CrowPanel
 
 - the mouse as the touch screen (the wheel scrolls, the right button goes back),
 - any USB keyboard, or a Bluetooth keyboard and mouse through a dongle on the USB-A port,
-- the same radio, chats and settings as the LCD version (same data folder).
+- the same radio, chats and settings as the LCD version (same data folder), except the
+  look: text size, theme and colours, background, wallpaper, navigation and launcher
+  layout, Home widgets and map display are set apart for each, so changing one never
+  changes the other. The first desktop run starts from the LCD version's look.
+- no screensaver, and the screen never turns itself off unless you set a timeout.
 
 It's an ordinary desktop window with its own icon, drawn 1:1: drag its edges to resize it,
 and once the size settles (a moment after you let go) the UI lays itself out again to use

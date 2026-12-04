@@ -930,6 +930,8 @@ int main(int argc, char** argv) {
   std::string script_path, engine;
 #if defined(WADA_ZERO_DESKTOP)
   bool desktop = !getenv("WADA_SINGLE");   // wadamesh-desktop is the desktop app
+  // Its look is its own, apart from the LCD app's on the same data dir (TouchPrefsStore.cpp).
+  setenv("WADA_PREFS_PROFILE", "desktop", 0);
 #else
   bool desktop = false;
 #endif

@@ -41,7 +41,7 @@ install -m 644 "$SRC/wadamesh-icon.png" "$A/share/images/wadamesh.png"
 # A package may not write /usr/share/applications: wadamesh-hdmi --menu copies this per user.
 sed -e 's#/usr/local/bin/#/usr/bin/#g' -e 's#/usr/local/share/#/usr/share/#g' \
     -e '/^Exec=/i TryExec=/usr/bin/wadamesh-hdmi' "$SRC/wadamesh.desktop" > "$S/wadamesh.desktop"
-install -m 644 "$SRC/wadamesh-icon.png" "$S/wadamesh.png"
+install -m 644 "$SRC/wadamesh-desktop.png" "$S/wadamesh.png"
 install -m 755 "$SRC/hooks/on-message.example" "$S/hooks/on-message.example"
 install -m 644 "$SRC/make_cities.py" "$S/make_cities.py"
 cat > "$PKG/usr/share/doc/wadamesh/copyright" <<'EOF'
