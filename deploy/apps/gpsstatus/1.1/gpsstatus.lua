@@ -1,18 +1,21 @@
 -- GPS Status (Lua): what the GPS receiver itself reports.
 --
 -- The firmware's GPS page shows a position and a satellite count. This app reads
--- the receiver's own NMEA sentences and shows the rest, on four screens:
+-- the receiver's own NMEA sentences and shows the rest, on five screens:
 --   Fix     one tile per reading: fix type, satellites used and seen, position
 --           (as decimal degrees, degrees and minutes, or degrees, minutes and
 --           seconds: the button picks), grid locator, altitude, speed, course,
 --           signal strength in short, the precision figures (DOP), time and date
---   Signal  one bar per satellite, as long as its signal is strong and coloured
+--   SH    one bar per satellite, as long as its signal is strong and coloured
 --           by strength; solid when the fix uses it, an outline when it does not.
 --           Listed by system or strongest first: the button picks
+--   SV    the same bars upright, all the satellites at once, side by side.
+--           The bars have no names: a cursor marks one satellite, whose name
+--           and figures are spelled out above them. < and > move the cursor
 --   Sky     where each satellite is, north at the top, the horizon at the edge
 --   Raw     the latest sentence of each kind, as the receiver sent it
 -- A satellite is named by a letter for its system and its number: G GPS,
--- R GLONASS, E Galileo, C BeiDou, J QZSS, I NavIC. Signal and Sky spell out
+-- R GLONASS, E Galileo, C BeiDou, J QZSS, I NavIC. SH, SV and Sky spell out
 -- the letters of the systems in view.
 -- It is for telling apart a receiver that is silent, one that is talking but
 -- sees no satellite (usually the antenna), and one that sees satellites too
@@ -37,7 +40,8 @@
 -- Input: every control is a firmware button, so every board drives it the way
 -- it drives the rest of the interface. On a board with a touch screen the app
 -- also takes swipes: up or down turns the page, left or right changes screen
--- (the trackball and the arrow keys do the same there). A board without touch
+-- (the trackball and the arrow keys do the same there). On SV up and down
+-- move the cursor, and a tap on a bar puts the cursor on it. A board without touch
 -- gets no on_input, because the firmware would then hand its keys to the app
 -- and they could no longer reach the buttons. The buttons stay
 -- at the top: the page itself does not scroll, because the firmware would
@@ -64,8 +68,8 @@ local MAXE = 48                        -- sentence kinds kept
 local SNR_FULL = 50                    -- dB-Hz that fills a signal bar
 local SNR_WEAK, SNR_FAIR = 20, 30      -- below these a signal is weak, then fair
 local CANVAS_MAX = 480                 -- largest canvas side the host allows (a limit, not a coordinate)
-local VIEWS = { "fix", "signal", "sky", "raw" }
-local VIEW_NAME = { fix = tr("Fix"), signal = tr("Signal"), sky = tr("Sky"), raw = tr("Raw") }
+local VIEWS = { "fix", "signal", "sigv", "sky", "raw" }
+local VIEW_NAME = { fix = tr("Fix"), signal = tr("SH"), sigv = tr("SV"), sky = tr("Sky"), raw = tr("Raw") }
 -- one letter per satellite system: GPS, GLONASS, Galileo, BeiDou, QZSS, NavIC
 local SYS_OF = { GP = "G", GL = "R", GA = "E", GB = "C", BD = "C", GQ = "J", GI = "I" }
 local SYS_ID = { ["1"] = "G", ["2"] = "R", ["3"] = "E", ["4"] = "C", ["5"] = "J", ["6"] = "I" }
@@ -109,6 +113,16 @@ local val_w, raw_w = 0, 0
 local bar_w, bar_h = 0, 0
 local sky_cv, sky_s, sky_ver, leg, leg_w, leg_long = nil, 0, -1, {}, 0, false
 local key_l, key_w, key_ver = nil, 0, -1   -- the line that spells out the system letters
+-- SV: the satellite under the cursor (by name, so the cursor stays on it when
+-- the order changes) and its place in the list; the line about it; the cursor;
+-- where the columns are, for a tap
+local sel_k, sel_i = nil, 1
+local info_l, info_w = nil, 0
+local cur_p, cur_at = nil, -1
+local sv_x, sv_y, sv_cw, sv_h, sv_ch, sv_bw, sv_by = 0, 0, 0, 0, 0, 0, 0
+local sv_cw_max, sv_cw_min, sv_cap, sv_made = 1, 1, 1, 0   -- widest and narrowest column; most columns; columns made
+local sv_mk, sv_mw, sv_my = 0, 0, 0    -- the cursor's height and width, and where it sits
+local down_x, down_y, down_ms
 local build
 
 local function fmt_ago(ms)
@@ -647,6 +661,107 @@ local function paint_signal(now)
   end
 end
 
+-- The satellites in the order on show.
+local function sat_list()
+  return (by_snr and model.by_snr or model.sats) or {}
+end
+
+-- An upright bar, made like a lying one: a track and on it the bar, which
+-- stands on the bottom of the track.
+local function set_vbar(col, r)
+  if not col.fill then return end
+  local h, c, st = 0, C.sub, -1
+  if r then
+    c = sig_color(r.snr)
+    if r.snr and r.snr > 0 then
+      h = sv_ch * r.snr // SNR_FULL
+      if h > sv_ch then h = sv_ch end
+      if h < sv_bw then h = sv_bw end                -- at least a dot
+    end
+    st = h * 16 + (r.used and 8 or 0) + (c == GOOD and 1 or c == WARN and 2 or c == BAD and 3 or 0)
+  end
+  if col.st == st then return end
+  col.st = st
+  if not r then
+    col.track:size(sv_bw, 1); col.track:color(C.bg, C.bg)
+    col.fill:pos(col.x, sv_by); col.fill:size(sv_bw, 1); col.fill:color(C.bg, C.bg)
+    return
+  end
+  col.track:size(sv_bw, sv_ch); col.track:color(C.panel, BORDER)
+  if h > 0 then
+    col.fill:pos(col.x, sv_by + sv_ch - h)
+    col.fill:size(sv_bw, h)
+    if r.used then col.fill:color(c, c) else col.fill:color(C.panel, c) end
+  else
+    col.fill:pos(col.x, sv_by + sv_ch - 1)
+    col.fill:size(sv_bw, 1); col.fill:color(BORDER, BORDER)
+  end
+end
+
+local function paint_sigv(now)
+  local m = model
+  local sats = sat_list()
+  local n = #sats
+  -- the cursor stays on its satellite; when that one is gone, on its place
+  local idx
+  if sel_k then
+    for i = 1, n do
+      if sats[i].k == sel_k then idx = i; break end
+    end
+  end
+  if not idx then idx = math.max(1, math.min(sel_i, n)) end
+  sel_i = idx
+  local cur = sats[idx]
+  sel_k = cur and cur.k or nil
+  -- every satellite gets a column: the more there are, the narrower. Only past
+  -- the narrowest a column can be are they paged, and then the page follows
+  -- the cursor.
+  local cols = math.max(1, math.min(n, sv_cap))
+  local cw = math.max(sv_cw_min, math.min(sv_cw_max, CW // cols))
+  if cw ~= sv_cw or cols ~= rows_n then
+    sv_cw, rows_n = cw, cols
+    sv_bw = math.max(1, cw - math.max(1, cw // 4))
+    sv_x = X0 + (CW - cols * cw) // 2
+    sv_mw = math.min(cw, math.max(sv_bw, sv_mk))
+    for i = 1, sv_made do
+      local col = rows[i]
+      col.x = sv_x + (i - 1) * cw + (cw - sv_bw) // 2
+      col.st = nil
+      if col.track then col.track:pos(col.x, sv_by) end
+    end
+    cur_at = -1
+  end
+  local pages = math.max(1, (n + rows_n - 1) // rows_n)
+  pages_now = pages
+  page = (idx - 1) // rows_n
+  head_line(now, pages, signal_line(m))
+  paint_key()
+  if info_l then
+    local s = tr("No satellite in view")
+    if cur then
+      s = string.format("%s  %s dB  %s %s  %s %s  %s", cur.label, cur.snr or "-",
+                        tr("El"), cur.el or "-", tr("Az"), cur.az or "-",
+                        cur.used and tr("in the fix") or tr("seen only"))
+    end
+    put(info_l, fit(s, info_w, 12))
+  end
+  local at = cur and (idx - 1) % rows_n or -1
+  if cur_p and cur_at ~= at then
+    cur_at = at
+    if at >= 0 then
+      cur_p:pos(sv_x + at * sv_cw + (sv_cw - sv_mw) // 2, sv_my)
+      cur_p:size(sv_mw, sv_mk); cur_p:color(C.accent, C.accent)
+    else
+      cur_p:size(1, 1); cur_p:color(C.bg, C.bg)
+    end
+  end
+  for i = 1, math.max(rows_n, sv_made) do
+    local r = i <= rows_n and sats[page * rows_n + i] or nil
+    local col = rows[i] or (r and make_row(i))
+    if col then set_vbar(col, r) end
+  end
+end
+
 -- The sky: north at the top, the horizon at the outer circle, straight up at the
 -- centre, with circles at 30 and 60 degrees. A satellite the fix uses is a disc,
 -- any other a ring, both in the colour of its signal strength.
@@ -796,6 +911,7 @@ local function paint()
   end
   local v = view()
   if v == "signal" then paint_signal(now)
+  elseif v == "sigv" then paint_sigv(now)
   elseif v == "sky" then paint_sky(now)
   elseif v == "raw" then paint_raw(now)
   else paint_fix(now) end
@@ -808,7 +924,7 @@ local function show(i)
 end
 
 -- The button beside the first line. On Fix it steps through the position
--- formats, on Signal it switches between by system and strongest first. The
+-- formats, on SH and SV it switches between by system and strongest first. The
 -- choice is saved, here on the press and nowhere else.
 local function keep(key, n)
   if store and store.set then pcall(store.set, key, n) end
@@ -829,8 +945,20 @@ local function next_order()
   paint()
 end
 
--- < and >: the next or the previous page, going round at either end.
+-- < and >: the next or the previous page, going round at either end. On SV
+-- they move the cursor to the next or the previous satellite instead, and the
+-- page follows it.
 local function turn(d)
+  if view() == "sigv" then
+    local sats = sat_list()
+    local n = #sats
+    if n > 0 then
+      sel_i = (sel_i - 1 + d) % n + 1
+      sel_k = sats[sel_i].k
+    end
+    paint()
+    return
+  end
   page = page + d
   if page < 0 then page = 1000 end                 -- clamped to the last page when painted
   if d > 0 and page >= pages_now then page = 0 end
@@ -924,6 +1052,51 @@ local function build_signal(y)
   end
 end
 
+-- Upright bars, all the satellites at once: a line about the satellite under
+-- the cursor, the bars, the cursor under one of them, and last the line that
+-- spells out the system letters. The bars carry no names, so that all of them
+-- fit: the line about the satellite has the name.
+local function build_sigv(y)
+  local room = H - y - M
+  info_w = CW - 2 * PAD
+  info_l = ui.label("", X0 + PAD, y, 12, C.text, true)
+  y = y + LH12 + G
+  room = room - LH12 - G
+  if room >= 6 * LH12 then
+    room = room - LH12 - G
+    key_w = CW - 2 * PAD
+    key_l = ui.label("", X0 + PAD, H - M - LH12, 12, C.sub)
+  end
+  local cg = math.max(1, G // 2)
+  sv_mk = math.max(3, G)
+  sv_cw_max = text_w("00", 12) + 2 * G
+  sv_cw_min = 3 * STROKE
+  sv_cap = math.max(1, math.min(64, CW // sv_cw_min))
+  sv_cw, sv_made, rows_n = 0, 0, 1                 -- laid out when first painted
+  sv_y = y
+  sv_h = math.max(room, sv_mk + 2 * cg + 2)
+  sv_ch = sv_h - sv_mk - 2 * cg
+  sv_by = y
+  sv_my = y + sv_ch + cg
+  local bars = ui.panel and true or false          -- no bars on firmware without panels
+  if not bars then
+    ui.label(fit(tr("No bars on this firmware"), info_w, 12), X0 + PAD, y, 12, C.sub)
+  else
+    cur_p = ui.panel(X0, sv_my, 1, 1, C.bg, sv_mk // 2)
+    cur_p:color(C.bg, C.bg)
+  end
+  make_row = function(i)
+    local col = { x = sv_x + (i - 1) * sv_cw + (sv_cw - sv_bw) // 2 }
+    if bars then
+      col.track = ui.panel(col.x, sv_by, sv_bw, 1, C.bg, sv_cw_max // 2)
+      col.fill = ui.panel(col.x, sv_by, sv_bw, 1, C.bg, sv_cw_max // 2)
+    end
+    rows[i] = col
+    sv_made = i
+    return col
+  end
+end
+
 local function build_sky(y)
   rows_n = 1
   leg, sky_cv, sky_ver = {}, nil, -1
@@ -976,6 +1149,7 @@ build = function()
   rows, shown, colr = {}, {}, {}
   dot, dot_c = nil, nil
   key_l, key_ver = nil, -1
+  info_l, cur_p, cur_at = nil, nil, -1
   local v = view()
   local y = M
   if ui.scroll then ui.scroll(false) end           -- a scrolling page would take the buttons with it
@@ -1027,12 +1201,12 @@ build = function()
     if #labels > 0 then y = y + BH + G end
   end
 
-  -- the status line: a dot, then what the screen sums up to. Fix and Signal
+  -- the status line: a dot, then what the screen sums up to. Fix, SH and SV
   -- have a switch of their own, at the right of the line where both fit and on
   -- a line of its own where they do not.
   local names, now_i, act
   if v == "fix" then names, now_i, act = FMT_NAMES, fmt_i, next_format
-  elseif v == "signal" then names, now_i, act = SORT_NAMES, by_snr and 2 or 1, next_order end
+  elseif v == "signal" or v == "sigv" then names, now_i, act = SORT_NAMES, by_snr and 2 or 1, next_order end
   local bw, beside = 0, false
   if names then
     for i = 1, #names do bw = math.max(bw, text_w(names[i], 16)) end
@@ -1058,6 +1232,7 @@ build = function()
   end
 
   if v == "signal" then build_signal(y)
+  elseif v == "sigv" then build_sigv(y)
   elseif v == "sky" then build_sky(y)
   elseif v == "raw" then build_raw(y)
   else build_fix(y) end
@@ -1071,6 +1246,20 @@ end
 -- opposite things: a finger drags the content (swipe up for what is below),
 -- the ball and the keys point at where to go (down for what is below). A swipe
 -- during or just after a touch on the page is taken to be the finger's.
+-- On SV up and down move the cursor, and a tap on a bar (a press and a
+-- release at about the same place, with no swipe between) puts the cursor there.
+local function tap(x, y)
+  if view() ~= "sigv" or type(x) ~= "number" or type(y) ~= "number" then return end
+  if sv_cw < 1 or y < sv_y or y >= sv_y + sv_h or x < sv_x then return end
+  local i = (math.floor(x) - sv_x) // sv_cw + 1
+  if i > rows_n then return end
+  local sats = sat_list()
+  local k = page * rows_n + i
+  if not sats[k] then return end
+  sel_i, sel_k = k, sats[k].k
+  paint()
+end
+
 local function on_input(ev)
   if closed or type(ev) ~= "table" then return end
   local now = sys.millis()
@@ -1079,6 +1268,14 @@ local function on_input(ev)
     -- the select key arrives as a tap at the centre of the page: not a finger
     if ev.x == W // 2 and ev.y == H // 2 then return end
     touching, touch_ms = t == "down", now
+    if t == "down" then
+      down_x, down_y, down_ms = ev.x, ev.y, now
+    elseif down_x and type(ev.x) == "number" and type(ev.y) == "number"
+        and not (swipe_ms and swipe_ms >= down_ms)
+        and math.abs(ev.x - down_x) < BH and math.abs(ev.y - down_y) < BH then
+      down_x = nil
+      tap(ev.x, ev.y)
+    end
     return
   end
   local dir, finger
@@ -1096,7 +1293,8 @@ local function on_input(ev)
   swipe_ms = now
   if finger then d = -d end
   if dir == "up" or dir == "down" then
-    if view() ~= "sky" and pages_now > 1 then turn(d) end
+    local v = view()
+    if v == "sigv" or (v ~= "sky" and pages_now > 1) then turn(d) end
   elseif full and ui.clear then
     show((view_i - 1 + d) % #VIEWS + 1)
   end
