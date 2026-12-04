@@ -21,9 +21,10 @@
 // Desktop app: the UI lays itself out once, at boot, for one canvas size (as a device
 // does), so a window that resizes needs a UI that boots again. The window is one process
 // (the shell, below) and the UI another (the engine: this binary with --engine), which
-// draws into shared memory and takes input over a pipe. While the window is dragged the
-// last frame is scaled; once it settles the engine is restarted at the new size, behind
-// that frame, so the window itself never closes. Ctrl +/- zooms (canvas = window / zoom),
+// draws into shared memory and takes input over a pipe. The UI is drawn 1:1, like any
+// desktop app: a bigger window shows more of it, not a bigger one. While the window is
+// dragged the last frame stays as it was; once it settles the engine is restarted at the
+// new size, behind that frame, so the window itself never closes. Ctrl +/- zooms (canvas = window / zoom),
 // F11 is full screen, right click or the mouse's Back button is Back, Ctrl+C/X/V/A edit
 // the text field with the system clipboard, Ctrl+Q quits. The window's size, place and
 // zoom are kept in $XDG_CONFIG_HOME/wadamesh/desktop.conf.
@@ -480,11 +481,12 @@ struct Shell {
   int to = -1, from = -1;
   uint8_t* frame = nullptr; size_t frameLen = 0;
   int ew = 0, eh = 0;                // its canvas
+  float ez = 1, cz = 1;              // its zoom; the last canvasFor()'s
   uint32_t started = 0, stopAt = 0, lastSeq = 0;
   bool stopping = false;
   std::string clip;
   // what's on screen
-  std::vector<uint16_t> px; int fw = 0, fh = 0;
+  std::vector<uint16_t> px; int fw = 0, fh = 0; float fz = 1;
   SDL_Texture* tex = nullptr; int tw = 0, th = 0;
   bool redraw = true;
   uint32_t resizedAt = 0;
@@ -496,19 +498,14 @@ struct Shell {
 const float kZooms[] = {0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f};
 constexpr int kMinCanvasW = 480, kMinCanvasH = 320, kMaxCanvas = 2048;
 
-// Zoom 0 = automatic: about 960x560 of UI on a big screen, 1:1 on a small window.
-float autoZoom(int w, int h) {
-  const float want = std::min(w / 960.0f, h / 560.0f);
-  float z = 1.0f;
-  for (float s : kZooms) if (s >= 1.0f && s <= want + 0.01f) z = s;
-  return z;
-}
+float zoom() { return sh.conf.zoom > 0 ? sh.conf.zoom : 1.0f; }   // 0 in the file: 100%
 void canvasFor(int w, int h, int& cw, int& ch) {
-  float z = sh.conf.zoom > 0 ? sh.conf.zoom : autoZoom(w, h);
+  float z = zoom();
   z = std::max(z, std::max(w / (float)kMaxCanvas, h / (float)kMaxCanvas));
   z = std::min(z, std::max(0.25f, std::min(w / (float)kMinCanvasW, h / (float)kMinCanvasH)));
   cw = std::max(240, std::min(kMaxCanvas, (int)lroundf(w / z)));
   ch = std::max(240, std::min(kMaxCanvas, (int)lroundf(h / z)));
+  sh.cz = z;
 }
 
 bool spawnEngine(int cw, int ch) {
@@ -545,7 +542,7 @@ bool spawnEngine(int cw, int ch) {
   if (pid < 0) { perror("[desktop] fork"); close(to[1]); close(from[0]); munmap(mem, len); return false; }
   if (sh.frame) munmap(sh.frame, sh.frameLen);
   sh.pid = pid; sh.to = to[1]; sh.from = from[0];
-  sh.frame = mem; sh.frameLen = len; sh.ew = cw; sh.eh = ch;
+  sh.frame = mem; sh.frameLen = len; sh.ew = cw; sh.eh = ch; sh.ez = sh.cz;
   sh.started = millis(); sh.stopping = false; sh.lastSeq = 0; sh.clip.clear();
   fprintf(stderr, "[desktop] UI engine %d at %dx%d\n", (int)pid, cw, ch);
   return true;
@@ -573,7 +570,7 @@ void pullFrame() {
   if (sh.px.size() != n) sh.px.resize(n);
   memcpy(sh.px.data(), sh.frame + kFrameHdr, n * 2);
   if (hdr->seq.load(std::memory_order_acquire) != s1) return;   // torn: the next pass takes it
-  sh.lastSeq = s1; sh.fw = sh.ew; sh.fh = sh.eh;
+  sh.lastSeq = s1; sh.fw = sh.ew; sh.fh = sh.eh; sh.fz = sh.ez;
   if (!sh.tex || sh.tw != sh.fw || sh.th != sh.fh) {
     if (sh.tex) SDL_DestroyTexture(sh.tex);
     sh.tex = SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, sh.fw, sh.fh);
@@ -583,14 +580,19 @@ void pullFrame() {
   sh.redraw = true;
 }
 
-// Where the frame goes in the window, in renderer pixels: as big as fits, centred.
+// Where the frame goes in the window, in renderer pixels: at the zoom it was made for
+// (on a HiDPI screen, times the screen's scale), from the top left. Mid-resize it is cut
+// off or has a margin until the UI is laid out again, as in any desktop app.
 SDL_Rect frameRect() {
-  int ow = 0, oh = 0;
+  int ow = 0, oh = 0, ww = 1, wh = 1;
   SDL_GetRendererOutputSize(s_ren, &ow, &oh);
+  SDL_GetWindowSize(s_win, &ww, &wh);
   if (sh.fw <= 0 || sh.fh <= 0) return SDL_Rect{0, 0, ow, oh};
-  const float s = std::min(ow / (float)sh.fw, oh / (float)sh.fh);
-  const int w = (int)lroundf(sh.fw * s), h = (int)lroundf(sh.fh * s);
-  return SDL_Rect{(ow - w) / 2, (oh - h) / 2, w, h};
+  const float s = sh.fz * ow / (float)std::max(1, ww);
+  int w = (int)lroundf(sh.fw * s), h = (int)lroundf(sh.fh * s);
+  // The canvas is rounded to whole pixels: fill the window when it is the size it was made for.
+  if (std::abs(w - ow) <= (int)ceilf(s) && std::abs(h - oh) <= (int)ceilf(s)) { w = ow; h = oh; }
+  return SDL_Rect{0, 0, w, h};
 }
 
 void draw() {
@@ -610,6 +612,7 @@ bool toCanvas(int x, int y, int& cx, int& cy) {
   SDL_GetRendererOutputSize(s_ren, &ow, &oh);
   const SDL_Rect r = frameRect();
   const float px = x * (ow / (float)ww), py = y * (oh / (float)wh);
+  if (px >= r.x + r.w || py >= r.y + r.h) return false;   // the margin while a resize settles
   cx = std::max(0, std::min(sh.fw - 1, (int)((px - r.x) * sh.fw / r.w)));
   cy = std::max(0, std::min(sh.fh - 1, (int)((py - r.y) * sh.fh / r.h)));
   return true;
@@ -622,16 +625,14 @@ void showTitle(const char* extra) {
   sh.titleUntil = millis() + 2000;
 }
 
-void setZoom(int dir) {   // +1 / -1 a step, 0 automatic
-  int ww, wh; SDL_GetWindowSize(s_win, &ww, &wh);
-  const float cur = sh.conf.zoom > 0 ? sh.conf.zoom : autoZoom(ww, wh);
+void setZoom(int dir) {   // +1 / -1 a step, 0 back to 100%
+  const float cur = zoom();
   float z = 0;
   if (dir > 0) { z = kZooms[sizeof kZooms / sizeof *kZooms - 1]; for (float s : kZooms) if (s > cur + 0.01f) { z = s; break; } }
   else if (dir < 0) { z = kZooms[0]; for (float s : kZooms) if (s < cur - 0.01f) z = s; }
-  sh.conf.zoom = z;
+  sh.conf.zoom = std::fabs(z - 1.0f) < 0.01f ? 0 : z;
   char t[32];
-  if (z > 0) snprintf(t, sizeof t, "zoom %d%%", (int)lroundf(z * 100));
-  else snprintf(t, sizeof t, "zoom automatic (%d%%)", (int)lroundf(autoZoom(ww, wh) * 100));
+  snprintf(t, sizeof t, "zoom %d%%", (int)lroundf(zoom() * 100));
   showTitle(t);
   sh.resizedAt = millis() - 10000;   // lay out again now
 }

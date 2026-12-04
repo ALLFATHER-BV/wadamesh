@@ -317,8 +317,9 @@ window in the **large-screen layout** (the one the Tanmatsu and the 5" CrowPanel
 - any USB keyboard, or a Bluetooth keyboard and mouse through a dongle on the USB-A port,
 - the same radio, chats and settings as the LCD version (same data folder).
 
-It's an ordinary desktop window with its own icon: drag its edges to resize it, and once
-the size settles (a moment after you let go) the UI lays itself out again for the new size.
+It's an ordinary desktop window with its own icon, drawn 1:1: drag its edges to resize it,
+and once the size settles (a moment after you let go) the UI lays itself out again to use
+the new space.
 Only the tab you were on carries over; an open chat goes back to its list. The window's
 size, place, zoom and full screen are kept in `~/.config/wadamesh/desktop.conf`.
 
@@ -326,7 +327,7 @@ size, place, zoom and full screen are kept in `~/.config/wadamesh/desktop.conf`.
 | --- | --- |
 | Esc, right mouse button, mouse Back | Back |
 | F11 or Alt+Enter | Full screen on and off (Shift+Esc also leaves it) |
-| Ctrl + / Ctrl - / Ctrl 0, Ctrl + wheel | Zoom in, out, back to automatic |
+| Ctrl + / Ctrl - / Ctrl 0, Ctrl + wheel | Zoom in, out, back to 100% |
 | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A | Copy, cut, paste and select all in a text field, with the desktop's clipboard |
 | Home, End, Page Up, Page Down, Delete | As in any editor |
 | F12 | Screenshot |
