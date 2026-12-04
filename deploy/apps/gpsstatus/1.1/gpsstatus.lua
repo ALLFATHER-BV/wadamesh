@@ -2,10 +2,13 @@
 --
 -- The firmware's GPS page shows a position and a satellite count. This app reads
 -- the receiver's own NMEA sentences and shows the rest, on four screens:
---   Fix     one tile per reading: fix type, satellites used and seen, position,
---           altitude, speed, course, the precision figures (DOP), time and date
+--   Fix     one tile per reading: fix type, satellites used and seen, position
+--           (as decimal degrees, degrees and minutes, or degrees, minutes and
+--           seconds: the button picks), grid locator, altitude, speed, course,
+--           signal strength in short, the precision figures (DOP), time and date
 --   Signal  one bar per satellite, as long as its signal is strong and coloured
---           by strength; solid when the fix uses it, an outline when it does not
+--           by strength; solid when the fix uses it, an outline when it does not.
+--           Listed by system or strongest first: the button picks
 --   Sky     where each satellite is, north at the top, the horizon at the edge
 --   Raw     the latest sentence of each kind, as the receiver sent it
 -- A satellite is named by a letter for its system and its number: G GPS,
@@ -18,7 +21,8 @@
 -- It needs the "Use the I2C bus and raw GPS data" permission, which the device
 -- asks for when the app first opens. Without it, or on a board that does not
 -- hand raw GPS data to apps, only the Fix screen is shown, from the firmware's
--- own fix. Receive-only: nothing is transmitted, saved or sent anywhere.
+-- own fix. Receive-only: nothing is transmitted or sent anywhere. The two
+-- choices (position format, order of the satellites) are saved when changed.
 --
 -- The firmware keeps the last 8 sentences only, and a receiver sends more than
 -- that every second, so the app reads them many times a second and keeps the
@@ -41,6 +45,7 @@
 -- Where the width allows, each screen has its own button; elsewhere one button
 -- steps through the screens.
 local ui, sys, timer = wada.ui, wada.sys, wada.timer
+local store = wada.store
 local gps = wada.gps
 local tr = sys.tr or function(x) return x end
 local C = ui.colors
@@ -66,8 +71,13 @@ local SYS_OF = { GP = "G", GL = "R", GA = "E", GB = "C", BD = "C", GQ = "J", GI 
 local SYS_ID = { ["1"] = "G", ["2"] = "R", ["3"] = "E", ["4"] = "C", ["5"] = "J", ["6"] = "I" }
 local SYS_RANK = { G = 1, R = 2, E = 3, C = 4, J = 5, I = 6, ["?"] = 7 }
 local SYS_NAME = { G = "GPS", R = "GLONASS", E = "Galileo", C = "BeiDou", J = "QZSS", I = "NavIC" }
-local FIX_CAPS = { tr("Fix"), tr("Sats used / seen"), tr("Latitude"), tr("Longitude"), tr("Altitude"),
-                   tr("Speed"), tr("Course"), tr("DOP P / H / V"), tr("Time (UTC)"), tr("Date") }
+local FIX_CAPS = { tr("Fix"), tr("Sats used / seen"), tr("Latitude"), tr("Longitude"), tr("Grid locator"),
+                   tr("Altitude"), tr("Speed"), tr("Course"), tr("dB avg / top 4"), tr("DOP P / H / V"),
+                   tr("Time (UTC)"), tr("Date") }
+local FIX_BASIC = 8                    -- the tiles the firmware's own fix can fill
+-- position formats: decimal degrees; degrees and minutes; degrees, minutes and seconds
+local FMT_NAMES = { tr("Pos: DD"), tr("Pos: DM"), tr("Pos: DMS") }
+local SORT_NAMES = { tr("Sort: sys"), tr("Sort: dB") }
 local COMPASS = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
 
 local text_w = ui.text_w or function(s, size) return #s * ui.text_h(size) // 2 end
@@ -79,6 +89,8 @@ local paint_ms, last_paint = 1000, 0
 local view_i, page = 1, 0
 local pages_now = 1                    -- pages on the screen as last painted
 local touching, touch_ms, swipe_ms = false, nil, nil
+local fmt_i, by_snr = 1, false         -- the position format; satellites strongest first
+local opt_b                            -- the button that changes the one on show
 local full = false                     -- raw sentences are being read
 local src_err                          -- why they are not, when they are not
 local ent, ent_n, bytext = {}, 0, {}   -- latest sentence of each kind; sentence text -> its entry
@@ -222,18 +234,50 @@ local function coord(v, hemi)
   if not d then d, m = v:match("^(%d-)(%d%d)$"); fr = "" end
   if not d then return nil end
   fr = (fr .. "00000"):sub(1, 5)
-  local e5 = (tonumber(m) or 0) * 100000 + (tonumber(fr) or 0)   -- minutes, in 1/100000
-  local u = (e5 + 3) // 6                                        -- millionths of a degree
-  if u > 999999 then u = 999999 end
-  return string.format("%d.%06d %s", tonumber(d) or 0, u, hemi or "")
+  -- whole degrees, and minutes in 1/100000
+  return { d = tonumber(d) or 0, m5 = (tonumber(m) or 0) * 100000 + (tonumber(fr) or 0), h = hemi or "" }
 end
 
+-- The same from the firmware's millionths of a degree.
 local function e6(v, pos, neg)
   if type(v) ~= "number" then return nil end
   v = math.floor(v)
   local h = pos
   if v < 0 then v, h = -v, neg end
-  return string.format("%d.%06d %s", v // 1000000, v % 1000000, h)
+  return { d = v // 1000000, m5 = v % 1000000 * 6, h = h }
+end
+
+-- A position as text, in the format chosen.
+local function fmt_pos(c)
+  if not c then return "-" end
+  if fmt_i == 2 then
+    local m4 = (c.m5 + 5) // 10                      -- minutes, in 1/10000
+    if m4 > 599999 then m4 = 599999 end
+    return string.format("%d %02d.%04d %s", c.d, m4 // 10000, m4 % 10000, c.h)
+  elseif fmt_i == 3 then
+    local s10 = (c.m5 % 100000 * 6 + 500) // 1000    -- seconds, in tenths
+    if s10 > 599 then s10 = 599 end
+    return string.format("%d %02d %02d.%d %s", c.d, c.m5 // 100000, s10 // 10, s10 % 10, c.h)
+  end
+  local u = (c.m5 + 3) // 6                          -- millionths of a degree
+  if u > 999999 then u = 999999 end
+  return string.format("%d.%06d %s", c.d, u, c.h)
+end
+
+-- The Maidenhead grid locator, six characters ("FN35gm"). Minutes in 1/1000
+-- keep the sums inside 32 bits.
+local function grid(lat, lon)
+  if not lat or not lon then return nil end
+  local la = lat.d * 60000 + lat.m5 // 100
+  local lo = lon.d * 60000 + lon.m5 // 100
+  if lat.h == "S" then la = -la end
+  if lon.h == "W" then lo = -lo end
+  la, lo = la + 90 * 60000, lo + 180 * 60000
+  if la < 0 then la = 0 elseif la > 180 * 60000 - 1 then la = 180 * 60000 - 1 end
+  if lo < 0 then lo = 0 elseif lo > 360 * 60000 - 1 then lo = 360 * 60000 - 1 end
+  return string.char(65 + lo // 1200000, 65 + la // 600000,
+                     48 + lo % 1200000 // 120000, 48 + la % 600000 // 60000,
+                     97 + lo % 120000 // 5000, 97 + la % 60000 // 2500)
 end
 
 -- "123456.00", "031226" -> "12:34:56", "2026-12-03"
@@ -252,6 +296,13 @@ end
 local function sat_before(a, b)
   if a.rank ~= b.rank then return a.rank < b.rank end
   return a.id < b.id
+end
+
+-- Strongest first; a satellite with no signal figure last.
+local function snr_before(a, b)
+  local sa, sb = a.snr or -1, b.snr or -1
+  if sa ~= sb then return sa > sb end
+  return sat_before(a, b)
 end
 
 -- The picture drawn from the sentences kept.
@@ -331,6 +382,26 @@ local function rebuild()
   end
   table.sort(list, sat_before)
   m.sats = list
+  -- the same satellites strongest first, and the signal in short: the average
+  -- over the satellites in the fix (over all of them when none is), and over
+  -- the four strongest
+  local by = {}
+  for i = 1, ln do by[i] = list[i] end
+  table.sort(by, snr_before)
+  m.by_snr = by
+  local su, nu, sa, na, st, nt = 0, 0, 0, 0, 0, 0
+  for i = 1, ln do
+    local r = by[i]
+    local sn = r.snr
+    if sn and sn > 0 then
+      sa, na = sa + sn, na + 1
+      if r.used then su, nu = su + sn, nu + 1 end
+      if nt < 4 then st, nt = st + sn, nt + 1 end
+    end
+  end
+  if nu > 0 then m.sig_avg = (su + nu // 2) // nu
+  elseif na > 0 then m.sig_avg = (sa + na // 2) // na end
+  if nt > 0 then m.sig_top = (st + nt // 2) // nt end
   if m.used_n == 0 and gga_sats then m.used_n = math.floor(gga_sats) end
   -- fix type: GSA says 2D or 3D; without it GGA or RMC only say whether there is one
   local q = quality and math.floor(quality) or nil
@@ -428,27 +499,33 @@ local function paint_fix(now)
   local v = {}
   v[1] = m.fixtext or "-"
   v[2] = m.basic and tostring(m.used_n) or string.format("%d / %d", m.used_n, #m.sats)
-  v[3] = m.lat or "-"
-  v[4] = m.lon or "-"
-  v[5] = m.alt or "-"
-  v[6] = m.kmh and string.format("%.1f km/h", m.kmh) or "-"
+  v[3] = fmt_pos(m.lat)
+  v[4] = fmt_pos(m.lon)
+  v[5] = grid(m.lat, m.lon) or "-"
+  v[6] = m.alt or "-"
+  v[7] = m.kmh and string.format("%.1f km/h", m.kmh) or "-"
   if m.course then
     local deg = math.floor(m.course + 0.5) % 360
-    v[7] = string.format("%d %s", deg, COMPASS[(deg * 2 + 45) // 90 % 8 + 1])
+    v[8] = string.format("%d %s", deg, COMPASS[(deg * 2 + 45) // 90 % 8 + 1])
   else
-    v[7] = "-"
+    v[8] = "-"
   end
-  local count = 7
+  local count = FIX_BASIC
   local body = v[1]
   if not m.basic then
-    if m.pdop then
-      v[8] = m.pdop .. " / " .. (m.hdop or "-") .. " / " .. (m.vdop or "-")
+    if m.sig_avg or m.sig_top then
+      v[9] = (m.sig_avg or "-") .. " / " .. (m.sig_top or "-")
     else
-      v[8] = m.hdop and ("- / " .. m.hdop .. " / -") or "-"
+      v[9] = "-"
     end
-    v[9] = m.time or "-"
-    v[10] = m.date or "-"
-    count = 10
+    if m.pdop then
+      v[10] = m.pdop .. " / " .. (m.hdop or "-") .. " / " .. (m.vdop or "-")
+    else
+      v[10] = m.hdop and ("- / " .. m.hdop .. " / -") or "-"
+    end
+    v[11] = m.time or "-"
+    v[12] = m.date or "-"
+    count = #FIX_CAPS
     body = got and string.format(tr("Updated %s ago"), fmt_ago(now - t_change)) or tr("Waiting for the receiver")
   end
   local pages = clamp_page(count)
@@ -536,11 +613,16 @@ local function count_line(m)
   return string.format(tr("%d used, %d in view"), m.used_n, #m.sats)
 end
 
+local function signal_line(m)
+  if not m.sig_avg then return count_line(m) end
+  return string.format(tr("%d used, %d in view, avg %d dB"), m.used_n, #m.sats, m.sig_avg)
+end
+
 local function paint_signal(now)
   local m = model
-  local sats = m.sats
+  local sats = by_snr and m.by_snr or m.sats
   local pages = clamp_page(#sats)
-  head_line(now, pages, count_line(m))
+  head_line(now, pages, signal_line(m))
   paint_key()
   for i = 1, rows_n do
     local r = sats[page * rows_n + i]
@@ -725,6 +807,28 @@ local function show(i)
   build()
 end
 
+-- The button beside the first line. On Fix it steps through the position
+-- formats, on Signal it switches between by system and strongest first. The
+-- choice is saved, here on the press and nowhere else.
+local function keep(key, n)
+  if store and store.set then pcall(store.set, key, n) end
+end
+
+local function next_format()
+  fmt_i = fmt_i % #FMT_NAMES + 1
+  keep("fmt", fmt_i)
+  if opt_b then opt_b:set(FMT_NAMES[fmt_i]) end
+  paint()
+end
+
+local function next_order()
+  by_snr = not by_snr
+  keep("sort", by_snr and 1 or 0)
+  if opt_b then opt_b:set(SORT_NAMES[by_snr and 2 or 1]) end
+  page = 0
+  paint()
+end
+
 -- < and >: the next or the previous page, going round at either end.
 local function turn(d)
   page = page + d
@@ -737,7 +841,7 @@ end
 -- hold a longitude at the largest value size that leaves two.
 local function build_fix(y)
   local count = #FIX_CAPS
-  local sample = "000.000000 W"
+  local sample = "000 00.0000 W"                   -- the widest a position gets
   local cols, size = 1, 16
   for _, sz in ipairs({ 24, 16, 14 }) do
     local n = (CW + G) // (text_w(sample, sz) + 2 * PAD + G)
@@ -923,16 +1027,35 @@ build = function()
     if #labels > 0 then y = y + BH + G end
   end
 
-  -- the status line: a dot, then what the screen sums up to
+  -- the status line: a dot, then what the screen sums up to. Fix and Signal
+  -- have a switch of their own, at the right of the line where both fit and on
+  -- a line of its own where they do not.
+  local names, now_i, act
+  if v == "fix" then names, now_i, act = FMT_NAMES, fmt_i, next_format
+  elseif v == "signal" then names, now_i, act = SORT_NAMES, by_snr and 2 or 1, next_order end
+  local bw, beside = 0, false
+  if names then
+    for i = 1, #names do bw = math.max(bw, text_w(names[i], 16)) end
+    bw = math.min(bw + 2 * PAD, CW)
+    beside = CW - bw - G - 2 * PAD >= text_w("0", 12) * 16
+  end
+  local row_h = beside and BH or LH12
+  local ty = y + (row_h - LH12) // 2
   local sx = X0 + PAD
   if ui.panel then
     local d = math.max(4, LH12 // 2)
-    dot = ui.panel(sx, y + (LH12 - d) // 2, d, d, C.sub, d // 2)
+    dot = ui.panel(sx, ty + (LH12 - d) // 2, d, d, C.sub, d // 2)
     sx = sx + d + G
   end
-  sum_w = X0 + CW - PAD - sx
-  sum_l = ui.label("", sx, y, 12, C.text)
-  y = y + LH12 + G
+  sum_w = X0 + CW - PAD - sx - (beside and bw + G or 0)
+  sum_l = ui.label("", sx, ty, 12, C.text)
+  opt_b = nil
+  if beside then opt_b = ui.button(names[now_i], X0 + CW - bw, y, bw, BH, act) end
+  y = y + row_h + G
+  if names and not beside then
+    opt_b = ui.button(names[now_i], X0, y, bw, BH, act)
+    y = y + BH + G
+  end
 
   if v == "signal" then build_signal(y)
   elseif v == "sky" then build_sky(y)
@@ -995,6 +1118,14 @@ function app.on_open(w, h)
   -- e-paper redraws are slow and visible: repaint less often there
   paint_ms = caps.epaper and 5000 or 1000
   if caps.touch then app.on_input = on_input end
+  -- the two choices saved on an earlier run
+  if store and store.get then
+    local ok, n = pcall(store.get, "fmt", 1)
+    n = ok and math.tointeger(tonumber(n) or 1) or 1
+    if n and n >= 1 and n <= #FMT_NAMES then fmt_i = n end
+    ok, n = pcall(store.get, "sort", 0)
+    by_snr = ok and tonumber(n) == 1
+  end
   t_change = sys.millis()
   poll(t_change)                                   -- the first read is what asks for the permission
   full = src_err == nil
