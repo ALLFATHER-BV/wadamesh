@@ -11,7 +11,9 @@
 --           Listed by system or strongest first: the button picks
 --   SV    the same bars upright, all the satellites at once, side by side.
 --           The bars have no names: a cursor marks one satellite, whose name
---           and figures are spelled out above them. < and > move the cursor
+--           and figures are spelled out above them. < and > move the cursor.
+--           A satellite seen since the app was opened keeps its bar, empty,
+--           when it is no longer in view, so the bars do not shift
 --   Sky     where each satellite is, north at the top, the horizon at the edge
 --   Raw     the latest sentence of each kind, as the receiver sent it
 -- A satellite is named by a letter for its system and its number: G GPS,
@@ -123,6 +125,11 @@ local sv_x, sv_y, sv_cw, sv_h, sv_ch, sv_bw, sv_by = 0, 0, 0, 0, 0, 0, 0
 local sv_cw_max, sv_cw_min, sv_cap, sv_made = 1, 1, 1, 0   -- widest and narrowest column; most columns; columns made
 local sv_mk, sv_mw, sv_my = 0, 0, 0    -- the cursor's height and width, and where it sits
 local down_x, down_y, down_ms
+-- SV keeps a bar for every satellite seen since the app was opened, so that the
+-- bars do not shift when one sets: its name -> a stand-in with no signal
+local EVER_MAX = 96
+local ever, ever_n = {}, 0
+local sv_sats, sv_sats_ver, sv_sats_by = {}, -1, nil
 local build
 
 local function fmt_ago(ms)
@@ -396,6 +403,13 @@ local function rebuild()
   end
   table.sort(list, sat_before)
   m.sats = list
+  for i = 1, ln do
+    local r = list[i]
+    if not ever[r.k] and ever_n < EVER_MAX then
+      ever[r.k] = { k = r.k, id = r.id, rank = r.rank, label = r.label, gone = true }
+      ever_n = ever_n + 1
+    end
+  end
   -- the same satellites strongest first, and the signal in short: the average
   -- over the satellites in the fix (over all of them when none is), and over
   -- the four strongest
@@ -661,9 +675,22 @@ local function paint_signal(now)
   end
 end
 
--- The satellites in the order on show.
+-- The satellites SV shows, in the order on show: those in view, and a stand-in
+-- for each one seen earlier and not in view now. Made once per change.
 local function sat_list()
-  return (by_snr and model.by_snr or model.sats) or {}
+  if sv_sats_ver == ver and sv_sats_by == by_snr then return sv_sats end
+  local t, n, here = {}, 0, {}
+  local sats = model.sats or {}
+  for i = 1, #sats do
+    n = n + 1; t[n] = sats[i]
+    here[sats[i].k] = true
+  end
+  for k, g in pairs(ever) do
+    if not here[k] then n = n + 1; t[n] = g end
+  end
+  table.sort(t, by_snr and snr_before or sat_before)
+  sv_sats, sv_sats_ver, sv_sats_by = t, ver, by_snr
+  return t
 end
 
 -- An upright bar, made like a lying one: a track and on it the bar, which
@@ -738,7 +765,9 @@ local function paint_sigv(now)
   paint_key()
   if info_l then
     local s = tr("No satellite in view")
-    if cur then
+    if cur and cur.gone then
+      s = cur.label .. "  " .. tr("not in view now")
+    elseif cur then
       s = string.format("%s  %s dB  %s %s  %s %s  %s", cur.label, cur.snr or "-",
                         tr("El"), cur.el or "-", tr("Az"), cur.az or "-",
                         cur.used and tr("in the fix") or tr("seen only"))
