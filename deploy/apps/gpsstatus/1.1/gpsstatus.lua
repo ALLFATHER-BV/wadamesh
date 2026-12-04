@@ -8,6 +8,9 @@
 --           by strength; solid when the fix uses it, an outline when it does not
 --   Sky     where each satellite is, north at the top, the horizon at the edge
 --   Raw     the latest sentence of each kind, as the receiver sent it
+-- A satellite is named by a letter for its system and its number: G GPS,
+-- R GLONASS, E Galileo, C BeiDou, J QZSS, I NavIC. Signal and Sky spell out
+-- the letters of the systems in view.
 -- It is for telling apart a receiver that is silent, one that is talking but
 -- sees no satellite (usually the antenna), and one that sees satellites too
 -- weakly to use them.
@@ -86,6 +89,7 @@ local make_row                         -- makes row i of the current screen when
 local val_w, raw_w = 0, 0
 local bar_w, bar_h = 0, 0
 local sky_cv, sky_s, sky_ver, leg, leg_w, leg_long = nil, 0, -1, {}, 0, false
+local key_l, key_w, key_ver = nil, 0, -1   -- the line that spells out the system letters
 local build
 
 local function fmt_ago(ms)
@@ -497,6 +501,30 @@ local function set_bar(row, r)
   end
 end
 
+-- What the first letter of a satellite's name stands for, for the systems in
+-- view: "G=GPS  R=GLONASS". Before any satellite is seen, all of them.
+local function prefix_key()
+  local seen, t, n = {}, {}, 0
+  local sats = model.sats
+  for i = 1, #sats do
+    local s = sats[i].label:sub(1, 1)
+    if not seen[s] then
+      seen[s] = true
+      n = n + 1
+      t[n] = s .. "=" .. (SYS_NAME[s] or tr("other"))
+    end
+  end
+  if n == 0 then return "G=GPS  R=GLONASS  E=Galileo  C=BeiDou  J=QZSS  I=NavIC" end
+  return table.concat(t, "  ")
+end
+
+local function paint_key()
+  if key_l and key_ver ~= ver then
+    key_ver = ver
+    put(key_l, fit(prefix_key(), key_w, 12))
+  end
+end
+
 local function count_line(m)
   return string.format(tr("%d used, %d in view"), m.used_n, #m.sats)
 end
@@ -506,6 +534,7 @@ local function paint_signal(now)
   local sats = m.sats
   local pages = clamp_page(#sats)
   head_line(now, pages, count_line(m))
+  paint_key()
   for i = 1, rows_n do
     local r = sats[page * rows_n + i]
     local row = rows[i] or (r and make_row(i))
@@ -576,6 +605,7 @@ end
 local function paint_sky(now)
   local m = model
   head_line(now, 1, count_line(m))
+  paint_key()
   if not sky_cv then return end
   if sky_ver ~= ver then
     sky_ver = ver
@@ -603,7 +633,8 @@ local function paint_sky(now)
       for i = 1, #order do
         local s = order[i]
         ln = ln + 1
-        line[ln] = string.format("%s %d/%d", leg_long and SYS_NAME[s] or s, used[s], seen[s])
+        line[ln] = string.format("%s %d/%d", leg_long and (s .. "=" .. (SYS_NAME[s] or tr("other"))) or s,
+                                 used[s], seen[s])
       end
       if ln + 2 <= n then
         ln = ln + 1; line[ln], dim[ln] = tr("Disc: in the fix"), true
@@ -754,8 +785,15 @@ local function build_signal(y)
   if wide then hd(tr("El"), x_el, w_el); hd(tr("Az"), x_az, w_az) end
   y = y + LH12 + G
 
+  -- the last line of the page spells out the system letters
   local step = LH12 + G
-  rows_n = math.max(1, math.min(24, (H - y - M) // step))
+  local room = H - y - M
+  if room >= 3 * step then
+    room = room - step
+    key_w = CW - 2 * PAD
+    key_l = ui.label("", x_name, H - M - LH12, 12, C.sub)
+  end
+  rows_n = math.max(1, math.min(24, room // step))
   make_row = function(i)
     local ry = y + (i - 1) * step
     local row = {}
@@ -792,7 +830,7 @@ local function build_sky(y)
     -- wide screen: the sky on the left, one line per satellite system beside it
     bx = X0
     leg_w = side
-    leg_long = text_w("GLONASS 00/00", 12) <= side
+    leg_long = text_w("R=GLONASS 00/00", 12) <= side
     local n = math.min(8, room // (LH12 + G))
     for i = 1, n do
       leg[i] = ui.label("", X0 + box + PAD, y + (i - 1) * (LH12 + G), 12, C.text)
@@ -801,6 +839,10 @@ local function build_sky(y)
     -- tall screen: all the systems on one line under it
     leg_w, leg_long = CW - 2 * PAD, false
     leg[1] = ui.label("", X0 + PAD, y + box + G, 12, C.sub)
+    if room - box >= 2 * (LH12 + G) then           -- and the system letters under that
+      key_w = leg_w
+      key_l = ui.label("", X0 + PAD, y + box + G + LH12 + G, 12, C.sub)
+    end
   end
   sky_s = S
   sky_cv = ui.canvas(S, S)
@@ -822,6 +864,7 @@ build = function()
   if ui.clear then ui.clear() end
   rows, shown, colr = {}, {}, {}
   dot, dot_c = nil, nil
+  key_l, key_ver = nil, -1
   local v = view()
   local y = M
   if ui.scroll then ui.scroll(false) end           -- a scrolling page would take the buttons with it
