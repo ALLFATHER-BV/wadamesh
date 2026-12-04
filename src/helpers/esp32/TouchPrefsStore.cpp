@@ -2732,6 +2732,16 @@ bool touchPrefsGetMuteTint() { if (!s_begun) touchPrefsBegin(); return s_prefs.g
 void touchPrefsSetMuteTint(bool whole) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ui_mute_wh", whole ? 1 : 0); }
 bool touchPrefsGetGlassTiles() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("glass", 1) != 0; }
 void touchPrefsSetGlassTiles(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("glass", on ? 1 : 0); }
+#if defined(WADA_RX_POWER_SAVING)
+bool touchPrefsGetRxDutyCycle() {
+  if (!s_begun) touchPrefsBegin();
+  return s_prefs.getUChar("rx_duty", 0) == 1;
+}
+bool touchPrefsSetRxDutyCycle(bool on) {
+  if (!s_begun) touchPrefsBegin();
+  return prefsPutUChar("rx_duty", on ? 1 : 0);
+}
+#endif
 bool touchPrefsGetAntExtAlways() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ant_ext", 0) == 1; }
 void touchPrefsSetAntExtAlways(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ant_ext", on ? 1 : 0); }
 static void prefsPutUInt(const char* key, uint32_t v);   // the re-open dance, below with its siblings
