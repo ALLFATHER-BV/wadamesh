@@ -12,8 +12,9 @@
 --   SV    the same bars upright, all the satellites at once, side by side.
 --           The bars have no names: a cursor marks one satellite, whose name
 --           and figures are spelled out above them. < and > move the cursor.
---           A satellite seen since the app was opened keeps its bar, empty,
---           when it is no longer in view, so the bars do not shift
+--           Only a satellite with a signal gets a bar; once it has one it
+--           keeps it, empty, when its signal or the satellite itself goes,
+--           so the bars do not shift
 --   Sky     where each satellite is, north at the top, the horizon at the edge
 --   Raw     the latest sentence of each kind, as the receiver sent it
 -- A satellite is named by a letter for its system and its number: G GPS,
@@ -125,7 +126,7 @@ local sv_x, sv_y, sv_cw, sv_h, sv_ch, sv_bw, sv_by = 0, 0, 0, 0, 0, 0, 0
 local sv_cw_min, sv_cap, sv_made = 1, 1, 0   -- narrowest column; most columns; columns made
 local sv_mk, sv_mw, sv_my = 0, 0, 0    -- the cursor's height and width, and where it sits
 local down_x, down_y, down_ms
--- SV keeps a bar for every satellite seen since the app was opened, so that the
+-- SV keeps a bar for every satellite heard since the app was opened, so that the
 -- bars do not shift when one sets: its name -> a stand-in with no signal
 local EVER_MAX = 96
 local ever, ever_n = {}, 0
@@ -405,7 +406,8 @@ local function rebuild()
   m.sats = list
   for i = 1, ln do
     local r = list[i]
-    if not ever[r.k] and ever_n < EVER_MAX then
+    -- a satellite the receiver lists without a signal has not been heard
+    if r.snr and r.snr > 0 and not ever[r.k] and ever_n < EVER_MAX then
       ever[r.k] = { k = r.k, id = r.id, rank = r.rank, label = r.label, gone = true }
       ever_n = ever_n + 1
     end
@@ -675,15 +677,19 @@ local function paint_signal(now)
   end
 end
 
--- The satellites SV shows, in the order on show: those in view, and a stand-in
--- for each one seen earlier and not in view now. Made once per change.
+-- The satellites SV shows, in the order on show: those heard (the receiver also
+-- lists satellites it expects and gets no signal from: those get no bar), and
+-- a stand-in for each one heard earlier and not in view now. Made once per change.
 local function sat_list()
   if sv_sats_ver == ver and sv_sats_by == by_snr then return sv_sats end
   local t, n, here = {}, 0, {}
   local sats = model.sats or {}
   for i = 1, #sats do
-    n = n + 1; t[n] = sats[i]
-    here[sats[i].k] = true
+    local r = sats[i]
+    if ever[r.k] or (r.snr and r.snr > 0) then
+      n = n + 1; t[n] = r
+      here[r.k] = true
+    end
   end
   for k, g in pairs(ever) do
     if not here[k] then n = n + 1; t[n] = g end
@@ -763,7 +769,7 @@ local function paint_sigv(now)
   page = (idx - 1) // rows_n
   head_line(now, pages, signal_line(m))
   if info_l then
-    local s = tr("No satellite in view")
+    local s = tr("No satellite heard yet")
     -- the system by its name, "GLONASS 12": this screen has no line for the letters
     local sys_n = cur and SYS_NAME[cur.label:sub(1, 1)]
     local name = cur and (sys_n and string.format("%s %02d", sys_n, cur.id) or cur.label)
