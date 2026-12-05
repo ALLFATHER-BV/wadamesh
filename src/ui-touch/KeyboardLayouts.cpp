@@ -1156,6 +1156,28 @@ static void kbP4Remap(const char* const* src, const char** dst,
     dst[o] = nullptr;
 }
 
+// The P4's symbols page ("1#"): LVGL's stock page plus the three keys kbP4Remap
+// takes off the letters page. The stock page has no "-", "_" or ":" (LVGL keeps
+// them on its letter maps), so on the P4 they could not be typed at all: no
+// hyphen for a Wi-Fi password (#961). They sit next to the keys they go with:
+// "-" and "_" after "+", ":" after ";". Everything else keeps its stock place.
+static const char* const kb_p4_special[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
+    "abc", "+", "-", "_", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+    "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", ":", "\"", "'", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""
+};
+static const lv_btnmatrix_ctrl_t kb_p4_special_ctrl[] = {
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), LV_BTNMATRIX_CTRL_CHECKED | 2,
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, LV_BTNMATRIX_CTRL_CHECKED | 2, 6, LV_BTNMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BTN_FLAGS | 2
+};
+// One control word per key: the map also holds 3 row breaks and its terminator.
+static_assert(sizeof(kb_p4_special) / sizeof(kb_p4_special[0]) ==
+              sizeof(kb_p4_special_ctrl) / sizeof(kb_p4_special_ctrl[0]) + 4,
+              "P4 symbols page: map and control map out of step");
+
 #endif  // HAS_TDISPLAY_P4
 
 void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id) {
@@ -1202,6 +1224,7 @@ void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id) {
   kbP4Remap(lo.upper_map, s_live_upper, s_live_upper_ctrl, &s_lang_btn);
   lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_LOWER, const_cast<const char**>(s_live_lower), s_live_lower_ctrl);
   lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_UPPER, const_cast<const char**>(s_live_upper), s_live_upper_ctrl);
+  lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_SPECIAL, const_cast<const char**>(kb_p4_special), kb_p4_special_ctrl);
 #else
   if (keyboardLayoutsAnySecondary()) {
     kbCopyMapWithLang(lo.lower_map, s_live_lower, &lower_lang_btn);

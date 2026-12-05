@@ -10,6 +10,7 @@
 //        test/test_kb_p4_remap.cpp -o /tmp/test_kb_p4_remap && /tmp/test_kb_p4_remap
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 // The remap under test exists only on the round-cornered P4.
 #define HAS_TDISPLAY_P4 1
 #include "lvgl.h"
@@ -19,10 +20,19 @@
 // Capture the last maps handed to LVGL.
 static const char* const* cap_map[2] = {nullptr, nullptr};
 static const lv_btnmatrix_ctrl_t* cap_ctrl[2] = {nullptr, nullptr};
+static const char* const* cap_special = nullptr;   // the "1#" page
 void lv_keyboard_set_map(lv_obj_t*, uint16_t mode,
                          const char* const map[], const lv_btnmatrix_ctrl_t ctrl[]) {
     if (mode == LV_KEYBOARD_MODE_TEXT_LOWER) { cap_map[0] = map; cap_ctrl[0] = ctrl; }
     if (mode == LV_KEYBOARD_MODE_TEXT_UPPER) { cap_map[1] = map; cap_ctrl[1] = ctrl; }
+    if (mode == LV_KEYBOARD_MODE_SPECIAL) cap_special = map;
+}
+
+static bool map_has(const char* const* m, const char* key) {
+    if (!m) return false;
+    for (const char* const* p = m; *p && (*p)[0] != '\0'; ++p)
+        if (!strcmp(*p, key)) return true;
+    return false;
 }
 
 #include "../src/ui-touch/KeyboardLayouts.cpp"
@@ -130,6 +140,33 @@ int main() {
         check(!strcmp(row_first_key(cap_map[0], 1), "\u044F"), "BG row 1 starts with я");
         check(!strcmp(row_first_key(cap_map[0], 2), "\u0430"), "BG row 2 starts with а");
         check(!strcmp(row_first_key(cap_map[0], 3), "\u0437"), "BG row 3 starts with з");
+    }
+    // #961: the remap takes "_", "-" and ":" off the letters page because they have
+    // "a home on the symbols page". LVGL's stock symbols page has none of the three,
+    // so the P4 must install one that does, or they cannot be typed at all.
+    for (int id = 0; id < KEYBOARD_LAYOUT_COUNT; ++id) {
+        lv_obj_t kb{};
+        const KeyboardLayoutId lid = static_cast<KeyboardLayoutId>(id);
+        cap_special = nullptr;
+        keyboardLayoutsApply(&kb, lid);
+        for (const char* key : {"_", "-", ":"}) {
+            if (map_has(cap_map[0], key) || map_has(cap_map[1], key)) continue;
+            char what[96];
+            snprintf(what, sizeof what, "%s: \"%s\" left the letters page and is on the symbols page",
+                     keyboardLayoutName(lid), key);
+            check(map_has(cap_special, key), what);
+        }
+    }
+    // The page keeps everything LVGL's stock one offers, and its way back to the letters.
+    for (const char* key : {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "abc",
+                            "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">",
+                            "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'",
+                            LV_SYMBOL_BACKSPACE, LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ",
+                            LV_SYMBOL_RIGHT, LV_SYMBOL_OK}) {
+        char what[96];
+        snprintf(what, sizeof what, "symbols page keeps stock key %s",
+                 key[0] == '\x01' ? "(control)" : key);
+        check(map_has(cap_special, key), what);
     }
     printf("\n%s (failures=%d)\n", failures ? "FAILED" : "ALL CHECKS PASSED", failures);
     return failures ? 1 : 0;
