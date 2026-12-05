@@ -2558,6 +2558,11 @@ Searching…	Търсене…
 Position found	Позицията е намерена
 Scrolling	Превъртане
 Fixed	Фиксирано
+Set in the system Settings	Задава се в системните Настройки
+These follow the system Settings.	Следват системните Настройки.
+Volume follows the system Settings.	Силата на звука следва системните Настройки.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi е на системата: включвайте го и се свързвайте с мрежи от системните настройки или с nmtui в обвивката.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth е на системата: включвайте го и сдвоявайте устройства от системните настройки или с bluetoothctl в обвивката.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Между тези часове всеки ден съобщенията пристигат без звук, вибрация или светнал екран.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	„Не безпокой“ до изключване. Бутонът DND в контролния панел прави същото.
 press the top BOOT button to unlock	натиснете горния бутон BOOT за отключване

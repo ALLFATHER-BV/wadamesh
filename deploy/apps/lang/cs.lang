@@ -2573,6 +2573,11 @@ Searching…	Hledání…
 Position found	Poloha nalezena
 Scrolling	Posouvání
 Fixed	Pevné
+Set in the system Settings	Nastavuje se v systémovém Nastavení
+These follow the system Settings.	Řídí se systémovým Nastavením.
+Volume follows the system Settings.	Hlasitost se řídí systémovým Nastavením.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi patří systému: zapínejte ho a připojujte se k sítím v systémovém nastavení, nebo pomocí nmtui v shellu.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth patří systému: zapínejte ho a párujte zařízení v systémovém nastavení, nebo pomocí bluetoothctl v shellu.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Každý den mezi těmito časy přicházejí zprávy bez zvuku, vibrace i rozsvícení obrazovky.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Nerušit, dokud to nevypnete. Totéž dělá dlaždice Nerušit v ovládacím panelu.
 press the top BOOT button to unlock	stisknutím horního tlačítka BOOT odemknete

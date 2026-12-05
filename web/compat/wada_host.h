@@ -12,6 +12,13 @@ void wadaHostFsTouched();
 unsigned wadaHostFsGeneration();
 // mkdir -p
 bool wadaHostMkdirs(const std::string& path);
+// Front-end settings (prefs_host.cpp): with $WADA_PREFS_PROFILE set (wadamesh-desktop),
+// `keys` of namespace `ns`, and the byte `ranges` {offset, length} of its `blob` key, are
+// kept apart from the other front end on the same data dir. -1: no profile; 0: this
+// profile has no blob of its own yet (a first run); 1: it has.
+#include <stdint.h>
+int wadaPrefsSetProfile(const char* ns, const char* const* keys, int nkeys, const char* blob,
+                        const uint16_t (*ranges)[2], int nranges);
 
 #if defined(WADA_NO_THREADS)
 // The no-threads browser build (web/compat/src/freertos_coop.cpp): FreeRTOS tasks are

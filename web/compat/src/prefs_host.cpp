@@ -3,8 +3,10 @@
 #include "Preferences.h"
 #include "nvs_flash.h"
 #include "wada_host.h"
+#include <cstdlib>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 #include <cstdio>
@@ -53,7 +55,80 @@ void save() {
   wadaHostFsTouched();
 }
 bool keyOk(const char* key) { return key && *key && strlen(key) <= 15; }   // NVS_KEY_NAME_MAX_SIZE-1
+
+// A profile (wadaPrefsSetProfile): with $WADA_PREFS_PROFILE set, the listed keys of one
+// namespace live under "~key", so this front end's copy never touches the other's. A
+// key without its own copy yet reads the shared one; a removed one leaves a tombstone.
+// The listed blob shares its bytes but the listed ranges, which come from "~blob".
+struct Profile {
+  std::string ns, blob;
+  std::set<std::string> keys;
+  std::vector<std::pair<uint16_t, uint16_t>> ranges;   // offset, length
+};
+Profile g_prof;
+bool g_profOn = false;
+std::string own(const char* key) { return std::string("~") + key; }
+bool profKey(const std::string& ns, const char* key) {
+  return g_profOn && ns == g_prof.ns && g_prof.keys.count(key);
+}
+bool profBlob(const std::string& ns, const char* key) {
+  return g_profOn && ns == g_prof.ns && !g_prof.blob.empty() && g_prof.blob == key;
+}
+// What a read sees (nullptr: no such key). `tmp` holds a merged blob.
+const Entry* find(const std::string& nsName, const char* key, Entry& tmp) {
+  Ns& ns = g_db[nsName];
+  if (profKey(nsName, key)) {
+    auto o = ns.find(own(key));
+    if (o != ns.end()) return o->second.type == PT_INVALID ? nullptr : &o->second;
+  }
+  auto it = ns.find(key);
+  if (it == ns.end()) return nullptr;
+  if (profBlob(nsName, key)) {
+    auto o = ns.find(own(key));
+    if (o != ns.end() && it->second.type == PT_BLOB && o->second.type == PT_BLOB) {
+      tmp = it->second;
+      for (auto& r : g_prof.ranges)
+        if (r.first + r.second <= tmp.data.size() && r.first + r.second <= o->second.data.size())
+          memcpy(tmp.data.data() + r.first, o->second.data.data() + r.first, r.second);
+      return &tmp;
+    }
+  }
+  return &it->second;
+}
+void store(const std::string& nsName, const char* key, Entry e) {
+  Ns& ns = g_db[nsName];
+  if (profKey(nsName, key)) { ns[own(key)] = std::move(e); save(); return; }
+  if (profBlob(nsName, key) && e.type == PT_BLOB) {
+    auto it = ns.find(key);
+    Entry shared = e;
+    if (it != ns.end() && it->second.type == PT_BLOB)
+      for (auto& r : g_prof.ranges)
+        if (r.first + r.second <= shared.data.size() && r.first + r.second <= it->second.data.size())
+          memcpy(shared.data.data() + r.first, it->second.data.data() + r.first, r.second);
+    ns[own(key)] = std::move(e);
+    ns[key] = std::move(shared);
+    save();
+    return;
+  }
+  ns[key] = std::move(e); save();
+}
 }  // namespace
+
+int wadaPrefsSetProfile(const char* ns, const char* const* keys, int nkeys, const char* blob,
+                         const uint16_t (*ranges)[2], int nranges) {
+  std::lock_guard<std::recursive_mutex> lk(g_mx);
+  const char* e = getenv("WADA_PREFS_PROFILE");
+  g_profOn = e && *e;
+  if (!g_profOn || !ns) return -1;
+  g_prof = Profile();
+  g_prof.ns = ns;
+  for (int i = 0; i < nkeys; ++i) if (keys[i] && strlen(keys[i]) < 15) g_prof.keys.insert(keys[i]);
+  if (blob && strlen(blob) < 15) g_prof.blob = blob;
+  for (int i = 0; i < nranges; ++i) g_prof.ranges.push_back({ranges[i][0], ranges[i][1]});
+  load();
+  auto n = g_db.find(ns);
+  return n != g_db.end() && blob && n->second.count(own(blob)) ? 1 : 0;
+}
 
 Preferences::Preferences() : _handle(0), _started(false), _readOnly(false) { _ns[0] = 0; }
 Preferences::~Preferences() { end(); }
@@ -78,7 +153,16 @@ bool Preferences::clear() {
 bool Preferences::remove(const char* key) {
   if (!_started || _readOnly || !keyOk(key)) return false;
   std::lock_guard<std::recursive_mutex> lk(g_mx);
-  bool had = g_db[_ns].erase(key) > 0; if (had) save();
+  if (profKey(_ns, key)) {
+    Entry tmp;
+    const bool had = find(_ns, key, tmp) != nullptr;
+    Entry tomb; tomb.type = PT_INVALID;
+    g_db[_ns][own(key)] = std::move(tomb); save();
+    return had;
+  }
+  bool had = g_db[_ns].erase(key) > 0;
+  if (profBlob(_ns, key)) had = g_db[_ns].erase(own(key)) > 0 || had;
+  if (had) save();
   return had;
 }
 
@@ -86,7 +170,7 @@ bool Preferences::remove(const char* key) {
     if (!_started || _readOnly || !keyOk(key)) return 0; \
     std::lock_guard<std::recursive_mutex> lk(g_mx); \
     Entry e; e.type = PT; e.data.assign((const uint8_t*)&v, (const uint8_t*)&v + sizeof v); \
-    g_db[_ns][key] = std::move(e); save(); return sizeof v; }
+    store(_ns, key, std::move(e)); return sizeof v; }
 WADA_PUT(int8_t, PT_I8, putChar)
 WADA_PUT(uint8_t, PT_U8, putUChar)
 WADA_PUT(int16_t, PT_I16, putShort)
@@ -105,7 +189,7 @@ size_t Preferences::putString(const char* key, const char* v) {
   if (!_started || _readOnly || !keyOk(key) || !v) return 0;
   std::lock_guard<std::recursive_mutex> lk(g_mx);
   Entry e; e.type = PT_STR; e.data.assign((const uint8_t*)v, (const uint8_t*)v + strlen(v) + 1);
-  g_db[_ns][key] = std::move(e); save();
+  store(_ns, key, std::move(e));
   return strlen(v);
 }
 size_t Preferences::putString(const char* key, String v) { return putString(key, v.c_str()); }
@@ -113,26 +197,27 @@ size_t Preferences::putBytes(const char* key, const void* v, size_t len) {
   if (!_started || _readOnly || !keyOk(key) || (!v && len)) return 0;
   std::lock_guard<std::recursive_mutex> lk(g_mx);
   Entry e; e.type = PT_BLOB; e.data.assign((const uint8_t*)v, (const uint8_t*)v + len);
-  g_db[_ns][key] = std::move(e); save();
+  store(_ns, key, std::move(e));
   return len;
 }
 bool Preferences::isKey(const char* key) {
   if (!_started || !keyOk(key)) return false;
   std::lock_guard<std::recursive_mutex> lk(g_mx);
-  return g_db[_ns].count(key) > 0;
+  Entry tmp;
+  return find(_ns, key, tmp) != nullptr;
 }
 PreferenceType Preferences::getType(const char* key) {
   if (!_started || !keyOk(key)) return PT_INVALID;
   std::lock_guard<std::recursive_mutex> lk(g_mx);
-  auto& ns = g_db[_ns]; auto it = ns.find(key);
-  return it == ns.end() ? PT_INVALID : (PreferenceType)it->second.type;
+  Entry tmp; const Entry* it = find(_ns, key, tmp);
+  return it ? (PreferenceType)it->type : PT_INVALID;
 }
 template <typename T> static T getScalar(const char* ns_name, bool started, const char* key, uint8_t type, T def) {
   if (!started || !keyOk(key)) return def;
   std::lock_guard<std::recursive_mutex> lk(g_mx);
-  auto& ns = g_db[ns_name]; auto it = ns.find(key);
-  if (it == ns.end() || it->second.type != type || it->second.data.size() != sizeof(T)) return def;
-  T v; memcpy(&v, it->second.data.data(), sizeof v); return v;
+  Entry tmp; const Entry* it = find(ns_name, key, tmp);
+  if (!it || it->type != type || it->data.size() != sizeof(T)) return def;
+  T v; memcpy(&v, it->data.data(), sizeof v); return v;
 }
 int8_t Preferences::getChar(const char* k, int8_t d) { return getScalar<int8_t>(_ns, _started, k, PT_I8, d); }
 uint8_t Preferences::getUChar(const char* k, uint8_t d) { return getScalar<uint8_t>(_ns, _started, k, PT_U8, d); }
@@ -150,12 +235,12 @@ bool Preferences::getBool(const char* k, bool d) { return getUChar(k, d ? 1 : 0)
 size_t Preferences::getString(const char* key, char* value, size_t maxLen) {
   if (!_started || !keyOk(key)) return 0;
   std::lock_guard<std::recursive_mutex> lk(g_mx);
-  auto& ns = g_db[_ns]; auto it = ns.find(key);
-  if (it == ns.end() || it->second.type != PT_STR) return 0;
-  const size_t len = it->second.data.size();   // includes the NUL, like nvs_get_str
+  Entry tmp; const Entry* it = find(_ns, key, tmp);
+  if (!it || it->type != PT_STR) return 0;
+  const size_t len = it->data.size();   // includes the NUL, like nvs_get_str
   if (!value) return len;
   if (len > maxLen) return 0;
-  memcpy(value, it->second.data.data(), len);
+  memcpy(value, it->data.data(), len);
   return len;
 }
 String Preferences::getString(const char* key, String def) {
@@ -168,18 +253,18 @@ String Preferences::getString(const char* key, String def) {
 size_t Preferences::getBytesLength(const char* key) {
   if (!_started || !keyOk(key)) return 0;
   std::lock_guard<std::recursive_mutex> lk(g_mx);
-  auto& ns = g_db[_ns]; auto it = ns.find(key);
-  return (it == ns.end() || it->second.type != PT_BLOB) ? 0 : it->second.data.size();
+  Entry tmp; const Entry* it = find(_ns, key, tmp);
+  return (!it || it->type != PT_BLOB) ? 0 : it->data.size();
 }
 size_t Preferences::getBytes(const char* key, void* buf, size_t maxLen) {
   if (!_started || !keyOk(key)) return 0;
   std::lock_guard<std::recursive_mutex> lk(g_mx);
-  auto& ns = g_db[_ns]; auto it = ns.find(key);
-  if (it == ns.end() || it->second.type != PT_BLOB) return 0;
-  const size_t len = it->second.data.size();
+  Entry tmp; const Entry* it = find(_ns, key, tmp);
+  if (!it || it->type != PT_BLOB) return 0;
+  const size_t len = it->data.size();
   if (!buf) return len;
   if (len > maxLen) return 0;
-  memcpy(buf, it->second.data.data(), len);
+  memcpy(buf, it->data.data(), len);
   return len;
 }
 size_t Preferences::freeEntries() { return 500; }

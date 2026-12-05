@@ -554,8 +554,9 @@
 
 // The Constellation screensaver (Constellation.cpp) animates continuously. E-paper
 // cannot show that, and refreshing it to try would wear the panel, so the T-Deck
-// Pro and Max (both HAS_TDECK_PRO) go without. Every other display gets it.
-#if CAP_EPAPER
+// Pro and Max (both HAS_TDECK_PRO) go without, and so does the Cardputer Zero's desktop
+// app, a window on an HDMI screen. Every other display gets it.
+#if CAP_EPAPER || defined(WADA_ZERO_DESKTOP)
   #define CAP_SCREENSAVER 0
 #else
   #define CAP_SCREENSAVER 1

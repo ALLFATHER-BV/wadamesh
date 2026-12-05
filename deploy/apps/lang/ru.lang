@@ -2558,6 +2558,11 @@ Searching…	Поиск…
 Position found	Позиция найдена
 Scrolling	Прокрутка
 Fixed	Фиксированная
+Set in the system Settings	Задаётся в системных Настройках
+These follow the system Settings.	Следуют системным Настройкам.
+Volume follows the system Settings.	Громкость следует системным Настройкам.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi принадлежит системе: включайте его и подключайтесь к сетям в системных настройках или командой nmtui в оболочке.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth принадлежит системе: включайте его и сопрягайте устройства в системных настройках или командой bluetoothctl в оболочке.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Каждый день в эти часы сообщения приходят без звука, вибрации и включения экрана.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Не беспокоить, пока вы не выключите. Плитка DND в панели управления делает то же самое.
 press the top BOOT button to unlock	нажмите верхнюю кнопку BOOT для разблокировки

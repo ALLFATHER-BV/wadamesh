@@ -479,11 +479,42 @@ static void cfgLoadOrMigrate() {
   s_cfg_loaded = true;
 }
 
+#if defined(WADA_WEB)
+#include "wada_host.h"
+// The Cardputer Zero runs two front ends on one data dir: the LCD app and the HDMI
+// desktop (WADA_PREFS_PROFILE). Each keeps its own look: these keys, and these fields
+// of the "cfg" blob, are stored apart for the desktop (web/compat/src/prefs_host.cpp).
+// Everything else (the node, chats, sounds, privacy, language) stays shared.
+static int touchPrefsFrontEndProfile() {
+  static const char* const kKeys[] = {
+    "nav_fixed", "chat_icons", "col_more", "col_style", "col_rb", "ui_mute", "ui_mute_tn",
+    "ui_mute_wh", "glass", "bg_kind", "bg_col", "bg_img", "bg_dim", "lock_dim", "lk_wall",
+    "clk_12h", "city_home", "home_cmdr", "home_cfg",
+  };
+#define VIS(f) {(uint16_t)offsetof(TouchCfg, f), (uint16_t)sizeof(TouchCfg::f)}
+  static const uint16_t kRanges[][2] = {
+    VIS(bright), VIS(ui_rotation), VIS(dc_show), VIS(clr_bubbles), VIS(kb_accent), VIS(scr_to_s),
+    VIS(lock_color), VIS(accent), VIS(map_night), VIS(map_zoom), VIS(map_show_coords),
+    VIS(map_show_tilexyz), VIS(map_show_contacts), VIS(app_grid_large), VIS(ui_scale),
+    VIS(map_zoom_buttons), VIS(home_is_drawer), VIS(show_sensors_tab), VIS(map_show_links),
+    VIS(map_style), VIS(compact_chat), VIS(app_hide), VIS(theme_mode), VIS(condense_nav),
+    VIS(chats_unread_only),
+  };
+#undef VIS
+  return wadaPrefsSetProfile(TOUCH_NS, kKeys, (int)(sizeof kKeys / sizeof kKeys[0]), KEY_CFG,
+                             kRanges, (int)(sizeof kRanges / sizeof kRanges[0]));
+}
+#endif
+
 void touchPrefsBegin() {
   if (s_begun) {
     if (!s_cfg_loaded) cfgLoadOrMigrate();
     return;
   }
+#if defined(WADA_WEB)
+  // A desktop window has no screen to save: its first run starts with the timeout at Never.
+  const bool desktop_first_run = touchPrefsFrontEndProfile() == 0;
+#endif
   s_begun = s_prefs.begin(TOUCH_NS, true);
   if (!s_begun) {
     /* Namespace may not exist yet — open RW once to create it, then reopen RO. */
@@ -493,6 +524,13 @@ void touchPrefsBegin() {
     }
   }
   if (s_begun) cfgLoadOrMigrate();
+#if defined(WADA_WEB)
+  if (s_begun && desktop_first_run) {
+    cfgFlush();   // the shared blob first, should this be the data dir's first run, so it keeps its timeout
+    s_cfg.scr_to_s = 0;
+    cfgFlush();
+  }
+#endif
 }
 
 // RAM copy of rgn_scope. The chat view names a message's region per bubble (#594),
