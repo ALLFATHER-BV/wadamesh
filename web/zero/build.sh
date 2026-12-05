@@ -6,7 +6,9 @@
 # WADA_FW_TAG=beta_N bakes a release tag in (scripts/build/zero-release.sh does this in Docker).
 set -e
 ZERO="$(cd "$(dirname "$0")" && pwd)"; WEB="$(dirname "$ZERO")"
-[ -f "$WEB/third_party/meshcore/src/Mesh.h" ] || "$WEB/fetch-deps.sh"
+# Always: it only re-fetches a dep whose pinned ref changed. zero-release.sh keeps third_party
+# in a Docker volume, so a Mesh.h-exists check built beta_111 against the old core pin.
+"$WEB/fetch-deps.sh"
 [ -f "$WEB/desktop/sdl2-include/SDL.h" ] || "$WEB/desktop/vendor-sdl2-headers.sh"
 TC="$ZERO/aarch64-toolchain.cmake"
 cmake -S "$WEB" -B "$WEB/build-zero-arm64" -G Ninja -DCMAKE_BUILD_TYPE=Release -DWADA_ZERO=ON -DWADA_FW_TAG="${WADA_FW_TAG:-}" -DCMAKE_TOOLCHAIN_FILE="$TC" >/dev/null

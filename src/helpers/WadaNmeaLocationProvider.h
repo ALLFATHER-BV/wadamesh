@@ -35,6 +35,7 @@ class WadaNmeaLocationProvider : public LocationProvider {
   Stream* _gps_serial;
   RefCountedDigitalPin* _peripher_power;
   int8_t _claims = 0;
+  bool _uart_opened = false;   // begin() opened the GPS UART (see there)
   // Runtime enable level (defaults to the compile-time GPS_EN_ACTIVE). Boards whose
   // GPS enable polarity differs between hardware revisions override it via setEnActive().
   bool _en_active = (GPS_EN_ACTIVE);
@@ -225,6 +226,14 @@ public:
     }
 #endif
     if (_pin_en != -1 && _post_enable) _post_enable();
+    if (_probe_serial && !_uart_opened) {
+      // Core 1.18 opened the GPS UART at boot (EnvironmentSensorManager::initBasicGPS(),
+      // pins plus the saved GPS speed). Core 1.19 leaves that to its own NmeaGpsDriver,
+      // which this provider does not use, so the first start opens it, the same way.
+      _uart_opened = true;
+      if (_probe_rx >= 0 && _probe_tx >= 0) _probe_serial->setPins(_probe_rx, _probe_tx);
+      _probe_serial->begin(touchPrefsGetGpsBaud(_probe_default_baud));
+    }
     if (_probe_serial) {
 #if defined(HAS_THINKNODE_M9)
       const uint32_t want_baud = touchPrefsGetGpsBaud(_probe_default_baud);
@@ -297,11 +306,25 @@ public:
     release();
   }
 
-  bool isEnabled() override {
+  bool isActive() override {
     // Read the enable pin directly if present: the GPS can be switched outside
     // of here.
     if (_pin_en != -1) return digitalRead(_pin_en) == (int)_en_active;
     return true;  // no enable pin, so it must be active
+  }
+
+  // True between begin() and stop(): the receiver is meant to be running.
+  bool claimed() const { return _claims > 0; }
+
+  // Boot-time presence check (core 1.19 autoDetect(), after begin()): a module is there
+  // once it sends anything. Polls up to the timeout and returns at the first byte, so a
+  // fast module adds no boot delay; the same test core 1.18's initBasicGPS() made.
+  bool detect(uint32_t timeout_ms) override {
+    for (uint32_t waited = 0; waited < timeout_ms; waited += 250) {
+      delay(250);
+      if (_gps_serial->available() > 0) return true;
+    }
+    return false;
   }
 
   void syncTime() override { nmea.clear(); LocationProvider::syncTime(); }
@@ -357,6 +380,13 @@ public:
   }
 
   void loop() override {
+    // Core 1.19 calls loop() whether the GPS is on or not (1.18 skipped it while off).
+    // Stopped: drop what an always-powered module keeps sending, so a GPS switched off
+    // neither sets the clock nor feeds an app's sentence tap.
+    if (!claimed()) {
+      while (_gps_serial->available()) _gps_serial->read();
+      return;
+    }
     while (_gps_serial->available()) {
       char c = _gps_serial->read();
 #ifdef GPS_NMEA_DEBUG

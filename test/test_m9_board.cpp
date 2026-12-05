@@ -279,7 +279,7 @@ static void testGpsResetAndStop() {
   assert(g_pin_level[PIN_GPS_EN] == HIGH);
 
   gps.begin();
-  assert(gps.isEnabled());
+  assert(gps.isActive());
   assert(g_pin_level[PIN_GPS_EN] == LOW);
   assert(Serial1.last_set_rx == PIN_GPS_RX && Serial1.last_set_tx == PIN_GPS_TX);
   assert(s_post_enable_calls == 1);
@@ -300,7 +300,7 @@ static void testGpsResetAndStop() {
   pinMode(PIN_GPS_STANDBY, OUTPUT);
 
   gps.stop();
-  assert(!gps.isEnabled());
+  assert(!gps.isActive());
   assert(g_pin_level[PIN_GPS_EN] == HIGH);
   assert(g_pin_mode[PIN_GPS_RESET] == OUTPUT && g_pin_level[PIN_GPS_RESET] == LOW);
   assert(g_pin_mode[PIN_GPS_TX] == INPUT);

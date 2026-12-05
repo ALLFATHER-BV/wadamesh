@@ -296,7 +296,7 @@
       <h2><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z"/><path d="M9 3v15"/><path d="M15 6v15"/></svg></span> Map</h2>
       <div class="row">
         <div class="prose">
-          <p>An OpenStreetMap or OpenTopoMap view with your position and your contacts plotted as markers, plus link lines from you to each node. Tiles are fetched over Wi-Fi through the wadamesh proxy and cached to flash (or microSD), so areas you have viewed work offline. The map's options can leave only your favourite contacts on it (<b>Favorites only</b>) or only the ones heard directly. Coloured dots along a route you have walked or driven come from <a href="#discover">wardriving</a>.</p>
+          <p>An OpenStreetMap or OpenTopoMap view with your position and your contacts plotted as markers, plus link lines from you to each node. Tiles are fetched over Wi-Fi through the wadamesh proxy and cached to flash (or microSD), so areas you have viewed work offline. The map's options can leave only your favourite contacts on it (<b>Favorites only</b>) or only the ones heard directly. From zoom 15 in, each contact's dot carries its name (or the nickname you gave it); <b>Names at zoom 15+</b> in the map's options turns that off. Coloured dots along a route you have walked or driven come from <a href="#discover">wardriving</a>.</p>
           <p>It also has a line-of-sight analyzer: pick a contact and it uses SRTM elevation to show whether terrain blocks the path.</p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/map.png?v=92" alt="Map"></div><div class="cap">Map</div></div>
@@ -445,6 +445,8 @@
           <li><b>Enter</b> selects, and <b>holding Enter</b> is a long press: a chat's actions, an app's options, a control panel tile's settings.</li>
           <li><b>N</b> in a chat jumps to the first new message, or to the newest one when nothing is unread.</li>
           <li><b>Fn + turn</b> moves between the tabs, or scrolls a page.</li>
+          <li><b>Shift + turn</b> sets the screen brightness from anywhere; <b>Shift + click</b> switches the wheel to the volume. The same level is in <b>Settings &rarr; Display &rarr; Screen &rarr; Brightness</b>.</li>
+          <li><b>Hold Shift</b> on its own for <b>Quiet now</b>: Do Not Disturb until you hold it again. Messages then arrive without a sound or a lit screen.</li>
         </ul>
         <p>Each tab remembers where you were. Contacts opens on the first contact, a chat opens on its first unread message, and <b>Power off</b> asks first, so one stray click never switches the Pager off.</p>
         <p><b>Battery.</b> The GPS rests in standby between position checks and is switched off completely when GPS is off, the display panel sleeps with the screen off, and the speaker amplifier only runs while a sound plays. Power off puts the radio to sleep and switches off the GPS, the panel and the keyboard light; press BOOT to wake it.</p>
@@ -462,7 +464,7 @@
           <li><b>MAP</b> opens the map. Press it again on the map and the arrows pan it, until you press MAP or BACK.</li>
           <li><b>BACK</b> closes what is on top, one layer per press, then walks back through the screens you came from, and ends on Home.</li>
           <li><b>CTRL</b> opens the control panel. <b>Holding OK</b> on a tile opens its settings.</li>
-          <li>The <b>triangle</b> key does what holding does on a touchscreen, like a right click: on a message it opens the message's actions, on a chat in the list that chat's menu. Holding OK does the same.</li>
+          <li>The <b>d-pad centre</b> does what holding does on a touchscreen, like a right click: on a message it opens the message's actions, on a chat in the list that chat's menu, in a text field Cut, Copy and Paste. Holding OK does the same. BACK closes just that menu.</li>
           <li><b>Space</b>, when you are not typing, locks the screen after a one-second countdown; any other key cancels it. Press OK twice, or hold it, to unlock.</li>
           <li>In a conversation Up and Down go from message to message. When newer messages are below, Right selects the arrow at the edge and OK jumps to the newest.</li>
           <li>On a slider, Left and Right change the value. On a settings row with <b>&minus;</b> and <b>+</b> buttons, such as Volume or Do Not Disturb, Left presses &minus; and Right presses +. Up and Down leave the row.</li>
@@ -838,6 +840,7 @@
           <h3>Display</h3>
           <div class="lede">How the screen looks and when it sleeps.</div>
           <ul>
+            <li><b>Brightness</b>, the same level as the Control Center slider, on boards that can dim their screen</li>
             <li><b>Screen timeout</b> before the screen sleeps</li>
             <li><b>Screensaver</b>, how long it shows <b>on battery</b>, and <b>always on when connected to power</b>, with a preview (<a href="#screensaver">Screensaver</a>)</li>
             <li><b>Launcher layout</b>, <b>UI size</b> and <b>Condense Nav</b> (a navigation rail in landscape)</li>
@@ -877,6 +880,7 @@
             <li>Master sound plus separate switches for <b>messages</b>, <b>direct messages</b> and <b>@mentions</b></li>
             <li>Custom <b>sound files</b> from microSD where supported</li>
             <li><b>Volume</b> on the boards with a speaker, and on the ThinkNode M9's buzzer</li>
+            <li><b>Do Not Disturb</b>: a daily window (22:00 to 06:00 unless you change it), and <b>Quiet now</b>, on until you switch it off. The DND tile in the control panel and the Home widget switch Quiet now. While either is on, messages arrive without a sound, a buzz, a glance or a lit screen</li>
           </ul>
         </div>
         <div class="scard">

@@ -11,7 +11,9 @@ the repo stay complete for translators; only the copies the Store serves are sli
   3. drop rows whose translation is empty or the English key itself: the device falls
      back to the key, so such a row changes nothing on screen;
   4. still over SOFT_CAP: drop keys the current firmware can never look up
-     (scripts/build/lang_reach.py), so a fully translated file fits.
+     (scripts/build/lang_reach.py), so a fully translated file fits;
+  5. still over HARD_CAP: also drop the radio diagnostic apps' texts
+     (lang_reach.V4_ENGLISH_ONLY), which then show in English in that language.
 
 A file still over HARD_CAP aborts the deploy rather than shipping a language no device
 can download.
@@ -62,8 +64,18 @@ def main():
                     "lang_reach", os.path.join(root, "scripts", "build", "lang_reach.py"))
                 reach = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(reach)
-            keep = reach.reachable_keys(root, set(final))
+            # Every Store app's texts, not the V4 table's subset: the V4 skips the apps it
+            # cannot run or runs in English, but a downloaded file serves every board.
+            keep = reach.reachable_keys(root, set(final), v4_table=False)
             out = render(header, final, order, keep)
+            if len(out) > HARD_CAP:
+                # A fully translated language can outgrow the buffer (Polish, v37). Those
+                # files run the radio diagnostic apps in English, like the V4, rather than
+                # not downloading at all.
+                keep = reach.reachable_keys(root, set(final), v4_table=False,
+                                            skip_ids=reach.V4_ENGLISH_ONLY)
+                out = render(header, final, order, keep)
+                print("lang: %s: the diagnostic apps stay English to fit" % os.path.basename(path))
         with open(path, "wb") as f:
             f.write(out)
         rel = os.path.relpath(path, staging)

@@ -189,6 +189,275 @@
       "desc": "A small to-do list: tasks sorted into short groups, marked urgent or done, kept on the device. Contributed by hamm-spec.",
       "icon": "list",
       "seed": false
+    },
+    {
+      "id": "homebase",
+      "name": "HomeBase",
+      "ver": "1.1",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Family check-in, reach-home test, and storm board for MeshCore. Big I'm OK / Heading Home / NEED HELP buttons with GPS, ping your home repeater, and a simple offline-first community bulletin.",
+      "requires": "sdk_ext",
+      "seed": false
+    },
+    {
+      "id": "compress",
+      "name": "Compress",
+      "ver": "1.0",
+      "released": "2026-12-03",
+      "desc": "Compress and decompress text with SMAZ, the compression MeshCore Open can use for messages. Paste a compressed message to read it, or compress your own.",
+      "seed": false
+    },
+    {
+      "id": "repsheard",
+      "name": "Reps Heard",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "The repeaters your radio hears: signal, packet count and last heard. Also lists repeaters seen only in packet paths. Select one for details.",
+      "icon": "list",
+      "seed": false
+    },
+    {
+      "id": "linkmeter",
+      "name": "Link Meter",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Live signal from one contact: RSSI, SNR, a peak-hold bar and a history trace for aiming an antenna or fox-hunting. Can ignore relayed packets.",
+      "icon": "signal",
+      "seed": false
+    },
+    {
+      "id": "advertlog",
+      "name": "Advert Log",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Nodes heard advertising, with signal and hops; marks those not in your contacts. Select one for details.",
+      "icon": "bell",
+      "seed": false
+    },
+    {
+      "id": "advpaths",
+      "name": "Adv Paths",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "The routes each node's adverts arrive by: repeaters in order, with counts and when last used.",
+      "icon": "list",
+      "seed": false
+    },
+    {
+      "id": "packetlog",
+      "name": "Packet Log",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Each received frame: type, signal, hops and age. Filter by type; select a frame for its route and path.",
+      "icon": "list",
+      "seed": false
+    },
+    {
+      "id": "trafficmix",
+      "name": "TrafficMix",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Share of each frame type heard over the last 5, 15 or 60 minutes, as bars, with flooded versus direct.",
+      "icon": "chart",
+      "seed": false
+    },
+    {
+      "id": "hopcounts",
+      "name": "Hop Counts",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "How many repeaters flooded frames came through, as bars over the last 5, 15 or 60 minutes, with the average.",
+      "icon": "chart",
+      "seed": false
+    },
+    {
+      "id": "hashsizes",
+      "name": "Hash Sizes",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Share of relayed floods using 1, 2, 3 or 4-byte repeater hashes over the last 5, 15 or 60 minutes.",
+      "icon": "chart",
+      "seed": false
+    },
+    {
+      "id": "hashclash",
+      "name": "Hash Clash",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "desc": "Repeaters in your contacts whose keys start with the same byte, so packet paths cannot tell them apart.",
+      "icon": "search",
+      "seed": false
+    },
+    {
+      "id": "meshlinks",
+      "name": "Mesh Links",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Which repeaters relay for which, from the paths of flooded packets. Select a repeater for its neighbours.",
+      "icon": "group",
+      "seed": false
+    },
+    {
+      "id": "snrtrend",
+      "name": "SNR Trend",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "A chart of one repeater's SNR over the last hour, minute by minute, against the decode floor.",
+      "icon": "signal",
+      "seed": false
+    },
+    {
+      "id": "talkers",
+      "name": "Talkers",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Which repeaters take up the channel: packets, estimated airtime and share over the last 5, 15 or 60 minutes.",
+      "icon": "radio",
+      "seed": false
+    },
+    {
+      "id": "nodepairs",
+      "name": "Node Pairs",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Which pairs of nodes exchange addressed frames: packets and share over the last 5, 15 or 60 minutes.",
+      "icon": "group",
+      "seed": false
+    },
+    {
+      "id": "rxerrors",
+      "name": "RX Errors",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Share of receptions that failed, minute by minute over the last hour, charted with the noise floor.",
+      "icon": "signal",
+      "seed": false
+    },
+    {
+      "id": "chanstats",
+      "name": "Chan Stats",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "desc": "Messages per channel over the last 5, 15 or 60 minutes, and who sent them. Counts only; no message text is kept.",
+      "requires": "sdk_ext",
+      "icon": "message",
+      "seed": false
+    },
+    {
+      "id": "msgpaths",
+      "name": "Msg Paths",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "desc": "The repeater routes channel messages take to reach you, per sender, with counts. No message text is kept.",
+      "requires": "sdk_ext",
+      "icon": "message",
+      "seed": false
+    },
+    {
+      "id": "homereps",
+      "name": "Home Reps",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "desc": "Which repeater each sender's channel messages enter the mesh by, with counts. No message text is kept.",
+      "requires": "sdk_ext",
+      "icon": "group",
+      "seed": false
+    },
+    {
+      "id": "repcheck",
+      "name": "Rep Check",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Traces a set of repeaters one by one on Start: round trip, signal both ways, hops. Transmits one trace each.",
+      "requires": "sdk_ext",
+      "icon": "radio",
+      "seed": false
+    },
+    {
+      "id": "linktest",
+      "name": "Link Test",
+      "ver": "1.0",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Traces one repeater repeatedly on Start and charts the signal both ways and losses. Transmits one trace per interval.",
+      "requires": "sdk_ext",
+      "icon": "signal",
+      "seed": false
+    },
+    {
+      "id": "meshdepth",
+      "name": "Mesh Depth",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "How many hops away each advertising node is: fewest and most hops per node, and nodes per distance as bars.",
+      "icon": "chart",
+      "seed": false
+    },
+    {
+      "id": "backbone",
+      "name": "Backbone",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "Repeaters ranked by how many flood paths they are on, over the last 5, 15 or 60 minutes.",
+      "icon": "chart",
+      "seed": false
+    },
+    {
+      "id": "routeflap",
+      "name": "Route Flap",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "Nodes whose adverts keep arriving by a different route, with the number of changes. Select one for its routes.",
+      "icon": "list",
+      "seed": false
+    },
+    {
+      "id": "pktsizes",
+      "name": "Pkt Sizes",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "Average frame length and airtime share per frame type, and frames per size range, over 5, 15 or 60 minutes.",
+      "icon": "chart",
+      "seed": false
+    },
+    {
+      "id": "echotest",
+      "name": "Echo Test",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "radio": "own",
+      "desc": "Posts one test message to a channel on Send and lists the repeaters heard repeating it, with signal.",
+      "requires": "sdk_ext",
+      "icon": "radio",
+      "seed": false
+    },
+    {
+      "id": "gpsstatus",
+      "name": "GPS Status",
+      "ver": "1.0",
+      "released": "2026-12-02",
+      "desc": "GPS satellites: signal bars, sky plot, fix details and raw NMEA lines.",
+      "icon": "gps",
+      "seed": false
     }
   ]
 }

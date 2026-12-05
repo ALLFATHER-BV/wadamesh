@@ -1,0 +1,137 @@
+# beta_109 - stable: a web console with on-device approval, map traffic pulses, unread chat filters, spell suggestions and reply quotes, exFAT cards and the SD emoji pack, Cyberspace and wada.net.request, and the T-Watch S3 and Cardputer Zero
+# beta_109 promoted to STABLE - cumulative over beta_102..beta_109 (previous stable: beta_101)
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# Curated from the eight beta notes: per-build framing dropped, features reworked in a later build
+# written once as they are now, and bugs that came and went inside the range left out.
+
+# --- Read this first if you are coming from beta_101 --------------------------------------------------
+The browser pages on the device's Wi-Fi address are one web console now. A new browser is let in by tapping Allow on the device instead of typing a code, the card shows its IP address, and sensitive actions from the browser ask on the device first. The VNC tile is gone, as Remote covers it, and a Home widget saved as VNC opens Remote (#857 by oumike; #910 by oumike, #908).
+Signal probe: a new Only when moving (GPS) switch, on by default. With a GPS fix the probe asks again only after you move about 250 m, or once an hour, and it never probes when the airtime budget is low. It also waits while the screen is off or locked and never wakes the device to send, and after the screen comes on it waits a few seconds, so a glance at the clock sends nothing. New installs default to every 15 minutes instead of 5 (reported by MC8 on Discord).
+Direct messages sent from the device go direct once the contact's path is known, like the phone apps. Before, they always flooded. A resend still floods (reported by la8wnatorarne).
+Clock: a device without a clock of its own now takes the time from the mesh only when two different nodes agree within 15 minutes, and a restart no longer sets the clock back to when a contact was last heard (#835 by TinkeringDao, #840). When Wi-Fi, GPS or a manual set corrects the clock backwards, the send timestamps and the saved clock floor follow, so sent messages carry the right date (reported by THE BUDDHA).
+Battery calibration refuses to run while USB is plugged in: the charger's voltage was stored as "full", so a full battery then read about 60%. A calibration taken that way is ignored and the default curve returns (reported by sonicblue7 and rausimous on the T-Deck Pro).
+With a Bluetooth, CardKB or clip-on keyboard, tapping a field no longer brings up the on-screen keys; long-press the field and pick the keyboard to bring them up (#716 by oumike, #715).
+
+# --- Fixes ------------------------------------------------------------------------------------------------------
+GPS that stayed silent on the T-Deck: since beta_100 the T-Deck tells its receiver to stop and start, and at boot those commands go out close together, so a receiver could end up stopped with nothing to wake it. The firmware now watches for as long as the GPS is on and starts it again when sentences stop, and on the T-Deck Plus the GPS rests in standby with its start confirmed on every wake, so a receiver that kept "talking at 38400" without a fix finds one again. Under the GPS or battery saver the first search gets ten minutes instead of three, and Settings > GPS says either "Receiver is talking at 38400" or "No data from the receiver" (#778, reported by johntofflemire-alt).
+Two crashes in the screen library are patched on every board: one after closing a sheet while a list was still scrolling, and one where an object queued for deletion was deleted twice (#850 by kremers).
+Taps that stopped opening anything until a restart: after some scrolls the screen library thought a scroll was still running, so rows lit up but nothing opened. This is cleared now on every touch board (#848 by oumike, #836).
+The d-pad and keys reach every control: a taller neighbour in the same row, like the clock card beside the toggles on Home, counted as "below" and took every Down press. On the ThinkNode M9 that left the Heard and Unread widgets out of reach (reported by benanderson). This applies to every board driven by keys.
+Keypad navigation: Left and Right on a settings row with - and + buttons press them instead of jumping to another row (#815 by denmojo).
+With the trackball on scroll, Map options, the On map list and the battery chart get the trackball when they are open over the map, instead of the hidden map behind them (reported by ge0rg).
+Phone apps are told the real contact limit. The number wrapped and said 464.
+
+# --- Chats and messaging ------------------------------------------------------------------------------------------
+Chats can show unread conversations only: the unread chip in the Chats header steps through All, Unread and Unread + unreplied, and works together with the filter, so Unread plus Channels lists unread channels only. Unreplied lists direct chats whose last message is theirs, and channels or rooms that mentioned you since you last posted; long-press a chat and pick Dismiss to drop it from that list. All, Channels and Direct now sit in one dropdown, and both choices are kept over a restart (#825 by oumike, asked for by SP4RT4N3R in #824; #903 by oumike, #901).
+Hide MediaMesh and TAK texts: MeshCore Open TAK and Wadamesh TAK send photos, voice and team tracking as ordinary texts with machine-readable headers, which read as gibberish here. With the switch in Settings > Radio & Mesh, messages between apps disappear with no badge or sound, and photos, voice and encrypted texts become a short line such as "Photo: Look at this". It is off by default and a connected phone app still gets every message. The recognition rules are by jadestarwatcher, asked for by zomgugoff.
+Emoji reactions from MeshCore Open and MeshCore One read as reactions, naming the message they answer, instead of raw text like r:6801:02 (#795 by oumike, reported by DenRalle).
+Reply quotes: a message that answers someone with @[Name] shows a one-line quote of the message it answers, when Name has exactly one recent message in that chat. The text itself is not changed (#641 by samdems).
+Contact cards: a contact shared in a message as <key:type:name> shows as a card you can tap to add. Not on the T-LoRa Pager (#887 by TerryTel93).
+"ping" sent to a repeater in its chat answers with a PONG line with signal, battery, uptime and hops, and replies to commands typed there show in that chat too (#834 by TinkeringDao).
+When the chat list is full, opening a chat takes over the DM chat idle longest instead of doing nothing (#926 by oumike, #921 by zemj-czr).
+A contact added from Discovered after a restart learns its route, so its direct messages go out properly (#781 by oumike, reported by EricMW61).
+Chat icons take their initials from the first letters of the first and last word (#796 by oumike, asked for by big-edd).
+Emoji pack: with a pack at emoji/emoji.pack on the SD card, the emoji picker gets category tabs (Smileys, People, Nature, Food and more), a Recent tab, flags and nearly the full emoji set; without a pack it stays as it was. Settings > Keyboard downloads the pack over Wi-Fi to the card, checks it before it replaces the old one, and applies it after a restart. On the boards with an SD card and 8 MB PSRAM, except the T-LoRa Pager, which has no flash space left for it (#616 by TerryTel93, #831 by TerryTel93).
+Eight more emoji display: ice cube, red, yellow, green and blue circles, oncoming car, hiking boot and the police light, used by a popular channel bot (asked for by jadestarwatcher).
+
+# --- Keyboards and text entry -------------------------------------------------------------------------------------
+Spell suggestions: when you finish an English word the word list does not know, up to three corrections appear above the message box. Settings > Keyboard > Spell suggestions turns it off. Not on the Heltec V4 and the T-LoRa Pager (#578 by oumike).
+On-screen keyboards in other languages have the same shape as the English one: Shift and Backspace were switched off on the Cyrillic, Greek and Arabic layouts, which made them close to unusable. The language key sits left of the space bar and is left out while English is the only layout switched on (#843 by kkazakov).
+Bluetooth keyboards type Bulgarian (phonetic) while the keyboard language is Bulgarian, and Ctrl+Shift switches the keyboard language like the language key. The layout printed on the keys stays what you picked. Not on the T-LoRa Pager (#855 by kkazakov).
+A Bluetooth keyboard wakes the screen with any key, Ctrl, Alt and Shift included (#852 by kkazakov).
+The EN/BG keyboard tag in a chat no longer covers the GPS icon (#860 by kkazakov), and Cyrillic text shows in settings fields instead of empty boxes (#864 by kkazakov).
+The long-press edit menu takes two rows on narrow screens instead of cutting off Paste and Emoji.
+
+# --- Map and GPS --------------------------------------------------------------------------------------------------
+Map traffic: short pulses show traffic while the Map tab is open, and the line lights up behind a pulse as it runs. A message you send to a contact runs blue along its line, a message received runs green and an ACK yellow back to you, and channel traffic spreads as a ring from your own marker; when your own node has no position, a message from or to a contact with a position spreads a ring around that contact. Traffic you only hear shows too, as a lilac pulse along the line to the repeater your radio heard it from, or to a contact whose advert you heard directly. Mute colours and animations turns them off. Not on the T-LoRa Pager (#859 by oumike, #827; asked for by THE BUDDHA).
+Map files (.pmtiles) larger than 2 GB load: tiles stored past 2 GB could not be read and files over 4 GB were rejected. Files over 4 GB need an exFAT card (#841 by zmiguel).
+City locator: with a cities.bin boundary file on the SD card, crossing into a new US city or town shows "Now in <city>". Settings > GPS > City on Home shows the city on Home instead of the node name; it is off by default. Nothing is transmitted (#858 by Languskhan). A cities.bin builder covers Quebec and Ontario and can mix in US places (#909 by oumike, #907), and keeps same-named Ontario municipalities apart, such as the two Hamiltons (#917 by Ve2mrx).
+
+# --- Radio and mesh -----------------------------------------------------------------------------------------------
+Ping on a repeater with no guest access: Ping logs in as a guest first, and such a repeater refuses it and never answers. When a repeater stays silent, Ping now falls back to a trace, which needs no login (#780, reported by Myrlhyn). The guest logins behind Ping and Telemetry also flood at 1-byte hashes, like Admin (#783 by oumike).
+Trace route works past the first repeater: it goes out along the path, through the target and back the same way, because a trace ends at whoever hears its last forwarder. Before, a path with 2 or 3-byte hashes fell back to one hop and a longer route never came back. Each node on the way reports its own reading, and traces in 3-byte path mode send 4-byte hops, matching what the packet declares (#818, found by Ve2mrx).
+Phone apps see the path of messages again: the first reception of each message this node can read reaches the app as an RX log, as on stock firmware, so MeshCore One no longer shows every message as flood.
+Telemetry shows generic sensor values, such as a BME680's gas resistance (#922 by Ve2mrx).
+
+# --- Settings, display, battery and storage -----------------------------------------------------------------------
+Mute colours and animations: a switch for a calm, flat look with muted tones, a plain screensaver face and no animation (#798 by oumike).
+Screensaver: Range (Auto, 5, 20 or 50 km or mi) and Favorites only, in Settings > Display > Screensaver.
+Battery: Empty at (3.3 to 3.6 V) in Settings > Battery, for packs that shut down early. A T-Deck Pro that stopped at 3.6 V while showing 30% now reads 0% there.
+Wi-Fi: when the network you last joined is not around, the device tries your other saved Auto-Join networks in turn, and the one that joins becomes the default.
+exFAT microSD cards mount: cards of 64 GB and up come formatted as exFAT, and none of them could be read before, because every board's file system had exFAT switched off. They now work for data, maps, music and files without reformatting to FAT32 (#812 by zmiguel).
+File Transfer shows a progress bar, the share done and the time left while a file moves, instead of only the byte counts (asked for by benanderson).
+Settings > Device > System info shows how many messages are in memory and how many each chat keeps.
+Nodes > Discovered closes with the X like the other dialogs; the word Close was cut to "Cl..". In a chat, the back arrow sits further in with a wider strip around it, easier to hit when a printed case covers the screen edge.
+
+# --- Web console and the browser ----------------------------------------------------------------------------------
+Web console: Mesh, Screen, Files, Settings and Dashboard tabs, settings for your Lua apps, and an Auto, Light and Dark theme switch. The Screen tab cannot answer the device's own questions, Files downloads work in Firefox, and on the T-LoRa Pager the Settings and Dashboard tabs are left out for space (#857 by oumike; #918 by oumike, #914 by neilswann80; #912 by oumike, #906).
+Web console: request telemetry from a contact's menu on the Mesh page (#925 by oumike, #923).
+Remote access: an optional fixed browser code that stays the same across sessions. Easy codes are refused, and wrong tries lock it for longer each time, up to an hour. Not on the T-LoRa Pager (#849 by oumike, #837).
+Web client: the Contacts filter Peers leaves out rooms, and Rooms has its own filter (#779 by oumike).
+The web flasher offers the last 25 builds under Version (asked for by lottibotti).
+
+# --- Boards: new --------------------------------------------------------------------------------------------------
+New board, LilyGo T-Watch S3: the 240x240 touch watch with an SX1262. The crown locks to the screensaver and unlocks; Power off switches the power chip off and the crown starts it again (#904 by Kelfitas).
+New board, M5Stack Cardputer Zero: wadamesh as a Linux program on the Zero's own screen and keyboard, talking to a MeshCore companion on the same Pi with the Cap LoRa-1262. Releases carry wadamesh-zero.tar.gz, install steps are in CARDPUTER_ZERO.md (#885 by Languskhan).
+
+# --- Boards: ThinkNode M9 -----------------------------------------------------------------------------------------
+ThinkNode M9: the battery reads the charger's own state, so it tells charging from charged, readings no longer jump while Wi-Fi is busy, and the level settles quickly after the cable comes or goes. On USB the screensaver and power saving keep USB behaviour after the charger stops at full (reported by benanderson). Settings > Battery > Low battery warning warns at 20 and 10 percent and puts the device to sleep at 3 percent so the cell is never run flat (on by default), and that switch-off ignores the short voltage dip of a transmission (#826 by TinkeringDao, #832 by TinkeringDao; #842 by ofnabua and #853 by mikehsmith64).
+ThinkNode M9: Settings > Display > Wake when picked up and Settings > Sound > Quiet when face down work, using its motion sensor, and read the screen the right way up (#826 by TinkeringDao; #898 by oumike, #897).
+ThinkNode M9: the microSD card runs at 20 MHz, the GPS is switched off cleanly with its lines released so it draws nothing while off, Wi-Fi sleeps deeper while the screen is dark, and the clock chip's unused output is off (#826 by TinkeringDao).
+ThinkNode M9: the radio calibrates from the right standby mode at start, accepts 150 to 960 MHz, and the RX boosted gain switch takes effect. The compass heading is corrected, and Bluetooth no longer uses extended advertising, which could upset the radio controller when a phone reconnected quickly (#826 by TinkeringDao).
+ThinkNode M9: the first start after an erase no longer resets about 20 seconds in. The SPIFFS format keeps the watchdog state as it was (#869 by oumike, #891 by RevEngOps, #889).
+ThinkNode M9: a pause between words no longer swallows doubled letters (#810), double-tap Space switches the keyboard language again (#811), and Right past Send moves to the conversation header, where OK opens the chat settings (#905), all by jcyrio.
+ThinkNode M9: the buzzer has Volume steps in Settings > Sound (#814 by denmojo).
+
+# --- Boards: T-Deck, T-Deck Pro and T-Deck Max --------------------------------------------------------------------
+T-Deck: Space locks the screen while an app without key handling is open, and a locked or dark screen no longer sends keys to the app (#817, asked for by joennu).
+T-Deck: a DS3231 clock chip fitted to the keyboard's I2C bus is found at start-up. The bus was not set up yet when the clock was looked for (#830 by robots, #378 reported by jrote1).
+T-Deck: the keyboard-light chip in the control panel is hidden on older keyboards that have no light (#802 by oumike), and USB Files Connect no longer restarts a T-Deck Plus: the page raises the serial lines one at a time.
+T-Deck Pro and T-Deck Max: touch no longer stays dead for a whole session when one setup write to the touch chip fails. Setup is retried and touch stays on (#838 by CarpeNoctem, also reported by busy_moose).
+T-Deck Pro: e-paper fonts and settings buttons that fit, no name in the status bar, a clock at the far left, a two-row chat header, no lock wallpaper, and badges that no longer redraw the panel every moment (#784 by oumike, #767).
+T-Deck Pro and Max: the lock screen refreshes every 5 minutes (#786 by Ender436), the text cursor stays steady instead of blinking, as each blink was an e-paper refresh (#878 by chmadkk, #874), and emoji are black-and-white art drawn for the e-paper screen (#902 by CarpeNoctem).
+T-Deck Max: Settings > Radio & Mesh > External LoRa antenna switches the radio to the external connector, with a warning before it turns on (#777, asked for by Myrlhyn).
+T-Deck Max: the fuel gauge is set to the fitted 1400 mAh pack instead of the factory 3000 mAh, and set again after the gauge resets (#892 by CarpeNoctem). The T-LoRa Pager now does the same after a gauge reset.
+T-Deck Max: the front pads do nothing while the screen is locked, and the lock hint names the BOOT button (#866 by CarpeNoctem).
+
+# --- Boards: T-LoRa Pager -----------------------------------------------------------------------------------------
+T-LoRa Pager: the knob counts each rest position once and fast turns no longer overshoot to the top bar or out of the messages (#769 by MrYoshii, fixes #643 from zomgugoff).
+T-LoRa Pager: the microSD card runs at 20 MHz after mounting (#770), Back on the Theme page offers a look you have not applied (#771), and W, A, S and D pan the map with the bottom menu out of the way (#772), all by MrYoshii.
+T-LoRa Pager: an experimental single image that finds the SX1262 or LR1121 at boot can be built from source (env tlora_pager_unified). The two radio images stay the ones to install (#884 by mikecarper).
+
+# --- Boards: Tanmatsu, Heltec and the rest ------------------------------------------------------------------------
+Tanmatsu: a standalone image that replaces the launcher can be installed from wadamesh.com, next to the app store install, with remote access. Your identity, contacts and chats are kept; settings start fresh (#809 by oumike, #806; #920 by oumike, #919).
+Tanmatsu: built on badge-bsp 2, which recognises the replacement Tanmatsu display at start-up, so wadamesh runs on both the original and the new panel.
+Tanmatsu: Enter in a chat sends the message, arrows leave the text box at its ends, Enter picks options in the setup wizard, the Wi-Fi scan waits for the radio to finish, F1 and F4 only wake a dark screen, and a radio preset no longer turns back into Custom (#809 by oumike).
+Tanmatsu: larger tab icons with the F-key shape beside them, F-key hints beside the chat buttons, and a two-column repeater admin layout (#862 by oumike).
+Heltec V4 and V4-R8 in portrait: an open chat and the Settings pages get a second header row with the back arrow and the name, as on the T-Deck Pro, the control panel fits the narrow screen, and the Sensors tab and Local sensors page no longer overlap their own text (#848 by oumike, #833).
+Heltec V4-R8: Settings > Display > Orientation is back, landscape included. The first start in a landscape asks "Keep this orientation?" and goes back to portrait by itself after 15 seconds without a tap, so a screen whose touch does not line up can never leave the device stuck (asked for by e4m7g6).
+Heltec V4-R8: a Fixed navigation layout groups the launcher and settings into tappable sections with short status summaries, easier to reach on the small screen. Pick it in Settings > Theme > Navigation > Layout; Scrolling stays the default (#924 by guilhem).
+T-Display P4: a phone-style keyboard with OK, quick replies and emoji on the keys, and a full-width text box (#916 by kkazakov).
+Wio Tracker L2 and T-Display P4: a tap on the wake button also puts a lit screen to sleep, so the button toggles the screen. Holding it for two seconds still locks or unlocks (#851 by kkazakov).
+Wio Tracker L2: the mesh LED is off after boot (#808, reported by MaxMullert).
+CrowPanel Advance 5.0: the backlight controller is found the way Elecrow's own code finds it, with retries and a slower bus as a fallback, so V1.2 boards no longer stay dark (#886). The panel runs at a 16 MHz pixel clock, which brings up the panels that stayed white, and the "radio not found" message names the S1/S0 switch position (reported by David).
+CrowPanel 3.5: touch works after a restart from Settings. The touch chip can come back on its second address, and the 3.5 now follows it and resets it if it does not answer (reported by kc9seb).
+
+# --- Apps and the Store -------------------------------------------------------------------------------------------
+Store: search and sort on the Apps tab. Apps with an update stay on top. Not on the T-LoRa Pager (#913 by oumike, #863).
+Cyberspace 1.1.1, new in the Store: a client for cyberspace.online with its cIRC rooms, C-Mail and the Feed, over https with your own account. Email, a one-time password and Stay signed in are set from the web console, and a password set there is kept until the server answers. Needs a board with 8 MB PSRAM, and not the P4 boards (#788 by oumike; #857 by oumike; #872 by oumike, #871).
+Ebook 2.0.1, new in the Store: reads .epub books and .txt files from the app folder, with pictures, the d-pad on boards without a touchscreen, and much longer books. A book too large for the app's memory says so (#797 by CarpeNoctem, #890 by CarpeNoctem).
+New in the Store: Texas Hold'em, no-limit poker against three AI opponents, in portrait and landscape (#856 by halflive-743).
+New in the Store: To-Do, a small to-do list with groups and urgent tasks, for touch, trackball and keys (#787 by hamm-spec).
+ProTreck 1.3 shows local sun, twilight and moon times (#773 by Ender436).
+MECP 1.1: P05 goes out with the codes, before the head count (#894 by Blake-Latchford).
+GPS Compass 1.1: on the ThinkNode M9 the heading held level matches the tilt-corrected one (#826).
+
+# --- For app makers -----------------------------------------------------------------------------------------------
+Lua: wada.net.request sends GET, POST and other requests with headers and a body over http or https, and https checks the certificate. Also wada.json.encode and decode, label:on_press, and caps().request and caps().https to check for them (#788 by oumike). TLS buffers live in PSRAM on boards that have it, so apps using https keep working with the web console on (#873 by oumike, #870).
+Lua: each web request starts the network worker, so an app that loads data from the internet no longer waits forever after a restart, and a request answers at once with an error when Wi-Fi is not connected, or when a secure connection would leave too little memory, instead of hanging.
+Lua: wada.ui.image draws pictures (PNG, JPEG or BMP) from the app's own files. Not on the T-LoRa Pager (#865 by CarpeNoctem).
+Lua: wada.mesh.ping traces one repeater with no login and reports through app.on_ping (#816, asked for by joennu).
+Lua: flooded messages carry m.hops and m.path, rx_log and on_packet carry p.path, and wada.mesh.repeats also returns the repeaters heard (asked for by jadestarwatcher). rx_log() keeps paths up to 64 bytes and adds last_hop, the repeater your radio heard, so an app can track signal per repeater.
+Lua: wada.sys.lock() locks the screen (#817) and wada.mesh.contacts() has flags and favorite (asked for by steve9994320).
+Lua: wada.i2c (scan, read, write) on the board's I2C bus and wada.gps.nmea() with the receiver's raw sentences, behind a new hardware permission. The device's own keyboard, touch, power and audio chips are off limits. Not on the T-LoRa Pager and the Heltec V4 (#896).
+
+# --- Languages ----------------------------------------------------------------------------------------------------
+The language store is at v36: Danish is new (by chmadkk), Czech has 14 more strings (by brebtatv), and every new string of these builds is in every language.
+A long list of screens now translate, from oumike's language work (#631), including "Mark all as read" in the chat list menu (#782, reported by SnowGlobeio).

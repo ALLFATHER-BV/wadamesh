@@ -1261,6 +1261,7 @@ void MyMesh::updateContactFromFrame(ContactInfo &contact, uint32_t& last_mod, co
   memcpy(contact.out_path, &frame[i], MAX_PATH_SIZE);
   i += MAX_PATH_SIZE;
   memcpy(contact.name, &frame[i], 32);
+  contact.name[sizeof(contact.name) - 1] = 0;   // the app is not trusted to NUL-terminate (#953)
   i += 32;
   memcpy(&contact.last_advert_timestamp, &frame[i], 4);
   i += 4;
@@ -2847,7 +2848,7 @@ bool MyMesh::uiImportBackup(Stream& in, uint8_t sections,
       if (!ps["longitude"].isNull()) { sensors.node_lon = ps["longitude"].as<double>(); prefs_dirty = true; }
     }
   }
-  if (prefs_dirty && !savePrefs() && out_saved) *out_saved = false;
+  if (prefs_dirty && !savePrefsOk() && out_saved) *out_saved = false;
 
   int nch = 0;
   if (sections & 0x08) {  // channels (overwrite from slot 0)
@@ -3009,7 +3010,7 @@ void MyMesh::onContactOverwrite(const uint8_t* pub_key) {
     // actually hitting the wall can say so instead of silently leaking flash.
     if (_orphaned_blobs < 0xFFFF) _orphaned_blobs++;
   }
-  if (_serial->isConnected()) {
+  if (_serial && _serial->isConnected()) {
     out_frame[0] = PUSH_CODE_CONTACT_DELETED;
     memcpy(&out_frame[1], pub_key, PUB_KEY_SIZE);
     _serial->writeFrameToAll(out_frame, 1 + PUB_KEY_SIZE);
@@ -3017,7 +3018,7 @@ void MyMesh::onContactOverwrite(const uint8_t* pub_key) {
 }
 
 void MyMesh::onContactsFull() {
-  if (_serial->isConnected()) {
+  if (_serial && _serial->isConnected()) {
     out_frame[0] = PUSH_CODE_CONTACTS_FULL;
     _serial->writeFrameToAll(out_frame, 1);
   }
@@ -4684,7 +4685,7 @@ void MyMesh::handleCmdFrame(size_t len) {
                         : ERR_CODE_UNSUPPORTED_CMD); // unknown recipient, or unsupported TXT_TYPE_*
     }
     }
-  } else if (cmd_frame[0] == CMD_SEND_CHANNEL_TXT_MSG) { // send GroupChannel msg
+  } else if (cmd_frame[0] == CMD_SEND_CHANNEL_TXT_MSG && len >= 7) { // send GroupChannel msg; shorter frames would make len - i negative (#953)
     int i = 1;
     uint8_t txt_type = cmd_frame[i++]; // should be TXT_TYPE_PLAIN
     uint8_t channel_idx = cmd_frame[i++];

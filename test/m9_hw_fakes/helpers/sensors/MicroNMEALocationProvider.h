@@ -41,5 +41,6 @@ public:
   virtual void begin() = 0;
   virtual void stop() = 0;
   virtual void loop() = 0;
-  virtual bool isEnabled() = 0;
+  virtual bool isActive() = 0;                                // core 1.19 (was isEnabled)
+  virtual bool detect(uint32_t) { return false; }           // core 1.19 autoDetect()
 };

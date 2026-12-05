@@ -1,0 +1,31 @@
+# beta_110 - Do Not Disturb that means now, room for many more Store apps, 25 radio diagnostic apps, faster e-paper on the T-Deck Pro and Max, short messages count their repeaters. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# Order: what this build is, fixes, new, apps.
+
+Test build, on top of beta_109. The stable build is beta_109.
+
+# --- Fixes ---
+Do Not Disturb: the DND tile in the control panel and the Home widget now mean Quiet now, on until you switch it off, on every board. Before, they only switched on the daily window (22:00 to 06:00 by default), so in the daytime the tile lit up and nothing went quiet. While DND is on, "Flash on new message" no longer wakes the screen or lights the keys either. The daily window stays in Settings > Sound, next to a Quiet now switch (reported by ge0rg).
+The Wi-Fi scan no longer stays on "Scanning..." away from home: the radio kept trying to join a saved network that is not around, which blocked the scan. The scan now stops that attempt first and joins again afterwards (reported by ge0rg).
+Settings > App permissions lists every installed app. It stopped at 12, so the 13th app had no switches. Each app now shows how many permissions it has, and a tap opens its switches (reported by ge0rg and randomdive).
+"Heard by N repeaters" counts the repeats of short messages: the radio listens again the moment a send ends, instead of after the screen has redrawn, by which time a nearby repeater's echo was already gone (#933 by oumike, #927 reported by DomM1955).
+A restart no longer says "Clock not set" on a board without a clock chip. A software restart keeps the time when it was current and has lost under a minute; a power cut, a crash or a watchdog reset still starts from the saved floor (#931 by jcyrio).
+A message made only of spaces is not sent; it showed as a blank bubble on every radio on the channel (#930 by jcyrio).
+ThinkNode M9: paste works in Add contact and in Create or Join private channel, Back closes only the Cut, Copy and Paste menu, the lock screen says to press OK twice to unlock (it said the d-pad centre, which does not unlock), and option sheets open on the current choice instead of the close button (#943 by oumike, #940 by jcyrio, #944).
+
+# --- New ---
+Settings > Display > Screen has a Brightness slider on every board with adjustable brightness, the same level as the control panel's (#942 by oumike, asked for in #941 by SuspectTheGoose). On the T-LoRa Pager, Shift + turn still sets it from anywhere.
+Map: contact names show beside the markers from zoom 15, so a dot can be told apart without tapping it. Map options > Names at zoom 15+ turns it off (#947 by oumike, asked for in #934 by caffeine-1).
+Map traffic: traffic you only hear also runs to a Discovered repeater with a position, not only to repeaters saved as contacts (asked for by gubbinsgalore).
+Sheets and lists that hold more than they show, such as a contact's actions, now have a slim scroll bar at the side (asked for by ge0rg and gm1dsv3990).
+A Lua app that reads the GPS keeps the GPS saver from resting the receiver while it is open, so a GPS status app sees live satellites with the battery saver on.
+T-Deck Pro and T-Deck Max: e-paper updates are faster, sending the frame straight to the panel and only the rows that changed, and a tap costs one panel update instead of two or three (#928 and #929 by jcyrio). "Flash on new message" lights the keyboard (#935 by jcyrio), and the T-Deck Pro says which button is BOOT: the top one (#932 by jcyrio).
+The Store has room for 96 apps, and up to 64 can be installed.
+M5Stack Cardputer Zero: a .deb package for apt and the CardputerZero app store, next to the archive (#949 by oumike).
+
+# --- Apps ---
+25 new apps for looking at your mesh: Reps Heard, Link Meter, Advert Log, Adv Paths, Packet Log, TrafficMix, Hop Counts, Hash Sizes, Hash Clash, Mesh Links, SNR Trend, Talkers, Node Pairs, RX Errors, Chan Stats, Msg Paths, Home Reps, Rep Check, Link Test, Mesh Depth, Backbone, Route Flap, Pkt Sizes, Echo Test and GPS Status (#936 by thepacket).
+Compress: compress and decompress text with SMAZ, the compression MeshCore Open can use for messages (#946 by Momo8289).
+HomeBase 1.1: family check-in with I'm OK, Heading Home and NEED HELP, a reach-home test against your home repeater, and a storm board for a local channel (#938 by FinestDice17).
+Language store v37: every new string of this build and the new apps is in every language.
+Heltec V4: the diagnostic apps run in English there. Their translations in 14 languages do not fit in the V4's flash next to everything else; every other board downloads them with its language, except in Polish, which is translated so completely that the file would no longer fit the download.

@@ -105,7 +105,7 @@ if [ "$MODE" = "beta" ]; then
   # beta_60 shipped with a stale in-tree default and About read "v1.16.0-touch".
   CORE_VER="$(grep -oE 'meshcomod\.git#core-v[0-9.]+' platformio.ini | head -1 | sed 's/.*#core-//')"
   [ -n "$CORE_VER" ] || { echo "ERROR: no core-v* pin found in platformio.ini"; exit 1; }
-  # The meshcomod release that core IS (core-v1.18.0 = meshcomod v1.18.0.1): its own
+  # The meshcomod release that core IS (core-v1.19.0 = meshcomod v1.19.0): its own
   # companion version string, from the pinned core the last build pulled. About shows
   # "on meshcomod <this>". Falls back to the pin when the core is not fetched yet.
   MC_HDR=".pio/libdeps/LilyGo_TDeck_companion_radio_touch/MeshCore/examples/companion_radio/MyMesh.h"

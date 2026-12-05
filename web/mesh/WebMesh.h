@@ -108,6 +108,7 @@ public:
   void zeroRecordSentDirect(const uint8_t pub_key[32], const char* text, uint32_t ack) { beOutgoingDirect(pub_key, text, ack); }
 #endif
   bool savePrefs();
+  bool savePrefsOk() { return savePrefs(); }   // as src/MyMesh.h
   bool setBLEPin(uint32_t pin);                         // the node's PIN (companion); demo: false
   uint32_t getOrphanedBlobs() const { return 0; }
   DataStore* getStore() { return nullptr; }             // no local DataStore: the About store lines hide

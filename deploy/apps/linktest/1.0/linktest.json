@@ -1,0 +1,1 @@
+{"id":"linktest","name":"Link Test","ver":"1.0","desc":"Traces one repeater repeatedly on Start and charts the signal both ways and losses. Transmits one trace per interval.","icon":"signal","requires":"sdk_ext"}
