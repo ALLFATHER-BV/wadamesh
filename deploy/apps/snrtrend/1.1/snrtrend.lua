@@ -58,6 +58,8 @@ local text_w = ui.text_w or function(s, size) return #s * ui.text_h(size) // 2 e
 
 local touch_board = false              -- the app takes touches (on_input is set)
 local down_ms, down_x, down_y, moved, swiped_ms   -- the touch in progress, for row_press
+local DOUBLE_MS = 500                  -- two taps on a row this close together open it
+local tap_ms, tap_x, tap_y             -- the last single tap on a row
 local row_press
 
 local W, H, M, G, PAD, BH, LH12
@@ -597,19 +599,24 @@ build_detail = function(e)
 end
 
 -- A row was pressed. From keys (a board without touch) it opens at once. From
--- a finger it opens only on a held touch, while the finger is still down: the
--- firmware reports one ("long") after its own long-press time, about 0.4 s,
--- which an app cannot shorten. A plain tap does nothing, and neither does a
--- hold that came with a swipe: without that, every swipe that starts on a row
--- would open it.
+-- a finger it opens on a double tap: two taps at about the same place within
+-- DOUBLE_MS. One tap does nothing, and a touch that came with a swipe is not a
+-- tap: without that, every swipe that starts on a row would open it.
 row_press = function(kind, open)
-  if not touch_board then
-    if kind ~= "long" then open() end
-    return
+  if kind == "long" then return end
+  if not touch_board then open(); return end
+  local now = sys.millis()
+  if swiped_ms and down_ms and swiped_ms >= down_ms then tap_ms = nil; return end
+  local x, y = down_x, down_y
+  local known = type(x) == "number" and type(y) == "number"
+      and type(tap_x) == "number" and type(tap_y) == "number"
+  if tap_ms and now - tap_ms <= DOUBLE_MS and not (swiped_ms and swiped_ms >= tap_ms)
+      and (not known or (math.abs(x - tap_x) <= 2 * LH12 and math.abs(y - tap_y) <= LH12)) then
+    tap_ms = nil
+    open()
+  else
+    tap_ms, tap_x, tap_y = now, x, y
   end
-  if kind ~= "long" then return end
-  if swiped_ms and down_ms and swiped_ms >= down_ms then return end
-  open()
 end
 
 -- ---- input, on touch boards only --------------------------------------------
