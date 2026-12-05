@@ -701,6 +701,8 @@ static constexpr TouchPalette kDayPalette = {
   0x6B7A84, 0xDCE3E8, 0x0A7F74,
 };
 
+// High contrast keeps colour only where it means something (status, chat direction,
+// links); the accent roles (surface, border, glow) are plain black, white and grey.
 static constexpr TouchPalette kDayHighContrastPalette = {
   0xFFFFFF, 0xFFFFFF, 0x000000, 0x202020,
   0xFFFFFF, 0xE0E0E0, 0x004C99, 0xFFF0A8,
@@ -708,9 +710,9 @@ static constexpr TouchPalette kDayHighContrastPalette = {
   0x005A26, 0x5C4600, 0xA00018,
   0x005EA8,
   0x000000, 0xFFFFFF, 0xFFFFFF, 0xD6D6D6, 0xE5E5E5,
-  0xD8F3F0, 0x005A52, 0x000000, 0x202020,
+  0xE5E5E5, 0x000000, 0x000000, 0x202020,
   0xFFFFFF, 0xD9D9D9, 0x404040, 0xFFFFFF,
-  0x404040, 0xBFBFBF, 0x005A52,
+  0x404040, 0xBFBFBF, 0x000000,
 };
 
 static constexpr TouchPalette kNightHighContrastPalette = {
@@ -720,9 +722,9 @@ static constexpr TouchPalette kNightHighContrastPalette = {
   0x55FF8A, 0xFFD400, 0xFF5A70,
   0x005EA8,
   0xFFFFFF, 0x000000, 0x000000, 0x202020, 0x303030,
-  0x003B36, 0x58FFF0, 0x404040, 0xFFFFFF,
+  0x202020, 0xFFFFFF, 0x404040, 0xFFFFFF,
   0x101010, 0x303030, 0x404040, 0x000000,
-  0xBFBFBF, 0x303030, 0x58FFF0,
+  0xBFBFBF, 0x303030, 0xFFFFFF,
 };
 
 // Fixed navigation (#924): paged menus instead of scrolling ones, a per-device choice
