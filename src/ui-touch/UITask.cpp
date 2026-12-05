@@ -34651,6 +34651,15 @@ static bool spectrumSweepChunk() {
     // If the retune itself fails, skip the bin's reads (keep its previous
     // value) rather than attributing the OLD frequency's RSSI to this bin.
     if (radio.setFrequency(f, true) != RADIOLIB_ERR_NONE) continue;   // retune (chip stays in standby on the new freq)
+#elif defined(USE_LR2021)
+    // LR2021: same skipCalibration reason as the LR1110 above (the 24 MHz wrap
+    // re-ran a front-end calibration every sweep). The mesh channel's own
+    // calibration covers the whole ±12 MHz span (the driver's recal trigger is
+    // 20 MHz). A timeout means the chip is holding BUSY: stop this chunk rather
+    // than paying the SPI timeout on every remaining bin (#965).
+    const int16_t fs = radio.setFrequency(f, true);
+    if (fs == RADIOLIB_ERR_SPI_CMD_TIMEOUT) break;
+    if (fs != RADIOLIB_ERR_NONE) continue;
 #else
     // Same skip-on-failure as the LR1110 branch: a rejected retune must not
     // attribute the old frequency's RSSI to this bin.
@@ -34664,6 +34673,10 @@ static bool spectrumSweepChunk() {
     // and a stray LoRa preamble mid-sweep would otherwise latch irq_read during
     // spectrum mode.
     radio.LR11x0::startReceive(RADIOLIB_LR11X0_RX_TIMEOUT_INF, 0, 0, 0);
+#elif defined(USE_LR2021)
+    // No IRQs routed while sweeping, as on the M9. The bin's previous standby
+    // (below) is what lets this startReceive succeed: from RX it fails with -706.
+    radio.LR2021::startReceive(RADIOLIB_LR2021_RX_TIMEOUT_INF, 0, 0, 0);
 #else
     radio.startReceive();                 // ARM RX — GET_RSSI_INST is only valid in RX
 #endif
@@ -34684,6 +34697,10 @@ static bool spectrumSweepChunk() {
       // "spectrum refreshes poorly on M9") and, worse, sampled the unsettled
       // post-arm default instead of live channel power, defeating the settle
       // above. We hold RX ourselves through the dwell: skipReceive=true.
+      int r = (int)radio.getRSSI(false, true);
+#elif defined(USE_LR2021)
+      // LR2021::getRSSI(false) re-arms RX and drops to standby around every
+      // read, like the LR11x0 above: hold RX ourselves through the dwell.
       int r = (int)radio.getRSSI(false, true);
 #else
       int r = (int)radio.getRSSI(false);  // instantaneous channel RSSI (dBm)
@@ -34711,6 +34728,8 @@ static bool spectrumSweepChunk() {
     // would silently select RC again. closeSpectrumPage's restore drops the
     // chip back to a true STDBY_RC before handing it to the mesh.
     radio.standby(0x01);
+#elif defined(USE_LR2021)
+    radio.standby(RADIOLIB_LR2021_STANDBY_XOSC);   // keep the TCXO running between bins
 #endif
     if (peak > -200) s_spec_rssi[i] = (int16_t)peak;   // every read discarded -> keep the old bin
   }
@@ -35060,6 +35079,10 @@ static void spectrumRestoreRadio() {
   // auto-recal then fires redundantly before this explicit one; harmless).
   radio.standby();
   if (p) radio.calibrateImageRejection(p->freq - 4.0f, p->freq + 4.0f);
+#elif defined(USE_LR2021)
+  // The LR2021 rejects config commands and startReceive from RX (-706); the
+  // sweep left it in XOSC standby, drop to the RC standby RadioLib's flow uses.
+  radio.standby();
 #endif
   if (p) {
     radio_driver.setParams(p->freq, p->bw, p->sf, p->cr);
