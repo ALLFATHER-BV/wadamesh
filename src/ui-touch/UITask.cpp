@@ -49542,7 +49542,10 @@ static void msgInfoReplayCb(lv_event_t* e) {
 
 // The signature colour a node would carry as a chat bubble (same FNV-1a hue as
 // usernameBubbleColors), as 0xRRGGBB for an LVGL "#RRGGBB ..#" recolor token.
+// The Info popup's route list tints each repeater as chat bubbles tint senders, so it
+// goes plain in high contrast too, as they do (#962).
 static uint32_t nodeSigColorHex(const char* s) {
+  if (s_theme_high_contrast) return COLOR_TEXT;
   if (!s || !s[0]) return 0xFFFFFFu;
   lv_color_t bg, nc;
   usernameBubbleColors(s, &bg, &nc);
