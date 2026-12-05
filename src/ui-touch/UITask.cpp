@@ -11173,6 +11173,23 @@ static void applySwipeGesture(int8_t swipe_x, int8_t swipe_y) {
 
 static lv_obj_t* s_chat_msgs_scroll_obj = nullptr;  // active virt chat scroll container
 
+// True while one of the chat list's own corrective scrolls is running (the end-of-scroll
+// clamp, the 1:1 remap, the end-of-scroll re-anchor). lv_obj_scroll_to_y(LV_ANIM_OFF)
+// sends SCROLL and SCROLL_END from inside the call, so each correction ran the other two
+// handlers, and they answered with a correction of their own: the clamp pulled the list
+// back, the remap read that as a finger move and pushed it out again, a little less far
+// each time. That nesting only ends when the two agree, about 80 levels deep on a long
+// history, and the loop task's 9 KB stack holds 12 (#958: T-Deck coredump with sp below
+// the stack base, 8 identical cycles on the stack, then a panic in malloc on the block
+// header the overflow had overwritten). While this is set the handlers only follow the
+// scroll; none of them starts another one.
+static bool s_chat_scroll_correcting = false;
+struct ChatScrollCorrection {
+  const bool was = s_chat_scroll_correcting;
+  ChatScrollCorrection() { s_chat_scroll_correcting = true; }
+  ~ChatScrollCorrection() { s_chat_scroll_correcting = was; }
+};
+
 #ifndef TRACE_MESSAGE_SCROLL_ACTIVITY
 #define TRACE_MESSAGE_SCROLL_ACTIVITY 0
 #endif
@@ -11204,8 +11221,15 @@ static void scrollClampOnEndCb(lv_event_t* e) {
   // clamp doesn't fire a second SCROLL_END that races virt re-render.
   const bool     is_chat_msgs = (s_chat_msgs_scroll_obj == obj);
   const lv_anim_enable_t anim = is_chat_msgs ? LV_ANIM_OFF : uiAnimOn();
-  if (sy < 0) lv_obj_scroll_to_y(obj, 0, anim);
-  else if (sy > sm) lv_obj_scroll_to_y(obj, sm, anim);
+  if (!is_chat_msgs) {
+    if (sy < 0) lv_obj_scroll_to_y(obj, 0, anim);
+    else if (sy > sm) lv_obj_scroll_to_y(obj, sm, anim);
+    return;
+  }
+  // This SCROLL_END came out of another correction of the chat list: leave it alone (#958).
+  if (s_chat_scroll_correcting || (sy >= 0 && sy <= sm)) return;
+  ChatScrollCorrection correcting;
+  lv_obj_scroll_to_y(obj, sy < 0 ? 0 : sm, anim);
 }
 
 // ============================================================
@@ -50217,6 +50241,13 @@ static void chatVirtRemap1To1Scroll(LvChatPanel* p) {
   }
   const lv_coord_t delta = lv_y - s_chat_virt.scroll_lv_anchor;
   if (delta == 0) return;
+  // The move came from a correction (the clamp, or our own scroll below, held back by
+  // LVGL's bounds), not from a finger: take the position as it is. Reading it as a 1:1
+  // finger delta and scrolling again is what nested without end in #958.
+  if (s_chat_scroll_correcting) {
+    chatVirtSyncScrollState(p, lv_y);
+    return;
+  }
   s_chat_virt.scroll_virt_top += static_cast<int32_t>(delta);
   const int32_t max_top = chatVirtMaxVirtTop(p);
   if (s_chat_virt.scroll_virt_top < 0) s_chat_virt.scroll_virt_top = 0;
@@ -50235,7 +50266,10 @@ static void chatVirtRemap1To1Scroll(LvChatPanel* p) {
   }
   const lv_coord_t corrected = chatVirtVirtToLv(s_chat_virt.scroll_virt_top);
   s_chat_virt.scroll_lv_anchor = corrected;
-  if (corrected != lv_y) lv_obj_scroll_to_y(p->msgs, corrected, LV_ANIM_OFF);
+  if (corrected != lv_y) {
+    ChatScrollCorrection correcting;
+    lv_obj_scroll_to_y(p->msgs, corrected, LV_ANIM_OFF);
+  }
 }
 
 static bool chatVirtNearStoreBottom(LvChatPanel* p, lv_coord_t scroll_y) {
@@ -52943,14 +52977,18 @@ static void chatVirtOnScrollEnd(LvChatPanel* p) {
   const lv_coord_t scroll_y = lv_obj_get_scroll_y(p->msgs);
   chatVirtLogTopAnchor("scroll_end", p, scroll_y);
 #endif
-  if (chatVirtCompressCoords() && s_chat_virt.scroll_virt_valid) {
+  // Not inside another correction of the list (#958): that one re-anchors when it ends.
+  if (chatVirtCompressCoords() && s_chat_virt.scroll_virt_valid && !s_chat_scroll_correcting) {
     const lv_coord_t y = lv_obj_get_scroll_y(p->msgs);
     if (y <= 0) s_chat_virt.scroll_virt_top = 0;
     else if (lv_obj_get_scroll_bottom(p->msgs) <= 0)
       s_chat_virt.scroll_virt_top = chatVirtMaxVirtTop(p);
     const lv_coord_t anchored = chatVirtVirtToLv(s_chat_virt.scroll_virt_top);
     s_chat_virt.scroll_lv_anchor = anchored;
-    if (anchored != y) lv_obj_scroll_to_y(p->msgs, anchored, LV_ANIM_OFF);
+    if (anchored != y) {
+      ChatScrollCorrection correcting;
+      lv_obj_scroll_to_y(p->msgs, anchored, LV_ANIM_OFF);
+    }
   }
   chatVirtSyncBubblePositions(p);
   chatVirtScheduleRender(p);
