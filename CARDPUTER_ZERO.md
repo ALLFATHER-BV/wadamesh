@@ -719,6 +719,10 @@ installs it on the Zero over SSH, and follows the boot service's log if boot mod
 `--erase` purges the package and `/var/lib/wadamesh-zero` first; `--just-build` only builds.
 If Docker isn't running, the build starts it (`scripts/build/ensure-docker.sh`) and stops it
 again once the install is done (or the build fails); Docker you had running is left alone.
+The toolchain comes from a local `wadamesh-zero-builder` image, made on the first build from
+`web/zero/builder.Dockerfile`, and the build folders are kept in the `wadamesh-zero-build`
+volume, so later builds only compile what changed (`--fullclean`, or `ZERO_CLEAN=1` for
+`scripts/build/zero-release.sh`, starts from scratch).
 
 ## What's not here yet
 
