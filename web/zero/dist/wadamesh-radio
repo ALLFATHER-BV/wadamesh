@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs MeshCoreRPI's companion (raspberrypimc-companion) only while WADAMESH is open, so the
+# Cap LoRa-1262 is free for other apps (camillia-mt, meshtasticd, ...) the rest of the time.
+#   wadamesh-radio up       start the companion (it isn't started at boot)
+#   wadamesh-radio down     stop it, unless a WADAMESH is still open; meshzero.service comes
+#                           back if it's enabled (the companion's drop-in stops it while it runs)
+#   wadamesh-radio status
+# Every WADAMESH front end calls up before it opens and down after it closes. Without root,
+# systemctl asks polkit: 50-wadamesh-radio.rules lets the spi group do just these.
+UNIT=raspberrypimc-companion.service
+OTHER=meshzero.service
+# A WADAMESH that's open: the LCD or launcher copy, the boot service's loop (it waits while
+# another copy has the radio), or the HDMI desktop version.
+open_copies() { pgrep -f '/wadamesh-(zero|zero-run|desktop)( |$)' >/dev/null; }
+listening() { ss -tln 2>/dev/null | grep -q ':5000 '; }
+ctl() { systemctl --no-ask-password "$@"; }
+
+case "${1:-}" in
+  up)
+    systemctl cat "$UNIT" >/dev/null 2>&1 || exit 0   # not installed: wadamesh-zero-setup-radio says how
+    if ! systemctl is-active --quiet "$UNIT"; then
+      ctl start "$UNIT" || {
+        echo "wadamesh-radio: couldn't start $UNIT (is $(id -un) in the spi group?)" >&2
+        exit 1
+      }
+    fi
+    i=0; while [ $i -lt 10 ] && ! listening; do sleep 1; i=$((i + 1)); done
+    ;;
+  down)
+    open_copies && exit 0
+    if systemctl is-active --quiet "$UNIT"; then ctl stop "$UNIT" || exit 1; fi
+    if systemctl is-enabled --quiet "$OTHER" 2>/dev/null && ! systemctl is-active --quiet "$OTHER"; then
+      ctl start "$OTHER" || true
+    fi
+    ;;
+  status)
+    if systemctl is-active --quiet "$UNIT"; then echo "companion: running"; else echo "companion: stopped"; fi
+    if open_copies; then echo "WADAMESH: open"; else echo "WADAMESH: closed"; fi
+    ;;
+  *)
+    echo "usage: wadamesh-radio up|down|status" >&2; exit 2 ;;
+esac

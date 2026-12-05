@@ -1,7 +1,9 @@
 #!/bin/sh
 # Sets up MeshCoreRPI's companion (raspberrypimc-companion) for the Cap LoRa-1262 on the
 # Cardputer Zero: writes /etc/raspberrypimc/companion.env with the Cap's pins, adds a
-# systemd drop-in that powers the Cap before the radio opens, and starts the service.
+# systemd drop-in that powers the Cap before the radio opens, and checks that the radio
+# comes up. The companion isn't started at boot: WADAMESH runs it only while it's open
+# (wadamesh-radio), so other apps can use the Cap the rest of the time.
 # Radio settings (frequency, SF, ...) are left to WADAMESH: values in the env file would
 # override the saved ones at every start.
 #   --auto    only when needed: the companion isn't set up yet (no env, or its untouched
@@ -16,13 +18,14 @@ DROPIN=/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.
 PROGRAM=/usr/lib/raspberrypimc/companion/program
 STAMP=/var/lib/wadamesh-zero-setup-radio/stamp
 # Bump when the files below or the setup steps change, so --auto applies them everywhere.
-SETUP_VERSION=1
+SETUP_VERSION=2
 
 AUTO=0
 case "${1:-}" in
   -h|--help)
     echo "Usage: wadamesh-zero-setup-radio [--auto]"
-    echo "Configures and starts MeshCoreRPI's companion for the Cap LoRa-1262 (needs sudo)."
+    echo "Configures MeshCoreRPI's companion for the Cap LoRa-1262 and checks the radio (needs sudo)."
+    echo "WADAMESH starts the companion when it opens and stops it when it closes (wadamesh-radio)."
     echo "  --auto  only if it isn't set up yet or this setup is out of date; hand edits are kept"
     exit 0 ;;
   --auto|--if-new) AUTO=1 ;;
@@ -63,6 +66,10 @@ cat > "$TMPDROP" <<'EOF'
 # Written by wadamesh-zero-setup-radio: power the Cap LoRa-1262 before the companion
 # opens the radio. The 5 V EXT rail on, the Cap's RESET line routed to GPIO26
 # (ext_usb_gpio_fun low), then PI4IOE5V6408 (I2C1 0x43) P0 high: output, not high-Z.
+# meshzero.service (stock meshtasticd) wants the same radio: it stops while the companion
+# runs, and wadamesh-radio starts it again afterwards if it's enabled.
+[Unit]
+Conflicts=meshzero.service
 [Service]
 ExecStartPre=/bin/sh -c 'echo 1 > /sys/class/leds/ext_5v_out/brightness; echo 0 > /sys/class/leds/ext_usb_gpio_fun/brightness; sleep 0.3'
 ExecStartPre=/bin/sh -c 'o=$(i2cget -y 1 0x43 0x05) && i2cset -y 1 0x43 0x05 $((o | 1)) && d=$(i2cget -y 1 0x43 0x03) && i2cset -y 1 0x43 0x03 $((d | 1)) && z=$(i2cget -y 1 0x43 0x07) && i2cset -y 1 0x43 0x07 $((z & 0xFE))'
@@ -125,10 +132,6 @@ if [ -f "$PROGRAM" ] && ! grep -qa RPI_TCXO_MV "$PROGRAM"; then
   echo "warning: this MeshCoreRPI build can't set the TCXO voltage (RPI_TCXO_MV) and uses 1.8 V;" >&2
   echo "         Caps with a 3.0 V TCXO won't receive or transmit until it's updated." >&2
 fi
-if systemctl is-enabled meshzero.service >/dev/null 2>&1; then
-  echo "Disabling meshzero.service (stock meshtasticd): it fights the companion for the radio."
-  systemctl disable --now meshzero.service || true
-fi
 
 mkdir -p "$(dirname "$ENV")"
 if [ -f "$ENV" ] && ! cmp -s "$TMPENV" "$ENV"; then
@@ -145,8 +148,11 @@ install -m 644 "$TMPDROP" "$DROPIN"
 rm -f /etc/systemd/system/raspberrypimc-companion.service.d/cap-power.conf
 write_stamp   # before starting: a radio that won't come up isn't retried at every boot
 
+WAS_RUNNING=0
+systemctl is-active --quiet raspberrypimc-companion.service && WAS_RUNNING=1
 systemctl daemon-reload
-systemctl enable raspberrypimc-companion.service >/dev/null 2>&1
+# Older versions of this setup started it at boot, holding the Cap for good.
+systemctl disable raspberrypimc-companion.service >/dev/null 2>&1 || true
 systemctl restart raspberrypimc-companion.service
 echo "Starting the companion..."
 i=0
@@ -157,6 +163,7 @@ done
 DIAG=$(journalctl -u raspberrypimc-companion --since "-1min" --no-pager -o cat 2>/dev/null | grep 'radio-diag' | tail -n 1)
 if ! systemctl is-active --quiet raspberrypimc-companion.service || ! ss -tln 2>/dev/null | grep -q ':5000 '; then
   echo "The companion didn't come up. Check: journalctl -u raspberrypimc-companion" >&2
+  [ "$WAS_RUNNING" = 1 ] || "$(dirname "$(readlink -f "$0")")/wadamesh-radio" down || true
   exit 1
 fi
 case "$DIAG" in
@@ -164,5 +171,8 @@ case "$DIAG" in
   "") echo "The companion is listening on port 5000 (no radio report yet)." ;;
   *) echo "The companion is up, but the radio reported errors:" >&2; echo "  $DIAG" >&2 ;;
 esac
+# Leave the radio as it was: free for other apps unless the companion was already running
+# or a WADAMESH is open.
+[ "$WAS_RUNNING" = 1 ] || "$(dirname "$(readlink -f "$0")")/wadamesh-radio" down || true
 # --auto runs from the installers and the service's own start, which restart WADAMESH themselves.
 [ "$AUTO" = 1 ] || systemctl try-restart 'wadamesh-zero.service' 'wadamesh-zero@*.service' 2>/dev/null || true

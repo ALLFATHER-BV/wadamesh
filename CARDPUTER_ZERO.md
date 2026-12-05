@@ -164,10 +164,18 @@ so instead. Run `wadamesh-zero-setup-radio` (no option) to set it up by hand at 
 `wadamesh-zero-setup-radio` writes
 `/etc/raspberrypimc/companion.env` with the Cap's pins (an existing one is kept as
 `companion.env.bak.*`), adds a drop-in that powers the Cap before the companion starts,
-disables `meshzero.service` if it's there, starts the companion and checks the radio. Run
+starts the companion to check the radio, and stops it again if WADAMESH isn't open. Run
 it again any time; it's safe. Frequency, bandwidth and the rest are set in WADAMESH
 (Settings > Radio) and saved by the companion. The env file deliberately leaves them out,
 because values there would override the saved ones at every start.
+
+**The radio is shared with other apps.** The companion holds the Cap while it runs, so it
+isn't started at boot: every WADAMESH (the launcher icon, boot mode, the HDMI desktop app)
+starts it when it opens and stops it when the last one closes, leaving the Cap free for
+other apps such as camillia-mt. `wadamesh-radio up | down | status` does the same by
+hand. A polkit rule (`50-wadamesh-radio.rules`) lets users in the `spi` group start and
+stop the companion without a password; the tarball installer adds you to that group.
+While WADAMESH is closed, no mesh messages are received.
 
 > **Cap power and pins, the short version.** The Cap's SX1262 uses SPI0 CE1 for chip select,
 > RESET on GPIO26, BUSY on GPIO22, IRQ on GPIO23 and DIO2 for the RF switch, with no
@@ -175,8 +183,10 @@ because values there would override the saved ones at every start.
 > EXT rail on (`/sys/class/leds/ext_5v_out/brightness`). The Cap's TCXO runs at 3.0 V;
 > MeshCoreRPI builds without the `RPI_TCXO_MV` setting use 1.8 V and the radio stays
 > deaf (the setup script warns about this).
-> If the preinstalled `meshzero.service` (its own meshtasticd) is running, disable it: it
-> grabs GPIO 22/23/26 and the radio then receives but never transmits.
+> The preinstalled `meshzero.service` (its own meshtasticd) grabs GPIO 22/23/26 too, and
+> the radio then receives but never transmits. It stops while the companion runs and, if
+> it's enabled, starts again when WADAMESH closes. Older WADAMESH versions disabled it; to
+> have it back: `sudo systemctl enable meshzero`.
 
 ## Install
 
@@ -590,6 +600,8 @@ The `.deb` is the same: launcher mode, and boot mode is
 | `/usr/local/bin/wadamesh-desktop`, `wadamesh-hdmi` | HDMI desktop mode and its launcher |
 | `/usr/local/bin/wadamesh-cli` | the command line client |
 | `/usr/local/bin/wadamesh-zero-setup-radio` | sets up MeshCoreRPI's companion for the Cap |
+| `/usr/local/bin/wadamesh-radio` | starts the companion when a WADAMESH opens and stops it when the last one closes |
+| `/etc/polkit-1/rules.d/50-wadamesh-radio.rules` (`.deb`: `/usr/share/polkit-1/rules.d/`) | lets the `spi` group start and stop the companion without a password |
 | `/etc/raspberrypimc/companion.env`, `/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.conf` | the companion's Cap settings and power-up, written by `wadamesh-zero-setup-radio` |
 | `/var/lib/wadamesh-zero-setup-radio/stamp` | what that setup wrote and for which companion build, so `--auto` knows when to redo it |
 | `/etc/systemd/system/wadamesh-zero.service` (`.deb`: `/usr/lib/systemd/system/wadamesh-zero@.service`) | boot mode |
@@ -620,7 +632,9 @@ Command-line options of `wadamesh-zero`: `--tcp HOST:PORT` (default in the servi
 |---|---|
 | Black screen, but the log shows the UI running | The backlight was left at 0 by another program; WADAMESH sets it to the system's brightness at start. Check `cat /sys/class/backlight/*/brightness` |
 | Screen flickers between WADAMESH and the launcher | Something else draws on `/dev/fb0`. The service pauses `M5CardputerZero`; check `sudo fuser -v /dev/fb0` |
-| Radio receives but never transmits | `meshzero.service` (stock meshtasticd) is fighting MeshCoreRPI for the GPIOs: `sudo systemctl disable --now meshzero` |
+| Radio receives but never transmits | Something else holds the Cap's GPIOs, such as `meshzero.service` (stock meshtasticd) or another radio app. Close it, or `sudo systemctl disable --now meshzero` |
+| Another app can't use the Cap | MeshCoreRPI's companion still has it. `wadamesh-radio status`; close WADAMESH, or `wadamesh-radio down` if it's closed. An older setup started the companion at boot: `wadamesh-zero-setup-radio` turns that off |
+| "couldn't start raspberrypimc-companion" | Your user isn't in the `spi` group, or the polkit rule is missing: `sudo usermod -aG spi $USER` and log in again |
 | "companion not answering" in the boot log | MeshCoreRPI isn't up yet, or not on port 5000. `systemctl status raspberrypimc-companion`; `wadamesh-zero-setup-radio` sets it up and checks it |
 | Radio neither receives nor transmits | The TCXO voltage: the Cap needs 3.0 V (`"tcxo_voltage":6` in `journalctl -u raspberrypimc-companion \| grep radio-diag`). Run `wadamesh-zero-setup-radio`; it warns if your MeshCoreRPI build can't set it |
 | No sound | `journalctl -u wadamesh-zero \| grep audio` should name a PipeWire sink or the ES8389 card. Check Settings > Sound is on, and the system volume (launcher Settings, or `wpctl status`) isn't 0 or muted |

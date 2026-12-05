@@ -103,9 +103,11 @@ run_app() {   # one copy at a time, whoever starts it
   [ -d /run/wadamesh-zero ] && touch /run/wadamesh-zero/pause 2>/dev/null && paused=1
   pkill -u "$(id -u)" -f "^$BIN/wadamesh-zero( |\$)"
   sleep 1
+  "$BIN/wadamesh-radio" up   # the companion runs only while a WADAMESH is open
   WADA_DATA_DIR=/var/lib/wadamesh-zero WADA_FULLSCREEN="${WADA_FULLSCREEN:-0}" \
     "$BIN/wadamesh-desktop" --tcp 127.0.0.1:5000 >"$LOG" 2>&1
   [ "$paused" = 1 ] && rm -f /run/wadamesh-zero/pause
+  "$BIN/wadamesh-radio" down
   exec 9>&-
 }
 

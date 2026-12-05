@@ -11,7 +11,11 @@ for a in "$@"; do
   case "$a" in --boot) MODE=boot ;; --launcher) MODE=launcher ;; --hdmi-autostart) AUTO=1 ;; esac
 done
 DATA=/var/lib/wadamesh-zero
-for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch wadamesh-zero-setup-radio; do [ ! -f "$f" ] || sudo install -m 755 "$f" /usr/local/bin/ || true; done
+for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch wadamesh-zero-setup-radio wadamesh-radio; do [ ! -f "$f" ] || sudo install -m 755 "$f" /usr/local/bin/ || true; done
+# WADAMESH starts the radio's companion when it opens and stops it when it closes; this lets
+# the spi group do that without a password (and nothing else).
+sudo install -D -m 644 50-wadamesh-radio.rules /etc/polkit-1/rules.d/50-wadamesh-radio.rules
+id -nG | grep -qw spi || { sudo usermod -aG spi "$USER"; echo "Added $USER to the spi group (log in again for it to count)."; }
 # The service runs as the user who installs it (the image's default is pi).
 SVC=$(mktemp); sed "s/^User=pi$/User=$USER/" wadamesh-zero.service > "$SVC"
 sudo install -m 644 "$SVC" /etc/systemd/system/wadamesh-zero.service; rm -f "$SVC"
