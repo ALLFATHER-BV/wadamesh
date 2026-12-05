@@ -68,7 +68,7 @@ Architecture: arm64
 Maintainer: ALLFATHER-BV <hey@allfather.io>
 Installed-Size: $SIZE
 Depends: libc6, libstdc++6, libsdl2-2.0-0, python3
-Recommends: raspberrypimc-native-companion, i2c-tools, polkitd
+Recommends: raspberrypimc-native-companion, i2c-tools, polkitd, gpiod
 Section: hamradio
 Priority: optional
 Homepage: https://github.com/ALLFATHER-BV/wadamesh

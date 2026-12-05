@@ -18,7 +18,7 @@ DROPIN=/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.
 PROGRAM=/usr/lib/raspberrypimc/companion/program
 STAMP=/var/lib/wadamesh-zero-setup-radio/stamp
 # Bump when the files below or the setup steps change, so --auto applies them everywhere.
-SETUP_VERSION=2
+SETUP_VERSION=3
 
 AUTO=0
 case "${1:-}" in
@@ -68,12 +68,19 @@ cat > "$TMPDROP" <<'EOF'
 # (ext_usb_gpio_fun low), then PI4IOE5V6408 (I2C1 0x43) P0 high: output, not high-Z.
 # meshzero.service (stock meshtasticd) wants the same radio: it stops while the companion
 # runs, and wadamesh-radio starts it again afterwards if it's enabled.
+# The companion exports its pins through /sys/class/gpio and never unexports them, which
+# keeps other apps (camillia-mt) off the radio after it stops: wadamesh-radio frees them
+# when it stops, and keeps it from starting while another app holds them.
 [Unit]
 Conflicts=meshzero.service
 [Service]
+ExecCondition=/bin/sh -c '[ ! -x @RADIO@ ] || @RADIO@ pins-free'
+ExecStopPost=-/bin/sh -c '[ ! -x @RADIO@ ] || @RADIO@ release-pins'
 ExecStartPre=/bin/sh -c 'echo 1 > /sys/class/leds/ext_5v_out/brightness; echo 0 > /sys/class/leds/ext_usb_gpio_fun/brightness; sleep 0.3'
 ExecStartPre=/bin/sh -c 'o=$(i2cget -y 1 0x43 0x05) && i2cset -y 1 0x43 0x05 $((o | 1)) && d=$(i2cget -y 1 0x43 0x03) && i2cset -y 1 0x43 0x03 $((d | 1)) && z=$(i2cget -y 1 0x43 0x07) && i2cset -y 1 0x43 0x07 $((z & 0xFE))'
 EOF
+RADIO="$(dirname "$(readlink -f "$0")")/wadamesh-radio"
+sed -i "s#@RADIO@#$RADIO#g" "$TMPDROP"
 
 sum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 has_i2c() { command -v i2cset >/dev/null 2>&1 && echo yes || echo no; }
@@ -153,6 +160,11 @@ systemctl is-active --quiet raspberrypimc-companion.service && WAS_RUNNING=1
 systemctl daemon-reload
 # Older versions of this setup started it at boot, holding the Cap for good.
 systemctl disable raspberrypimc-companion.service >/dev/null 2>&1 || true
+if [ "$WAS_RUNNING" = 0 ] && ! "$RADIO" pins-free; then
+  # don't reset the radio under another app; WADAMESH starts the companion when it opens
+  echo "Set up; the radio check is skipped while that app runs." >&2
+  exit 0
+fi
 systemctl restart raspberrypimc-companion.service
 echo "Starting the companion..."
 i=0
@@ -163,7 +175,7 @@ done
 DIAG=$(journalctl -u raspberrypimc-companion --since "-1min" --no-pager -o cat 2>/dev/null | grep 'radio-diag' | tail -n 1)
 if ! systemctl is-active --quiet raspberrypimc-companion.service || ! ss -tln 2>/dev/null | grep -q ':5000 '; then
   echo "The companion didn't come up. Check: journalctl -u raspberrypimc-companion" >&2
-  [ "$WAS_RUNNING" = 1 ] || "$(dirname "$(readlink -f "$0")")/wadamesh-radio" down || true
+  [ "$WAS_RUNNING" = 1 ] || "$RADIO" down || true
   exit 1
 fi
 case "$DIAG" in
@@ -173,6 +185,6 @@ case "$DIAG" in
 esac
 # Leave the radio as it was: free for other apps unless the companion was already running
 # or a WADAMESH is open.
-[ "$WAS_RUNNING" = 1 ] || "$(dirname "$(readlink -f "$0")")/wadamesh-radio" down || true
+[ "$WAS_RUNNING" = 1 ] || "$RADIO" down || true
 # --auto runs from the installers and the service's own start, which restart WADAMESH themselves.
 [ "$AUTO" = 1 ] || systemctl try-restart 'wadamesh-zero.service' 'wadamesh-zero@*.service' 2>/dev/null || true
