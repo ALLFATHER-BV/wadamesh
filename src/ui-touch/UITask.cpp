@@ -230,6 +230,9 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
   #if defined(HAS_TDISPLAY_P4_KEYBOARD)
     #include <P4Keyboard.h>   // clip-on keyboard expansion (variants/tdisplay_p4)
   #endif
+  #if defined(HAS_TDISPLAY_P4)
+    #include <P4Imu.h>        // accelerometer for auto-rotate (#968)
+  #endif
   #include "BleKeyboard.h"   // external Bluetooth keyboard (self-gated on CAP_BLE_KEYBOARD)
   #if CAP_BLE_KEYBOARD
     #include "../helpers/esp32/MultiTransportCompanionInterface.h"
@@ -4039,6 +4042,12 @@ static uint8_t   s_ui_rotation       = 0;
 // so it is s_ui_rotation itself; the CrowPanel P4 10.1 is landscape-native, so its UI
 // landscape (ROT_270) is the panel's own 0 and the rest follow a quarter turn on (#701).
 static uint8_t   s_lvgl_base_rot     = 0;
+#endif
+#if defined(HAS_TDISPLAY_P4)
+// Accelerometer auto-rotate mode (#968): 0 off, 1 flip only (live half turns
+// within the current aspect), 2 full (also offers a restart across aspects).
+// -1 until first read from touchPrefsGetAutoRotate().
+static int8_t    s_auto_rot_mode     = -1;
 #endif
 
 // The rotation the keyboard should use when shown: if the UI has a base orientation
@@ -20628,10 +20637,31 @@ static void uiRotationPickCb(lv_event_t* e) {
   }
 #endif
   setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
+#if defined(HAS_TDISPLAY_P4) && defined(ESP32)
+  // Choosing an orientation by hand means the user wants that one: auto-rotate
+  // would otherwise turn it straight back (#968).
+  if (touchPrefsGetAutoRotate() != 0) {
+    touchPrefsSetAutoRotate(0);
+    s_auto_rot_mode = 0;
+    rebootWithNotice(TR("Auto-rotate off. Restarting to apply it"));
+    return;
+  }
+#endif
   // Same as the theme and language switches: reboot on a timer so the notice is
   // actually painted first, rather than going dark under the user's finger.
   rebootWithNotice(TR("Rotating\xe2\x80\xa6 restarting to apply it"));
 }
+
+#if defined(HAS_TDISPLAY_P4) && defined(ESP32)
+static void autoRotatePickCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int i = setChoiceIndex(e);
+  if (i < 0 || i > 2) return;
+  touchPrefsSetAutoRotate((uint8_t)i);
+  s_auto_rot_mode = (int8_t)i;
+  setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
+}
+#endif
 #endif  // CAP_ROTATABLE
 
 // ---- Manual clock offset (Device modal): nudge local time +/- whole hours ----
@@ -21253,6 +21283,14 @@ static void buildDisplayPage() {
       const char* orient[] = { TR("Portrait"), TR("Portrait 180"), TR("Landscape"), TR("Landscape 180") };
       setChoiceRow(c, "Orientation", "Applies after a restart.", orient, 4, uiRotationPicked(), uiRotationPickCb);
     }
+#if defined(HAS_TDISPLAY_P4) && defined(ESP32)
+    if (p4ImuPresent()) {
+      const char* modes[] = { TR("Off"), TR("Flip only"), TR("Full") };
+      setChoiceRow(c, "Auto-rotate", "Turns the screen to match how you hold it. Flip only turns it upside "
+                   "down without a restart; Full also offers to restart between portrait and landscape.",
+                   modes, 3, touchPrefsGetAutoRotate(), autoRotatePickCb);
+    }
+#endif
 #endif
 #if !defined(HAS_THINKNODE_M9)
     {
@@ -61278,6 +61316,289 @@ static void bleKbdUiTick() {
 }
 #endif  // CAP_EXT_KEYBOARD
 
+#if defined(HAS_TDISPLAY_P4) && defined(ESP32)
+// ---- Accelerometer auto-rotate (#968) ----
+// Polled at 5 Hz from the UI loop (no task: it only reads 6 bytes, and the
+// results drive LVGL directly). A half turn within the current aspect (portrait
+// <-> portrait 180, landscape <-> landscape 180) keeps the logical resolution,
+// so it is applied live: LVGL's software rotation, the touch map and the swipe
+// axes all follow s_lvgl_base_rot. Portrait <-> landscape needs the UI built at
+// the other resolution, so in "Full" mode it offers the Settings switch's
+// restart behind a short cancellable countdown. Live flips are not saved (no
+// flash wear for turning the device over); the saved orientation stays the base.
+//
+// Sensor -> panel axes. The mounting is not documented; these assume the part's
+// +X runs to the panel's right and +Y to its top in native portrait. Correct
+// them here after measuring on a unit (P4_IMU_DEBUG=1 logs the raw vector).
+#ifndef P4_IMU_SWAP_XY
+#define P4_IMU_SWAP_XY 0
+#endif
+#ifndef P4_IMU_FLIP_X
+#define P4_IMU_FLIP_X 0
+#endif
+#ifndef P4_IMU_FLIP_Y
+#define P4_IMU_FLIP_Y 0
+#endif
+#ifndef P4_IMU_DEBUG
+#define P4_IMU_DEBUG 0
+#endif
+
+static constexpr uint32_t kArPollMs        = 200;
+static constexpr uint32_t kArStartMs       = 5000;   // after boot, out of the bring-up rush
+static constexpr float    kArMotionG       = 0.25f;  // | |a| - 1 g | above this: moving, skip
+static constexpr float    kArFlatG         = 0.75f;  // |out-of-screen| above this: lying flat
+static constexpr float    kArAlpha         = 0.3f;   // low-pass
+static constexpr float    kArKeepDeg       = 60.0f;  // stay until this far from the current centre
+static constexpr float    kArAcceptDeg     = 30.0f;  // take a new one only this close to its centre
+static constexpr uint32_t kArFlipHoldMs    = 600;
+static constexpr uint32_t kArAspectHoldMs  = 1500;
+static constexpr uint32_t kArTouchQuietMs  = 1000;
+static constexpr uint32_t kArSnoozeHomeMs  = 2000;
+static constexpr int      kArPromptSecs    = 5;
+
+static lv_timer_t* s_ar_timer   = nullptr;
+static lv_obj_t*   s_ar_modal   = nullptr;   // the countdown dialog this owns
+static int         s_ar_left    = 0;
+static uint8_t     s_ar_target  = 0;
+static bool        s_ar_snoozed = false;     // aspect prompt cancelled: wait for the device to go back
+
+static uint8_t arMode() {
+  if (s_auto_rot_mode < 0) s_auto_rot_mode = (int8_t)touchPrefsGetAutoRotate();
+  return (uint8_t)s_auto_rot_mode;
+}
+
+static inline bool arLandscape(uint8_t rot) { return rot == LV_DISP_ROT_90 || rot == LV_DISP_ROT_270; }
+
+static void arToPanel(float sx, float sy, float sz, float* right, float* up, float* out) {
+#if P4_IMU_SWAP_XY
+  float r = sy, u = sx;
+#else
+  float r = sx, u = sy;
+#endif
+#if P4_IMU_FLIP_X
+  r = -r;
+#endif
+#if P4_IMU_FLIP_Y
+  u = -u;
+#endif
+  *right = r; *up = u; *out = sz;
+}
+
+// Which way is up, in degrees clockwise from panel-native portrait: 0 = upright
+// portrait, 90 = the panel's right edge on top, and so on. An accelerometer at
+// rest reads +1 g pointing UP, so the angle comes straight off (right, up).
+static float arTheta(float right, float up) {
+  float t = atan2f(right, up) * (180.0f / (float)M_PI);
+  return t < 0 ? t + 360.0f : t;
+}
+static float arAngDist(float a, float b) {
+  float d = fmodf(a - b + 540.0f, 360.0f) - 180.0f;
+  return d < 0 ? -d : d;
+}
+// The LVGL rotation that shows the UI upright when `up` is at sector*90 degrees.
+// ROT_90 puts the UI's top at the panel's left edge (lvglTouchRead's mapping),
+// so the panel's left edge pointing up (270 degrees) reads ROT_90.
+static uint8_t arRotForSector(int sector) {
+  static const uint8_t k[4] = { LV_DISP_ROT_NONE, LV_DISP_ROT_270, LV_DISP_ROT_180, LV_DISP_ROT_90 };
+  return k[sector & 3];
+}
+static float arCentreFor(uint8_t rot) {
+  switch (rot) {
+    case LV_DISP_ROT_270: return 90.0f;
+    case LV_DISP_ROT_180: return 180.0f;
+    case LV_DISP_ROT_90:  return 270.0f;
+    default:              return 0.0f;
+  }
+}
+
+static bool arTouchDown() {
+  for (lv_indev_t* i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i)) {
+    if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER && i->proc.state == LV_INDEV_STATE_PRESSED) return true;
+  }
+  return false;
+}
+
+// A half turn within the aspect: same logical resolution, so nothing is rebuilt.
+static void p4ApplyUiRotationLive(uint8_t rot) {
+  lv_disp_t* disp = lv_disp_get_default();
+  if (!disp) return;
+  for (lv_indev_t* i = lv_indev_get_next(nullptr); i; i = lv_indev_get_next(i)) {
+    if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) lv_indev_wait_release(i);
+  }
+  s_ui_rotation   = rot;
+  s_lvgl_base_rot = rot;   // lvglTouchRead maps by this, live
+  lv_disp_set_rotation(disp, static_cast<lv_disp_rot_t>(rot));
+  heltecV4CapTouchSetRotation(rot);
+  heltecV4CapTouchSetPointRotation(rot);
+  lv_obj_scroll_to(lv_scr_act(), 0, 0, LV_ANIM_OFF);
+  lv_obj_invalidate(lv_scr_act());
+  lv_obj_invalidate(lv_layer_top());
+  lv_obj_invalidate(lv_layer_sys());
+  printf("[AUTOROT] live turn to %u\n", (unsigned)rot);
+}
+
+static void arPromptStop() {
+  if (s_ar_timer) { lv_timer_del(s_ar_timer); s_ar_timer = nullptr; }
+  s_ar_modal = nullptr;
+}
+
+static void arPromptCancelOwn() {   // the device went back: take our dialog down, no snooze
+  if (s_ar_modal && s_confirm_modal == s_ar_modal) confirmDismiss();
+  arPromptStop();
+}
+
+static void arRotateNow() {
+  arPromptStop();
+  touchPrefsSetUiRotation(s_ar_target);
+  rebootWithNotice(TR("Rotating\xe2\x80\xa6 restarting to apply it"));
+}
+
+static void arPromptFormat(char* m, size_t n) {
+  snprintf(m, n, arLandscape(s_ar_target) ? TR("Turned to landscape.\nRestarting in %d s.")
+                                          : TR("Turned to portrait.\nRestarting in %d s."), s_ar_left);
+}
+
+static void arPromptTick(lv_timer_t*) {
+  // Cancel, the close badge or another dialog replaced ours: snooze until the
+  // device is back in its current aspect, so the question is not asked again
+  // on every poll while it is held the other way.
+  if (!s_ar_modal || s_confirm_modal != s_ar_modal) { arPromptStop(); s_ar_snoozed = true; return; }
+  if (--s_ar_left <= 0) {
+    confirmDismiss();
+    arRotateNow();
+    return;
+  }
+  char m[96];
+  arPromptFormat(m, sizeof m);
+  confirmSetMessage(m);
+}
+
+static void arPromptOffer(uint8_t target) {
+  s_ar_target = target;
+  s_ar_left   = kArPromptSecs;
+  char m[96];
+  arPromptFormat(m, sizeof m);
+  showConfirm(m, TR("Restart Now"), arRotateNow, false, true);
+  s_ar_modal = s_confirm_modal;
+  s_ar_timer = lv_timer_create(arPromptTick, 1000, nullptr);
+  if (!s_ar_timer) { confirmDismiss(); s_ar_modal = nullptr; }
+}
+
+static void p4AutoRotateTick(uint32_t now) {
+  static uint32_t s_next = 0;
+  static bool     s_have = false;
+  static float    s_r = 0, s_u = 0, s_o = 0;    // low-passed, panel frame
+  static uint8_t  s_fresh = 0;                  // samples since (re)start
+  static int      s_cand = -1;                  // candidate rotation, -1 none
+  static uint32_t s_cand_since = 0;
+  static uint32_t s_touch_at = 0;
+  static uint32_t s_home_since = 0;
+
+  if (now < kArStartMs || (int32_t)(now - s_next) < 0) return;
+  s_next = now + kArPollMs;
+  if (!p4ImuBegin()) return;   // probes once; no IMU = no-op from here on
+
+  if (s_ar_modal && s_confirm_modal != s_ar_modal) { arPromptStop(); s_ar_snoozed = true; }
+
+  const uint8_t mode = arMode();
+  bool suspend = mode == 0 || !g_lv.task || g_lv.task->isScreenOff() || g_lv.task->isManualLock() ||
+                 s_remote_mode ||
+                 // The chat keyboard owns rotation while it is up (its ROT key).
+                 (g_lv.keyboard && !lv_obj_has_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN));
+#if defined(HAS_TDISPLAY_P4_KEYBOARD)
+  // An attached keyboard decides the orientation (and has its own prompt).
+  suspend = suspend || p4KeyboardPresent() || s_p4kb_rot_timer != nullptr;
+#endif
+  if (suspend) {
+    if (s_ar_modal) arPromptCancelOwn();
+    p4ImuSleep(true);
+    s_have = false; s_fresh = 0; s_cand = -1; s_home_since = 0;
+    return;
+  }
+  if (arTouchDown()) s_touch_at = now;
+
+  float sx, sy, sz;
+  if (!p4ImuReadAccelG(&sx, &sy, &sz)) return;
+  float r, u, o;
+  arToPanel(sx, sy, sz, &r, &u, &o);
+#if P4_IMU_DEBUG
+  {
+    static uint32_t s_dbg = 0;
+    if (now - s_dbg >= 1000) {
+      s_dbg = now;
+      printf("[P4IMU] raw x=%+.2f y=%+.2f z=%+.2f  panel r=%+.2f u=%+.2f o=%+.2f\n",
+             (double)sx, (double)sy, (double)sz, (double)r, (double)u, (double)o);
+    }
+  }
+#endif
+  const float mag = sqrtf(r * r + u * u + o * o);
+  if (fabsf(mag - 1.0f) > kArMotionG) { s_cand = -1; return; }   // moving or shaken
+  if (!s_have) { s_r = r; s_u = u; s_o = o; s_have = true; }
+  else { s_r += kArAlpha * (r - s_r); s_u += kArAlpha * (u - s_u); s_o += kArAlpha * (o - s_o); }
+  if (s_fresh < 3) { ++s_fresh; return; }   // no stale pre-sleep pose
+  if (fabsf(s_o) > kArFlatG) { s_cand = -1; return; }   // face up / face down: hold
+
+  const float theta = arTheta(s_r, s_u);
+  const int sector = (int)lroundf(theta / 90.0f) & 3;
+  const float off = arAngDist(theta, sector * 90.0f);
+  const uint8_t near_rot = arRotForSector(sector);
+  const uint8_t cur = s_ui_rotation;
+  const bool same_aspect = arLandscape(near_rot) == arLandscape(cur);
+
+  // Snooze ends once the device has been back in the current aspect a while.
+  if (same_aspect && off <= kArAcceptDeg) {
+    if (s_ar_modal) arPromptCancelOwn();
+    if (!s_home_since) s_home_since = now;
+    else if (s_ar_snoozed && now - s_home_since >= kArSnoozeHomeMs) s_ar_snoozed = false;
+  } else {
+    s_home_since = 0;
+  }
+
+  if (arAngDist(theta, arCentreFor(cur)) <= kArKeepDeg || off > kArAcceptDeg || near_rot == cur) {
+    s_cand = -1;
+    return;
+  }
+  if (s_cand != (int)near_rot) { s_cand = near_rot; s_cand_since = now; return; }
+  if (now - s_cand_since < (same_aspect ? kArFlipHoldMs : kArAspectHoldMs)) return;
+  if (now - s_touch_at < kArTouchQuietMs) return;   // never under a finger
+
+  if (same_aspect) {
+    p4ApplyUiRotationLive(near_rot);
+    s_cand = -1;
+    return;
+  }
+  if (mode < 2 || s_ar_snoozed || s_ar_modal || s_confirm_modal) return;
+  arPromptOffer(near_rot);
+}
+
+// At boot with auto-rotate on, the saved orientation's other half turn is used
+// when the device is already held that way, so it does not come up upside down
+// and then flip. Called before the screens are built.
+static uint8_t p4AutoRotateBootPick(uint8_t saved) {
+  if (touchPrefsGetAutoRotate() == 0 || !p4ImuBegin()) return saved;
+  float ar = 0, au = 0, ao = 0;
+  int n = 0;
+  for (int i = 0; i < 10 && n < 3; ++i) {
+    delay(25);
+    float sx, sy, sz, r, u, o;
+    if (!p4ImuReadAccelG(&sx, &sy, &sz)) continue;
+    arToPanel(sx, sy, sz, &r, &u, &o);
+    const float mag = sqrtf(r * r + u * u + o * o);
+    if (fabsf(mag - 1.0f) > kArMotionG) continue;
+    ar += r; au += u; ao += o; ++n;
+  }
+  p4ImuSleep(true);
+  if (n < 3) return saved;
+  ar /= n; au /= n; ao /= n;
+  if (fabsf(ao) > kArFlatG) return saved;
+  const float theta = arTheta(ar, au);
+  const int sector = (int)lroundf(theta / 90.0f) & 3;
+  if (arAngDist(theta, sector * 90.0f) > kArAcceptDeg) return saved;
+  const uint8_t rot = arRotForSector(sector);
+  return rot == (uint8_t)(saved ^ 2) ? rot : saved;
+}
+#endif  // HAS_TDISPLAY_P4 && ESP32
+
 #if defined(ATTAKY_MESH_SERIES)
 // ---- Attaky front D-pad -> focus navigation ---------------------------------
 // The five nav buttons on the @0x59 expander (P00 down, P01 left, P02 select,
@@ -84984,6 +85305,9 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
     if (s_remote_mode) s_ui_rotation = s_remote_landscape ? LV_DISP_ROT_270 : LV_DISP_ROT_NONE;
 #endif
 #endif
+#if defined(HAS_TDISPLAY_P4) && defined(ESP32)
+    if (!s_remote_mode) s_ui_rotation = p4AutoRotateBootPick(s_ui_rotation);
+#endif
 #if defined(HAS_CROWPANEL_P4_101)
     // UI landscape (ROT_270) is the panel's own 0, so no software turn for the default.
     // Remote mode keeps the panel unturned, as it always ran (#701).
@@ -91296,6 +91620,9 @@ void UITask::loop() {
 #endif
 #if CAP_EXT_KEYBOARD
   bleKbdUiTick();   // external Bluetooth/CardKB/P4 clip-on keyboards: update presence and route keys
+#endif
+#if defined(HAS_TDISPLAY_P4) && defined(ESP32)
+  p4AutoRotateTick(now);
 #endif
 #if defined(ATTAKY_MESH_SERIES)
   // POWER_BTN (AW9523 @0x59 P07) toggles the panel. Polled before the screen-off
