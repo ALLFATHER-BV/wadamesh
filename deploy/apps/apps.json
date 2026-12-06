@@ -459,5 +459,14 @@
       "icon": "gps",
       "seed": false
     }
+    {
+      "id": "weather",
+      "name": "Weather",
+      "ver": "1.0",
+      "released": "2026-12-06",
+      "desc": "Hourly, tomorrow and 7-day forecast for your GPS position, with a Home widget.",
+      "icon": "gps",
+      "seed": false
+    }
   ]
 }
