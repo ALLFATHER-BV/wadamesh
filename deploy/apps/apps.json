@@ -450,6 +450,16 @@
       "desc": "Share of time the channel is busy with something that is not the mesh, minute by minute over the last hour.",
       "icon": "signal",
       "seed": false
+    },
+    {
+      "id": "flooders",
+      "name": "Flooders",
+      "ver": "1.0",
+      "released": "2026-12-06",
+      "radio": "own",
+      "desc": "Which nodes send the most: packets, airtime and share per origin, with a mark on those over a rate you set.",
+      "icon": "list",
+      "seed": false
     }
   ]
 }
