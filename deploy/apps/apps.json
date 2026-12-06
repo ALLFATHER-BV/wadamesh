@@ -458,7 +458,7 @@
       "desc": "GPS satellites: signal bars, sky plot, fix details and raw NMEA lines.",
       "icon": "gps",
       "seed": false
-    }
+    },
     {
       "id": "weather",
       "name": "Weather",
