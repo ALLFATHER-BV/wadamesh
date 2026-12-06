@@ -2690,6 +2690,14 @@ void touchPrefsSetFaceDownQuiet(bool on) { if (!s_begun) touchPrefsBegin(); pref
 bool touchPrefsGetPickupWake()         { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("pick_wake", 0) != 0; }
 void touchPrefsSetPickupWake(bool on)  { if (!s_begun) touchPrefsBegin(); prefsPutUChar("pick_wake", on ? 1 : 0); }
 #endif
+#if defined(HAS_TDISPLAY_P4)
+uint8_t touchPrefsGetAutoRotate() {
+  if (!s_begun) touchPrefsBegin();
+  const uint8_t v = s_prefs.getUChar("auto_rot", 0);
+  return v <= 2 ? v : 0;
+}
+void touchPrefsSetAutoRotate(uint8_t mode) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("auto_rot", mode <= 2 ? mode : 0); }
+#endif
 bool touchPrefsGetGlanceEnabled()   { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("glance_en", 1) != 0; }
 void touchPrefsSetGlanceEnabled(bool on)    { if (!s_begun) touchPrefsBegin(); prefsPutUChar("glance_en", on ? 1 : 0); }
 bool touchPrefsGetFixedNavigation() {
@@ -3250,6 +3258,9 @@ static int backupKeys(BkKey* out, int cap) {
 #endif
 #if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_M9_IMU)
     "low_batt", "face_down", "pick_wake",                // low-battery warning and IMU motion quiet/wake modes
+#endif
+#if defined(HAS_TDISPLAY_P4)
+    "auto_rot",                                          // accelerometer auto-rotate mode
 #endif
     "nav_fixed", "chat_icons", "col_more", "col_style", "col_rb", "bg_kind", "gps_save", "gps_every",
     "glass", "bg_dim", "lock_dim", "sig_mv",   // NOT "ant_ext": a restore must never point a unit at an empty antenna socket
