@@ -440,6 +440,16 @@
       "desc": "GPS satellites: signal bars, sky plot, fix details and raw NMEA lines. Turn the GPS saver and Battery saver off.",
       "icon": "gps",
       "seed": false
+    },
+    {
+      "id": "interfere",
+      "name": "Interfere",
+      "ver": "1.0",
+      "released": "2026-12-06",
+      "radio": "own",
+      "desc": "Share of time the channel is busy with something that is not the mesh, minute by minute over the last hour.",
+      "icon": "signal",
+      "seed": false
     }
   ]
 }
