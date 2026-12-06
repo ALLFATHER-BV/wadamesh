@@ -1,5 +1,7 @@
 -- Weather for Wadamesh. Open-Meteo forecast for GPS (or custom) coordinates.
 -- Screens: Home (drawn icon), Today (hourly), Tomorrow, Week.
+-- Weather data by Open-Meteo.com (CC BY 4.0). Coordinates are sent rounded to 2 decimals (~1 km).
+-- On boards without HTTPS the request goes over plain http:// (unencrypted).
 local app = {}
 local colors = wada.ui.colors
 local clear = wada.ui.clear or function() end
@@ -8,7 +10,8 @@ local W, H = 320, 240
 local TOP = 78                       -- where the content area starts
 local tab, unit = 1, "F"            -- 1 Home, 2 Today, 3 Tomorrow, 4 Week
 local wx, busy, waiting, pending = nil, false, false, false
-local lastattempt = 0
+local lastattempt, busy_since, reqid, failcount = 0, 0, 0, 0
+local lastbody = nil
 local lst, status = nil, nil
 local status_text = ""
 local here = ""
@@ -139,6 +142,41 @@ local function draw_icon(cv, kind, x, y, sz)
   end
 end
 
+local function now_vals()
+  local h, c, i = wx.hourly, wx.current, wx.si or 1
+  local t = (c and c.temperature_2m) or h.temperature_2m[i]
+  local code = (c and c.weather_code) or h.weather_code[i]
+  local isd = c and c.is_day
+  if isd == nil then isd = h.is_day and h.is_day[i] end
+  if isd == nil then isd = 1 end
+  return t, code, isd ~= 0
+end
+
+local function has(t, k) return type(t) == "table" and type(t[k]) == "table" end
+
+local function valid(j)
+  if type(j) ~= "table" or type(j.hourly) ~= "table" or type(j.daily) ~= "table" then return false end
+  for _, k in ipairs({"time", "temperature_2m", "precipitation_probability", "weather_code"}) do
+    if not has(j.hourly, k) then return false end
+  end
+  for _, k in ipairs({"time", "weather_code", "temperature_2m_max", "temperature_2m_min",
+                      "precipitation_probability_max"}) do
+    if not has(j.daily, k) then return false end
+  end
+  return #j.hourly.time > 0 and #j.daily.time >= 2
+end
+
+-- first hourly slot that is not already in the past
+local function start_index(j)
+  local ct = j.current and j.current.time
+  if type(ct) ~= "string" then return 1 end
+  local key = ct:sub(1, 13)
+  for i = 1, #j.hourly.time do
+    if j.hourly.time[i]:sub(1, 13) >= key then return i end
+  end
+  return 1
+end
+
 ---------------------------------------------------------------- screens
 local function draw_home(cw, chh)
   local cv = wada.ui.canvas(cw, chh)
@@ -149,16 +187,15 @@ local function draw_home(cw, chh)
     cv:text(8, 30, "Tap Reload or Location.", colors.sub, 14)
     return
   end
-  local h, d = wx.hourly, wx.daily
-  local code = h.weather_code[1]
-  local day = ((h.is_day and h.is_day[1]) or 1) ~= 0
+  local d = wx.daily
+  local tnow, code, day = now_vals()
   local sz = math.max(40, math.min(chh - 8, cw * 2 // 5))
   draw_icon(cv, kind_of(code, day), 6, (chh - sz) // 2, sz)
 
   local x = sz + 16
-  local t24, t16, t14 = wada.ui.text_h(24), wada.ui.text_h(16), wada.ui.text_h(14)
-  local y = math.max(0, (chh - (t24 + t16 + 2 * t14 + 6)) // 2)
-  cv:text(x, y, temp(h.temperature_2m[1]), colors.text, 24)
+  local t24, t16, t14, t12 = wada.ui.text_h(24), wada.ui.text_h(16), wada.ui.text_h(14), wada.ui.text_h(12)
+  local y = math.max(0, (chh - (t24 + t16 + 2 * t14 + t12 + 10)) // 2)
+  cv:text(x, y, temp(tnow), colors.text, 24)
   y = y + t24 + 2
   cv:text(x, y, desc(code), colors.text, 16)
   y = y + t16 + 4
@@ -167,6 +204,8 @@ local function draw_home(cw, chh)
   y = y + t14
   cv:text(x, y, string.format("Rain chance %d%%", d.precipitation_probability_max[1] or 0),
     colors.sub, 14)
+  y = y + t14 + 4
+  cv:text(x, y, "Data: Open-Meteo.com", colors.sub, 12)
 end
 
 local function hour_row(h, i)
@@ -179,10 +218,11 @@ local function fill_list()
   if not wx then lst:add("No forecast yet. Tap Reload."); return end
   local h, d = wx.hourly, wx.daily
   if tab == 2 then
-    local day = h.time[1]:sub(1, 10)
+    local si = wx.si or 1
+    local day = h.time[si]:sub(1, 10)
     local n, dn = day_name(day)
     lst:add(string.format("Today, %s %d (hourly)", n, dn))
-    for i = 1, #h.time do
+    for i = si, #h.time do
       if h.time[i]:sub(1, 10) ~= day then break end
       lst:add(hour_row(h, i))
     end
@@ -207,6 +247,7 @@ local function fill_list()
         d.precipitation_probability_max[i] or 0, desc(d.weather_code[i])))
     end
   end
+  lst:add("Data: Open-Meteo.com (CC BY 4.0)")
 end
 
 ---------------------------------------------------------------- forward decls
@@ -223,7 +264,7 @@ function build()
     wada.ui.button(names[i], 2 + (i - 1) * (bw4 + 1), 2, bw4, 26, function() set_tab(i) end)
   end
   local bw3 = (W - 8) // 3
-  wada.ui.button("Reload", 2, 30, bw3, 26, function() refresh() end)
+  wada.ui.button("Reload", 2, 30, bw3, 26, function() refresh(true) end)
   wada.ui.button("Location", 2 + bw3 + 1, 30, bw3, 26, function() ask_loc() end)
   wada.ui.button(unit == "F" and "Show in C" or "Show in F",
     2 + 2 * (bw3 + 1), 30, bw3, 26, function() toggle_unit() end)
@@ -244,8 +285,10 @@ end
 local function publish()
   if not (wada.widget and wada.widget.set and wx) then return end
   local h, d = wx.hourly, wx.daily
+  local tnow, code = now_vals()
+  local si = wx.si or 1
   local sp = {}
-  for i = 1, math.min(24, #h.time) do
+  for i = si, math.min(si + 23, #h.time) do
     local t = h.temperature_2m[i]
     if t then
       if unit == "F" then t = t * 9 / 5 + 32 end
@@ -254,8 +297,8 @@ local function publish()
   end
   pcall(wada.widget.set, {
     title = "Weather",
-    value = temp(h.temperature_2m[1]),
-    line = string.format("%s  H %s L %s  Rain %d%%", desc(h.weather_code[1]),
+    value = temp(tnow),
+    line = string.format("%s  H %s L %s  Rain %d%%", desc(code),
       temp(d.temperature_2m_max[1]), temp(d.temperature_2m_min[1]),
       d.precipitation_probability_max[1] or 0),
     spark = sp,
@@ -278,9 +321,17 @@ local function locate()
   return nil
 end
 
-function refresh()
-  if busy then pending = true; return end
-  lastattempt = wada.sys.millis()
+function refresh(manual)
+  local t = wada.sys.millis()
+  if busy then
+    if t - busy_since > 60000 then
+      busy = false                              -- old request never answered: give up on it
+    else
+      pending = true
+      return
+    end
+  end
+  lastattempt = t
   local la, lo, src = locate()
   if not la then
     waiting = true
@@ -289,32 +340,49 @@ function refresh()
   end
   waiting = false
   here = string.format("%.3f, %.3f (%s)", la, lo, src)
-  busy = true
+  busy, busy_since = true, t
+  reqid = reqid + 1
+  local my = reqid
   set_status("Loading " .. here)
 
   local path = string.format(
-    "api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f" ..
+    "api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f" ..
+    "&current=temperature_2m,weather_code,is_day" ..
     "&hourly=temperature_2m,precipitation_probability,weather_code,is_day" ..
     "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" ..
     "&forecast_hours=48&forecast_days=7&timezone=auto", la, lo)
 
   local function done(code, body)
+    if my ~= reqid then return end              -- a newer request replaced this one
     busy = false
-    if pending then pending = false; refresh(); return end
+    if pending then pending = false; refresh(manual); return end
     if code ~= 200 or not body then
+      failcount = failcount + 1
       set_status("Fetch failed. Tap Reload")
-      wada.sys.toast("Fetch failed, check Wi-Fi")
+      if manual or failcount == 1 then wada.sys.toast("Fetch failed, check Wi-Fi") end
       return
     end
     local j = wada.json.decode(body)
-    if type(j) ~= "table" or not j.hourly or not j.daily then
+    if not valid(j) then
+      failcount = failcount + 1
       set_status("Bad data. Tap Reload")
       return
     end
-    wx = j
+    failcount = 0
     set_status(here)
+    if body == lastbody and wx then return end  -- nothing new: leave the screen alone
+    lastbody = body
+    j.si = start_index(j)
+    wx = j
     publish()
-    build()
+    if tab == 1 or not lst then
+      build()
+    else
+      local sel = lst:selected()
+      lst:clear()
+      fill_list()
+      if type(sel) == "number" and sel > 0 and sel <= lst:count() then lst:select(sel) end
+    end
   end
 
   local caps = wada.sys.caps()
@@ -342,10 +410,10 @@ function ask_loc()
       wada.store.set("lat", "")
       wada.store.set("lon", "")
     else
-      local a, b = txt:match("^(-?%d+%.?%d*)[,%s]+(-?%d+%.?%d*)$")
+      local a, b = txt:match("^([+-]?%d*%.?%d+)[,%s]+([+-]?%d*%.?%d+)$")
       local nla, nlo = tonumber(a), tonumber(b)
       if not nla or not nlo or math.abs(nla) > 90 or math.abs(nlo) > 180 then
-        wada.sys.toast("Format: 35.12, -85.34")
+        wada.sys.toast("Use: 35.12, -85.34")
         return
       end
       wada.store.set("lat", string.format("%.4f", nla))
@@ -367,10 +435,16 @@ function app.on_open(w, h)
 end
 
 function app.on_tick()
-  if busy then return end
+  local t = wada.sys.millis()
+  if busy then
+    if t - busy_since <= 60000 then return end
+    busy = false                                -- request never answered
+  end
   if waiting then
     refresh()                                   -- keep looking for a GPS fix
-  elseif wx and wada.sys.millis() - lastattempt > 1800000 then
+  elseif not wx and t - lastattempt > 120000 then
+    refresh()                                   -- first fetch failed: retry every 2 min
+  elseif wx and t - lastattempt > 1800000 then
     refresh()                                   -- auto-update every 30 min
   end
 end
@@ -383,7 +457,7 @@ function app.on_input(ev)
   elseif k == "3" then set_tab(3)
   elseif k == "4" then set_tab(4)
   elseif k == "l" then ask_loc()
-  elseif k == "r" then refresh()
+  elseif k == "r" then refresh(true)
   elseif k == "u" then toggle_unit() end
 end
 
