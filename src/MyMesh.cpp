@@ -699,7 +699,7 @@ bool MyMesh::handleMeshcomodCommand(const char* text, int text_len) {
     // itself (#383). A frozen clock and a live one print the same digits, so the
     // digits alone were never a diagnosis.
     n += snprintf(r + n, sizeof r - n, "\nsource: %s", rtc_clock.sourceName());
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(LILYGO_TDECK)
     snprintf(r + n, sizeof r - n, "\nrtc: %s %s%s", hw_rtc.chipName(),
              HardwareRtcClock::statusName(hw_rtc.status()),
              hw_rtc.writeConfirmed() ? " (write verified)" : "");

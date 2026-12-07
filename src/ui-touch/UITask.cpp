@@ -19588,7 +19588,7 @@ static void sysInfoTextRest(char* buf, size_t cap) {
 
   p += snprintf(buf + p, cap - p, "Clock\n  source: %s (%s)\n",
                 rtc_clock.sourceName(), rtc_clock.timeIsCurrent() ? "current" : "degraded");
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(LILYGO_TDECK)
   p += snprintf(buf + p, cap - p, "  %s: %s%s\n\n", hw_rtc.chipName(),
                 HardwareRtcClock::statusName(hw_rtc.status()),
                 hw_rtc.writeConfirmed() ? " (write verified)" : "");
@@ -90182,6 +90182,9 @@ void UITask::loop() {
     static bool s_con_input_up = false;
     if (!s_con_input_up) {
       if (heltecV4CapTouchBegin()) {
+#if defined(LILYGO_TDECK)
+        tdeckRtcLateProbe();   // the bus works now: retry a DS3231 the boot probe missed (#378)
+#endif
 #if !defined(HAS_CROWPANEL_35)
         heltecV4CapTouchStartBackgroundPoll(8);
 #endif
@@ -91168,6 +91171,9 @@ void UITask::loop() {
     }
     if (g_lv.touch_inited) {
       pushDiagLine("touch init ok");
+    #if defined(LILYGO_TDECK)
+      tdeckRtcLateProbe();   // the bus works now: retry a DS3231 the boot probe missed (#378)
+    #endif
     #if defined(HAS_WIO_TRACKER_L2) || defined(HAS_CROWPANEL_35)
       // GT911 (LovyanGFX) and the TCA9535/ADS1115 (Wire) share I2C0 on
       // Wio's GPIO47/48; the CrowPanel 3.5's GT911 shares I2C0 on GPIO15/16.

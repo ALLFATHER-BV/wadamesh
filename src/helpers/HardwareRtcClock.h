@@ -77,7 +77,10 @@ public:
   // Probe + adopt. `wire` must already be begun by the board (it is: every
   // board that has a chip brings its I2C bus up in board.begin(), before
   // radio_init()). Returns true only when hardware time was adopted.
-  bool begin(TwoWire& wire, Chip chip);
+  // adopt=false probes and integrity-checks exactly the same way but leaves the
+  // software clock alone: for a chip found after another source has already
+  // set the time this boot (the T-Deck's late DS3231 probe, #378).
+  bool begin(TwoWire& wire, Chip chip, bool adopt = true);
 
   // Hot path: the ESP32 system clock, no I2C. See the shape note above.
   uint32_t getCurrentTime() override { return _sw.getCurrentTime(); }
