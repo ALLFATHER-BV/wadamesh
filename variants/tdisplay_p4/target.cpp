@@ -11,7 +11,37 @@ Xl9535 xl9535;                        // board-global expander (declared extern 
 // DIO1 == NC RadioLib polls for RX/TX-done instead of taking a hardware IRQ.
 // TODO(device): if polling RX is unreliable, route DIO1 through the XL9535 INT (GPIO5).
 static SPIClass spi(FSPI);
-RADIO_CLASS   radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, spi);
+static TDisplayP4RadioHal radio_hal(spi);
+RADIO_CLASS   radio = new Module(&radio_hal, P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY);
+
+// Start of the current BUSY-high wait (millis, 0 = none). A wait begins at its first yield()
+// and ends when RadioLib reads BUSY low. A wait that hits RadioLib's timeout never reads low,
+// so the next command's wait carries on from the same start: a stuck chip keeps counting up.
+static volatile uint32_t s_busy_since_ms = 0;
+static volatile uint32_t s_busy_since_us = 0;
+
+uint32_t TDisplayP4RadioHal::digitalRead(uint32_t pin) {
+  const uint32_t v = ArduinoHal::digitalRead(pin);
+  if (pin == (uint32_t)P_LORA_BUSY && v == LOW) s_busy_since_ms = 0;
+  return v;
+}
+
+void TDisplayP4RadioHal::yield() {
+  if (s_busy_since_ms == 0) {
+    s_busy_since_ms = ::millis() | 1;   // never 0 while a wait is open
+    s_busy_since_us = ::micros();
+  }
+  if (::micros() - s_busy_since_us < 2000) {
+    ::yield();                          // normal BUSY pulses are tens of µs: keep them fast
+  } else {
+    vTaskDelay(1);                      // a long wait sleeps, so IDLE and the UI keep running
+  }
+}
+
+uint32_t tdisplayP4RadioBusyStuckMs() {
+  const uint32_t since = s_busy_since_ms;
+  return since ? ::millis() - since : 0;
+}
 WRAPPER_CLASS radio_driver(radio, board);
 
 #if defined(USE_LR2021)
@@ -144,6 +174,16 @@ bool radio_init() {
   xl9535.radioReset();
   spi.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI, P_LORA_NSS);
   if (!radio.std_init(&spi)) return false;
+#if defined(USE_LR2021)
+  radio.setRfSwitchTable(s_lr2021_rf_switch_dios, s_lr2021_rf_switch_table);
+#endif
+  return true;
+}
+
+bool radio_reinit() {
+  xl9535.radioReset();
+  s_busy_since_ms = 0;
+  if (!radio.std_init(nullptr)) return false;   // SPI is already up from radio_init()
 #if defined(USE_LR2021)
   radio.setRfSwitchTable(s_lr2021_rf_switch_dios, s_lr2021_rf_switch_table);
 #endif
