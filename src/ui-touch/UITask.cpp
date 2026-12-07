@@ -16869,6 +16869,16 @@ static bool touchHasOtaUpdateSlot() {
   const esp_partition_t* run = esp_ota_get_running_partition();
   if (nxt == NULL || run == NULL) return false;
   if (nxt->size < run->size) return false;
+  // "Next" can be the RUNNING slot itself: with a single OTA app partition (a
+  // Launcher-class table: the Launcher in factory, our app in ota_0)
+  // esp_ota_get_next_update_partition() falls back to the first OTA slot, which
+  // is the one we run from. Equal sizes pass the check above, Update.begin()
+  // accepts it, and the first 64 KB erase hits the running image: IDF's
+  // dangerous-write guard abort()s at "Updating 0%" and the device reboots with
+  // the crash notice. Same for a table whose slots overlap. Refuse both.
+  if (nxt == run) return false;
+  if (nxt->address < run->address + run->size &&
+      run->address < nxt->address + nxt->size) return false;
 #if !defined(HAS_TANMATSU)
   // Second guard, from a beta_21 field coredump: on a mixed/legacy layout (a
   // Launcher-class table with a slot at 0x200000) the slot esp_ota calls "next"
