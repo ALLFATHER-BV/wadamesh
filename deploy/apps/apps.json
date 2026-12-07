@@ -17,6 +17,13 @@
       "desc": "How busy the channel is: the live load, average, peak, a filled chart with the duty ceiling and the rx/tx split. Keeps a Home widget with the channel load while it runs."
     },
     {
+      "id": "calc",
+      "name": "Calc+",
+      "ver": "1.0",
+      "desc": "Scientific calculator with full expression entry, tap-to-position editing, Deg/Rad toggle, decimal rounding (NA/0/1/2/3), history and memory.",
+      "seed": false
+    },
+    {
       "id": "snake",
       "name": "Snake",
       "ver": "1.0",
