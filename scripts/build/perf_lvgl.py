@@ -8,6 +8,10 @@
 #       task's stack, so such builds also get WADA_LVGL_O2, for which src/main.cpp
 #       gives that task 1 KB more.
 #
+#   custom_lvgl_os = lv_theme_default.c, ...
+#       With custom_lvgl_o2, these LVGL files stay at -Os: code that runs when objects
+#       are created rather than on every frame, where -O2 costs flash and buys nothing.
+#
 #   custom_lvgl_iram = lv_draw_sw_blend.c, lv_draw_label.c, ...
 #       The functions LVGL marks LV_ATTRIBUTE_FAST_MEM in these source files run from
 #       IRAM instead of through the S3's 16 KB instruction cache, which the rest of
@@ -30,6 +34,7 @@ if "-DBENCH_NO_O2" in flags_env:
     o2 = False
 
 iram = [f.strip() for f in str(env.GetProjectOption("custom_lvgl_iram", "")).split(",") if f.strip()]
+keep_os = [f.strip() for f in str(env.GetProjectOption("custom_lvgl_os", "")).split(",") if f.strip()]
 m = re.search(r"-DBENCH_LVGL_IRAM=(\S+)", flags_env)
 if m:
     iram = [] if m.group(1) == "none" else m.group(1).split("+")
@@ -42,12 +47,13 @@ if o2 or iram:
 
     def lvgl_object(env, node):
         flags = list(env["CCFLAGS"])
-        if o2:
+        if o2 and node.name not in keep_os:
             flags = [f for f in flags if f not in ("-Os", "-O1", "-O3")] + ["-O2"]
         if node.name in iram:
             flags += ["-include", IRAM_H]
         return env.Object(node, CCFLAGS=flags)
 
     env.AddBuildMiddleware(lvgl_object, "*lvgl/src/*")
-    print("perf: LVGL %s%s" % ("at -O2" if o2 else "at -Os",
-                               (", IRAM: " + " ".join(iram)) if iram else ""))
+    print("perf: LVGL %s%s%s" % ("at -O2" if o2 else "at -Os",
+                                 (" (-Os: " + " ".join(keep_os) + ")") if o2 and keep_os else "",
+                                 (", IRAM: " + " ".join(iram)) if iram else ""))
