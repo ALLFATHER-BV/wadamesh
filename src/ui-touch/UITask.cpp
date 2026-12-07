@@ -5498,6 +5498,7 @@ static uint8_t s_m9_cc_screenshot_up = CC_NAV_THEME;
 static lv_obj_t* s_cc_env_label = nullptr;   // Expansion-Kit local-env line in the control center
 #endif
 static lv_obj_t* s_cc_sys_label = nullptr;   // CPU/RAM/PSRAM/IP line; refreshed live while CC open
+static bool      s_cc_scrolls   = false;     // the open panel is taller than the screen and scrolls (#964)
 static void ccBuildSysInfo(char* buf, size_t n);   // fwd-decl; defined with the CC helpers below
 static void closeControlCenter();   // defined in the control-center section below
 static void openControlCenter();    // defined in the control-center section below (early decl for the M9 CTRL key)
@@ -11146,7 +11147,9 @@ static void applySwipeGesture(int8_t swipe_x, int8_t swipe_y) {
   // that e.g. dragging its brightness slider can't also switch the tab
   // underneath the card. swipe_y < 0 == upward (see TDeckTouch swipe sign).
   if (s_cc_root) {
-    if (swipe_y < 0) closeControlCenter();
+    // A panel too tall for the screen scrolls (#964): an upward drag there is the
+    // scroll, so it closes from the backdrop / Back instead.
+    if (swipe_y < 0 && !s_cc_scrolls) closeControlCenter();
     return;
   }
   // Popups floating over the app drawer (or any tab): swallow the swipe so it
@@ -62174,6 +62177,7 @@ static void closeControlCenter() {
   s_cc_env_label = nullptr;
 #endif
   s_cc_sys_label = nullptr;
+  s_cc_scrolls = false;
 }
 // Build the control-center system-info line (CPU · RAM% · PSRAM% · IP/no-IP).
 // Shared by openControlCenter (initial paint) and the live refresh tick so the
@@ -62724,6 +62728,10 @@ static void ccAntennaCb(lv_event_t* e) {
 }
 #endif
 
+// The smallest control-panel tile (#964): the fit-all-across row wraps rather than
+// go narrower, and a panel short of height shrinks its tiles no further than this
+// before it scrolls instead. An icon-only square, still a fingertip wide.
+#define CC_MIN_TILE 28
 // The battery saver's chip: boards with a battery, and whose panel was laid out for a
 // tenth chip (the Tanmatsu, T-Display P4 and M9 grids are fixed; those keep it in
 // Settings > Battery).
@@ -62918,6 +62926,21 @@ static void ccToggle(lv_obj_t* parent, const char* sym, const char* label,
   navSetTip(b, ccTipTitle(m9_nav_slot, label), ccTipHint(m9_nav_slot), ccTipKeyHint(long_cat >= 0),
             long_cat >= 0 /* ccTileHoldCb shows the card itself */);
 }
+
+// A tile from ccToggle() made shorter after the fact (the control panel fit, #964): the
+// cell to `h`, its square to fit. The icon and caption are aligned to the square, so
+// they follow it.
+#if !defined(HAS_THINKNODE_M9) && !defined(TLORA_PAGER)
+static void ccShrinkTile(lv_obj_t* cell, int h) {
+  if (!cell) return;
+  lv_obj_set_height(cell, h);
+  lv_obj_t* b = lv_obj_get_child(cell, 0);
+  if (!b) return;
+  const int d = LV_MIN((int)lv_obj_get_style_width(b, LV_PART_MAIN), h);
+  lv_obj_set_size(b, d, d);
+  lv_obj_set_style_radius(b, d * 28 / 100, LV_PART_MAIN);
+}
+#endif
 
 // ---- Display backlight brightness (PWM on PIN_TFT_LEDA_CTL, active-high) ----
 // Both touch boards expose PIN_TFT_LEDA_CTL (T-Deck + Heltec V4 TFT), so the
@@ -63190,6 +63213,12 @@ static void openControlCenter() {
 #if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
   const bool cc_fresh = (s_cc_root == nullptr);   // not a rebuild after a chip was toggled
 #endif
+#if !defined(HAS_THINKNODE_M9) && !defined(TLORA_PAGER)
+  // A panel taller than the screen scrolls (see the fit below). A tile toggled down
+  // there rebuilds the panel, which must not jump back to the top under the finger.
+  const lv_coord_t cc_keep_scroll = (s_cc_root && lv_obj_get_child_cnt(s_cc_root) > 0)
+                                  ? lv_obj_get_scroll_y(lv_obj_get_child(s_cc_root, 0)) : 0;
+#endif
   closeControlCenter();
   const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
   const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
@@ -63228,15 +63257,15 @@ static void openControlCenter() {
   lv_obj_t* card = lv_obj_create(s_cc_root);
   lv_obj_remove_style_all(card);
 #if defined(HAS_TANMATSU)
-  const int card_h = 384;   // bigger: header + 3 roomier sliders + toggle grid + sysinfo
+  int card_h = 384;   // bigger: header + 3 roomier sliders + toggle grid + sysinfo
 #elif defined(HAS_THINKNODE_M9)
   // The panel may report a 240px portrait viewport even though the physical
   // display is mounted above the keyboard. Eight chips need three rows there;
   // use the available height instead of clipping the last row in the old
   // T-Deck-sized 200px card. Landscape still needs only two rows.
-  const int card_h = portrait ? (sh - STATUSBAR_H - 10) : 210;
+  int card_h = portrait ? (sh - STATUSBAR_H - 10) : 210;
 #elif defined(HAS_TDECK_GT911)
-  const int card_h = 200;   // sysinfo + thin brightness slider + 2-row toggle grid (fits 240−22 screen)
+  int card_h = 200;   // sysinfo + thin brightness slider + 2-row toggle grid (fits 240−22 screen)
 #elif defined(TLORA_PAGER)
   // 222-px-tall screen: the shared V4/T-Deck-landscape 212px card below is
   // tuned for a 240px-tall screen (212 + the card's own 4px y-offset = 216,
@@ -63244,19 +63273,25 @@ static void openControlCenter() {
   // same card overflows the 200px root by 16px, pushing the toggle row/sysinfo
   // text off the bottom of the physical display. Size from the actual
   // available height instead of the shared constant, with a small margin.
-  const int card_h = sh - STATUSBAR_H - 4 - 6;
+  int card_h = sh - STATUSBAR_H - 4 - 6;
 #elif defined(HAS_TDISPLAY_P4)
   // Tall panel (1232 px): the shared V4 236px card is far too short here. The P4's
   // GPS line sits lower (it clears two 30px sliders, so gps_y ~124 vs the V4's ~70),
   // and the bottom-anchored 2-row chip grid then climbs up over the GPS text ("the
   // acquiring text is under the buttons"). Make the dropdown taller so GPS + chips +
   // sysinfo each get their own band — the chip-row math below derives off card_h.
-  const int card_h = 320;
+  // Landscape (616x284 logical) has nowhere near 320 px: there it starts at the
+  // shared landscape height and the fit below grows it to what the content needs (#964).
+  int card_h = portrait ? 320 : 212;
 #else
   // Portrait has headroom on the 320-tall screen; make the card taller so the
   // brightness slider + toggles + sysinfo all get their own rows.
-  const int card_h = portrait ? 236 : 212;
+  int card_h = portrait ? 236 : 212;
 #endif
+  // Never taller than the screen below the status bar (4 px down, 2 px clear of the
+  // bottom). Content that needs more scrolls instead (see the fit at the end).
+  const int cc_avail_h = (int)(sh - STATUSBAR_H) - 4 - 2;
+  if (card_h > cc_avail_h) card_h = cc_avail_h;
   lv_obj_set_size(card, card_w, card_h);
   lv_obj_align(card, LV_ALIGN_TOP_MID, 0, 4);
   lv_obj_set_style_bg_color(card, lv_color_hex(COLOR_PANEL), LV_PART_MAIN);
@@ -63564,7 +63599,8 @@ static void openControlCenter() {
 #endif
 #if !defined(HAS_THINKNODE_M9) && !defined(TLORA_PAGER)
   // Bottom-anchored but lifted clear of the 1-line sysinfo (~16 px) plus a gap.
-  lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -20);
+  int cc_row_bot = 20;   // the row's lift off the card bottom (the fit below reads it)
+  lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -cc_row_bot);
 #endif
 #if defined(TLORA_PAGER) || defined(HAS_TDECK_GT911)
   // Cells exactly a fifth of the row: packed from the left, a short last row keeps the
@@ -63634,9 +63670,17 @@ static void openControlCenter() {
     if (th < 24) th = 24;                                     // icon-only squares: still a fingertip
     lv_obj_set_style_pad_row(row, 8, LV_PART_MAIN);
     lv_obj_set_height(row, th * 2 + 8);
-    lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -sys_gap);      // re-anchor after the resize
+    cc_row_bot = sys_gap;
+    lv_obj_align(row, LV_ALIGN_BOTTOM_MID, 0, -cc_row_bot);   // re-anchor after the resize
   } else {
     tw = (card_w - 20 - 5 * (chip_count - 1)) / chip_count;   // single row, fit all across
+    if (tw < CC_MIN_TILE) {
+      // Too many to fit across at a usable size: wrap onto more rows of cells at least
+      // CC_MIN_TILE wide. The fit below makes the row and the card tall enough (#964).
+      const int per_row = LV_MAX(1, (card_w - 20 + 5) / (CC_MIN_TILE + 5));
+      tw = (card_w - 20 - 5 * (per_row - 1)) / per_row;
+      lv_obj_set_style_pad_row(row, 6, LV_PART_MAIN);
+    }
     if (tw > 76) tw = 76;
   }
 #endif
@@ -63708,6 +63752,55 @@ static void openControlCenter() {
            -1, nullptr, CC_NAV_SCREENSHOT);
 #endif
   // (Power is the round icon in the card's top-right corner, not a grid chip.)
+
+#if !defined(HAS_THINKNODE_M9) && !defined(TLORA_PAGER)
+  // ---- Fit (#964). The layouts above are tuned per board for the tiles they expect,
+  //      with a fixed card height. When the tiles that actually got added need more
+  //      rows than the row was given, or the text above them reaches down into them
+  //      (a short landscape screen, a large Text size), grow the row and the card.
+  //      Where the card would then pass the bottom of the screen, the tiles get
+  //      shorter, down to CC_MIN_TILE; below that the card scrolls, with the tiles
+  //      and the system line laid out from the top instead of the bottom. Where
+  //      everything already fits, nothing here changes anything.
+  //      Computed from the values set above: nothing is laid out yet.
+  {
+    const int n  = (int)lv_obj_get_child_cnt(row);
+    const int pc = lv_obj_get_style_pad_column(row, LV_PART_MAIN);
+    int       pr = lv_obj_get_style_pad_row(row, LV_PART_MAIN);
+    const int per_row = LV_MAX(1, (card_w - 20 + pc) / (tw + pc));
+    const int rows = (n + per_row - 1) / per_row;
+    if (rows > 1 && pr == 0) { pr = 6; lv_obj_set_style_pad_row(row, pr, LV_PART_MAIN); }
+    const int set_row_h = lv_obj_get_style_height(row, LV_PART_MAIN);
+    int row_h = LV_MAX(set_row_h, rows * th + (rows - 1) * pr);
+    // pad 10 + the text + a 4 px gap + the tiles + the row's lift (the system line) + pad 10
+    const int around = 20 + cc_text_bot + 4 + cc_row_bot;
+    if (rows > 0 && around + row_h > cc_avail_h) {
+      const int th_fit = (cc_avail_h - around - (rows - 1) * pr) / rows;
+      if (th_fit >= CC_MIN_TILE && th_fit < th) {
+        for (int i = 0; i < n; i++) ccShrinkTile(lv_obj_get_child(row, i), th_fit);
+        row_h = rows * th_fit + (rows - 1) * pr;
+      }
+    }
+    if (row_h != set_row_h) lv_obj_set_height(row, row_h);
+    const int need_card_h = around + row_h;
+    if (need_card_h > card_h) {
+      card_h = LV_MIN(need_card_h, cc_avail_h);
+      lv_obj_set_height(card, card_h);
+    }
+    if (need_card_h > card_h) {
+      const int row_y = cc_text_bot + 4;
+      lv_obj_align(row, LV_ALIGN_TOP_MID, 0, row_y);
+      if (s_cc_sys_label)
+        lv_obj_align(s_cc_sys_label, LV_ALIGN_TOP_MID, 0, row_y + row_h + cc_row_bot - cc_lh12);
+      lv_obj_clear_flag(card, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+      lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+      lv_obj_set_scroll_dir(card, LV_DIR_VER);
+      lv_obj_set_scrollbar_mode(card, LV_SCROLLBAR_MODE_AUTO);
+      s_cc_scrolls = true;
+      if (cc_keep_scroll > 0) lv_obj_scroll_to_y(card, cc_keep_scroll, LV_ANIM_OFF);
+    }
+  }
+#endif
 }
 
 #if CAP_LUA_APPS
