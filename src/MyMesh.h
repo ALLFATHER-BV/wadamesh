@@ -1498,6 +1498,8 @@ private:
   /** After a successful V3 live broadcast, bump sync watermarks for clients that understand V3 on the wire (target_ver >= 3 or unknown 0xFF).
    *  Legacy apps (CMD_DEVICE_QUERY second byte < 3) are skipped so CMD_SYNC_NEXT_MESSAGE can still deliver adapted 7/8 they never got from live 16/17. */
   void advanceHistoryClientsAfterV3Broadcast(uint32_t seq);
+  /** Live push of a received message frame to the clients that want live pushes (#975). */
+  void pushLiveToLiveClients(const uint8_t frame[], int len, uint32_t hist_seq);
   void setClientTargetVer(const char* client_id, uint8_t target_ver);
   uint8_t getClientTargetVer(const char* client_id) const;
   void setClientAppName(const char* client_id, const char* app_name);
