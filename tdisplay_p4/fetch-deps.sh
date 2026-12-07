@@ -23,6 +23,8 @@ if [ ! -L "$CORE_LINK" ] || [ "$(readlink "$CORE_LINK")" != "$CORE_TARGET" ]; th
 fi
 python3 ../scripts/build/patch_meshcore_txt_timestamp.py \
   --patch-file "$CORE_LINK/src/helpers/BaseChatMesh.cpp"
+python3 ../scripts/build/patch_meshcore_v119_fixes.py \
+  --patch-root "$CORE_LINK"
 echo "linked: meshcore core -> tanmatsu's vendored copy"
 
 # --- LVGL 8.4 (own component; big; uses the repo's include/lv_conf.h) ---
