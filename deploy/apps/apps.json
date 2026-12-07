@@ -514,6 +514,15 @@
       "desc": "Offline GPX/LOC geocaching with radar compass, offline map, field notes, LoRa Mesh-Cache sharing, dead drops, and foxhunt.",
       "icon": "map",
       "seed": false
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "ver": "1.0",
+      "released": "2026-12-06",
+      "desc": "Hourly, tomorrow and 7-day forecast for your GPS position, with a Home widget.",
+      "icon": "gps",
+      "seed": false
     }
   ]
 }
