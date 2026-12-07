@@ -13785,9 +13785,16 @@ static void chatDeleteApply() {
     }
   }
 
+  // Removing the chat that is open right now (from its in-chat title sheet)
+  // must also leave it; otherwise the panel stays up showing an emptied thread.
+  const bool was_open = (idx == g_lv.task->activeThreadIdx());
   if (!g_lv.task->removeThread(idx)) {
     g_lv.task->showAlert(TR("Couldn't delete"), 1200);
     return;
+  }
+  if (was_open) {
+    if (g_lv.dm.detail_open) closeChatPanel(&g_lv.dm);
+    if (g_lv.ch.detail_open) closeChatPanel(&g_lv.ch);
   }
   if (is_channel && channel_slot >= 0) {
     the_mesh.uiDeleteChannel(channel_slot);
