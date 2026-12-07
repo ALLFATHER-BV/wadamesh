@@ -511,6 +511,30 @@ static void wadameshSetup() {
 #endif
 }
 
+// #965: if the radio holds BUSY high for seconds, every radio command times out and the node
+// is deaf. Reset it through the XL9535 and re-apply the mesh params. Never while Spectrum owns
+// the radio, and at most once every 30 s so a dead module cannot reset-loop the node.
+static void p4RadioBusyWatch() {
+  static uint32_t s_next = 0, s_last_reset = 0;
+  const uint32_t now = millis();
+  if ((int32_t)(now - s_next) < 0) return;
+  s_next = now + 1000;
+  if (tdisplayP4RadioBusyStuckMs() < 3000 || digitalRead(P_LORA_BUSY) == LOW) return;
+  if (spectrumOwnsRadio()) return;
+  if (s_last_reset && now - s_last_reset < 30000) return;
+  s_last_reset = now;
+  Serial.printf("[RADIO] BUSY stuck high for %u ms, resetting the radio\n",
+                (unsigned)tdisplayP4RadioBusyStuckMs());
+  radio_driver.radioAcquire();
+  const bool ok = radio_reinit();
+  radio_driver.radioRelease();
+  Serial.printf("[RADIO] radio reset %s\n", ok ? "ok" : "FAILED");
+  if (ok) {
+    the_mesh.applyRadioFromPrefs();
+    radio_driver.idle();   // chip is in standby: make the next recvRaw() re-arm RX
+  }
+}
+
 // Time-sync fallback: pull UTC from the Date header of a plain-HTTP HEAD to the firmware
 // host. C6-SNTP needs UDP/123 egress, which some networks (guest/IoT VLANs) block — while
 // port-80 HTTP is proven open on this device (tiles + version checks ride it). Returns a
@@ -707,6 +731,7 @@ extern "C" void app_main(void) {
     // everything else the manager provides: telemetry sensors and the GPS->RTC time sync.
     sensors.loop();
 
+    p4RadioBusyWatch();
     the_mesh.loop();
     vTaskDelay(1);
   }

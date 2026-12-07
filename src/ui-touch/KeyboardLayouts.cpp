@@ -1183,6 +1183,10 @@ static const lv_btnmatrix_ctrl_t kb_p4_special_ctrl[] = {
     LV_KEYBOARD_CTRL_BTN_FLAGS | 2, LV_BTNMATRIX_CTRL_CHECKED | 2, 6,
     LV_BTNMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BTN_FLAGS | 2
 };
+// One control word per key: the map also holds 4 row breaks and its terminator.
+static_assert(sizeof(kb_p4_special) / sizeof(kb_p4_special[0]) ==
+              sizeof(kb_p4_special_ctrl) / sizeof(kb_p4_special_ctrl[0]) + 5,
+              "P4 symbols page: map and control map out of step");
 
 #endif  // HAS_TDISPLAY_P4
 

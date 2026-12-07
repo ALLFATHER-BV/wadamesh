@@ -1906,38 +1906,7 @@ static void wifiRoamAdopt(int8_t& slot) {
 }
 #endif
 
-#if defined(HAS_TDISPLAY_P4)
-// #965: if the radio holds BUSY high for seconds, every radio command times out and the node
-// is deaf. Reset it through the XL9535 and re-apply the mesh params. Never while Spectrum owns
-// the radio, and at most once every 30 s so a dead module cannot reset-loop the node.
-static void p4RadioBusyWatch() {
-  static uint32_t s_next = 0, s_last_reset = 0;
-  const uint32_t now = millis();
-  if ((int32_t)(now - s_next) < 0) return;
-  s_next = now + 1000;
-  if (tdisplayP4RadioBusyStuckMs() < 3000 || digitalRead(P_LORA_BUSY) == LOW) return;
-#if defined(HAS_TOUCH_UI)
-  if (spectrumOwnsRadio()) return;
-#endif
-  if (s_last_reset && now - s_last_reset < 30000) return;
-  s_last_reset = now;
-  Serial.printf("[RADIO] BUSY stuck high for %u ms, resetting the radio\n",
-                (unsigned)tdisplayP4RadioBusyStuckMs());
-  radio_driver.radioAcquire();
-  const bool ok = radio_reinit();
-  radio_driver.radioRelease();
-  Serial.printf("[RADIO] radio reset %s\n", ok ? "ok" : "FAILED");
-  if (ok) {
-    the_mesh.applyRadioFromPrefs();
-    radio_driver.idle();   // chip is in standby: make the next recvRaw() re-arm RX
-  }
-}
-#endif
-
 void loop() {
-#if defined(HAS_TDISPLAY_P4)
-  p4RadioBusyWatch();
-#endif
 #ifdef R8_DIAG_BATT
   // TEMP diagnostic (build with -DR8_DIAG_BATT, remove after): raw battery mV
   // every 5 s to Serial AND as an on-screen toast every 8 s — the R8's
