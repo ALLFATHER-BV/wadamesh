@@ -531,7 +531,10 @@ static void p4RadioBusyWatch() {
   Serial.printf("[RADIO] radio reset %s\n", ok ? "ok" : "FAILED");
   if (ok) {
     the_mesh.applyRadioFromPrefs();
-    radio_driver.idle();   // chip is in standby: make the next recvRaw() re-arm RX
+    // The chip is in standby: make the next recvRaw() re-arm RX. idle() is protected in
+    // the core's RadioLibWrapper; resetAGC() is the public call that ends in the same
+    // STATE_IDLE (after a recalibration, and a fresh noise floor, both apt after a reset).
+    radio_driver.resetAGC();
   }
 }
 
