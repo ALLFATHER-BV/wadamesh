@@ -20,6 +20,7 @@
       "id": "calc",
       "name": "Calc+",
       "ver": "1.0",
+      "released": "2026-12-06",
       "desc": "Scientific calculator with full expression entry, tap-to-position editing, Deg/Rad toggle, decimal rounding (NA/0/1/2/3), history and memory.",
       "seed": false
     },
