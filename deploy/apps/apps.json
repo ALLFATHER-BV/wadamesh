@@ -460,6 +460,16 @@
       "desc": "Which nodes send the most: packets, airtime and share per origin, with a mark on those over a rate you set.",
       "icon": "list",
       "seed": false
+    },
+    {
+      "id": "fixscatter",
+      "name": "Fix Scatter",
+      "ver": "1.0",
+      "released": "2026-12-07",
+      "desc": "How far the GPS position wanders while the device is still: each fix as a dot, with the 50% and 95% radius.",
+      "icon": "gps",
+      "requires": "sdk_ext",
+      "seed": false
     }
   ]
 }
