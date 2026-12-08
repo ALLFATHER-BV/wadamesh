@@ -31,6 +31,12 @@ public:
   virtual bool key(GdkEventKey* e) { (void)e; return false; }   // before the focused widget: true if taken
   virtual void shown() {}                 // it came into view
   virtual void tick() {}                  // once a second: clocks, ages
+  // A screen that runs on under the bars (the Map, as applyMapChrome lays it) paints
+  // the window's background itself, over all of `frame`: true when it did. Its chrome()
+  // is then the bars' colours over it: 1 black (over light tiles), 2 off-white (over
+  // dark ones); 0, the theme's own over the theme's background.
+  virtual bool backdrop(const Cr& cr, Gtk::Widget& frame) { (void)cr; (void)frame; return false; }
+  virtual int chrome() const { return 0; }
 
 protected:
   void clear();                           // drops every child, before a build
@@ -84,6 +90,7 @@ public:
   void toast(const std::string& text, bool alert = false, unsigned ms = 2200);
   void poke();                            // something changed here: look at the generations now
   void barsChanged();                     // the status and tab bars have something new
+  int chrome() const;                     // the bars' colours: the visible screen's Page::chrome()
   void openThreadFromNotification(int idx);
 
 private:

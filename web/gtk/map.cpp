@@ -6,6 +6,9 @@
 // lines and the corner read-outs, with the button column down the right. A drag pans,
 // the wheel zooms about the pointer, a click on a dot opens the contact's sheet (a
 // picker first when several sit under it). The view and the options are the LVGL map's.
+// As there (applyMapChrome), the map fills the window and runs on under the status and
+// tab bars, which take black or off-white over it: it is the window's background
+// (backdrop()), and the canvas between the bars only takes the pointer.
 #include "pages.h"
 
 #include <strings.h>
@@ -37,6 +40,11 @@ const char* const ICON_SHUFFLE = "\xEE\x85\x9E";   // U+E15E shuffle (LV_SYMBOL_
 // The map's own colours: the same over any theme, as they are over the tiles.
 constexpr uint32_t DOT_REPEATER = 0x4DA8FF, DOT_ROOM = 0xC9A24A, DOT_PEER = 0xFF6F4D;
 constexpr uint32_t CHIP_BG = 0x101418, LINK_COL = 0x6FA8DA;
+
+// accentLuma: how light a colour looks, 0 to 255.
+unsigned luma(uint32_t rgb) {
+  return (299u * (rgb >> 16 & 0xFF) + 587u * (rgb >> 8 & 0xFF) + 114u * (rgb & 0xFF)) / 1000u;
+}
 
 // latLonToWorldPx and worldPxToLatLon: Web Mercator, 256-px tiles.
 void toWorld(double lat, double lon, int z, double& wx, double& wy) {
@@ -120,7 +128,6 @@ public:
     canvas_->set_has_tooltip(true);
     canvas_->add_events(Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON_RELEASE_MASK | Gdk::POINTER_MOTION_MASK |
                         Gdk::SCROLL_MASK | Gdk::SMOOTH_SCROLL_MASK | Gdk::LEAVE_NOTIFY_MASK);
-    canvas_->signal_draw().connect(sigc::mem_fun(*this, &MapPage::onDraw));
     canvas_->signal_map().connect(sigc::mem_fun(*this, &MapPage::startTilePoll));
     canvas_->signal_button_press_event().connect(sigc::mem_fun(*this, &MapPage::onPress));
     canvas_->signal_button_release_event().connect(sigc::mem_fun(*this, &MapPage::onRelease));
@@ -193,7 +200,7 @@ public:
     gen_ = g.contacts;
     valid_ = true;
     refreshNodes();
-    if (canvas_) canvas_->queue_draw();
+    redraw();
     if (pop_ && pop_->get_visible()) fillList();
   }
 
@@ -204,7 +211,7 @@ public:
     syncSlider();
     refreshNodes();
     lookAgain();   // downloads may have landed while it was away
-    if (canvas_) canvas_->queue_draw();
+    redraw();
   }
 
   void tick() override {
@@ -215,7 +222,7 @@ public:
       reanchor();
       syncSlider();
       refreshNodes();
-      canvas_->queue_draw();
+      redraw();
     }
     // mapAutoFollowTick: back on this node when it moved (or the view was panned away).
     if (follow_ && have && !press_ && (std::fabs(la - v_.lat) >= 5e-5 || std::fabs(lo - v_.lon) >= 5e-5)) {
@@ -228,8 +235,36 @@ public:
       selfLat_ = la;
       selfLon_ = lo;
       refreshNodes();
-      canvas_->queue_draw();
+      redraw();
     }
+  }
+
+  // The window's background while the map shows: the map over all of it, centred in it.
+  bool backdrop(const Cr& cr, Gtk::Widget& frame) override {
+    int x = 0, y = 0;
+    if (!canvas_ || !canvas_->get_mapped() || !canvas_->translate_coordinates(frame, 0, 0, x, y)) return false;
+    fx_ = x;
+    fy_ = y;
+    fw_ = frame.get_allocated_width();
+    fh_ = frame.get_allocated_height();
+    cw_ = canvas_->get_allocated_width();
+    ch_ = canvas_->get_allocated_height();
+    paintMap(cr);
+    // A pass clipped to a bar (the clock's) may find the tiles come or gone: the bars
+    // over the rest go again in their new colours.
+    const int c = chrome();
+    if (c != chromeDrawn_) {
+      chromeDrawn_ = c;
+      redraw();
+    }
+    return true;
+  }
+
+  // applyMapChrome's light_map_chrome: the tiles' (light by day, dark at night), or with
+  // none drawn the field's under them.
+  int chrome() const override {
+    if (!canvas_) return 0;
+    return (tilesShown_ ? opt_[WADA_DESK_MAP_NIGHT] != 0 : luma(T.field) < 128) ? 2 : 1;
   }
 
   bool back() override {
@@ -274,6 +309,13 @@ private:
   std::vector<WadaDeskMapNode> nodes_;
   int nodeN_ = 0, positioned_ = 0, wanted_ = 0, drawn_ = 0;
   std::vector<Hit> hits_;   // the markers as last drawn: what a click or a tooltip finds
+  // Where the map was last drawn: the window (fw_ by fh_; the map's centre is its
+  // centre) and the canvas in it (from fx_,fy_, cw_ by ch_). The markers and hits_ are
+  // in the window's pixels; the canvas's events are moved into them.
+  double fx_ = 0, fy_ = 0;
+  int fw_ = 0, fh_ = 0, cw_ = 0, ch_ = 0;
+  bool tilesShown_ = false;   // the last frame drew tiles (s_map_has_pack)
+  int chromeDrawn_ = -1;      // the bars' colours as they went with it
   bool valid_ = false, follow_ = false, sliderOpen_ = false, syncing_ = false;
   uint32_t gen_ = 0;
   bool selfHad_ = false;
@@ -322,6 +364,15 @@ private:
 
   bool centreSet() const { return !(v_.lat == 0.0 && v_.lon == 0.0); }
   double k() const { return S.zoom; }   // screen pixels to a world pixel
+  // The window the map is drawn over (the canvas, before it first is).
+  double frameW() const { return fw_ > 0 ? fw_ : canvas_->get_allocated_width(); }
+  double frameH() const { return fh_ > 0 ? fh_ : canvas_->get_allocated_height(); }
+
+  // The map runs on under the bars: they go again with it.
+  void redraw() {
+    if (!canvas_ || !canvas_->get_mapped()) return;
+    if (Gtk::Widget* top = canvas_->get_toplevel()) top->queue_draw();
+  }
 
   void readOptions() {
     for (int i = 0; i < WADA_DESK_MAP_OPTIONS; ++i) opt_[i] = wadaDeskMapOption((uint8_t)i);
@@ -342,7 +393,7 @@ private:
     wadaDeskSetMapView(v_);
     reanchor();
     syncSlider();
-    if (canvas_) canvas_->queue_draw();
+    redraw();
   }
 
   // Under a held button the drag goes on from the view as it now is (the wheel or a
@@ -372,25 +423,25 @@ private:
     scale_->set_visible(sliderOpen_);
     setClass(*zoomTog_, "on", sliderOpen_);
     if (sliderOpen_) syncSlider();
-    canvas_->queue_draw();
+    redraw();
   }
 
-  // The view about a point of the canvas (the pointer; the centre for the buttons).
+  // The view about a point of the window (the pointer; the centre for the buttons).
   void zoomAbout(int z, double px, double py) {
     z = std::clamp(z, WADA_DESK_MAP_ZOOM_MIN, WADA_DESK_MAP_ZOOM_MAX);
     if (z == v_.zoom) return;
     if (centreSet()) {
       double cwx, cwy;
       toWorld(v_.lat, v_.lon, v_.zoom, cwx, cwy);
-      const double ox = (px - canvas_->get_allocated_width() / 2.0) / k();
-      const double oy = (py - canvas_->get_allocated_height() / 2.0) / k();
+      const double ox = (px - frameW() / 2.0) / k();
+      const double oy = (py - frameH() / 2.0) / k();
       const double f = std::ldexp(1.0, z - v_.zoom);
       fromWorld((cwx + ox) * f - ox, (cwy + oy) * f - oy, z, v_.lat, v_.lon);
     }
     v_.zoom = z;
     commit();
   }
-  void zoomTo(int z) { zoomAbout(z, canvas_->get_allocated_width() / 2.0, canvas_->get_allocated_height() / 2.0); }
+  void zoomTo(int z) { zoomAbout(z, frameW() / 2.0, frameH() / 2.0); }
 
   void zoomStep(bool in) {   // mapZoomStep
     const int z = v_.zoom + (in ? 1 : -1);
@@ -404,11 +455,11 @@ private:
     flash_ = true;
     flashConn_.disconnect();
     flashConn_ = Glib::signal_timeout().connect(sigc::mem_fun(*this, &MapPage::flashOff), 1400);
-    canvas_->queue_draw();
+    redraw();
   }
   bool flashOff() {
     flash_ = false;
-    if (canvas_) canvas_->queue_draw();
+    redraw();
     return false;
   }
 
@@ -615,6 +666,7 @@ private:
       }
     }
     tilesMissing_ = missing;
+    tilesShown_ = any;
     if (deferred && !tileMore_.connected())
       tileMore_ = Glib::signal_idle().connect(sigc::mem_fun(*this, &MapPage::moreTiles));
     const size_t cap = std::max<size_t>(48, want.size() * 2);
@@ -637,7 +689,7 @@ private:
   }
 
   bool moreTiles() {   // the next frame's share of the decoding
-    if (canvas_) canvas_->queue_draw();
+    redraw();
     return false;
   }
 
@@ -656,7 +708,7 @@ private:
     // download queue had no room for is asked for again.
     if (!again && st.online && tilesMissing_ > 0 && now - missingAt_ >= 10 * G_USEC_PER_SEC) again = true;
     if (again) lookAgain();
-    if (again || st.pending != ts_.pending) canvas_->queue_draw();
+    if (again || st.pending != ts_.pending) redraw();
     return true;
   }
 
@@ -668,12 +720,12 @@ private:
   }
 
   // ---- Drawing (renderMapMarkers, refreshMapInfoLabel) ----
-  // A read-out in a corner: black over a pale wash, as style_corner has it.
-  void cornerText(const Cr& cr, const std::string& text, bool right, bool bottom, int W, int H) {
+  // A read-out in a corner of the canvas: black over a pale wash, as style_corner has it.
+  void cornerText(const Cr& cr, const std::string& text, bool right, bool bottom) {
     Layout l = layout(*canvas_, text, f12());
     const int px = S.z(4), py = S.z(1), m = S.z(2);
     const int bw = layoutW(l) + 2 * px, bh = layoutH(l) + 2 * py;
-    const double x = right ? W - m - bw : m, y = bottom ? H - m - bh : m;
+    const double x = fx_ + (right ? cw_ - m - bw : m), y = fy_ + (bottom ? ch_ - m - bh : m);
     rrect(cr, x, y, bw, bh, S.z(3));
     color(cr, 0xFFFFFF, 0.4);
     cr->fill();
@@ -692,12 +744,14 @@ private:
     wd::draw(cr, l, bx + px, by + py, 0xFFFFFF);
   }
 
-  bool onDraw(const Cr& cr) {
-    const int W = canvas_->get_allocated_width(), H = canvas_->get_allocated_height();
+  // The whole map, over the window (W by H): backdrop()'s.
+  void paintMap(const Cr& cr) {
+    const int W = fw_, H = fh_;
     color(cr, T.field);
     cr->paint();
     hits_.clear();
     wanted_ = drawn_ = 0;
+    tilesShown_ = false;
     wadaDeskMapTileState(ts_);
     double sla = 0, slo = 0;
     const bool selfHas = wadaDeskSelfPosition(&sla, &slo);
@@ -796,38 +850,40 @@ private:
     if (opt_[WADA_DESK_MAP_COORDS]) {
       if (selfHas) snprintf(buf, sizeof buf, "%.4f, %.4f", sla, slo);
       else         snprintf(buf, sizeof buf, "%s", TR("GPS unset"));
-      cornerText(cr, buf, false, true, W, H);
+      cornerText(cr, buf, false, true);
     }
     if (ts_.pending > 0)                       snprintf(buf, sizeof buf, "\xe2\x86\x93 %u downloading", ts_.pending);
     else if (tilesMissing_ > 0 && !ts_.online) snprintf(buf, sizeof buf, "Wi-Fi off, gaps");
     else if (wanted_ > drawn_)                 snprintf(buf, sizeof buf, TR("%d of %d on map"), drawn_, positioned_);
     else                                       snprintf(buf, sizeof buf, TR("%d on map"), positioned_);
-    cornerText(cr, buf, true, true, W, H);
+    cornerText(cr, buf, true, true);
     if (opt_[WADA_DESK_MAP_TILEXYZ] && centreSet()) {
       double cwx, cwy;
       toWorld(v_.lat, v_.lon, v_.zoom, cwx, cwy);
       snprintf(buf, sizeof buf, "z%u  %u/%ld/%ld", (unsigned)v_.zoom, (unsigned)v_.zoom, (long)std::floor(cwx / 256.0),
                (long)std::floor(cwy / 256.0));
-      cornerText(cr, buf, false, false, W, H);
+      cornerText(cr, buf, false, false);
     }
 
     // The zoom level: beside "+" a moment, or over the open slider.
     snprintf(buf, sizeof buf, TR("zoom %d"), v_.zoom);
     int x = 0, y = 0;
     if (flash_ && plus_->get_visible() && plus_->translate_coordinates(*canvas_, 0, 0, x, y))
-      zoomChip(cr, buf, x - S.z(6), y + plus_->get_allocated_height() / 2.0, false);
+      zoomChip(cr, buf, fx_ + x - S.z(6), fy_ + y + plus_->get_allocated_height() / 2.0, false);
     if (scale_->get_visible() && scale_->translate_coordinates(*canvas_, 0, 0, x, y)) {
       const double h = layoutH(layout(*canvas_, buf, f14())) + 2 * S.z(2);
-      zoomChip(cr, buf, x + scale_->get_allocated_width() / 2.0, y - S.z(6) - h / 2.0, true);
+      zoomChip(cr, buf, fx_ + x + scale_->get_allocated_width() / 2.0, fy_ + y - S.z(6) - h / 2.0, true);
     }
-    return true;
   }
 
   // ---- The pointer ----
-  // The markers within reach of a point (16 px, as the device's tap), this node first.
+  // The markers within reach of a point of the canvas (16 px, as the device's tap), this
+  // node first.
   std::vector<Hit> hitsAt(double x, double y) const {
     std::vector<Hit> out;
     const double r = S.z(16);
+    x += fx_;   // into the window's pixels, as the markers were drawn
+    y += fy_;
     for (const Hit& h : hits_)
       if ((h.x - x) * (h.x - x) + (h.y - y) * (h.y - y) <= r * r) out.push_back(h);
     return out;
@@ -892,7 +948,7 @@ private:
     if (!step) return true;
     const int z = v_.zoom + step;
     if (z < WADA_DESK_MAP_ZOOM_MIN || z > WADA_DESK_MAP_ZOOM_MAX) return true;
-    zoomAbout(z, e->x, e->y);
+    zoomAbout(z, fx_ + e->x, fy_ + e->y);
     flashZoom();
     return true;
   }
@@ -1037,7 +1093,7 @@ private:
     readOptions();
     applyZoomControls();
     refreshNodes();
-    canvas_->queue_draw();
+    redraw();
     if (win()) win()->barsChanged();   // the status bar credits the map's style
   }
 
@@ -1047,11 +1103,11 @@ private:
     if (centreSet()) {
       double cwx, cwy;
       toWorld(v_.lat, v_.lon, v_.zoom, cwx, cwy);
-      viewTiles(canvas_->get_allocated_width(), canvas_->get_allocated_height(), cwx, cwy, x0, y0, x1, y1);
+      viewTiles((int)frameW(), (int)frameH(), cwx, cwy, x0, y0, x1, y1);
     }
     wadaDeskMapReloadTiles(v_.zoom, x0, y0, x1, y1);   // toasts how it went
     dropTiles();
-    canvas_->queue_draw();
+    redraw();
   }
 
   void aboutMap() {   // mapOptInfoCb: the attribution, and how the tiles work
@@ -1150,7 +1206,7 @@ private:
     if (!wadaDeskMapShowContact(idx)) return;
     wadaDeskMapView(v_);
     syncSlider();
-    canvas_->queue_draw();
+    redraw();
     char msg[160];
     snprintf(msg, sizeof msg, TR("Centered on %s"), name.empty() ? "contact" : name.c_str());
     if (win()) win()->toast(msg, true, 1200);

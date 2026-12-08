@@ -75,7 +75,8 @@ Gtk::Box* headerRow(const std::string& title, Gtk::Box** right) {
 // As the LVGL one: on Home the node's name, on the Map its tiles' credit, on Contacts
 // and Settings the unread mail (a click goes to Chats), the clock in the middle (not on
 // Home, whose card has it) and the signal bars at the right. Transparent: the
-// background shows through.
+// background shows through, and on the Map the map does (its credit and the clock then
+// black or off-white, as its tiles need).
 class StatusBar : public Painted {
 public:
   StatusBar() {
@@ -91,6 +92,10 @@ protected:
 
   void paint(const Cr& cr, int w, int h) override {
     const int tab = win() ? win()->tab() : TAB_HOME;
+    // Over the map (applyMapChrome): black over light tiles, off-white over dark ones.
+    const int over = win() ? win()->chrome() : 0;
+    const uint32_t fg = over == 2 ? 0xF0F0F0u : over ? 0x000000u : T.text;
+    const uint32_t fgSub = over == 2 ? 0xC8CCD0u : over ? 0x000000u : T.text;
     const double cy = h / 2.0;
     const int pad = S.z(10);
     mail_x1_ = 0;
@@ -103,7 +108,7 @@ protected:
     } else if (tab == TAB_MAP) {   // the attribution the tiles' licences ask for
       const char* credit = wadaDeskMapOption(WADA_DESK_MAP_TOPO) ? "\xC2\xA9 OpenTopoMap" : "\xC2\xA9 OpenStreetMap";
       Layout l = layout(*this, tr(credit), f12(SEMI), w / 3);
-      wd::draw(cr, l, pad, std::round(cy - layoutH(l) / 2.0), T.text);
+      wd::draw(cr, l, pad, std::round(cy - layoutH(l) / 2.0), fg);
     } else if (tab != TAB_CHATS) {
       const int n = wadaDeskUnreadTotal();
       if (n > 0) {
@@ -119,7 +124,7 @@ protected:
       char clk[32] = "";
       const bool set = wadaDeskClock(clk, sizeof clk);
       Layout l = layout(*this, utf8(clk), f12(SEMI));
-      wd::draw(cr, l, std::round((w - layoutW(l)) / 2.0), std::round(cy - layoutH(l) / 2.0), set ? T.text : T.warn);
+      wd::draw(cr, l, std::round((w - layoutW(l)) / 2.0), std::round(cy - layoutH(l) / 2.0), set ? fgSub : T.warn);
     }
     // The signal bars: four, 2 px wide, 4..10 px tall, bottom-aligned.
     uint32_t lit = T.glow, unlit = T.secondary_action;
@@ -177,11 +182,14 @@ protected:
 
   void paint(const Cr& cr, int w, int h) override {
     const int cur = win() ? win()->tab() : TAB_HOME;
+    const int over = win() ? win()->chrome() : 0;   // the map's colours under it, as the status bar's
     const double cell = w / (double)TAB_COUNT;
     const double cy = std::round(h / 2.0);
     for (int i = 0; i < TAB_COUNT; ++i) {
       const double cx = std::round(cell * i + cell / 2);
-      icon(cr, *this, kTabIcon[i], cx, cy, S.icon(), i == cur ? T.tab_on[i] : T.tab_off[i]);
+      uint32_t ink = i == cur ? T.tab_on[i] : T.tab_off[i];
+      if (over) ink = over == 2 ? (i == cur ? 0xFFFFFFu : 0xE6EAEEu) : (i == cur ? 0x000000u : 0x101010u);
+      icon(cr, *this, kTabIcon[i], cx, cy, S.icon(), ink);
       if (i == cur && i != TAB_MAP) {   // the bar under the selected tab (not on the map)
         const int iw = S.z(16), ih = std::max(3, S.z(3));
         rrect(cr, cx - iw / 2.0, h - S.z(5), iw, ih, 1.5);
@@ -283,6 +291,10 @@ struct MainWindow::Impl {
   }
 
   bool drawBg(const Cr& cr) {
+    cr->save();
+    const bool own = visible()->backdrop(cr, overlay);   // the map, under the bars
+    cr->restore();
+    if (own) return false;
     const int ww = overlay.get_allocated_width(), hh = overlay.get_allocated_height();
     if (!bg) {
       color(cr, T.bg);
@@ -332,6 +344,7 @@ struct MainWindow::Impl {
         [this] {
           auto gw = w.get_window();
           if (!w.get_mapped() || (gw && (gw->get_state() & Gdk::WINDOW_STATE_ICONIFIED))) return true;
+          if (w.chrome()) return true;   // the map covers it
           makeBg();
           overlay.queue_draw();
           return true;
@@ -584,6 +597,8 @@ void MainWindow::barsChanged() {
   m_->status.queue_draw();
   m_->tabbar.queue_draw();
 }
+
+int MainWindow::chrome() const { return conv_open_ ? 0 : m_->page[tab_]->chrome(); }
 
 bool MainWindow::on_key_press_event(GdkEventKey* e) {
   const guint mods = e->state & gtk_accelerator_get_default_mod_mask();
