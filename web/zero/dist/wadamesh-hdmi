@@ -145,6 +145,20 @@ run_sdl() {   # one copy at a time, whoever starts it
 
 if [ "$1" != "--watch" ] && [ "$1" != "--if-hdmi" ]; then run_app; exit 0; fi
 
+# Closes the copy this watcher opened (run_app's subshell $1) and only that one: a copy
+# opened by hand, on another display say, stays. Its children are signalled until the
+# subshell is done, so run_sdl still takes its pause away after; after ten seconds the
+# subshell itself.
+close_app() {
+  n=0
+  while kill -0 "$1" 2>/dev/null; do
+    if [ $n -lt 10 ]; then pkill -TERM -P "$1"; else kill -TERM "$1"; fi
+    n=$((n + 1))
+    sleep 1
+  done
+  wait "$1" 2>/dev/null
+}
+
 # --watch (--if-hdmi is the older name): one watcher per session
 exec 8>"$XDG_RUNTIME_DIR/wadamesh-hdmi-watch.lock"
 flock -n 8 || exit 0
@@ -164,8 +178,7 @@ while :; do
       # wait until it's closed or the screen goes away
       while kill -0 "$app" 2>/dev/null; do
         if ! hdmi_on; then
-          pkill -TERM -f "$BIN/$APP"
-          wait "$app" 2>/dev/null
+          close_app "$app"
           break
         fi
         sleep 2
