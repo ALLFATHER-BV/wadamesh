@@ -1,0 +1,611 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// wadamesh-gtk (#980): the main window. The background (the aurora, the picture or
+// the plain colour) under everything, the status bar and the tab bar as the LVGL
+// screens draw them, the screens between them, the toasts, and the pump that runs
+// the app on the GTK main loop.
+#include "pages.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <deque>
+
+#include "WebPlatform.h"
+#include "i18n.h"
+#include "ui_icons.h"
+
+namespace wd {
+
+LinkInfo g_link;
+static MainWindow* s_win = nullptr;
+MainWindow* win() { return s_win; }
+
+// ---- What the screens share ------------------------------------------------------
+void Page::clear() {
+  for (Gtk::Widget* c : get_children()) remove(*c);   // managed: gone with their container's hold
+}
+
+void keepScroll(Gtk::ScrolledWindow& sw) {
+  auto adj = sw.get_vadjustment();
+  const double want = adj->get_value();
+  if (want <= 0) return;
+  auto conn = std::make_shared<sigc::connection>();
+  *conn = adj->signal_changed().connect([adj, want, conn] {
+    const double top = std::max(0.0, adj->get_upper() - adj->get_page_size());
+    adj->set_value(std::min(want, top));
+    if (top >= want) conn->disconnect();
+  });
+  Glib::signal_timeout().connect_once([conn] { conn->disconnect(); }, 600);
+}
+
+Gtk::ScrolledWindow* scroller() {
+  auto* sw = Gtk::manage(new Gtk::ScrolledWindow());
+  sw->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  sw->set_shadow_type(Gtk::SHADOW_NONE);
+  sw->set_overlay_scrolling(true);
+  sw->set_vexpand(true);
+  sw->set_hexpand(true);
+  return sw;
+}
+
+Gtk::Box* headerRow(const std::string& title, Gtk::Box** right) {
+  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.z(6)));
+  row->set_size_request(-1, S.sc(28));
+  row->set_margin_start(S.z(12));
+  row->set_margin_end(S.z(8));
+  row->set_margin_top(S.z(2));
+  row->set_margin_bottom(S.z(4));
+  auto* t = label(title, "title");
+  t->set_valign(Gtk::ALIGN_CENTER);
+  t->set_ellipsize(Pango::ELLIPSIZE_END);
+  row->pack_start(*t, true, true);
+  auto* r = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.z(6)));
+  r->set_valign(Gtk::ALIGN_CENTER);
+  row->pack_end(*r, false, false);
+  if (right) *right = r;
+  return row;
+}
+
+// ---- The status bar ----------------------------------------------------------------
+// As the LVGL one: on Home the node's name, on Contacts, Map and Settings the unread
+// mail (a click goes to Chats), the clock in the middle (not on Home, whose card has
+// it) and the signal bars at the right. Transparent: the background shows through.
+class StatusBar : public Painted {
+public:
+  StatusBar() {
+    setClickable(true);
+    set_can_focus(false);
+    on_click = [this] {
+      if (press_x_ < mail_x1_ && win()) win()->showTab(TAB_CHATS);
+    };
+  }
+
+protected:
+  int heightFor(int) override { return std::max(S.sc(22), lineH(*this, f14(SEMI)) + S.z(6)); }
+
+  void paint(const Cr& cr, int w, int h) override {
+    const int tab = win() ? win()->tab() : TAB_HOME;
+    const double cy = h / 2.0;
+    const int pad = S.z(10);
+    mail_x1_ = 0;
+    if (tab == TAB_HOME) {
+      if (!wadaDeskSetting(WADA_DESK_SET_HIDE_NAME)) {   // Display > Hide device name: left empty
+        const char* nm = wadaDeskNodeName();
+        Layout l = layout(*this, utf8(nm && nm[0] ? nm : "WADAMESH"), f12(SEMI), w / 3);
+        wd::draw(cr, l, pad, std::round(cy - layoutH(l) / 2.0), T.text);
+      }
+    } else if (tab != TAB_CHATS) {
+      const int n = wadaDeskUnreadTotal();
+      if (n > 0) {
+        const int ip = S.icon();
+        icon(cr, *this, UI_ICON_MAIL, pad + ip / 2.0, cy, ip, T.text);
+        Layout l = layout(*this, std::to_string(n), f14(SEMI));
+        const double tx = pad + ip + S.z(5);
+        wd::draw(cr, l, tx, std::round(cy - layoutH(l) / 2.0), T.text);
+        mail_x1_ = (int)(tx + layoutW(l) + S.z(8));
+      }
+    }
+    if (tab != TAB_HOME) {
+      char clk[32] = "";
+      const bool set = wadaDeskClock(clk, sizeof clk);
+      Layout l = layout(*this, utf8(clk), f12(SEMI));
+      wd::draw(cr, l, std::round((w - layoutW(l)) / 2.0), std::round(cy - layoutH(l) / 2.0), set ? T.text : T.warn);
+    }
+    // The signal bars: four, 2 px wide, 4..10 px tall, bottom-aligned.
+    uint32_t lit = T.glow, unlit = T.secondary_action;
+    const int level = wadaDeskSignal(&lit, &unlit);
+    const int bw = std::max(2, S.z(2)), gap = std::max(1, S.z(1));
+    const double base = std::round(cy + S.z(10) / 2.0);
+    double x = w - pad - (4 * bw + 3 * gap);
+    for (int i = 0; i < 4; ++i, x += bw + gap) {
+      const int bh = S.z(4 + 2 * i);
+      rrect(cr, x, base - bh, bw, bh, 1);
+      color(cr, i < level ? lit : unlit);
+      cr->fill();
+    }
+  }
+
+  bool on_button_press_event(GdkEventButton* e) override {
+    press_x_ = e->x;
+    return Painted::on_button_press_event(e);
+  }
+
+private:
+  double press_x_ = 0;
+  int mail_x1_ = 0;
+};
+
+// ---- The tab bar -------------------------------------------------------------------
+static const char* const kTabIcon[TAB_COUNT] = {UI_ICON_MESSAGE_SQUARE, UI_ICON_USER, UI_ICON_HOUSE, UI_ICON_MAP_PIN,
+                                                UI_ICON_SLIDERS_HORIZONTAL};
+static std::string tabName(int t) {
+  static const char* const names[TAB_COUNT] = {"Chats", "Contacts", "Home", "Map", "Settings"};
+  return tr(names[t]);
+}
+
+class TabBar : public Painted {
+public:
+  TabBar() {
+    setClickable(true);
+    set_can_focus(false);
+    set_has_tooltip(true);
+    on_click = [this] {
+      const int w = std::max(1, get_allocated_width());
+      const int t = std::clamp((int)(press_x_ * TAB_COUNT / w), 0, TAB_COUNT - 1);
+      if (win()) win()->showTab(t);
+    };
+    signal_query_tooltip().connect([this](int x, int, bool, const Glib::RefPtr<Gtk::Tooltip>& tip) {
+      const int w = std::max(1, get_allocated_width());
+      const int t = std::clamp(x * TAB_COUNT / w, 0, TAB_COUNT - 1);
+      tip->set_text(tabName(t) + "  (Ctrl+" + std::to_string(t + 1) + ")");
+      return true;
+    });
+  }
+
+protected:
+  int heightFor(int) override { return S.z(46); }
+
+  void paint(const Cr& cr, int w, int h) override {
+    const int cur = win() ? win()->tab() : TAB_HOME;
+    const double cell = w / (double)TAB_COUNT;
+    const double cy = std::round(h / 2.0);
+    for (int i = 0; i < TAB_COUNT; ++i) {
+      const double cx = std::round(cell * i + cell / 2);
+      icon(cr, *this, kTabIcon[i], cx, cy, S.icon(), i == cur ? T.tab_on[i] : T.tab_off[i]);
+      if (i == cur && i != TAB_MAP) {   // the bar under the selected tab (not on the map)
+        const int iw = S.z(16), ih = std::max(3, S.z(3));
+        rrect(cr, cx - iw / 2.0, h - S.z(5), iw, ih, 1.5);
+        color(cr, T.tab_on[i]);
+        cr->fill();
+      }
+    }
+    // Chats' unread badge, at the icon's top right.
+    const int n = wadaDeskUnreadTotal();
+    if (n > 0) {
+      const std::string s = n > 99 ? "99+" : std::to_string(n);
+      const int bh = S.z(16);
+      const double bw = std::max<double>(bh, textW(*this, s, font(S.z(11), BOLD)) + 2 * S.z(4));
+      const double left = std::round(cell / 2) + S.z(7);
+      pill(cr, *this, s, left + bw, S.z(1) + bh / 2.0, T.high_contrast ? T.danger : T.glow,
+           T.high_contrast ? 0xFFFFFFu : T.on_glow);
+    }
+  }
+
+  bool on_button_press_event(GdkEventButton* e) override {
+    press_x_ = e->x;
+    return Painted::on_button_press_event(e);
+  }
+
+private:
+  double press_x_ = 0;
+};
+
+// ---- Desktop notifications ---------------------------------------------------------
+// Only over D-Bus (Linux): GLib's fallback backends complain without a session bus.
+static Glib::RefPtr<Gtk::Application> notifier() {
+  if (!s_win) return {};
+  auto app = s_win->get_application();
+  if (!app || !app->get_dbus_connection()) return {};
+  return app;
+}
+static std::string notifyId(int thread) { return "thread-" + std::to_string(thread); }
+
+// ---- The window ----------------------------------------------------------------------
+struct ToastItem {
+  std::string text;
+  bool alert;
+  unsigned ms;
+};
+
+struct MainWindow::Impl {
+  explicit Impl(MainWindow& win) : w(win) {}
+
+  MainWindow& w;
+  Gtk::Overlay overlay;
+  Gtk::Stack root;
+  Gtk::Box mainBox{Gtk::ORIENTATION_VERTICAL};
+  Gtk::Stack pages;
+  StatusBar status;
+  TabBar tabbar;
+  Page* page[TAB_COUNT] = {};
+  ConvPage* conv = nullptr;
+
+  Gtk::Revealer toastRev;
+  Gtk::Box toastBox;
+  Gtk::Label toastLabel;
+  std::deque<ToastItem> toastQ;
+  bool toastShowing = false;
+  std::string toastCur;
+  sigc::connection toastTimer;
+
+  Cairo::RefPtr<Cairo::ImageSurface> bg;   // the background, or none for the plain colour
+  int bgForW = 0, bgForH = 0;
+  sigc::connection bgLater, anim;
+  const gint64 bgStart = g_get_monotonic_time();
+
+  WadaDeskGens gens{};
+  bool gensValid = false, pokeNow = false, fullscreen = false;
+  gint64 lastGens = 0, lastTick = 0;
+
+  Page* visible() { return w.conv_open_ ? static_cast<Page*>(conv) : page[w.tab_]; }
+
+  // -- The background
+  void makeBg() {
+    const int ww = overlay.get_allocated_width(), hh = overlay.get_allocated_height();
+    bgForW = ww;
+    bgForH = hh;
+    bg = Cairo::RefPtr<Cairo::ImageSurface>();
+    if (ww <= 1 || hh <= 1 || T.bg_kind > 3 || T.bg_kind == 2) return;   // none, or one colour
+    const bool aurora = T.bg_kind <= 1;
+    const int sf = std::max(1, w.get_scale_factor());
+    // The aurora is soft: a quarter of the size, drawn up smoothly. The picture at full size.
+    const int pw = aurora ? std::max(2, (ww + 3) / 4) : ww * sf, ph = aurora ? std::max(2, (hh + 3) / 4) : hh * sf;
+    std::vector<uint32_t> px((size_t)pw * ph);
+    const float phase = T.bg_kind == 1 ? (float)((g_get_monotonic_time() - bgStart) / 1e6) : 0.f;
+    if (!wadaDeskBackground(phase, pw, ph, px.data())) return;
+    auto s = Cairo::ImageSurface::create(Cairo::FORMAT_RGB24, pw, ph);
+    s->flush();
+    unsigned char* d = s->get_data();
+    const int stride = s->get_stride();
+    for (int y = 0; y < ph; ++y) memcpy(d + (size_t)y * stride, px.data() + (size_t)y * pw, (size_t)pw * 4);
+    s->mark_dirty();
+    bg = s;
+  }
+
+  bool drawBg(const Cr& cr) {
+    const int ww = overlay.get_allocated_width(), hh = overlay.get_allocated_height();
+    if (!bg) {
+      color(cr, T.bg);
+      cr->paint();
+      return false;
+    }
+    cr->save();
+    cr->rectangle(0, 0, ww, hh);
+    cr->clip();
+    cr->scale((double)ww / bg->get_width(), (double)hh / bg->get_height());
+    auto pat = Cairo::SurfacePattern::create(bg);
+    pat->set_filter(Cairo::FILTER_BILINEAR);
+    pat->set_extend(Cairo::EXTEND_PAD);
+    cr->set_source(pat);
+    cr->paint();
+    cr->restore();
+    return false;
+  }
+
+  void sized() {
+    const int ww = overlay.get_allocated_width(), hh = overlay.get_allocated_height();
+    if (ww == bgForW && hh == bgForH) return;
+    if (!bg) {   // nothing to stretch meanwhile
+      makeBg();
+      return;
+    }
+    // While the window is being resized the old one is stretched; the new one comes after.
+    bgLater.disconnect();
+    bgLater = Glib::signal_timeout().connect(
+        [this] {
+          makeBg();
+          overlay.queue_draw();
+          return false;
+        },
+        150);
+  }
+
+  void syncAnim() {
+    anim.disconnect();
+    if (!wadaDeskBackgroundMoves() || T.muted || T.bg_kind != 1) return;
+#if defined(WADA_GTK_ZERO)
+    const unsigned every = 500;
+#else
+    const unsigned every = 250;
+#endif
+    anim = Glib::signal_timeout().connect(
+        [this] {
+          auto gw = w.get_window();
+          if (!w.get_mapped() || (gw && (gw->get_state() & Gdk::WINDOW_STATE_ICONIFIED))) return true;
+          makeBg();
+          overlay.queue_draw();
+          return true;
+        },
+        every);
+  }
+
+  // -- Toasts
+  void nextToast() {
+    toastTimer.disconnect();
+    if (toastQ.empty()) {
+      toastRev.set_reveal_child(false);
+      toastShowing = false;
+      toastCur.clear();
+      return;
+    }
+    const ToastItem t = toastQ.front();
+    toastQ.pop_front();
+    toastLabel.set_text(t.text);
+    setClass(toastBox, "alert", t.alert);
+    toastRev.set_reveal_child(true);
+    toastShowing = true;
+    toastCur = t.text;
+    toastTimer = Glib::signal_timeout().connect(
+        [this] {
+          nextToast();
+          return false;
+        },
+        std::clamp(t.ms, 900u, 8000u));
+  }
+
+  // -- The app's news
+  void notify(const WadaDeskIncoming& in) {
+    const bool active = w.is_active();
+    const bool viewing = w.conv_open_ && wadaDeskActiveThread() == in.thread;
+    if ((viewing && active) || in.quiet) return;
+    if (in.sound) {
+      if (auto d = w.get_display()) d->beep();
+    }
+    if (active) return;   // the app's own toast says it
+    w.set_urgency_hint(true);
+    if (auto app = notifier()) {
+      const std::string title = utf8(in.title);
+      const std::string body = in.sender[0] ? utf8(in.sender) + ": " + utf8(in.text) : utf8(in.text);
+      auto n = Gio::Notification::create(title.empty() ? std::string("WADAMESH") : title);
+      n->set_body(body);
+      n->set_default_action("app.open-thread", (gint32)in.thread);
+      if (in.mention || !in.channel) n->set_priority(Gio::NOTIFICATION_PRIORITY_HIGH);
+      app->send_notification(notifyId(in.thread), n);
+    }
+  }
+
+  void rebuild() {
+    refresh();
+    status.queue_resize();
+    tabbar.queue_resize();
+    for (Page* p : page) p->build();
+    conv->build();
+    visible()->update(gens, true);
+    makeBg();
+    syncAnim();
+    w.queue_draw();
+  }
+
+  void checkGens() {
+    WadaDeskGens g{};
+    wadaDeskGens(g);
+    if (!gensValid || g.theme != gens.theme) {
+      gens = g;
+      gensValid = true;
+      rebuild();
+      return;
+    }
+    const bool threads = g.threads != gens.threads, timeline = g.timeline != gens.timeline,
+               contacts = g.contacts != gens.contacts;
+    gens = g;
+    if (!threads && !timeline && !contacts) return;
+    if (threads) w.barsChanged();
+    // Viewing is reading, as on the device; the mark only moves the thread list on.
+    if (timeline && w.conv_open_ && w.is_active()) wadaDeskMarkActiveRead();
+    visible()->update(g, false);
+  }
+
+  bool pump() {
+    wadaBoardStep();
+    wadaDeskTick();
+    char text[256];
+    uint32_t ms = 0;
+    bool subtle = false;
+    while (wadaDeskTakeAlert(text, sizeof text, &ms, &subtle)) w.toast(utf8(text), !subtle, ms ? ms : 2200);
+    WadaDeskIncoming in{};
+    while (wadaDeskTakeIncoming(in)) notify(in);
+    const gint64 now = g_get_monotonic_time();
+    if (pokeNow || now - lastGens >= 250000) {
+      pokeNow = false;
+      lastGens = now;
+      checkGens();
+    }
+    if (now - lastTick >= 1000000) {
+      lastTick = now;
+      status.queue_draw();
+      visible()->tick();
+    }
+    return true;
+  }
+};
+
+MainWindow::MainWindow() : m_(new Impl(*this)) {
+  s_win = this;
+  addClass(*this, "wd-main");
+  set_title("WADAMESH");
+  set_default_size(S.z(1024), S.z(640));
+  set_size_request(640, 400);
+
+  Impl& m = *m_;
+  m.mainBox.pack_start(m.status, false, false);
+  m.pages.set_transition_type(Gtk::STACK_TRANSITION_TYPE_NONE);
+  m.pages.set_vexpand(true);
+  m.mainBox.pack_start(m.pages, true, true);
+  m.mainBox.pack_end(m.tabbar, false, false);
+  m.page[TAB_CHATS] = makeChats();
+  m.page[TAB_CONTACTS] = makeContacts();
+  m.page[TAB_HOME] = makeHome();
+  m.page[TAB_MAP] = makeMap();
+  m.page[TAB_SETTINGS] = makeSettings();
+  for (int i = 0; i < TAB_COUNT; ++i) m.pages.add(*m.page[i], "tab" + std::to_string(i));
+  m.conv = makeConv();
+  m.root.set_transition_type(Gtk::STACK_TRANSITION_TYPE_NONE);
+  m.root.add(m.mainBox, "main");
+  m.root.add(*m.conv, "chat");
+
+  m.toastLabel.set_line_wrap(true);
+  m.toastLabel.set_max_width_chars(48);
+  m.toastLabel.set_justify(Gtk::JUSTIFY_CENTER);
+  m.toastBox.add(m.toastLabel);
+  addClass(m.toastBox, "toast");
+  m.toastRev.add(m.toastBox);
+  m.toastRev.set_transition_type(Gtk::REVEALER_TRANSITION_TYPE_CROSSFADE);
+  m.toastRev.set_transition_duration(150);
+  m.toastRev.set_halign(Gtk::ALIGN_CENTER);
+  m.toastRev.set_valign(Gtk::ALIGN_END);
+
+  m.overlay.add(m.root);
+  m.overlay.add_overlay(m.toastRev);
+  m.overlay.set_overlay_pass_through(m.toastRev, true);
+  m.overlay.signal_draw().connect(sigc::mem_fun(m, &Impl::drawBg), false);
+  add(m.overlay);
+
+  signal_window_state_event().connect([this](GdkEventWindowState* e) {
+    m_->fullscreen = (e->new_window_state & GDK_WINDOW_STATE_FULLSCREEN) != 0;
+    return false;
+  });
+  property_is_active().signal_changed().connect([this] {
+    if (!is_active()) return;
+    set_urgency_hint(false);
+    if (conv_open_) {
+      wadaDeskMarkActiveRead();
+      if (auto app = notifier()) app->withdraw_notification(notifyId(wadaDeskActiveThread()));
+      poke();
+    }
+  });
+
+  m.checkGens();   // builds every screen in the theme as it stands
+  show_all();
+  m.root.set_visible_child("main");
+  showTab(TAB_HOME);
+  m.pump();
+  Glib::signal_timeout().connect(sigc::mem_fun(m, &Impl::pump), 10);
+}
+
+MainWindow::~MainWindow() {
+  m_->toastTimer.disconnect();
+  m_->bgLater.disconnect();
+  m_->anim.disconnect();
+  delete m_;
+  if (s_win == this) s_win = nullptr;
+}
+
+void MainWindow::on_size_allocate(Gtk::Allocation& a) {
+  Gtk::ApplicationWindow::on_size_allocate(a);
+  m_->sized();
+}
+
+void MainWindow::showTab(int t) {
+  if (t < 0 || t >= TAB_COUNT) return;
+  if (conv_open_) closeConv();
+  tab_ = t;
+  m_->pages.set_visible_child(*m_->page[t]);
+  m_->page[t]->update(m_->gens, false);
+  m_->page[t]->shown();
+  barsChanged();
+}
+
+void MainWindow::openThread(int idx) {
+  if (idx < 0) return;
+  wadaDeskOpenThread(idx);
+  showConv();
+}
+
+void MainWindow::openThreadFromNotification(int idx) {
+  present();
+  openThread(idx);
+}
+
+void MainWindow::showConv() {
+  const int idx = wadaDeskActiveThread();
+  if (idx < 0) return;
+  conv_open_ = true;
+  m_->conv->opened();
+  m_->root.set_visible_child("chat");
+  m_->conv->focusComposer();
+  if (auto app = notifier()) app->withdraw_notification(notifyId(idx));
+  barsChanged();
+  poke();
+}
+
+void MainWindow::closeConv() {
+  if (!conv_open_) return;
+  conv_open_ = false;
+  wadaDeskCloseThread();
+  m_->root.set_visible_child("main");
+  m_->page[tab_]->update(m_->gens, false);
+  m_->page[tab_]->shown();
+  barsChanged();
+  poke();
+}
+
+void MainWindow::toast(const std::string& text, bool alert, unsigned ms) {
+  if (text.empty()) return;
+  Impl& m = *m_;
+  if (!m.toastQ.empty() && m.toastQ.back().text == text) return;   // said already
+  if (m.toastShowing && m.toastQ.empty() && m.toastCur == text) {   // again: keep it up
+    m.toastTimer.disconnect();
+    m.toastTimer = Glib::signal_timeout().connect(
+        [this] {
+          m_->nextToast();
+          return false;
+        },
+        std::clamp(ms, 900u, 8000u));
+    return;
+  }
+  if (m.toastQ.size() >= 4) m.toastQ.pop_front();
+  m.toastQ.push_back({text, alert, ms});
+  if (!m.toastShowing) m.nextToast();
+}
+
+void MainWindow::poke() { m_->pokeNow = true; }
+
+void MainWindow::barsChanged() {
+  m_->status.queue_draw();
+  m_->tabbar.queue_draw();
+}
+
+bool MainWindow::on_key_press_event(GdkEventKey* e) {
+  const guint mods = e->state & gtk_accelerator_get_default_mod_mask();
+  if (cmdKey(e->state)) {
+    if (e->keyval >= GDK_KEY_1 && e->keyval <= GDK_KEY_5) {
+      showTab((int)(e->keyval - GDK_KEY_1));
+      return true;
+    }
+    if (e->keyval == GDK_KEY_comma) {
+      showTab(TAB_SETTINGS);
+      return true;
+    }
+    if (e->keyval == GDK_KEY_q || e->keyval == GDK_KEY_Q) {
+      if (auto app = get_application()) app->quit();
+      return true;
+    }
+  }
+  if (e->keyval == GDK_KEY_F11 && !mods) {
+    if (m_->fullscreen) unfullscreen();
+    else                fullscreen();
+    return true;
+  }
+  if (!conv_open_ && m_->page[tab_]->key(e)) return true;
+  if (Gtk::ApplicationWindow::on_key_press_event(e)) return true;
+  if (e->keyval == GDK_KEY_Escape && !mods) {
+    if (conv_open_) {
+      closeConv();
+      return true;
+    }
+    return m_->page[tab_]->back();
+  }
+  return false;
+}
+
+}  // namespace wd

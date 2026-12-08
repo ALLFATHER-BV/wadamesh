@@ -202,6 +202,16 @@ static bool s_city_on_home = false;
 #include "LockedPaperRefresh.h" // host-tested: how often a retained e-paper lock frame is repainted
 #include "PaperTapHold.h"      // host-tested: when an e-paper frame waits instead of going to the panel
 #include "NotifyAlert.h"       // host-tested: what a new message sounds and buzzes (#730)
+#if defined(WADA_GTK)
+// The GTK desktop front end (#980): its window onto this file is DesktopBridge.h,
+// implemented at the end of this file. These are the few places the app tells it
+// something happened.
+#include "DesktopBridge.h"
+static void wadaDeskNoteAlert(const char* text, uint32_t ms, bool subtle);
+static void wadaDeskNoteIncoming(int thread, bool channel, bool mention, bool quiet, bool sound,
+                                 const char* thread_name, const char* sender, const char* body);
+static void wadaDeskNoteLoop(bool contacts, bool threads, bool timeline);
+#endif
 #if defined(DOC_CAPTURE)
 extern int g_cst_debug;          // Constellation.cpp: profiling knob for capture builds
 #endif
@@ -1070,7 +1080,7 @@ static void lookAdjust(ThemeTokens& t, bool day, bool more, uint8_t style) {
   t.link = t.sub;
   t.tint = 34;
   if (!more) return;
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_GTK)
   if (style == TOUCH_LOOK_PHOSPHOR) {
     // Phosphor: a green CRT terminal, day or night (a terminal has no day mode). The
     // Cardputer Zero front end adds scanlines while it is on (web/zero/zero_main.cpp).
@@ -38197,9 +38207,10 @@ static bool ctSearchNeedle(char* out, int outsz){
   out[n]='\0'; return true;
 }
 // Shared predicate so the rendered list and Select-all use IDENTICAL rules.
-static bool ctPassesFilter(const ContactInfo& c, bool is_fav, int fav_count, const char* needle){
+static bool ctPassesFilterFor(uint8_t filter, const ContactInfo& c, bool is_fav, int fav_count,
+                              const char* needle){
   const bool is_rep = (c.type == ADV_TYPE_REPEATER);
-  switch(g_lv.contacts_filter){
+  switch(filter){
     case 1u: if(!is_rep) return false; break;                              // repeaters
     case 2u: if(is_rep || c.type == ADV_TYPE_ROOM) return false; break;   // peers: rooms have their own filter (6)
     case 3u: if(fav_count>0 && !is_fav) return false; break;               // favorites
@@ -38220,6 +38231,9 @@ static bool ctPassesFilter(const ContactInfo& c, bool is_fav, int fav_count, con
     if(!has(c.name) && !has(nickFor(c.id.pub_key))) return false;
   }
   return true;
+}
+static bool ctPassesFilter(const ContactInfo& c, bool is_fav, int fav_count, const char* needle){
+  return ctPassesFilterFor(g_lv.contacts_filter, c, is_fav, fav_count, needle);
 }
 
 // In-place checkbox repaint (avoids a full list rebuild + scroll reset on tap).
@@ -57660,8 +57674,8 @@ static inline float aurExp(float x) {   // exp(-x) for x >= 0, from the table
 // from the top (lit up to the edge, brightest along its wavy lower edge, a long fall
 // below it, rays across), a softer band low on the screen and a glow in the lower right
 // corner; in the accent's hue and its neighbours, or round the wheel with Taste the rainbow.
-static void auroraCompute(float p) {
-  const int W = lv_disp_get_hor_res(nullptr), H = lv_disp_get_ver_res(nullptr);
+// At W x H: the display's (auroraCompute), or the GTK desktop's window (wadaDeskBackground).
+static void auroraComputeAt(float p, int W, int H) {
   if (W <= 0 || H <= 0) return;
   if (!s_aur_exp) {
     s_aur_exp = (float*)psAlloc(257 * sizeof(float));
@@ -57725,6 +57739,9 @@ static void auroraCompute(float p) {
       }
     }
   }
+}
+static void auroraCompute(float p) {
+  auroraComputeAt(p, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
 }
 
 // One row of sky into out: x0..x0+n-1 at y, between the grid points, dithered with a
@@ -58023,8 +58040,11 @@ static void bgTheme() {
 // scale that fills both sides, centred, sampled between pixels) and dimmed by night or
 // lifted by day so everything in front stays readable, as far as Settings > Theme >
 // Picture dimming asks (PictureDim::bgPixel; Strong, the default, is the original look).
-static void bgImageFit(const lv_color_t* in, int iw, int ih, lv_color_t* out, int W, int H, bool day,
-                       uint8_t dim) {
+// put(i, c) stores pixel i (y * W + x) from c[3], 8 bits each: RGB565 for the display,
+// 0xRRGGBB for the GTK desktop.
+template <typename Put>
+static void bgImageFitEach(const lv_color_t* in, int iw, int ih, int W, int H, bool day, uint8_t dim,
+                           Put put) {
   const int32_t k = LV_MIN(((int32_t)iw << 16) / W, ((int32_t)ih << 16) / H);   // source px per screen px
   const int32_t ox = (((int32_t)iw << 16) - k * W) / 2, oy = (((int32_t)ih << 16) - k * H) / 2;
   for (int y = 0; y < H; ++y) {
@@ -58049,9 +58069,34 @@ static void bgImageFit(const lv_color_t* in, int iw, int ih, lv_color_t* out, in
         c[k3] = (top * (256 - fy) + bot * fy) >> 16;
       }
       PictureDim::bgPixel(c, day, dim);
-      out[(size_t)y * W + x] = lv_color_make((uint8_t)c[0], (uint8_t)c[1], (uint8_t)c[2]);
+      put((size_t)y * W + x, c);
     }
   }
+}
+static void bgImageFit(const lv_color_t* in, int iw, int ih, lv_color_t* out, int W, int H, bool day,
+                       uint8_t dim) {
+  bgImageFitEach(in, iw, ih, W, H, day, dim, [out](size_t i, const int* c) {
+    out[i] = lv_color_make((uint8_t)c[0], (uint8_t)c[1], (uint8_t)c[2]);
+  });
+}
+// The picture Settings > Theme > Background names, decoded to RGB565 at most max_dim on
+// a side (lvglPsramFree it); nullptr when there is none or it will not load.
+static uint8_t* bgImageDecode(int max_dim, int* iw, int* ih) {
+  char path[TOUCH_LOCK_WALLPAPER_MAXLEN];
+  if (touchPrefsGetBackgroundImage(path, sizeof path) <= 0) return nullptr;
+  const char* fp = path;
+  fs::FS* fsp = picturePathFs(path, &fp);
+  if (!fsp) return nullptr;   // on a card that isn't in
+  File f = fsp->open(fp, "r");
+  if (!f) return nullptr;
+  const size_t sz = f.size();
+  uint8_t* enc = (sz > 0 && sz <= FM_IMG_MAX) ? (uint8_t*)heap_caps_malloc(sz, MALLOC_CAP_SPIRAM) : nullptr;
+  const size_t rd = enc ? f.readBytes((char*)enc, sz) : 0;
+  f.close();
+  if (!enc) return nullptr;
+  uint8_t* rgb = decodeJpegScaledToRgb565(enc, rd, iw, ih, max_dim);
+  heap_caps_free(enc);
+  return rgb;
 }
 static bool bgImageLoad() {
   const int W = lv_disp_get_hor_res(nullptr), H = lv_disp_get_ver_res(nullptr);
@@ -58062,23 +58107,8 @@ static bool bgImageLoad() {
   rgb = decodeJpegToRgb565(lockscreen_placeholder_jpg, lockscreen_placeholder_jpg_len, &iw, &ih);
   if (rgb) goto fit;
 #endif
-  {
-  char path[TOUCH_LOCK_WALLPAPER_MAXLEN];
-  if (touchPrefsGetBackgroundImage(path, sizeof path) <= 0) return false;
-  const char* fp = path;
-  fs::FS* fsp = picturePathFs(path, &fp);
-  if (!fsp) return false;   // on a card that isn't in
-  File f = fsp->open(fp, "r");
-  if (!f) return false;
-  const size_t sz = f.size();
-  uint8_t* enc = (sz > 0 && sz <= FM_IMG_MAX) ? (uint8_t*)heap_caps_malloc(sz, MALLOC_CAP_SPIRAM) : nullptr;
-  const size_t rd = enc ? f.readBytes((char*)enc, sz) : 0;
-  f.close();
-  if (!enc) return false;
-  rgb = decodeJpegScaledToRgb565(enc, rd, &iw, &ih, 2 * LV_MAX(W, H));
-  heap_caps_free(enc);
+  rgb = bgImageDecode(2 * LV_MAX(W, H), &iw, &ih);
   if (!rgb) return false;
-  }
 #if defined(DOC_CAPTURE) && defined(DOC_BG)
 fit:
 #endif
@@ -58095,6 +58125,9 @@ fit:
 // Once the display is up: the picture or the first sky, the draw hooks, and the timer
 // for a moving sky. A picture that will not load leaves the still sky in its place.
 static void auroraBoot() {
+#if defined(WADA_GTK)
+  return;   // the GTK desktop draws the background itself (wadaDeskBackground); LVGL's screens are never shown
+#endif
   if (s_aur_rect || !bgActive() || s_bg_kind == TOUCH_BG_COLOR) return;
   lv_disp_t* d = lv_disp_get_default();
   lv_draw_ctx_t* c = d && d->driver ? d->driver->draw_ctx : nullptr;
@@ -85946,6 +85979,9 @@ void UITask::showAlert(const char* text, int duration_millis) {
   webCfgNoteAlert(text);   // what a web console change said, for the browser too
 #endif
   _alert_expiry = millis() + static_cast<unsigned long>(duration_millis);
+#if defined(WADA_GTK)
+  wadaDeskNoteAlert(text, static_cast<uint32_t>(duration_millis > 0 ? duration_millis : 900), false);
+#endif
 #if defined(HAS_TOUCH_UI)
   pushDiagLine(text);
   showAlertToastLvgl(text, static_cast<uint32_t>(duration_millis > 0 ? duration_millis : 900));
@@ -86306,13 +86342,13 @@ bool UITask::ignoreSenderInActiveThread(const char* sender_name) {
   return true;
 }
 
-void UITask::openMeshContactDm(uint32_t mesh_contact_index) {
+int UITask::enterContactDmThread(uint32_t mesh_contact_index) {
   ContactInfo c;
-  if (!the_mesh.getContactByIdx(mesh_contact_index, c) || !c.name[0]) return;
+  if (!the_mesh.getContactByIdx(mesh_contact_index, c) || !c.name[0]) return -1;
   int t = findOrCreateThread(c.name, false);
   if (t < 0) {
     showAlert(TR("Chat list full - delete a chat"), 2500);
-    return;
+    return -1;
   }
   _ui_threads[t].mesh_contact_idx = static_cast<int16_t>(mesh_contact_index);
   memcpy(_ui_threads[t].mesh_contact_pub, c.id.pub_key, sizeof(_ui_threads[t].mesh_contact_pub));
@@ -86321,7 +86357,14 @@ void UITask::openMeshContactDm(uint32_t mesh_contact_index) {
   memcpy(_active_dm_contact_pub, c.id.pub_key, sizeof(_active_dm_contact_pub));
   markThreadsDirty(200);
   setActiveThread(t, false);
+  return t;
+}
+
+void UITask::openMeshContactDm(uint32_t mesh_contact_index) {
+  if (enterContactDmThread(mesh_contact_index) < 0) return;
 #if defined(HAS_TOUCH_UI)
+  ContactInfo c;
+  the_mesh.getContactByIdx(mesh_contact_index, c);
   if (!g_lv.ready) {
     g_lv.dirty_threads = true;
     return;
@@ -89575,6 +89618,24 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
     if (emb_ts > 1700000000 && emb_ts < 2000000000) _ui_msgs[msg_slot].ts = emb_ts;
   }
   syncThreadMeshSlots(thread, channel);
+#if defined(WADA_GTK)
+  {
+    // The desktop notification follows Settings > Sound > Play a sound for, the
+    // channel's mutes and Do Not Disturb (NotifyAlert.h), chiming only when the
+    // Sound switch is on.
+    NotifyAlert::In na{};
+    na.is_mention   = channel && text && textMentionsMe(text);
+    na.is_dm        = (g_last_event == UIEventType::contactMessage);
+    na.cmute        = channel ? touchPrefsGetChannelMute(thread) : 0;
+    na.snd_mentions = touchPrefsGetSoundMentions();
+    na.snd_direct   = touchPrefsGetSoundDirect();
+    na.snd_messages = touchPrefsGetSoundMessages();
+    const bool quiet = dndActive() || NotifyAlert::decide(na).slot < 0;
+    wadaDeskNoteIncoming(findThreadByName(thread, channel), channel, na.is_mention, quiet,
+                         !quiet && !isBuzzerQuiet(), thread,
+                         (channel || have_sender_override) ? sender : "", body);
+  }
+#endif
 #if defined(HAS_TDECK_GT911) || defined(HAS_THINKNODE_M9)
   // Mirror incoming traffic into the terminal live feed (only while it's open).
   // Runs on the mesh thread (core 1, same as the UI loop) so the append is safe.
@@ -89773,6 +89834,9 @@ void UITask::notify(UIEventType t) {
     strncpy(_alert, msg, sizeof(_alert) - 1);
     _alert[sizeof(_alert) - 1] = '\0';
     _alert_expiry = millis() + 1100UL;
+#if defined(WADA_GTK)
+    wadaDeskNoteAlert(msg, 1100, true);
+#endif
   }
 #if defined(HAS_TOUCH_UI)
   pushDiagLine(msg);
@@ -91335,6 +91399,16 @@ void UITask::loop() {
   bool heavy_ok = !g_lv.defer_heavy_refresh || now >= g_lv.heavy_refresh_at_ms;
   if (g_lv.defer_heavy_refresh && heavy_ok) g_lv.defer_heavy_refresh = false;
 
+#if defined(WADA_GTK)
+  // The GTK screens redraw from these (wadaDeskGens). Its LVGL Contacts list is never
+  // shown, so the contact flags are spent here rather than waiting for that tab.
+  if (heavy_ok) {
+    wadaDeskNoteLoop(g_lv.dirty_contacts || s_ct_contacts_dirty, g_lv.dirty_threads,
+                     g_lv.dirty_timeline);
+    g_lv.dirty_contacts = false;
+    s_ct_contacts_dirty = false;
+  }
+#endif
   if (g_lv.dirty_contacts && getActiveTab() == CONTACTS_TAB_INDEX && heavy_ok && !s_ctd_active) {
     g_lv.dirty_contacts = false;
     refreshContactsList();
@@ -94517,3 +94591,1229 @@ bool wadaZeroUiWantsKeys() {
 // The Phosphor look is on: the Cardputer Zero front end draws scanlines over it.
 bool wadaZeroPhosphor() { return s_look_more && s_look_style == TOUCH_LOOK_PHOSPHOR; }
 #endif
+
+#if defined(WADA_GTK)
+// ==== The GTK desktop's window onto the app (DesktopBridge.h, #980) =================
+// The GTK screens draw from what these hand out, worked out by the same helpers the
+// LVGL screens above use, so both follow every theme, look and setting alike. The
+// LVGL screens still exist, never shown: the GTK side pauses their refresh.
+
+namespace {
+struct DeskAlert { char text[96]; uint32_t ms; bool subtle; };
+constexpr int kDeskRing = 8;
+}
+static WadaDeskGens     s_desk_gens = { 1, 1, 1, 1 };
+static uint8_t          s_desk_seen_avatar = 0, s_desk_seen_nick = 0, s_desk_seen_deliv = 0;
+static DeskAlert        s_desk_alerts[kDeskRing];
+static uint8_t          s_desk_alert_head = 0, s_desk_alert_n = 0;
+static WadaDeskIncoming s_desk_in[kDeskRing];
+static uint8_t          s_desk_in_head = 0, s_desk_in_n = 0;
+static bool             s_desk_open = false;    // a conversation is open (UITask has no "none")
+static bool             s_desk_room = false;    // ...and it is a room server's
+static int              s_desk_unread_at_open = 0;
+
+// The icon, the nickname and the delivery generations each redraw parts of the app.
+static void deskFoldGens() {
+  bool contacts = false, threads = false, timeline = false;
+  if (s_avatar_gen != s_desk_seen_avatar) { s_desk_seen_avatar = s_avatar_gen; contacts = threads = timeline = true; }
+  if (s_nick_gen != s_desk_seen_nick)     { s_desk_seen_nick = s_nick_gen; contacts = threads = timeline = true; }
+  if (s_deliv_gen != s_desk_seen_deliv)   { s_desk_seen_deliv = s_deliv_gen; threads = timeline = true; }
+  if (contacts) ++s_desk_gens.contacts;
+  if (threads)  ++s_desk_gens.threads;
+  if (timeline) ++s_desk_gens.timeline;
+}
+static void wadaDeskNoteLoop(bool contacts, bool threads, bool timeline) {
+  if (contacts) ++s_desk_gens.contacts;
+  if (threads)  ++s_desk_gens.threads;
+  if (timeline) ++s_desk_gens.timeline;
+  deskFoldGens();
+}
+static void wadaDeskNoteAlert(const char* text, uint32_t ms, bool subtle) {
+  if (!text || !text[0]) return;
+  if (s_desk_alert_n == kDeskRing) { s_desk_alert_head = (s_desk_alert_head + 1) % kDeskRing; --s_desk_alert_n; }
+  DeskAlert& a = s_desk_alerts[(s_desk_alert_head + s_desk_alert_n++) % kDeskRing];
+  snprintf(a.text, sizeof a.text, "%s", text);
+  a.ms = ms;
+  a.subtle = subtle;
+}
+static void wadaDeskNoteIncoming(int thread, bool channel, bool mention, bool quiet, bool sound,
+                                 const char* thread_name, const char* sender, const char* body) {
+  if (s_desk_in_n == kDeskRing) { s_desk_in_head = (s_desk_in_head + 1) % kDeskRing; --s_desk_in_n; }
+  WadaDeskIncoming& in = s_desk_in[(s_desk_in_head + s_desk_in_n++) % kDeskRing];
+  memset(&in, 0, sizeof in);
+  in.thread = thread; in.channel = channel; in.mention = mention; in.quiet = quiet; in.sound = sound;
+  const char* title = thread_name ? thread_name : "";
+  if (!channel && thread >= 0) title = threadShownName(thread, title);
+  snprintf(in.title, sizeof in.title, "%s", title);
+  // A channel post: "Name: text" on the air, or the sender as given.
+  const char* text = body ? body : "";
+  char who[UITask::MAX_SENDER_NAME + 1] = "";
+  if (channel) {
+    if (sender && sender[0] && strcmp(sender, "rx") != 0) snprintf(who, sizeof who, "%s", sender);
+    else {
+      const char* b = ChannelSenderSplit::split(text, who, sizeof who);
+      if (who[0]) text = b;
+    }
+  }
+  if (who[0]) snprintf(in.sender, sizeof in.sender, "%s", senderShownName(who));
+  snprintf(in.text, sizeof in.text, "%s", text);
+}
+
+bool wadaDeskTakeAlert(char* text, size_t cap, uint32_t* ms, bool* subtle) {
+  if (!s_desk_alert_n) return false;
+  const DeskAlert& a = s_desk_alerts[s_desk_alert_head];
+  if (text && cap) snprintf(text, cap, "%s", a.text);
+  if (ms) *ms = a.ms;
+  if (subtle) *subtle = a.subtle;
+  s_desk_alert_head = (s_desk_alert_head + 1) % kDeskRing;
+  --s_desk_alert_n;
+  return true;
+}
+bool wadaDeskTakeIncoming(WadaDeskIncoming& out) {
+  if (!s_desk_in_n) return false;
+  out = s_desk_in[s_desk_in_head];
+  s_desk_in_head = (s_desk_in_head + 1) % kDeskRing;
+  --s_desk_in_n;
+  return true;
+}
+void wadaDeskGens(WadaDeskGens& out) { deskFoldGens(); out = s_desk_gens; }
+void wadaDeskTick() {
+  // Nobody sees the LVGL screens: stop drawing them (their timers, the app's, still run).
+  static bool s_refr_paused = false;
+  if (!s_refr_paused) {
+    lv_disp_t* d = lv_disp_get_default();
+    if (d && d->refr_timer) { lv_timer_pause(d->refr_timer); s_refr_paused = true; }
+  }
+  if (g_lv.task) g_lv.task->noteUserInput();
+}
+void wadaDeskPersist() { if (g_lv.task) g_lv.task->persistHistoryNow(); }
+
+// ---- Theme -----------------------------------------------------------------------
+void wadaDeskTheme(WadaDeskTheme& t) {
+  memset(&t, 0, sizeof t);
+  t.day = s_theme_day;
+  t.high_contrast = s_theme_high_contrast;
+  t.more = s_look_more;
+  t.style = s_look_style;
+  t.neon = lookNeon();
+  t.pastel = lookPastel();
+  t.phosphor = s_look_more && s_look_style == TOUCH_LOOK_PHOSPHOR;
+  t.rainbow = s_look_rainbow;
+  t.muted = s_ui_muted;
+  t.initials = s_chat_icons_initials;
+  t.colorful_bubbles = !s_theme_high_contrast && (touchPrefsGetColorfulBubbles() || s_look_rainbow);
+  t.compact_chat = touchPrefsGetCompactChat();
+  t.clock12h = touchPrefsGetClock12h();
+  t.use_miles = touchPrefsGetUseMiles();
+  t.glass = s_glass_on;
+  t.ui_scale = touchPrefsGetUiScale();
+  t.bg_kind = s_bg_kind;
+  t.tint = s_look_tint;
+  t.bg = COLOR_BG; t.panel = COLOR_PANEL; t.raised = COLOR_RAISED; t.text = COLOR_TEXT;
+  t.sub = COLOR_SUB; t.tertiary = COLOR_TERTIARY; t.hair = COLOR_HAIR; t.glow = COLOR_GLOW;
+  t.on_glow = COLOR_ON_GLOW;
+  t.accent = COLOR_ACCENT; t.accent_press = COLOR_ACCENT_PRESS; t.on_accent = COLOR_ON_ACCENT;
+  t.accent_surface = COLOR_ACCENT_SURFACE; t.accent_border = COLOR_ACCENT_BORDER;
+  t.chat_text = COLOR_CHAT_TEXT; t.chat_meta = COLOR_CHAT_META; t.chat_link = COLOR_CHAT_LINK;
+  t.chat_sent_bg = COLOR_CHAT_SENT_BG; t.chat_recv_bg = COLOR_CHAT_RECV_BG;
+  t.chat_mention_bg = COLOR_CHAT_MENTION_BG;
+  t.mention = COLOR_MENTION; t.mention_bg = COLOR_MENTION_BG; t.link = COLOR_LINK;
+  t.ok = COLOR_STATUS_OK; t.ok_text = COLOR_STATUS_OK_TEXT; t.warn = COLOR_STATUS_WARN;
+  t.warn_text = COLOR_STATUS_WARN_TEXT; t.danger = COLOR_STATUS_DANGER;
+  t.danger_text = COLOR_STATUS_DANGER_TEXT; t.info = COLOR_STATUS_INFO;
+  t.border = COLOR_BORDER; t.field = COLOR_FIELD; t.control = COLOR_CONTROL;
+  t.control_pressed = COLOR_CONTROL_PRESSED; t.control_disabled = COLOR_CONTROL_DISABLED;
+  t.secondary_action = COLOR_SECONDARY_ACTION; t.track = COLOR_TRACK;
+  memcpy(t.hue, COLOR_HUE, sizeof t.hue);
+  // The tab bar as tabBarLookDrawCb and updateTabIndicator colour it.
+  for (int i = 0; i < WADA_DESK_TABS; ++i) {
+    const int tab = i == WADA_DESK_TABS - 1 ? SETTINGS_TAB_INDEX : i;
+    if (s_look_more) {
+      const uint32_t hue = tabHue(tab);
+      t.tab_on[i] = hue;
+      t.tab_off[i] = rgbMix(COLOR_BG, hue, 150);
+    } else {
+      t.tab_on[i] = COLOR_GLOW;
+      t.tab_off[i] = rgbMix(COLOR_TERTIARY, COLOR_SUB, 128);
+    }
+  }
+#if CAP_BG_IMAGE
+  if (s_bg_kind == TOUCH_BG_IMAGE) touchPrefsGetBackgroundImage(t.bg_image, (int)sizeof t.bg_image);
+#endif
+}
+
+#if CAP_BG_IMAGE
+// The picture as decoded (RGB565), kept while its name and the size it was cut for hold.
+static uint8_t* s_desk_pic = nullptr;
+static int      s_desk_pic_w = 0, s_desk_pic_h = 0, s_desk_pic_max = 0;
+static char     s_desk_pic_path[TOUCH_LOCK_WALLPAPER_MAXLEN] = "";
+static void deskPicDrop() {
+  if (s_desk_pic) lvglPsramFree(s_desk_pic);
+  s_desk_pic = nullptr;
+  s_desk_pic_w = s_desk_pic_h = s_desk_pic_max = 0;
+  s_desk_pic_path[0] = '\0';
+}
+#endif
+
+void wadaDeskThemeReload() {
+  applyBootTheme();
+#if CAP_BG_IMAGE
+  deskPicDrop();   // a new picture, or new dimming
+#endif
+  ++s_avatar_gen;  // the LVGL rows redo their icons too
+  ++s_desk_gens.theme; ++s_desk_gens.threads; ++s_desk_gens.timeline; ++s_desk_gens.contacts;
+  g_lv.dirty_threads = true;
+}
+
+uint32_t wadaDeskMix(uint32_t a, uint32_t b, uint8_t t) { return rgbMix(a, b, t); }
+uint32_t wadaDeskRainbow(int i, int n) { return lookRainbow(i, n); }
+bool wadaDeskBackgroundMoves() { return s_bg_kind == TOUCH_BG_AURORA_MOVING; }
+
+bool wadaDeskBackground(float phase, int w, int h, uint32_t* out) {
+  if (!out || w <= 0 || h <= 0) return false;
+  bool sky = s_bg_kind == TOUCH_BG_AURORA || s_bg_kind == TOUCH_BG_AURORA_MOVING;
+#if CAP_BG_IMAGE
+  if (s_bg_kind == TOUCH_BG_IMAGE) {
+    char path[TOUCH_LOCK_WALLPAPER_MAXLEN];
+    const int want = 2 * LV_MAX(w, h);
+    if (touchPrefsGetBackgroundImage(path, sizeof path) <= 0) path[0] = '\0';
+    if (strcmp(path, s_desk_pic_path) != 0 || want > s_desk_pic_max) {
+      deskPicDrop();
+      if (path[0]) {
+        s_desk_pic = bgImageDecode(want, &s_desk_pic_w, &s_desk_pic_h);
+        s_desk_pic_max = want;
+        snprintf(s_desk_pic_path, sizeof s_desk_pic_path, "%s", path);
+      }
+    }
+    if (s_desk_pic && s_desk_pic_w > 0 && s_desk_pic_h > 0) {
+      bgImageFitEach((const lv_color_t*)s_desk_pic, s_desk_pic_w, s_desk_pic_h, w, h, s_theme_day,
+                     touchPrefsGetBackgroundDim(), [out](size_t i, const int* c) {
+        out[i] = ((uint32_t)c[0] << 16) | ((uint32_t)c[1] << 8) | (uint32_t)c[2];
+      });
+      return true;
+    }
+    sky = true;   // a picture that will not load leaves the still sky, as on the device
+  }
+#endif
+  if (!sky) return false;
+  float p = 0.12f;
+  if (s_bg_kind == TOUCH_BG_AURORA_MOVING) {
+    p = fmodf(phase * 1000.f / (float)kAurLoopMs, 1.f);
+    if (p < 0.f) p += 1.f;
+  }
+  auroraComputeAt(p, w, h);
+  if (!s_aur_grid || s_aur_w != w || s_aur_h != h) return false;
+  // The grid holds a point every 8 px (8.8 fixed): blend the four around each pixel.
+  const int gw3 = s_aur_gw * 3;
+  for (int y = 0; y < h; ++y) {
+    const int gy = LV_MIN(y >> 3, s_aur_gh - 2), fy = y & 7;
+    const uint16_t* r0 = s_aur_grid + (size_t)gy * gw3;
+    const uint16_t* r1 = r0 + gw3;
+    uint32_t* row = out + (size_t)y * w;
+    for (int x = 0; x < w; ++x) {
+      const int gx = LV_MIN(x >> 3, s_aur_gw - 2), fx = x & 7;
+      const uint16_t* a = r0 + gx * 3; const uint16_t* b = a + 3;
+      const uint16_t* c = r1 + gx * 3; const uint16_t* d = c + 3;
+      uint32_t px = 0;
+      for (int k = 0; k < 3; ++k) {
+        const uint32_t top = (uint32_t)a[k] * (8 - fx) + (uint32_t)b[k] * fx;
+        const uint32_t bot = (uint32_t)c[k] * (8 - fx) + (uint32_t)d[k] * fx;
+        const uint32_t v = (top * (8 - fy) + bot * fy) >> 14;   // /64, then 8.8 -> 8
+        px = (px << 8) | (v > 255 ? 255 : v);
+      }
+      row[x] = px;
+    }
+  }
+  return true;
+}
+
+// ---- Avatars ---------------------------------------------------------------------
+// The look avatarApplyLook gives an icon (the device's e-paper twists aside).
+// as: -1 as Chat icons is set, else 0 glyphs, 1 initials.
+static void deskAvatarLook(const char* name, bool square, WadaDeskAvatar& a, int as = -1) {
+  memset(&a, 0, sizeof a);
+  if (!name) name = "";
+  a.initials = as < 0 ? s_chat_icons_initials : as != 0;
+  a.code = glyphCode(name);
+  if (a.initials) {
+    a.square = false;   // a ball whatever was asked
+    a.bg = hsvRgb(nameHue(name), 55, 42);
+    a.ink = 0xE6EBED;
+    AvatarText::initials(name, a.letters, sizeof a.letters, uiFontDrawsGlyph, (void*)&g_font_16);
+  } else {
+    a.square = square;
+    a.bg = COLOR_RAISED;
+    a.ink = s_look_more ? lookNameInk(name) : COLOR_GLOW;
+    a.off = COLOR_SECONDARY_ACTION;
+    if (lookNeon()) {
+      a.edge_on = true;
+      a.edge = rgbMix(COLOR_RAISED, lookNameInkFor(name, s_theme_day, s_look_more, s_look_style), 115);
+    }
+  }
+}
+// An emoji picked for it, as glyphAvatarSetEmoji shows one: a colour emoji, or a text
+// symbol (a star, a heart) in the letters' colour, or (one the font lacks) nothing.
+static void deskAvatarEmoji(WadaDeskAvatar& a, const char* utf8) {
+  if (!utf8 || !utf8[0]) return;
+  uint32_t off = 0;
+  const uint32_t lead = _lv_txt_encoded_next(utf8, &off);
+  if (emojiIconVisible(lead, nullptr)) {
+    snprintf(a.emoji, sizeof a.emoji, "%s", utf8);
+    return;
+  }
+  if ((uint8_t)utf8[0] < 0x80 || emojiGlyphLookup(lead) || !uiFontDrawsGlyph(lead, (void*)&g_font_16)) return;
+  const size_t n = off < sizeof a.emoji ? off : sizeof a.emoji - 1;
+  memcpy(a.emoji, utf8, n);
+  a.emoji[n] = '\0';
+  a.emoji_text = true;
+  a.emoji_ink = a.initials ? 0xE6EBED : COLOR_TEXT;
+}
+void wadaDeskAvatar(const char* name, bool square, WadaDeskAvatar& out) {
+  deskAvatarLook(name, square, out);
+  char eb[24];
+  if (name && (touchPrefsGetChannelEmoji(name, eb, sizeof eb) || (!square && nameFirstEmoji(name, eb, sizeof eb))))
+    deskAvatarEmoji(out, eb);
+}
+void wadaDeskAvatarAs(const char* name, bool square, bool initials, WadaDeskAvatar& out) {
+  deskAvatarLook(name, square, out, initials ? 1 : 0);
+}
+uint32_t wadaDeskNameColor(const char* name) { return lookNameColor(name ? name : ""); }
+uint32_t wadaDeskNameInk(const char* name) { return lookNameInk(name ? name : ""); }
+
+// ---- Chats -----------------------------------------------------------------------
+// A direct chat with a room server (its contact advertises as a room).
+static bool deskThreadIsRoom(int idx) {
+  const uint8_t* k6 = g_lv.task ? g_lv.task->threadContactKey6(idx) : nullptr;
+  if (!k6) return false;
+  const ContactInfo* c = the_mesh.lookupContactByPubKey(k6, 6);
+  return c && c->type == ADV_TYPE_ROOM;
+}
+
+// The rows refreshChatList builds, as data.
+int wadaDeskThreads(uint8_t filter, uint8_t unread_mode, WadaDeskThread* out, int max,
+                    const char** empty) {
+  if (empty) *empty = "";
+  UITask* task = g_lv.task;
+  if (!task || !out || max <= 0) return 0;
+  int idxs[UITask::MAX_UI_THREADS];
+  const int count = task->getCombinedInboxCount(idxs, UITask::MAX_UI_THREADS);
+  const bool hc = s_theme_high_contrast;
+  int n = 0;
+  for (int i = 0; i < count && n < max; ++i) {
+    const int idx = idxs[i];
+    bool ch = false;
+    uint16_t unread = 0;
+    uint32_t ts = 0;
+    char name[UITask::MAX_THREAD_NAME + 1];
+    if (!task->getThreadInfo(idx, ch, unread, ts, name, sizeof name)) continue;
+    if (filter == WADA_DESK_THREADS_CHANNELS && !ch) continue;
+    if (filter == WADA_DESK_THREADS_DIRECT && ch) continue;
+    const bool unreplied = chatsThreadUnreplied(idx, name);
+    if (unread_mode != TOUCH_CHATS_ALL && unread == 0 &&
+        !(unread_mode == TOUCH_CHATS_UNREPLIED && unreplied)) continue;
+    WadaDeskThread& r = out[n++];
+    memset(&r, 0, sizeof r);
+    r.idx = idx;
+    r.channel = ch;
+    r.room = !ch && deskThreadIsRoom(idx);
+    r.unread = unread;
+    r.mention = task->threadHasMention(idx);
+    r.unreplied = unreplied;
+    r.ts = ts;
+    snprintf(r.name, sizeof r.name, "%s", name);
+    const char* vis = threadShownName(idx, name);
+    snprintf(r.shown, sizeof r.shown, "%s", vis);
+    formatChatRowTime(r.time, sizeof r.time, ts);
+    r.row_hue = s_look_more ? lookNameInk(vis) : COLOR_GLOW;
+    if (unread && !hc) {
+      if (lookNeon()) r.unread_edge = true;
+      else { r.unread_card = true; r.unread_bg = rgbMix(COLOR_BG, r.row_hue, s_look_more ? 26 : 20); }
+    }
+    r.pill_bg = hc ? COLOR_STATUS_DANGER : COLOR_GLOW;
+    r.pill_fg = hc ? 0xFFFFFF : COLOR_ON_GLOW;
+    if (s_look_more && !hc) {
+      r.pill_bg = r.row_hue;
+      r.pill_fg = accentLuma(r.row_hue) > 150 ? 0x00201C : 0xFFFFFF;
+    }
+    deskAvatarLook(vis, ch, r.avatar);
+    {
+      char eb[24];
+      if (touchPrefsGetChannelEmoji(name, eb, sizeof eb) || (!ch && nameFirstEmoji(vis, eb, sizeof eb)))
+        deskAvatarEmoji(r.avatar, eb);
+    }
+    char psender[UITask::MAX_SENDER_NAME + 1] = "";
+    char ptext[80] = "";
+    bool pout = false;
+    uint8_t deliv = 0, meta = 0, plen = 0;
+    r.have_last = task->getThreadLastMessage(idx, psender, sizeof psender, ptext, sizeof ptext, &pout,
+                                             &deliv, &meta, &plen);
+    if (r.have_last) {
+      r.last_out = pout;
+      r.last_deliv = deliv;
+      if (ch && psender[0] && !pout) snprintf(r.preview, sizeof r.preview, "%s: %s", psender, ptext);
+      else                           snprintf(r.preview, sizeof r.preview, "%s", ptext);
+      for (char* c = r.preview; *c; ++c)
+        if (*c == '\n' || *c == '\r' || *c == '\t') *c = ' ';
+      if (!ch && !pout && (meta & UITask::MSG_META_HAS_RX)) {
+        if ((meta & UITask::MSG_META_IS_FLOOD) && plen != 0xFF) {
+          const unsigned hops = plen & 0x3F;
+          if (hops == 0) snprintf(r.route, sizeof r.route, "%s", TR("direct"));
+          else snprintf(r.route, sizeof r.route, "%u %s", hops, hops == 1 ? TR("hop") : TR("hops"));
+        } else {
+          snprintf(r.route, sizeof r.route, "%s", TR("routed"));
+        }
+      }
+    }
+  }
+  if (empty && n == 0) {
+    if (count <= 0) *empty = TR("No channels or chats yet");
+    else if (unread_mode == TOUCH_CHATS_UNREPLIED)
+      *empty = filter == WADA_DESK_THREADS_CHANNELS ? TR("No unread or unreplied channels")
+             : filter == WADA_DESK_THREADS_DIRECT   ? TR("No unread or unreplied direct chats")
+             : TR("No unread or unreplied chats");
+    else if (unread_mode != TOUCH_CHATS_ALL)
+      *empty = filter == WADA_DESK_THREADS_CHANNELS ? TR("No unread channels")
+             : filter == WADA_DESK_THREADS_DIRECT   ? TR("No unread direct chats")
+             : TR("No unread chats");
+    else *empty = filter == WADA_DESK_THREADS_CHANNELS ? TR("No channels yet") : TR("No direct chats yet");
+  }
+  return n;
+}
+uint8_t wadaDeskChatsUnreadMode() { return touchPrefsGetChatsUnreadMode(); }
+void wadaDeskSetChatsUnreadMode(uint8_t mode) {
+  if (mode > TOUCH_CHATS_UNREPLIED) mode = TOUCH_CHATS_ALL;
+  s_chats_unread_mode = mode;
+  touchPrefsSetChatsUnreadMode(mode);
+  g_lv.dirty_threads = true;
+  ++s_desk_gens.threads;
+}
+int wadaDeskUnreadTotal() { return g_lv.task ? g_lv.task->getUnreadTotal() : 0; }
+bool wadaDeskThreadName(int idx, bool* channel, char* name, size_t cap, char* shown, size_t shown_cap) {
+  UITask* task = g_lv.task;
+  if (!task) return false;
+  bool ch = false;
+  uint16_t un = 0;
+  uint32_t ts = 0;
+  char nm[UITask::MAX_THREAD_NAME + 1];
+  if (!task->getThreadInfo(idx, ch, un, ts, nm, sizeof nm)) return false;
+  if (channel) *channel = ch;
+  if (name && cap) snprintf(name, cap, "%s", nm);
+  if (shown && shown_cap) snprintf(shown, shown_cap, "%s", ch ? nm : threadShownName(idx, nm));
+  return true;
+}
+
+// ---- A conversation ----------------------------------------------------------------
+// The thread just entered: what it had unread, whether it is a room's, and read now
+// (viewing is reading, as when the LVGL chat opens).
+static void deskEntered(int idx) {
+  UITask* task = g_lv.task;
+  bool ch = false;
+  uint16_t un = 0;
+  uint32_t ts = 0;
+  char nm[UITask::MAX_THREAD_NAME + 1];
+  s_desk_unread_at_open = task->getThreadInfo(idx, ch, un, ts, nm, sizeof nm) ? un : 0;
+  ContactInfo rc;
+  s_desk_room = !ch && task->lookupActiveContact(rc) && rc.type == ADV_TYPE_ROOM;
+  s_desk_open = true;
+  task->markActiveThreadRead();
+  g_lv.dirty_threads = true;
+  ++s_desk_gens.timeline;
+}
+void wadaDeskOpenThread(int idx) {
+  UITask* task = g_lv.task;
+  if (!task) return;
+  bool ch = false;
+  uint16_t un = 0;
+  uint32_t ts = 0;
+  char nm[UITask::MAX_THREAD_NAME + 1];
+  if (!task->getThreadInfo(idx, ch, un, ts, nm, sizeof nm)) return;
+  task->enterThread(ch, idx);
+  if (task->activeThreadIdx() != idx) return;
+  deskEntered(idx);
+}
+void wadaDeskCloseThread() {
+  if (g_lv.task && s_desk_open && g_lv.task->hasActiveThread()) {
+    g_lv.task->markActiveThreadRead();
+    g_lv.dirty_threads = true;
+  }
+  s_desk_open = false;
+  s_desk_room = false;
+}
+int wadaDeskActiveThread() {
+  return (s_desk_open && g_lv.task && g_lv.task->hasActiveThread()) ? g_lv.task->activeThreadIdx() : -1;
+}
+bool wadaDeskActiveIsChannel() { return wadaDeskActiveThread() >= 0 && g_lv.task->activeThreadIsChannel(); }
+bool wadaDeskActiveIsRoom() { return wadaDeskActiveThread() >= 0 && s_desk_room; }
+int  wadaDeskUnreadAtOpen() { return s_desk_unread_at_open; }
+void wadaDeskActiveSubtitle(char* out, size_t cap) {
+  if (!out || !cap) return;
+  out[0] = '\0';
+  if (wadaDeskActiveThread() >= 0) chatHeaderSubtitle(out, cap);
+}
+void wadaDeskMarkActiveRead() {
+  if (wadaDeskActiveThread() < 0) return;
+  g_lv.task->markActiveThreadRead();
+  g_lv.dirty_threads = true;
+}
+void wadaDeskMarkRead(int idx) {
+  if (!g_lv.task) return;
+  g_lv.task->markThreadRead(idx);
+  g_lv.dirty_threads = true;
+}
+void wadaDeskMarkAllRead() {
+  if (!g_lv.task) return;
+  g_lv.task->markAllThreadsRead();
+  g_lv.dirty_threads = true;
+}
+int wadaDeskMsgCap() { return g_lv.task ? g_lv.task->msgCap() : 0; }
+
+// The open thread's messages as the LVGL chat lays them out: chatParseMessageDisplay,
+// the bubble's colours, chatBuildFoot, chatBuildCompactLine and the reply quote.
+int wadaDeskMessages(WadaDeskMsg* out, int max) {
+  UITask* task = g_lv.task;
+  const int active = wadaDeskActiveThread();
+  if (!task || !out || max <= 0 || active < 0) return 0;
+  static int* s_idx = nullptr;
+  static int  s_idx_cap = 0;
+  const int cap = task->msgCap();
+  if (cap <= 0) return 0;
+  if (s_idx_cap < cap) {
+    free(s_idx);
+    s_idx = (int*)malloc(sizeof(int) * (size_t)cap);
+    s_idx_cap = s_idx ? cap : 0;
+    if (!s_idx) return 0;
+  }
+  const int total = task->getThreadMessageIndexes(active, s_idx, cap, false);   // oldest first
+  const bool channel = task->activeThreadIsChannel();
+  const bool room = s_desk_room;
+  const bool names = !s_theme_high_contrast;
+  const bool colorful_bubbles = names && (touchPrefsGetColorfulBubbles() || s_look_rainbow);
+  const char* node_name = the_mesh.getNodePrefs()->node_name;
+  // A compact row without a sender names the thread (a direct chat by its nickname).
+  char thread_shown[WADA_DESK_SHOWN] = "";
+  {
+    bool ch = false;
+    char nm[UITask::MAX_THREAD_NAME + 1];
+    if (wadaDeskThreadName(active, &ch, nm, sizeof nm, thread_shown, sizeof thread_shown) && !ch) {
+      if (const char* nk = nickFor(task->threadContactKey6(active))) snprintf(thread_shown, sizeof thread_shown, "%s", nk);
+    }
+  }
+  const int first = total > max ? total - max : 0;
+  long prev_day = -1;
+  int n = 0;
+  for (int li = first; li < total && n < max; ++li) {
+    const int ring = s_idx[li];
+    UITask::UIMessage m;
+    if (!task->getMessageByIndex(ring, m)) continue;
+    WadaDeskMsg& d = out[n++];
+    memset(&d, 0, sizeof d);
+    d.ring = ring;
+    d.seq = m.seq;
+    d.ts = m.ts;
+    d.outgoing = m.outgoing;
+    d.deliv = m.deliv_state;
+    long key = 0;
+    if (chatMsgDayKey(m, &key) && key != prev_day) {
+      prev_day = key;
+      d.new_day = true;
+      time_t tt = (time_t)m.ts;
+      struct tm tv;
+      localtime_r(&tt, &tv);
+      formatDaySeparator(d.day_label, sizeof d.day_label, &tv);
+    }
+    // Who wrote it: a channel or room post carries "Name: text".
+    char retro[UITask::MAX_SENDER_NAME + 1] = "";
+    const char* show_sender = m.sender;
+    const char* show_text = m.text;
+    if (!m.outgoing && (room || (channel && (m.sender[0] == '\0' || strcmp(m.sender, "rx") == 0)))) {
+      const char* body = ChannelSenderSplit::split(m.text, retro, sizeof retro);
+      if (retro[0]) { show_sender = retro; show_text = body; }
+    }
+    const char* label = m.outgoing ? show_sender : senderShownName(show_sender);
+    snprintf(d.text, sizeof d.text, "%s", show_text);
+#if CAP_CHAT_CONTACT_CARDS
+    d.contacts = (uint8_t)ChatContactTuple::extractAndRemove(d.text);
+#endif
+    // The bubble.
+    d.mention = (channel || room) && !m.outgoing && textMentionsMe(show_text);
+    const char* tint = m.outgoing ? node_name : show_sender;
+    d.bubble_bg = m.outgoing ? COLOR_CHAT_SENT_BG : COLOR_CHAT_RECV_BG;
+    if (colorful_bubbles && tint && tint[0]) d.bubble_bg = lookBubbleTintFor(tint, s_look_more, s_look_style);
+    if (d.mention) d.bubble_bg = COLOR_CHAT_MENTION_BG;
+    uint32_t sender_col = COLOR_GLOW;
+    if (names && show_sender[0]) sender_col = lookNameColor(show_sender);
+    else if (s_theme_day) sender_col = COLOR_CHAT_TEXT;
+    if ((channel || room) && !m.outgoing && label && label[0]) {
+      snprintf(d.sender, sizeof d.sender, "%s", label);
+      d.sender_col = sender_col;
+    }
+    const uint32_t edge = m.outgoing ? COLOR_HUE[HUE_PEOPLE] : (tint && tint[0]) ? lookNameColor(tint) : COLOR_GLOW;
+    d.edge_on = lookNeon() && !d.mention;
+    d.edge = rgbMix(d.bubble_bg, edge, 200);
+    d.hc_border = s_theme_high_contrast;
+    // Under it.
+    ChatFoot f{};
+    chatBuildFoot(m, channel, f);
+    snprintf(d.foot, sizeof d.foot, "%s", f.text);
+    d.foot_fg = f.fg;
+    d.dots = f.dots;
+    d.own_chain = f.own;
+    d.resend = m.outgoing && !channel && m.deliv_state == UITask::DELIV_FAILED;
+    // The compact line.
+    formatBubbleHhMm(m.ts, d.hhmm, sizeof d.hhmm);
+    const char* color_name = m.outgoing ? node_name : show_sender;
+    d.cname_col = COLOR_ACCENT;
+    if (names && color_name && color_name[0])
+      d.cname_col = s_theme_day ? lookNameInk(color_name) : lookNameColor(color_name);
+    const char* row_name = m.outgoing ? node_name
+        : (label && label[0] && strcmp(label, "rx") != 0) ? label : thread_shown;
+    snprintf(d.cname, sizeof d.cname, "%s", row_name);
+    {
+      const char* dglyph = "";
+      uint32_t dfg = COLOR_SUB;
+      if (m.outgoing && !channel && m.deliv_state != UITask::DELIV_NONE) {
+        switch (m.deliv_state) {
+          case UITask::DELIV_SENT:      dglyph = "\xE2\x86\x91"; dfg = COLOR_SUB; break;                 // ↑
+          case UITask::DELIV_DELIVERED: dglyph = "\xE2\x9C\x93\xE2\x9C\x93"; dfg = COLOR_ACCENT; break;  // ✓✓
+          case UITask::DELIV_FAILED:    dglyph = "\xE2\x9C\x95 tap to resend";                            // ✕
+                                        dfg = (s_theme_day || s_theme_high_contrast) ? COLOR_STATUS_DANGER_TEXT : 0xE08080;
+                                        break;
+          default: break;
+        }
+      }
+      char reps[16] = "";
+      if (m.outgoing && m.sent_fp) {
+        const uint8_t r = the_mesh.uiRepeatsForFp(m.sent_fp);
+        if (r > 0) snprintf(reps, sizeof reps, "\xE2\x9F\xB3%u", (unsigned)r);   // ⟳
+      } else if (!m.outgoing && (m.meta_flags & UITask::MSG_META_HAS_RX) &&
+                 (m.meta_flags & UITask::MSG_META_IS_FLOOD)) {
+        snprintf(reps, sizeof reps, "\xE2\x87\x84%u", (unsigned)pathHops(m.path_len));   // ⇄
+      }
+      snprintf(d.ctail, sizeof d.ctail, "%s%s", dglyph, reps);
+      d.ctail_fg = dfg;
+    }
+#if CAP_REPLY_QUOTE
+    // A reply in a channel or room: the message it answers, when that is plain.
+    char qname[UITask::MAX_SENDER_NAME + 1];
+    if ((channel || room) && li > 0 && ReplyQuote::parse(show_text, qname, sizeof qname)) {
+      char author[UITask::MAX_SENDER_NAME + 1];
+      const int hit = ReplyQuote::pick(qname, m.ts, li, [&](int i, const char** sender, uint32_t* ts) {
+        const UITask::UIMessage* q = task->messageAt(s_idx[li - 1 - i]);
+        if (!q || !q->thread[0]) return false;   // deleted
+        const char* body;
+        *sender = chatMsgAuthor(*q, room, author, sizeof author, &body);
+        *ts = q->ts;
+        return true;
+      });
+      const UITask::UIMessage* q = hit >= 0 ? task->messageAt(s_idx[li - 1 - hit]) : nullptr;
+      if (q && q->thread[0]) {
+        char abuf[UITask::MAX_SENDER_NAME + 1];
+        const char* body;
+        const char* qa = chatMsgAuthor(*q, room, abuf, sizeof abuf, &body);
+        char nested[UITask::MAX_SENDER_NAME + 1];
+        if (const char* b = ReplyQuote::parse(body, nested, sizeof nested)) body = b;
+        d.has_quote = true;
+        snprintf(d.quote_sender, sizeof d.quote_sender, "%s", q->outgoing ? qa : senderShownName(qa));
+        snprintf(d.quote_text, sizeof d.quote_text, "%s", body);
+        for (char* c = d.quote_text; *c; ++c)
+          if (*c == '\n' || *c == '\r' || *c == '\t') *c = ' ';
+        d.quote_col = names ? lookNameColor(qa) : COLOR_CHAT_TEXT;
+      }
+    }
+#endif
+  }
+  return n;
+}
+
+bool wadaDeskSend(const char* text) {
+  UITask* task = g_lv.task;
+  if (!task || !text || !text[0] || wadaDeskActiveThread() < 0) return false;
+  task->setComposerMode(true);
+  task->composerReset();
+  composerAppendDisplayText(task, text);
+  const bool ok = task->composerSend();
+  if (ok) { g_lv.dirty_threads = true; g_lv.dirty_timeline = true; }
+  return ok;
+}
+bool wadaDeskResend(int ring) {
+  UITask* task = g_lv.task;
+  if (!task || wadaDeskActiveThread() < 0) return false;
+  UITask::UIMessage m;
+  if (!task->getMessageByIndex(ring, m) || !m.outgoing || m.deliv_state != UITask::DELIV_FAILED || !m.text[0])
+    return false;
+  const bool ok = task->composerSend(m.text);
+  if (!ok) task->showAlert(TR("Resend failed"), 1400);
+  g_lv.dirty_threads = true;
+  g_lv.dirty_timeline = true;
+  return ok;
+}
+bool wadaDeskDeleteMessage(int ring) {
+  UITask* task = g_lv.task;
+  if (!task || !task->deleteMessageBySlot(ring)) return false;
+  g_lv.dirty_threads = true;
+  g_lv.dirty_timeline = true;
+  task->persistHistoryNow();
+  task->showAlert(TR("Message deleted"), 1100);
+  return true;
+}
+
+// ---- Contacts --------------------------------------------------------------------
+namespace {
+struct DeskCtEntry {
+  int      mesh_idx;
+  uint8_t  type;
+  bool     fav, blocked, has_gps;
+  uint8_t  out_path_len;
+  uint32_t last_heard;
+  int32_t  lat, lon;
+  uint8_t  key6[6];
+  char     name[40];
+};
+}
+static uint8_t  s_desk_ct_sort = 0;
+static bool     s_desk_ct_desc = false;
+static uint32_t s_desk_ct_now = 0;
+static double   s_desk_ct_lat = 0.0, s_desk_ct_lon = 0.0;
+// refreshContactsList's order: favourites first, then the sort (desc flips only it).
+static int deskCtCmp(const void* pa, const void* pb) {
+  const DeskCtEntry* a = static_cast<const DeskCtEntry*>(pa);
+  const DeskCtEntry* b = static_cast<const DeskCtEntry*>(pb);
+  if (a->fav != b->fav) return a->fav ? -1 : 1;
+  int prim = 0;
+  if (s_desk_ct_sort == CONTACTS_SORT_DISTANCE) {
+    const double da = contactDistanceKm(s_desk_ct_lat, s_desk_ct_lon, a->lat / 1.0e6, a->lon / 1.0e6);
+    const double db = contactDistanceKm(s_desk_ct_lat, s_desk_ct_lon, b->lat / 1.0e6, b->lon / 1.0e6);
+    if (da < db) prim = -1; else if (da > db) prim = 1;
+  } else if (s_desk_ct_sort == CONTACTS_SORT_HOPS) {
+    const bool ua = a->out_path_len == OUT_PATH_UNKNOWN, ub = b->out_path_len == OUT_PATH_UNKNOWN;
+    if (ua != ub) return ua ? 1 : -1;
+    const uint8_t ha = pathHops(a->out_path_len), hb = pathHops(b->out_path_len);
+    if (ha != hb) prim = ha < hb ? -1 : 1;
+  } else if (s_desk_ct_sort == CONTACTS_SORT_LAST_HEARD || s_desk_ct_sort == CONTACTS_SORT_LAST_MSG) {
+    const uint32_t now = s_desk_ct_now;
+    const uint32_t a_age = (now > a->last_heard && a->last_heard != 0) ? now - a->last_heard : 0;
+    const uint32_t b_age = (now > b->last_heard && b->last_heard != 0) ? now - b->last_heard : 0;
+    const bool a_unknown = a_age == 0 || a_age > (uint32_t)400 * 24u * 3600u;
+    const bool b_unknown = b_age == 0 || b_age > (uint32_t)400 * 24u * 3600u;
+    if (a_unknown != b_unknown) return a_unknown ? 1 : -1;
+    if (a->last_heard != b->last_heard) prim = a->last_heard > b->last_heard ? -1 : 1;
+  }
+  if (prim == 0) prim = strcasecmp(a->name, b->name);
+  if (prim == 0) prim = memcmp(a->key6, b->key6, 6);
+  return s_desk_ct_desc ? -prim : prim;
+}
+
+int wadaDeskContacts(uint8_t filter, uint8_t sort, bool desc, const char* search,
+                     WadaDeskContact* out, int max, int* total) {
+  if (total) *total = 0;
+  UITask* task = g_lv.task;
+  if (!task) return 0;
+  static DeskCtEntry* s_e = nullptr;
+  if (!s_e) s_e = (DeskCtEntry*)malloc(sizeof(DeskCtEntry) * (size_t)MAX_CONTACTS);
+  if (!s_e) return 0;
+  uint8_t fav_buf[TOUCH_FAVORITES_MAX * TOUCH_FAVORITE_KEY_BYTES];
+  const int fav_count = touchPrefsCopyFavorites(fav_buf);
+  uint8_t ign_buf[TOUCH_IGNORED_MAX * TOUCH_IGNORE_KEY_BYTES];
+  const int ign_count = touchPrefsCopyIgnored(ign_buf);
+  char needle[24] = "";
+  if (search && search[0]) {
+    int k = 0;
+    for (; search[k] && k < (int)sizeof needle - 1; ++k) {
+      char ch = search[k];
+      if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
+      needle[k] = ch;
+    }
+    needle[k] = '\0';
+  }
+  if (sort >= WADA_DESK_SORTS) sort = WADA_DESK_SORT_AZ;
+  const int count = the_mesh.getNumContacts();
+  int n = 0;
+  for (int i = 0; i < count && n < (int)MAX_CONTACTS; ++i) {
+    ContactInfo c;
+    if (!the_mesh.getContactByIdx((uint32_t)i, c) || !c.name[0]) continue;
+    const bool fav = touchPrefsFavoritesSnapshotContains(fav_buf, fav_count, c.id.pub_key);
+    bool blocked = false;
+    for (int b = 0; b < ign_count; ++b)
+      if (memcmp(&ign_buf[b * TOUCH_IGNORE_KEY_BYTES], c.id.pub_key, TOUCH_IGNORE_KEY_BYTES) == 0) { blocked = true; break; }
+    if (!ctPassesFilterFor(filter, c, fav, fav_count, needle[0] ? needle : nullptr)) continue;
+    if (sort == CONTACTS_SORT_DISTANCE && c.gps_lat == 0 && c.gps_lon == 0) continue;
+    DeskCtEntry& e = s_e[n++];
+    e.mesh_idx = i;
+    e.type = c.type;
+    e.fav = fav;
+    e.blocked = blocked;
+    e.has_gps = c.gps_lat != 0 || c.gps_lon != 0;
+    e.out_path_len = c.out_path_len;
+    e.last_heard = c.last_advert_timestamp;
+    e.lat = c.gps_lat;
+    e.lon = c.gps_lon;
+    memcpy(e.key6, c.id.pub_key, 6);
+    snprintf(e.name, sizeof e.name, "%s", contactShownName(c.id.pub_key, c.name));
+  }
+  { mesh::RTCClock* rtc = the_mesh.getRTCClock(); s_desk_ct_now = rtc ? rtc->getCurrentTime() : 0; }
+  s_desk_ct_lat = task->getNodeLat();
+  s_desk_ct_lon = task->getNodeLon();
+  s_desk_ct_sort = sort;
+  s_desk_ct_desc = desc;
+  qsort(s_e, (size_t)n, sizeof(DeskCtEntry), deskCtCmp);
+  if (total) *total = n;
+  if (!out || max <= 0) return 0;
+  const uint32_t now = s_desk_ct_now;
+  const int rows = n < max ? n : max;
+  for (int k = 0; k < rows; ++k) {
+    const DeskCtEntry& e = s_e[k];
+    WadaDeskContact& r = out[k];
+    memset(&r, 0, sizeof r);
+    r.mesh_idx = e.mesh_idx;
+    memcpy(r.key6, e.key6, 6);
+    r.type = e.type;
+    r.fav = e.fav;
+    r.blocked = e.blocked;
+    r.has_gps = e.has_gps;
+    r.star_fg = lightSurfaceTextRgb(0xF2C14E);
+    snprintf(r.name, sizeof r.name, "%s", e.name);
+    const char* kind = e.blocked ? TR("Blocked")
+                     : e.type == ADV_TYPE_REPEATER ? TR("Repeater")
+                     : e.type == ADV_TYPE_ROOM ? TR("Room")
+                     : e.type == ADV_TYPE_SENSOR ? TR("Sensor")
+                     : TR("Companion");
+    if (e.out_path_len != OUT_PATH_UNKNOWN && !e.blocked) {
+      const unsigned hops = e.out_path_len & 0x3F;
+      if (hops == 0) snprintf(r.sub, sizeof r.sub, "%s \xC2\xB7 %s", kind, TR("direct"));
+      else snprintf(r.sub, sizeof r.sub, "%s \xC2\xB7 %u %s", kind, hops, hops == 1 ? TR("hop") : TR("hops"));
+    } else {
+      snprintf(r.sub, sizeof r.sub, "%s", kind);
+    }
+    r.sub_fg = e.blocked ? COLOR_STATUS_DANGER_TEXT : COLOR_TERTIARY;
+    const uint32_t age = (now > e.last_heard && e.last_heard != 0) ? now - e.last_heard : 0;
+    formatAgeBadge(r.age, sizeof r.age, age);
+    r.age_fg = (age && age < 600) ? COLOR_GLOW : COLOR_TERTIARY;
+    if (e.has_gps) {
+      formatDistanceBadge(r.dist, sizeof r.dist, s_desk_ct_lat, s_desk_ct_lon, e.lat, e.lon);
+      if (!r.dist[0]) snprintf(r.dist, sizeof r.dist, "GPS");
+    }
+    deskAvatarLook(e.name, e.type != ADV_TYPE_CHAT, r.avatar);
+    char eb[24];
+    ContactInfo ci;
+    const bool picked = the_mesh.getContactByIdx((uint32_t)e.mesh_idx, ci) &&
+                        touchPrefsGetChannelEmoji(ci.name, eb, sizeof eb);
+    if (picked || nameFirstEmoji(e.name, eb, sizeof eb)) deskAvatarEmoji(r.avatar, eb);
+  }
+  return rows;
+}
+int wadaDeskContactCount() { return the_mesh.getNumContacts(); }
+bool wadaDeskHasFavourites() {
+  uint8_t buf[TOUCH_FAVORITES_MAX * TOUCH_FAVORITE_KEY_BYTES];
+  return touchPrefsCopyFavorites(buf) > 0;
+}
+int wadaDeskOpenContactDm(int mesh_idx) {
+  UITask* task = g_lv.task;
+  if (!task || mesh_idx < 0) return -1;
+  const int t = task->enterContactDmThread((uint32_t)mesh_idx);
+  if (t < 0) return -1;
+  deskEntered(t);
+  return t;
+}
+bool wadaDeskContactAction(int mesh_idx, uint8_t action) {
+  ContactInfo c;
+  if (!g_lv.task || mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  s_action_sheet_mesh_idx = (uint32_t)mesh_idx;
+  s_action_sheet_is_repeater = c.type == ADV_TYPE_REPEATER;
+  lv_event_t synth{};
+  synth.code = LV_EVENT_CLICKED;
+  synth.target = synth.current_target = lv_scr_act();   // as ctClickEvent() makes it
+  switch (action) {
+    case WADA_DESK_ACT_FAVOURITE:  actionSheetFavoriteCb(&synth); break;
+    case WADA_DESK_ACT_BLOCK:      actionSheetBlockCb(&synth); break;
+    case WADA_DESK_ACT_RESET_PATH: actionSheetResetPathCb(&synth); break;
+    case WADA_DESK_ACT_SHARE:      actionSheetShareContactCb(&synth); break;
+    case WADA_DESK_ACT_PING:       actionSheetPingCb(&synth); break;
+    case WADA_DESK_ACT_DELETE:     actionSheetDeleteCb(&synth); break;
+    default: return false;
+  }
+  // Blocking hides their messages, deleting renames their chat: everything redraws.
+  ++s_desk_gens.contacts; ++s_desk_gens.threads; ++s_desk_gens.timeline;
+  return true;
+}
+bool wadaDeskContactKey(int mesh_idx, char* out, size_t cap) {
+  ContactInfo c;
+  if (!out || cap < PUB_KEY_SIZE * 2 + 1 || mesh_idx < 0 ||
+      !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  mesh::Utils::toHex(out, c.id.pub_key, PUB_KEY_SIZE);
+  return true;
+}
+
+int wadaDeskDiscoveredCount() { return discoveredCount(); }
+int wadaDeskDiscovered(WadaDeskFound* out, int max) {
+  if (!s_discovered || !out || max <= 0) return 0;
+  const double lat = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
+  const double lon = g_lv.task ? g_lv.task->getNodeLon() : 0.0;
+  int order[DISCOVERED_MAX];
+  int n = 0;
+  for (int i = 0; i < DISCOVERED_MAX; ++i) {   // as openDiscoveredModalCb picks and sorts them
+    if (!(s_discovered[i].used && !s_discovered[i].in_contacts)) continue;
+    if (g_disc_sort == DISC_SORT_DISTANCE &&
+        s_discovered[i].ci.gps_lat == 0 && s_discovered[i].ci.gps_lon == 0) continue;
+    order[n++] = i;
+  }
+  for (int i = 1; i < n; ++i) {
+    const int v = order[i];
+    int j = i - 1;
+    while (j >= 0 && discSortBefore(v, order[j], lat, lon)) { order[j + 1] = order[j]; --j; }
+    order[j + 1] = v;
+  }
+  const int rows = n < max ? n : max;
+  for (int k = 0; k < rows; ++k) {
+    const LvDiscoveredEntry& d = s_discovered[order[k]];
+    WadaDeskFound& f = out[k];
+    memset(&f, 0, sizeof f);
+    f.slot = order[k];
+    f.type = d.ci.type;
+    const char* nm = contactShownName(d.ci.id.pub_key, d.ci.name);
+    snprintf(f.name, sizeof f.name, "%s", nm && nm[0] ? nm : "(unnamed)");
+    const char* kind = d.ci.type == ADV_TYPE_CHAT ? "chat" : d.ci.type == ADV_TYPE_REPEATER ? "repeater"
+                     : d.ci.type == ADV_TYPE_ROOM ? "room" : d.ci.type == ADV_TYPE_SENSOR ? "sensor" : "node";
+    char hops[16];
+    if (d.path_len == OUT_PATH_UNKNOWN) snprintf(hops, sizeof hops, "%s", TR("path unknown"));
+    else if (pathHops(d.path_len) == 0) snprintf(hops, sizeof hops, "%s", TR("direct"));
+    else snprintf(hops, sizeof hops, "%u %s", (unsigned)pathHops(d.path_len),
+                  pathHops(d.path_len) == 1 ? TR("hop") : TR("hops"));
+    char key[18];
+    mesh::Utils::toHex(key, d.ci.id.pub_key, 4);
+    key[8] = '\0';
+    snprintf(f.meta, sizeof f.meta, "%s \xC2\xB7 %s \xC2\xB7 %s\xE2\x80\xA6", kind, hops, key);
+    deskAvatarLook(f.name, d.ci.type != ADV_TYPE_CHAT, f.avatar);
+  }
+  return rows;
+}
+bool wadaDeskAddDiscovered(int slot) {   // discoveredAddCb, without its modal
+  if (!g_lv.task || !s_discovered || slot < 0 || slot >= DISCOVERED_MAX) return false;
+  LvDiscoveredEntry& d = s_discovered[slot];
+  if (!d.used || d.in_contacts) return false;
+  if (!the_mesh.addContact(d.ci)) {
+    g_lv.task->showAlert(TR("Contacts full"), 1200);
+    return false;
+  }
+  the_mesh.uiPersistContacts();
+  d.in_contacts = true;
+  markDiscoveredDirty();
+  refreshContactsList();
+  g_lv.task->showAlert(TR("Added to contacts"), 1000);
+  ++s_desk_gens.contacts;
+  return true;
+}
+void wadaDeskPurgeDiscovered() {
+  purgeDiscovered();
+  saveDiscovered();
+  ++s_desk_gens.contacts;
+}
+
+// ---- Home ------------------------------------------------------------------------
+void wadaDeskHome(WadaDeskHome& h) {
+  memset(&h, 0, sizeof h);
+  if (const NodePrefs* p = the_mesh.getNodePrefs()) {
+    snprintf(h.node_name, sizeof h.node_name, "%s", p->node_name);
+    h.freq = p->freq;
+    h.bw = p->bw;
+    h.sf = p->sf;
+    h.cr = p->cr;
+    h.tx_power = p->tx_power_dbm;
+    const int pi = displayedMeshRadioPreset(p);   // as hwRadioUpdate tags the Radio card
+    snprintf(h.preset, sizeof h.preset, "%s", pi >= 0 ? k_mesh_radio_presets[pi].label : TR("Custom"));
+  }
+  h.contacts = the_mesh.getNumContacts();
+  if (UITask* task = g_lv.task) {
+    h.lat = task->getNodeLat();
+    h.lon = task->getNodeLon();
+    h.has_pos = h.lat != 0.0 || h.lon != 0.0;
+    int idxs[UITask::MAX_UI_THREADS];
+    h.threads = task->getCombinedInboxCount(idxs, UITask::MAX_UI_THREADS);
+    h.unread = task->getUnreadTotal();
+    h.mentions = task->getUnreadMentionCount();
+  }
+}
+const char* wadaDeskNodeName() {
+  const NodePrefs* p = the_mesh.getNodePrefs();
+  return p ? p->node_name : "";
+}
+bool wadaDeskClock(char* out, size_t cap) {
+  if (!out || !cap) return false;
+  const time_t now_t = time(nullptr);
+  const bool current = wallClockIsCurrent() && now_t > (time_t)ClockFloorRTC::MIN_VALID_EPOCH;
+  if (current) {
+    struct tm tm_loc;
+    localtime_r(&now_t, &tm_loc);
+    fmtClockHM(out, cap, &tm_loc);
+  } else {
+    formatUptimeShort(out, cap);
+  }
+  return current;
+}
+bool wadaDeskDateLine(char* out, size_t cap) {
+  if (!out || !cap) return false;
+  struct tm v;
+  time_t now = 0;
+  if (!hwLocalTime(v, &now)) {
+    snprintf(out, cap, "%s", TR("Clock not set"));
+    return false;
+  }
+  time_t rise = 0, set = 0;
+  if (hwSunToday(now, rise, set)) {
+    char r[12], s[12];
+    hwFmtHM(r, sizeof r, rise);
+    hwFmtHM(s, sizeof s, set);
+    snprintf(out, cap, "%s %d %s \xC2\xB7 %s - %s", hwDayShort(v.tm_wday), v.tm_mday, hwMonShort(v.tm_mon), r, s);
+  } else {
+    snprintf(out, cap, "%s %d %s", hwDayShort(v.tm_wday), v.tm_mday, hwMonShort(v.tm_mon));
+  }
+  return true;
+}
+// As updateGlobalStatusBar lights the bars.
+int wadaDeskSignal(uint32_t* lit, uint32_t* unlit) {
+  const uint32_t sig_ms = the_mesh.uiSignalMs();
+  const bool stale = sig_ms == 0 || (millis() - sig_ms) > 300000UL;
+  int level = 0;
+  if (!stale) {
+    const int snr = the_mesh.uiSignalSnrQ4() / 4;
+    level = snr >= 5 ? 4 : snr >= 0 ? 3 : snr >= -7 ? 2 : 1;
+  }
+  if (lit) *lit = !s_look_more ? COLOR_GLOW
+                : level >= 3   ? COLOR_HUE[HUE_DEVICE]
+                : level == 2   ? COLOR_HUE[HUE_RADIO] : COLOR_STATUS_DANGER_TEXT;
+  if (unlit) *unlit = s_theme_high_contrast ? COLOR_SUB : COLOR_SECONDARY_ACTION;
+  return level;
+}
+
+bool wadaDeskAdvert(bool flood) {
+  if (!g_lv.task) return false;
+  const bool ok = flood ? g_lv.task->sendAdvertFlood() : g_lv.task->sendAdvertNow();
+  g_lv.task->showAlert(ok ? (flood ? TR("Advert sent across the mesh") : TR("Advert sent")) : TR("Advert failed"), 1200);
+  return ok;
+}
+
+// ---- Settings ----------------------------------------------------------------------
+static void deskBumpAll() {
+  ++s_avatar_gen;
+  ++s_desk_gens.theme; ++s_desk_gens.threads; ++s_desk_gens.timeline; ++s_desk_gens.contacts;
+}
+// The clock moved (zone, offset): the lists' times again, the rest as it was.
+static void deskBumpTimes() {
+  ++s_desk_gens.threads; ++s_desk_gens.timeline;
+}
+
+uint32_t wadaDeskSetting(uint8_t which) {
+  switch (which) {
+    case WADA_DESK_SET_THEME_MODE:       return touchPrefsGetThemeMode();
+    case WADA_DESK_SET_ACCENT:           return touchPrefsGetAccentColor();
+    case WADA_DESK_SET_MORE_COLORS:      return touchPrefsGetMoreColors();
+    case WADA_DESK_SET_COLOR_STYLE:      return touchPrefsGetColorStyle();
+    case WADA_DESK_SET_RAINBOW:          return touchPrefsGetRainbow();
+    case WADA_DESK_SET_MUTED:            return touchPrefsGetMuted();
+    case WADA_DESK_SET_MUTE_TONE:        return touchPrefsGetMuteTone();
+    case WADA_DESK_SET_MUTE_WHOLE:       return touchPrefsGetMuteTint();
+    case WADA_DESK_SET_BACKGROUND:       return touchPrefsGetBackground();
+    case WADA_DESK_SET_BG_COLOR:         return touchPrefsGetBackgroundColor();
+    case WADA_DESK_SET_BG_DIM:           return touchPrefsGetBackgroundDim();
+    case WADA_DESK_SET_GLASS:            return touchPrefsGetGlassTiles();
+    case WADA_DESK_SET_CHAT_ICONS:       return touchPrefsGetChatIcons();
+    case WADA_DESK_SET_COLORFUL_BUBBLES: return touchPrefsGetColorfulBubbles();
+    case WADA_DESK_SET_COMPACT_CHAT:     return touchPrefsGetCompactChat();
+    case WADA_DESK_SET_TEXT_SIZE:        return touchPrefsGetUiScale();
+    case WADA_DESK_SET_CLOCK_12H:        return touchPrefsGetClock12h();
+    case WADA_DESK_SET_MILES:            return touchPrefsGetUseMiles();
+    case WADA_DESK_SET_ENTER_SENDS:      return touchPrefsGetEnterSends();
+    case WADA_DESK_SET_SOUND:            return g_lv.task && !g_lv.task->isBuzzerQuiet();
+    case WADA_DESK_SET_SOUND_MESSAGES:   return touchPrefsGetSoundMessages();
+    case WADA_DESK_SET_SOUND_DIRECT:     return touchPrefsGetSoundDirect();
+    case WADA_DESK_SET_SOUND_MENTIONS:   return touchPrefsGetSoundMentions();
+    case WADA_DESK_SET_DND:              return touchPrefsGetDndEnabled();
+    case WADA_DESK_SET_DND_START:        return touchPrefsGetDndStartSlot();
+    case WADA_DESK_SET_DND_END:          return touchPrefsGetDndEndSlot();
+    case WADA_DESK_SET_LANGUAGE:         return touchPrefsGetUiLang();
+    case WADA_DESK_SET_HIDE_NAME:        return touchPrefsGetHideNodeName();
+    case WADA_DESK_SET_TIMEZONE:         return touchPrefsGetTimezone();
+    case WADA_DESK_SET_TIME_OFFSET:      return (uint32_t)(int32_t)touchPrefsGetTimeOffsetHours();
+    default:                             return 0;
+  }
+}
+
+void wadaDeskSetSetting(uint8_t which, uint32_t v) {
+  const bool on = v != 0;
+  switch (which) {
+    // Settings > Theme: saved as its Apply saves them, then taken up at once.
+    case WADA_DESK_SET_THEME_MODE:
+      if (v > TOUCH_THEME_NIGHT_HIGH_CONTRAST || !touchPrefsSetThemeMode((uint8_t)v)) {
+        if (g_lv.task) g_lv.task->showAlert(TR("Theme save failed"), 1600);
+        return;
+      }
+      break;
+    case WADA_DESK_SET_ACCENT:      touchPrefsSetAccentColor(v & 0xFFFFFFu); break;
+    case WADA_DESK_SET_MORE_COLORS:
+      touchPrefsSetMoreColors(on);
+      if (!on) touchPrefsSetRainbow(false);   // the rainbow rides on MORE COLORS!
+      break;
+    case WADA_DESK_SET_COLOR_STYLE: touchPrefsSetColorStyle(v <= TOUCH_LOOK_MAX ? (uint8_t)v : TOUCH_LOOK_REGULAR); break;
+    case WADA_DESK_SET_RAINBOW:
+      touchPrefsSetRainbow(on);
+      if (on) {
+        touchPrefsSetMoreColors(true);
+        if (g_lv.task) g_lv.task->showAlert(TR("Taste the rainbow!"), 1500);
+      }
+      break;
+    case WADA_DESK_SET_MUTED:       touchPrefsSetMuted(on); break;
+    case WADA_DESK_SET_MUTE_TONE:   touchPrefsSetMuteTone(v < TOUCH_MUTE_TONE_N ? (uint8_t)v : 0); break;
+    case WADA_DESK_SET_MUTE_WHOLE:  touchPrefsSetMuteTint(on); break;
+    case WADA_DESK_SET_BACKGROUND:  touchPrefsSetBackground(v <= TOUCH_BG_NONE ? (uint8_t)v : TOUCH_BG_AURORA); break;
+    case WADA_DESK_SET_BG_COLOR:    touchPrefsSetBackgroundColor(v); break;
+    case WADA_DESK_SET_BG_DIM:      touchPrefsSetBackgroundDim(v <= TOUCH_DIM_STRONG ? (uint8_t)v : 0); break;
+    case WADA_DESK_SET_GLASS:       touchPrefsSetGlassTiles(on); break;
+    case WADA_DESK_SET_CHAT_ICONS:  touchPrefsSetChatIcons(on ? 1 : 0); break;
+    case WADA_DESK_SET_COLORFUL_BUBBLES:
+      touchPrefsSetColorfulBubbles(on);
+      if (g_lv.task) g_lv.task->showAlert(on ? TR("Bubbles in colour") : TR("Bubbles plain"), 1000);
+      break;
+    case WADA_DESK_SET_COMPACT_CHAT:     touchPrefsSetCompactChat(on); break;
+    // The rest change how things read, not the palette.
+    case WADA_DESK_SET_TEXT_SIZE:
+      if (v > 2 || !touchPrefsSetUiScale((uint8_t)v)) {
+        if (g_lv.task) g_lv.task->showAlert(TR("Save failed"), 1200);
+        return;
+      }
+      deskBumpAll();
+      return;
+    case WADA_DESK_SET_CLOCK_12H: touchPrefsSetClock12h(on); deskBumpAll(); return;
+    case WADA_DESK_SET_MILES:     touchPrefsSetUseMiles(on); deskBumpAll(); return;
+    case WADA_DESK_SET_ENTER_SENDS:    touchPrefsSetEnterSends(on); return;
+    case WADA_DESK_SET_SOUND:
+      if (g_lv.task && g_lv.task->isBuzzerQuiet() == on) g_lv.task->toggleBuzzer();
+      return;
+    case WADA_DESK_SET_SOUND_MESSAGES: touchPrefsSetSoundMessages(on); return;
+    case WADA_DESK_SET_SOUND_DIRECT:   touchPrefsSetSoundDirect(on); return;
+    case WADA_DESK_SET_SOUND_MENTIONS: touchPrefsSetSoundMentions(on); return;
+    case WADA_DESK_SET_DND:            touchPrefsSetDndEnabled(on); return;
+    case WADA_DESK_SET_DND_START:      if (v < 48) touchPrefsSetDndStartSlot((uint8_t)v); return;
+    case WADA_DESK_SET_DND_END:        if (v < 48) touchPrefsSetDndEndSlot((uint8_t)v); return;
+    case WADA_DESK_SET_LANGUAGE:
+      // As the Settings picker does (a built-in replaces any language file), minus its
+      // restart: the GTK screens rebuild their words from TR() when the gens move.
+      if (v >= LANG_COUNT) return;
+      touchPrefsSetLangFile("");
+      touchPrefsSetUiLang((uint8_t)v);
+      i18nSetLang((uint8_t)v);
+      kbApplyUiLangDefault((uint8_t)v);
+      deskBumpAll();
+      return;
+    // As Settings > Display and Clock & time: the toasts too. The status bar reads
+    // the name's switch each time it draws.
+    case WADA_DESK_SET_HIDE_NAME:
+      touchPrefsSetHideNodeName(on);
+      if (g_lv.task) g_lv.task->showAlert(on ? TR("Device name hidden") : TR("Device name shown"), 1000);
+      return;
+    case WADA_DESK_SET_TIMEZONE:
+      if (v >= 256) return;
+      touchPrefsSetTimezone((uint8_t)v);
+      applyTimeOffsetNow();
+      if (g_lv.task) {
+        char m[48];
+        snprintf(m, sizeof m, TR("Time zone: %s"), touchPrefsTimezoneLabel((int)v));
+        g_lv.task->showAlert(m, 1100);
+      }
+      deskBumpTimes();
+      return;
+    case WADA_DESK_SET_TIME_OFFSET: {
+      int off = (int)(int32_t)v;
+      off = off < -23 ? -23 : off > 23 ? 23 : off;
+      touchPrefsSetTimeOffsetHours(off);
+      applyTimeOffsetNow();
+      if (g_lv.task) {
+        char m[28];
+        snprintf(m, sizeof m, TR("Time offset: %+d h"), off);
+        g_lv.task->showAlert(m, 900);
+      }
+      deskBumpTimes();
+      return;
+    }
+    default: return;
+  }
+  wadaDeskThemeReload();
+}
+
+void wadaDeskDeviceSummary(char* out, size_t cap) {
+  if (out && cap) deviceSummary(out, cap);
+}
+void wadaDeskHardware(char* out, size_t cap) {
+  if (out && cap) deviceHardwareText(out, cap);
+}
+// A development build as the page says it; a release by its tag, without the update
+// check's news (the package manager updates this one).
+void wadaDeskFirmware(char* out, size_t cap) {
+  if (!out || !cap) return;
+  const char* f = TR("Firmware %s\nDevelopment build: the update check is off.");
+  if (firmwareReleaseN() < 0) {
+    snprintf(out, cap, f, FIRMWARE_VERSION);
+    return;
+  }
+  char head[64];
+  const char* nl = strchr(f, '\n');
+  size_t n = nl ? (size_t)(nl - f) : strlen(f);
+  if (n >= sizeof head) n = sizeof head - 1;
+  memcpy(head, f, n);
+  head[n] = '\0';
+  snprintf(out, cap, head, FIRMWARE_RELEASE_TAG);
+}
+
+void wadaDeskBackgroundImage(char* out, size_t cap) {
+  if (!out || !cap) return;
+  out[0] = '\0';
+#if CAP_BG_IMAGE
+  if (touchPrefsGetBackgroundImage(out, (int)cap) <= 0) out[0] = '\0';
+#endif
+}
+bool wadaDeskCanPicture() { return CAP_BG_IMAGE != 0; }
+bool wadaDeskSetBackgroundImage(const char* path) {
+#if CAP_BG_IMAGE
+  if (!touchPrefsSetBackgroundImage(path ? path : "")) return false;
+  wadaDeskThemeReload();
+  return true;
+#else
+  (void)path;
+  return false;
+#endif
+}
+
+bool wadaDeskLooksLocked() {
+  const uint8_t m = touchPrefsGetThemeMode();
+  return touchPrefsGetMuted() || m == TOUCH_THEME_DAY_HIGH_CONTRAST || m == TOUCH_THEME_NIGHT_HIGH_CONTRAST;
+}
+int wadaDeskAccentSwatches(const uint32_t** out) {
+  if (out) *out = kThemeColors;
+  return kThemeColorN;
+}
+int wadaDeskMuteTones(WadaDeskTone* out, int max) {
+  const uint8_t mode = touchPrefsGetThemeMode();
+  int n = 0;
+  for (int i = 0; i < TOUCH_MUTE_TONE_N && n < max; ++i) {
+    // As the Theme page's tone tiles: the tone's sky and glow in the current mode.
+    ThemeTokens tt;
+    themeTokensFor(mode, kMuteTones[i].accent, false, TOUCH_LOOK_REGULAR, tt);
+    themeTokensMute(tt, (uint8_t)i, true);
+    WadaDeskTone& t = out[n++];
+    t.name = TR(kMuteTones[i].name);
+    t.accent = kMuteTones[i].accent;
+    t.bg = tt.bg;
+    t.glow = tt.glow;
+    t.border = tt.border;
+  }
+  return n;
+}
+void wadaDeskLookFor(uint8_t mode, bool more, uint8_t style, bool as_set, WadaDeskLook& out) {
+  const bool muted = as_set && touchPrefsGetMuted() && !themeModeIsHc(mode);
+  const uint8_t tone = touchPrefsGetMuteTone();
+  ThemeTokens t;
+  themeTokensFor(mode, muted ? muteTone(tone).accent : touchPrefsGetAccentColor(), more, style, t);
+  if (muted) themeTokensMute(t, tone, touchPrefsGetMuteTint());
+  const uint32_t bg_col = touchPrefsGetBackgroundColor();
+  out = { t.bg, t.panel, t.sub, t.text, t.border, t.glow, t.hue[HUE_PEOPLE], t.hue[HUE_RADIO],
+          bgSafeColor(bg_col == 0xFFFFFFFFu ? t.glow : bg_col, themeModeIsDay(mode)) };
+}
+#endif  // WADA_GTK

@@ -210,7 +210,7 @@ if(WADA_ZERO)
   set(WADA_SIM_PAGER ON)
   list(APPEND WADA_APP_DEFS WADA_ZERO=1)
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")
-  list(APPEND WEB_SRCS ${WEB}/zero/zero_main.cpp ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_audio.cpp ${WEB}/zero/zero_term.cpp ${WEB}/zero/zero_sys.cpp ${WEB}/zero/zero_ctl.cpp ${SRC}/helpers/CityLocator.cpp)
+  list(APPEND WEB_SRCS ${WEB}/zero/zero_main.cpp ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_audio.cpp ${WEB}/zero/zero_term.cpp ${WEB}/zero/zero_sys.cpp ${WEB}/zero/zero_ctl.cpp ${WEB}/zero/instance_lock.cpp ${SRC}/helpers/CityLocator.cpp)
 endif()
 if(WADA_SIM_PAGER)
   list(APPEND WADA_APP_DEFS WADA_SIM_PAGER=1 TLORA_PAGER=1 HAS_PAGER_KEYBOARD=1 HAS_PAGER_ENCODER=1)
@@ -221,7 +221,30 @@ endif()
 # host app, with SDL2 loaded at run time (desktop/sdl2_dlshim.c) so it cross-compiles
 # with only the SDL2 headers.
 option(WADA_DESKTOP_DLSDL "load SDL2 with dlopen at run time (cross builds)" OFF)
-if(EMSCRIPTEN OR WADA_ZERO)
+
+# wadamesh-gtk (-DWADA_GTK=ON, #980): the same host app with its LVGL screens kept off the
+# display, under native GTK3 screens (web/gtk) drawn from src/ui-touch/DesktopBridge.h.
+# The Cardputer Zero's HDMI desktop (-DWADA_GTK_ZERO=ON names the board as such), and any
+# Linux or macOS desktop with gtkmm-3.0. The fonts: web/gtk/fetch-fonts.sh.
+option(WADA_GTK "build wadamesh-gtk, the GTK3 desktop app (gtkmm-3.0)" OFF)
+option(WADA_GTK_ZERO "wadamesh-gtk for the Cardputer Zero's HDMI desktop" OFF)
+if(WADA_GTK)
+  if(EMSCRIPTEN OR WADA_ZERO OR WADA_SIM_PAGER OR WADA_DESKTOP_DLSDL OR WADA_HOST_BOARD)
+    message(FATAL_ERROR "WADA_GTK is a build of its own: not with EMSCRIPTEN, WADA_ZERO, WADA_SIM_PAGER, WADA_DESKTOP_DLSDL or WADA_HOST_BOARD")
+  endif()
+  if(NOT EXISTS ${TP}/fonts/Montserrat-Medium.ttf OR NOT EXISTS ${TP}/fonts/lucide.ttf)
+    message(FATAL_ERROR "the GTK app's fonts are missing: run web/gtk/fetch-fonts.sh")
+  endif()
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(GTKMM REQUIRED gtkmm-3.0)
+  pkg_check_modules(FONTCONFIG REQUIRED fontconfig)
+  list(APPEND WADA_APP_DEFS WADA_GTK=1)
+  if(WADA_GTK_ZERO)
+    list(APPEND WADA_APP_DEFS WADA_ZERO_DESKTOP=1)   # the board's name (platform/WebBoard.h)
+  endif()
+  list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")   # web/gtk/main_gtk.cpp is main()
+endif()
+if(EMSCRIPTEN OR WADA_ZERO OR WADA_GTK)
   set(SDL2_LIBS "")   # the page / the framebuffer is the window: no SDL
 elseif(WADA_DESKTOP_DLSDL)
   set(SDL2_LIBS dl)
@@ -257,6 +280,28 @@ target_compile_options(wadamesh-host PRIVATE -w -fno-strict-aliasing)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   # 81k-line UITask.cpp: keep clang's bracket-nesting / constexpr limits out of the way.
   target_compile_options(wadamesh-host PRIVATE -fbracket-depth=512)
+endif()
+
+if(WADA_GTK)
+  # The GTK screens see only plain headers of the app (DesktopBridge.h, the prefs, i18n,
+  # the icon codepoints), never the compat layer's Arduino.h: GTK's headers and the
+  # app's stay apart, and the GTK sources build with warnings on.
+  file(GLOB GTK_SRCS CONFIGURE_DEPENDS ${WEB}/gtk/*.cpp)
+  add_library(wada_gtk_ui OBJECT ${GTK_SRCS} ${WEB}/zero/instance_lock.cpp)
+  target_include_directories(wada_gtk_ui PRIVATE ${UI} ${SRC}/helpers/esp32 ${WEB}/mesh ${WEB}/platform ${WEB}/zero)
+  target_include_directories(wada_gtk_ui SYSTEM PRIVATE ${GTKMM_INCLUDE_DIRS} ${FONTCONFIG_INCLUDE_DIRS})
+  target_compile_options(wada_gtk_ui PRIVATE ${GTKMM_CFLAGS_OTHER} ${FONTCONFIG_CFLAGS_OTHER} -Wall -Wno-deprecated-declarations)
+  target_compile_definitions(wada_gtk_ui PRIVATE WADA_GTK=1 ${WADA_VERSION_DEFS}
+                             $<$<BOOL:${WADA_GTK_ZERO}>:WADA_GTK_ZERO=1>)
+  target_sources(wadamesh-host PRIVATE $<TARGET_OBJECTS:wada_gtk_ui>)
+  # The full library paths, not the include dirs: those stay off the app's sources.
+  target_link_libraries(wadamesh-host PRIVATE ${GTKMM_LINK_LIBRARIES} ${FONTCONFIG_LINK_LIBRARIES})
+  set_target_properties(wadamesh-host PROPERTIES OUTPUT_NAME wadamesh-gtk)
+  # The fonts next to the program (main_gtk.cpp looks there, then in ../share/wadamesh/fonts).
+  file(GLOB GTK_FONTS ${TP}/fonts/*.ttf)
+  add_custom_command(TARGET wadamesh-host POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:wadamesh-host>/fonts
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${GTK_FONTS} $<TARGET_FILE_DIR:wadamesh-host>/fonts/)
 endif()
 
 if(EMSCRIPTEN)

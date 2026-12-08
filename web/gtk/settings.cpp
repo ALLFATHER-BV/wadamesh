@@ -1,0 +1,1202 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// wadamesh-gtk (#980): Settings, as the LVGL Preferences screen of the large-screen
+// layout has it: a landing page of categories in cards (two columns when there is
+// room), each opening a page of rows. Every setting is read and saved through
+// DesktopBridge.h, as the LVGL page saves it; the theme ones redraw the whole window
+// (window.cpp sees the theme generation move and builds every screen again).
+#include "pages.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+
+#include "i18n.h"
+#include "ui_icons.h"
+
+int touchPrefsGetQuickReply(int idx, char* out, int out_cap);   // TouchPrefsStore.h
+bool touchPrefsSetQuickReply(int idx, const char* text);
+int touchPrefsTimezoneCount();
+int touchPrefsTimezoneAt(int row);
+const char* touchPrefsTimezoneLabel(int id);
+const std::string& wadaHostDataDir();   // compat/src/fs_host.cpp
+
+namespace wd {
+namespace {
+
+constexpr int kQuickReplies = 6, kQuickReplyMax = 101;   // TouchPrefsStore: 100 bytes each
+
+std::string fmt(const char* f, ...) {
+  char b[256];
+  va_list ap;
+  va_start(ap, f);
+  vsnprintf(b, sizeof b, f, ap);
+  va_end(ap);
+  return b;
+}
+
+uint32_t get(uint8_t which) { return wadaDeskSetting(which); }
+bool on(uint8_t which) { return wadaDeskSetting(which) != 0; }
+void put(uint8_t which, uint32_t v) {
+  wadaDeskSetSetting(which, v);
+  if (MainWindow* w = win()) {
+    w->barsChanged();
+    w->poke();
+  }
+}
+std::function<void(bool)> setter(uint8_t which) {
+  return [which](bool v) { put(which, v ? 1 : 0); };
+}
+uint8_t modeOf(bool day, bool hc) { return hc ? (day ? 2 : 3) : (day ? 1 : 0); }
+
+// Settings > Theme as it stands, as the LVGL page reads it.
+struct ThemeState {
+  uint8_t mode, style;
+  bool day, hc, muted, locked, rainbow, more;
+  ThemeState() {
+    mode = (uint8_t)get(WADA_DESK_SET_THEME_MODE);
+    day = mode == 1 || mode == 2;
+    hc = mode >= 2;
+    muted = on(WADA_DESK_SET_MUTED);
+    locked = wadaDeskLooksLocked();
+    rainbow = on(WADA_DESK_SET_RAINBOW) && !locked;
+    more = (on(WADA_DESK_SET_MORE_COLORS) || on(WADA_DESK_SET_RAINBOW)) && !locked;
+    style = (uint8_t)(get(WADA_DESK_SET_COLOR_STYLE) & 3);
+  }
+};
+
+std::string clipUtf8(const std::string& s, size_t max) {
+  if (s.size() <= max) return s;
+  size_t n = max;
+  while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80) --n;
+  return s.substr(0, n);
+}
+
+Gtk::Label* lockNote(bool hc) {
+  return label(tr(hc ? "High contrast keeps its own fixed colours." : "Mute colours and animations sets these for now."),
+               "sub", true);
+}
+
+// A category's colour on the landing page and in its page's title.
+uint32_t catHue(int p, const ThemeState& ts) {
+  if (ts.rainbow) {
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15};
+    return wadaDeskRainbow(at[p], 21);
+  }
+  if (p == SET_REPLIES) return T.hue[HUE_MSG];
+  if (p == SET_DEVICE) return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
+  return T.hue[HUE_DEVICE];
+}
+
+std::string themeValue(const ThemeState& ts) {
+  static const char* const kStyles[4] = {"Regular", "Neon", "Pastel", "Phosphor"};
+  if (ts.hc) return tr("High contrast");
+  if (ts.rainbow) return tr("Rainbow");
+  if (ts.more) return tr(kStyles[ts.style]);
+  return tr(ts.day ? "Day" : "Night");
+}
+
+bool focusVisible(Gtk::Widget& w) {
+  auto* top = dynamic_cast<Gtk::Window*>(w.get_toplevel());
+  return top && top->get_focus_visible();
+}
+
+Gtk::Widget* findNamed(Gtk::Widget& w, const std::string& name) {
+  if (std::string(w.get_name()) == name) return &w;
+  if (auto* c = dynamic_cast<Gtk::Container*>(&w))
+    for (Gtk::Widget* ch : c->get_children())
+      if (Gtk::Widget* f = findNamed(*ch, name)) return f;
+  return nullptr;
+}
+
+// ---- Layout -------------------------------------------------------------------------
+// A column no wider than the LVGL page's, centred in a wide window.
+class Clamp : public Gtk::Box {
+public:
+  explicit Clamp(int natW) : Gtk::Box(Gtk::ORIENTATION_VERTICAL), nat_(natW) {
+    set_halign(Gtk::ALIGN_CENTER);
+    set_hexpand(true);
+  }
+
+protected:
+  void get_preferred_width_vfunc(int& min, int& nat) const override {
+    Gtk::Box::get_preferred_width_vfunc(min, nat);
+    nat = std::max(min, nat_);
+  }
+
+private:
+  int nat_;
+};
+
+// A card of rows under a section title (settingsSectionCard). The rows go in the box it
+// returns, pad in from the card's edge. (Not border-width: a GtkBox's own allocation
+// leaves that out, so the card would be drawn inside it.)
+Gtk::Box* cardBox(Gtk::Box& col, const char* title, int pad = -1) {
+  if (title) {
+    auto* t = label(upper(tr(title)), "section");
+    t->set_margin_start(S.z(6));
+    t->set_margin_bottom(S.z(6));
+    col.pack_start(*t, false, false);
+  }
+  auto* frame = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
+  frame->set_margin_bottom(S.z(14));
+  frame->signal_draw().connect(
+      [frame](const Cr& cr) {
+        card(cr, 0, 0, frame->get_allocated_width(), frame->get_allocated_height(), S.sc(12));
+        return false;
+      },
+      false);
+  auto* c = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(10)));
+  const int p = pad < 0 ? S.z(10) : pad;
+  c->set_margin_start(p);
+  c->set_margin_end(p);
+  c->set_margin_top(p);
+  c->set_margin_bottom(p);
+  frame->pack_start(*c, true, true);
+  col.pack_start(*frame, false, false);
+  return c;
+}
+
+Gtk::Box* rowText(const char* title, const char* help) {
+  auto* b = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 2));
+  b->pack_start(*label(tr(title), "f14", true), false, false);
+  if (help) b->pack_start(*label(tr(help), "sub", true), false, false);
+  return b;
+}
+
+// A setting that is on or off: its name and help, the switch at the right. A click
+// anywhere on the row flips it, as a tap on the LVGL row does.
+Gtk::Switch* switchRow(Gtk::Box& card, const char* title, const char* help, bool value, bool enabled,
+                       std::function<void(bool)> fn, const char* key) {
+  auto* eb = Gtk::manage(new Gtk::EventBox());
+  eb->set_visible_window(false);
+  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(10)));
+  auto* text = rowText(title, help);
+  text->set_margin_top(std::max(0, (S.z(20) + 4 - lineH(*row, f14())) / 2));
+  if (!enabled) text->set_opacity(0.45);
+  row->pack_start(*text, true, true);
+  auto* sw = Gtk::manage(new Gtk::Switch());
+  sw->set_valign(Gtk::ALIGN_START);
+  sw->set_active(value);
+  sw->set_sensitive(enabled);
+  sw->set_name(key ? std::string(key) : std::string("k:") + title);
+  sw->property_active().signal_changed().connect([sw, fn] { fn(sw->get_active()); });
+  row->pack_end(*sw, false, false);
+  eb->add(*row);
+  eb->add_events(Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON_RELEASE_MASK);
+  eb->signal_button_release_event().connect([eb, sw](GdkEventButton* e) {
+    if (e->button != 1 || !sw->is_sensitive()) return false;
+    if (gtk_get_event_widget((GdkEvent*)e) != GTK_WIDGET(eb->gobj())) return false;   // the switch's own
+    if (e->x < 0 || e->y < 0 || e->x >= eb->get_allocated_width() || e->y >= eb->get_allocated_height()) return false;
+    sw->set_active(!sw->get_active());
+    return true;
+  });
+  card.pack_start(*eb, false, false);
+  return sw;
+}
+
+// A value stepped down and up by two buttons (settingsStepperRow). step(d) moves it by
+// d (0: not at all) and says what it is now.
+void stepperRow(Gtk::Box& card, const char* title, const char* help, const char* minus, const char* plus,
+                std::function<std::string(int)> step) {
+  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(10)));
+  const int lh = lineH(*row, f14());
+  const int bw = std::max(S.sc(44), std::max(textW(*row, tr(minus), f14()), textW(*row, tr(plus), f14())) + S.sc(14));
+  const int vw = std::max(S.sc(64), textW(*row, "+00:00", f14(SEMI)) + S.sc(8));
+  const int bh = std::max(S.sc(32), lh + S.sc(10));
+  auto* text = rowText(title, help);
+  text->set_margin_top(std::max(0, (bh - lh) / 2));
+  row->pack_start(*text, true, true);
+  auto* cl = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(4)));
+  cl->set_valign(Gtk::ALIGN_START);
+  auto* v = label(step(0), "semi f14");
+  v->set_xalign(0.5);
+  v->set_size_request(vw, bh);
+  auto button = [&](const char* t, int d) {
+    auto* b = Gtk::manage(new Gtk::Button(tr(t)));
+    addClass(*b, "tight f14");
+    b->set_size_request(bw, bh);
+    b->signal_clicked().connect([v, step, d] { v->set_text(step(d)); });
+    return b;
+  };
+  cl->pack_start(*button(minus, -1), false, false);
+  cl->pack_start(*v, false, false);
+  cl->pack_start(*button(plus, +1), false, false);
+  row->pack_end(*cl, false, false);
+  card.pack_start(*row, false, false);
+}
+
+// A row that opens something: its glyph, its name, what it is now, a chevron.
+Gtk::Button* actionRow(Gtk::Box& card, const char* glyph, const std::string& name, const std::string& value) {
+  auto* b = Gtk::manage(new Gtk::Button());
+  addClass(*b, "act");
+  b->set_size_request(-1, S.sc(38));
+  auto* h = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(9)));
+  h->pack_start(*iconLabel(glyph, "glow"), false, false);
+  auto* n = label(name, "f14");
+  n->set_ellipsize(Pango::ELLIPSIZE_END);
+  h->pack_start(*n, true, true);
+  h->pack_start(*label(value, "sub"), false, false);
+  h->pack_start(*iconLabel(UI_ICON_CHEVRON_RIGHT, "ter"), false, false);
+  b->add(*h);
+  card.pack_start(*b, false, false);
+  return b;
+}
+
+// "Custom" / "Choose the colour": a tile with a dot of the colour in it.
+Gtk::Button* dotButton(const std::string& text, uint32_t dot, bool picked) {
+  auto* b = Gtk::manage(new Gtk::Button());
+  addClass(*b, picked ? "tile act picked" : "tile act");
+  b->set_size_request(-1, S.sc(32));
+  b->set_halign(Gtk::ALIGN_START);
+  auto* h = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(7)));
+  auto* d = Gtk::manage(new Gtk::DrawingArea());
+  d->set_size_request(S.sc(14), S.sc(14));
+  d->set_valign(Gtk::ALIGN_CENTER);
+  d->signal_draw().connect([d, dot](const Cr& cr) {
+    const double r = d->get_allocated_width() / 2.0;
+    cr->arc(r, d->get_allocated_height() / 2.0, r - 0.5, 0, 2 * M_PI);
+    color(cr, dot);
+    cr->fill_preserve();
+    color(cr, 0, 60 / 255.0);
+    cr->set_line_width(1);
+    cr->stroke();
+    return true;
+  });
+  h->pack_start(*d, false, false);
+  h->pack_start(*label(text, "f14"), false, false);
+  b->add(*h);
+  return b;
+}
+
+// The colour chooser (the LVGL page's colour wheel); fn gets the colour once it is OK'd.
+void pickColour(const std::string& title, uint32_t init, std::function<void(uint32_t)> fn) {
+  if (!win()) return;
+  auto* d = new Gtk::ColorChooserDialog(title, *win());
+  d->set_use_alpha(false);
+  Gdk::RGBA c;
+  c.set_rgba(((init >> 16) & 0xFF) / 255.0, ((init >> 8) & 0xFF) / 255.0, (init & 0xFF) / 255.0, 1.0);
+  d->set_rgba(c);
+  d->set_modal(true);
+  d->signal_response().connect([d, fn](int r) {
+    d->hide();
+    if (r == Gtk::RESPONSE_OK) {
+      const Gdk::RGBA v = d->get_rgba();
+      const uint32_t rgb = ((uint32_t)std::lround(v.get_red() * 255) << 16) |
+                           ((uint32_t)std::lround(v.get_green() * 255) << 8) | (uint32_t)std::lround(v.get_blue() * 255);
+      later([fn, rgb] { fn(rgb); });
+    }
+    Glib::signal_idle().connect_once([d] { delete d; });
+  });
+  d->show();
+}
+
+// ---- Pickers ------------------------------------------------------------------------
+// One of a few, as Settings' tiles (setTileStyle): the picked one in the glow. A tile
+// may have a little picture over its name (the Night and Day screens, the backgrounds).
+using Pic = std::function<void(const Cr&, Gtk::Widget&, int, int)>;
+struct Opt {
+  std::string text;
+  Pic pic;
+  int value = -1;               // what picking it sets; -1: its index
+  const char* glyph = nullptr;  // an icon before its name (Night's moon, Day's sun)
+};
+
+void pickRow(Gtk::Box& card, const char* title, const char* help, const std::vector<Opt>& opts, int picked,
+             bool enabled, std::function<void(int)> fn, int picH = 0) {
+  if (title) {
+    auto* t = rowText(title, help);
+    if (!enabled) t->set_opacity(0.45);
+    card.pack_start(*t, false, false);
+  }
+  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
+  row->set_homogeneous(true);
+  auto btns = std::make_shared<std::vector<Gtk::Button*>>();
+  for (size_t i = 0; i < opts.size(); ++i) {
+    const int v = opts[i].value >= 0 ? opts[i].value : (int)i;
+    auto* b = Gtk::manage(new Gtk::Button());
+    addClass(*b, v == picked ? "tile picked" : "tile");
+    b->set_sensitive(enabled);
+    b->set_name(fmt("k:%s:%d", title ? title : opts[0].text.c_str(), v));
+    auto* col = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(5)));
+    col->set_valign(Gtk::ALIGN_CENTER);
+    if (opts[i].pic && picH > 0) {
+      auto* d = Gtk::manage(new Gtk::DrawingArea());
+      d->set_size_request(-1, picH);
+      Pic pic = opts[i].pic;
+      d->signal_draw().connect([d, pic](const Cr& cr) {
+        pic(cr, *d, d->get_allocated_width(), d->get_allocated_height());
+        return true;
+      });
+      col->pack_start(*d, false, false);
+      col->set_margin_top(S.sc(6));
+      col->set_margin_bottom(S.sc(6));
+    }
+    auto* l = label(opts[i].text, "f14");
+    l->set_xalign(0.5);
+    l->set_ellipsize(Pango::ELLIPSIZE_END);
+    if (opts[i].glyph) {
+      auto* h = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(5)));
+      h->set_halign(Gtk::ALIGN_CENTER);
+      h->pack_start(*iconLabel(opts[i].glyph, v == picked ? "glow" : "sub"), false, false);
+      h->pack_start(*l, false, false);
+      col->pack_start(*h, false, false);
+    } else {
+      col->pack_start(*l, false, false);
+    }
+    b->add(*col);
+    if (picH <= 0) b->set_size_request(-1, S.sc(34));
+    b->signal_clicked().connect([btns, b, v, fn] {
+      if (b->get_style_context()->has_class("picked")) return;
+      for (Gtk::Button* o : *btns) setClass(*o, "picked", o == b);
+      fn(v);
+    });
+    btns->push_back(b);
+    row->pack_start(*b, true, true);
+  }
+  card.pack_start(*row, false, false);
+}
+
+// Round colour dots, one picked (Settings > Theme > Accent and the muted tones).
+void swatchRow(Gtk::Box& card, const std::vector<uint32_t>& cols, const std::vector<std::string>& tips, int picked,
+               bool enabled, std::function<void(int)> fn) {
+  auto* fb = Gtk::manage(new Gtk::FlowBox());
+  fb->set_selection_mode(Gtk::SELECTION_NONE);
+  fb->set_homogeneous(true);
+  fb->set_min_children_per_line(4);
+  fb->set_max_children_per_line(16);
+  fb->set_column_spacing(S.sc(6));
+  fb->set_row_spacing(S.sc(6));
+  fb->set_sensitive(enabled);
+  auto btns = std::make_shared<std::vector<Gtk::Button*>>();
+  const int sz = S.sc(34);
+  for (size_t i = 0; i < cols.size(); ++i) {
+    auto* b = Gtk::manage(new Gtk::Button());
+    addClass(*b, (int)i == picked ? "tile tight picked" : "tile tight");
+    b->set_size_request(sz, sz);
+    b->set_name(fmt("k:swatch:%d", (int)i));
+    if (i < tips.size() && !tips[i].empty()) b->set_tooltip_text(tips[i]);
+    auto* d = Gtk::manage(new Gtk::DrawingArea());
+    const uint32_t c = cols[i];
+    d->signal_draw().connect([d, c](const Cr& cr) {
+      const double w = d->get_allocated_width(), h = d->get_allocated_height();
+      cr->arc(w / 2, h / 2, std::min(w, h) / 2 - S.sc(6), 0, 2 * M_PI);
+      color(cr, c);
+      cr->fill_preserve();
+      color(cr, T.text, 0.25);
+      cr->set_line_width(1);
+      cr->stroke();
+      return true;
+    });
+    b->add(*d);
+    b->signal_clicked().connect([btns, b, i, fn] {
+      if (b->get_style_context()->has_class("picked")) return;
+      for (Gtk::Button* o : *btns) setClass(*o, "picked", o == b);
+      fn((int)i);
+    });
+    btns->push_back(b);
+    fb->add(*b);
+  }
+  for (Gtk::Widget* ch : fb->get_children()) {
+    ch->set_can_focus(false);   // the buttons take the focus, not their FlowBox cells
+    ch->set_halign(Gtk::ALIGN_START);
+  }
+  card.pack_start(*fb, false, false);
+}
+
+// Night's and Day's little screens (the LVGL page's mode cards): the ground, a card
+// and a line of text on it, the glow's dot at the right.
+void miniScreen(const Cr& cr, int w, int h, const WadaDeskLook& lk, bool hc) {
+  const double x = 2, y = 1, iw = w - 4, ih = h - 2;
+  rrect(cr, x, y, iw, ih, S.sc(6));
+  color(cr, lk.bg);
+  cr->fill_preserve();
+  color(cr, hc ? lk.text : lk.border);
+  cr->set_line_width(1);
+  cr->stroke();
+  rrect(cr, x + S.sc(5), y + ih * 6 / 30, iw * 0.52, ih * 9 / 30, S.sc(3));
+  color(cr, lk.panel);
+  cr->fill();
+  rrect(cr, x + S.sc(5), y + ih * 19 / 30, iw * 0.32, std::max(2.0, ih * 4 / 30), 2);
+  color(cr, lk.sub);
+  cr->fill();
+  const double d = std::min<double>(S.sc(11), ih - 4);
+  cr->arc(x + iw - S.sc(6) - d / 2, y + ih / 2, d / 2, 0, 2 * M_PI);
+  color(cr, lk.glow);
+  cr->fill();
+}
+
+// A colour style's three dots: the glow and two section hues (Neon's glow a little).
+void styleDots(const Cr& cr, int w, int h, const std::array<uint32_t, 3>& cs, bool neon) {
+  const double r = S.sc(9) / 2.0, gap = S.sc(5), cy = h / 2.0;
+  double x = (w - 6 * r - 2 * gap) / 2 + r;
+  for (uint32_t c : cs) {
+    const double cr_ = ((c >> 16) & 255) / 255.0, cg = ((c >> 8) & 255) / 255.0, cb = (c & 255) / 255.0;
+    if (neon) {
+      auto g = Cairo::RadialGradient::create(x, cy, r * 0.5, x, cy, r + S.sc(5));
+      g->add_color_stop_rgba(0, cr_, cg, cb, 0.6);
+      g->add_color_stop_rgba(1, cr_, cg, cb, 0);
+      cr->set_source(g);
+      cr->arc(x, cy, r + S.sc(5), 0, 2 * M_PI);
+      cr->fill();
+    }
+    cr->arc(x, cy, r, 0, 2 * M_PI);
+    color(cr, c);
+    cr->fill();
+    x += 2 * r + gap;
+  }
+}
+
+// A muted tone's two squares side by side: its ground and its glow.
+void toneDots(const Cr& cr, int w, int h, const WadaDeskTone& t) {
+  const double s = S.sc(11), x = std::round((w - 2 * s) / 2), y = std::round((h - s) / 2);
+  for (int k = 0; k < 2; ++k) {
+    cr->rectangle(x + k * s + 0.5, y + 0.5, s - 1, s - 1);
+    color(cr, k ? t.glow : t.bg);
+    cr->fill_preserve();
+    color(cr, t.border);
+    cr->set_line_width(1);
+    cr->stroke();
+  }
+}
+
+// Background's tiles: a little sky in the look's colours (the auroras' and the
+// picture's), the colour as it would show, or the plain ground.
+void bgSwatch(const Cr& cr, Gtk::Widget& wd, int w, int h, int kind, const WadaDeskLook& lk, bool day, bool rainbow) {
+  const double sw = S.sc(46), sh = std::min<double>(S.sc(26), h);
+  const double x = std::round((w - sw) / 2), y = std::round((h - sh) / 2);
+  rrect(cr, x, y, sw, sh, S.sc(6));
+  if (kind == 2) {
+    color(cr, lk.bg_color);
+    cr->fill();
+    return;
+  }
+  if (kind == 4) {
+    color(cr, lk.bg);
+    cr->fill_preserve();
+    color(cr, lk.border);
+    cr->set_line_width(1);
+    cr->stroke();
+    return;
+  }
+  const uint8_t t = day ? 90 : 130;
+  const uint32_t a = wadaDeskMix(lk.bg, rainbow ? 0xC050FFu : lk.glow, t);
+  const uint32_t b = rainbow ? wadaDeskMix(lk.bg, 0x30E0A0u, t) : lk.bg;
+  auto g = rainbow ? Cairo::LinearGradient::create(x, 0, x + sw, 0) : Cairo::LinearGradient::create(0, y, 0, y + sh);
+  g->add_color_stop_rgb(0, ((a >> 16) & 255) / 255.0, ((a >> 8) & 255) / 255.0, (a & 255) / 255.0);
+  g->add_color_stop_rgb(1, ((b >> 16) & 255) / 255.0, ((b >> 8) & 255) / 255.0, (b & 255) / 255.0);
+  cr->set_source(g);
+  cr->fill();
+  if (kind == 1 || kind == 3)
+    icon(cr, wd, kind == 1 ? UI_ICON_WAVES : UI_ICON_IMAGE, x + sw / 2, y + sh / 2, S.sc(16), T.text);
+}
+
+// ---- The landing page ---------------------------------------------------------------
+const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies", "Display",       "Theme",
+                                        "Sound",    "Keyboard", "Language",      "Clock & time"};
+const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
+                                        UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
+                                        UI_ICON_TIMER};
+
+// A category: its tile, its name, what it is set to, a chevron (settingsLandingRow).
+class CatRow : public Painted {
+public:
+  CatRow(int page, std::string value, uint32_t hue) : page_(page), value_(std::move(value)), hue_(hue) {
+    setClickable(true);
+    set_has_tooltip(true);
+    signal_query_tooltip().connect([this](int, int, bool, const Glib::RefPtr<Gtk::Tooltip>& tip) {
+      if (clipped_.empty()) return false;
+      tip->set_text(clipped_);
+      return true;
+    });
+  }
+
+protected:
+  int heightFor(int) override { return std::max(S.sc(48), lineH(*this, f14()) + S.sc(18)); }
+  void paint(const Cr& cr, int w, int h) override {
+    if (hovered() || pressed()) {
+      rrect(cr, 0, 0, w, h, S.sc(10));
+      color(cr, T.text, pressed() ? 0.10 : 0.05);
+      cr->fill();
+    }
+    const int ts = S.sc(32), x0 = S.sc(8);
+    const double ty = std::round((h - ts) / 2.0), rr = ts * 28 / 100.0;
+    const uint32_t col = T.high_contrast ? T.text : hue_;
+    tile(cr, x0, ty, ts, rr, col);
+    if (T.high_contrast) {
+      rrect(cr, x0 + 1, ty + 1, ts - 2, ts - 2, rr);
+      color(cr, col);
+      cr->set_line_width(2);
+      cr->stroke();
+    }
+    icon(cr, *this, kGlyphs[page_], x0 + ts / 2.0, h / 2.0, S.icon(), col);
+    const int chev = S.sc(16), right = w - S.sc(6) - chev;
+    icon(cr, *this, UI_ICON_CHEVRON_RIGHT, right + chev / 2.0, h / 2.0, S.icon(), T.tertiary);
+    const int nx = x0 + ts + S.sc(12);
+    const std::string title = tr(kTitles[page_]);
+    auto name = layout(*this, title, f14());
+    const int nw = std::min(layoutW(name), std::max(0, right - nx - S.sc(8)));
+    clipped_ = nw < layoutW(name) ? title : "";
+    auto nl = layout(*this, title, f14(), nw);
+    wd::draw(cr, nl, nx, std::round((h - layoutH(nl)) / 2.0), T.text);
+    const int vx = nx + nw + S.sc(12), vw = right - S.sc(8) - vx;
+    const bool shown = vw > S.sc(20) && !value_.empty();
+    if (shown) {
+      auto vl = layout(*this, value_, f12(), vw);
+      wd::draw(cr, vl, right - S.sc(8) - layoutW(vl), std::round((h - layoutH(vl)) / 2.0), T.sub);
+    }
+    if (!value_.empty() && (!shown || textW(*this, value_, f12()) > vw))
+      clipped_ = title + ": " + value_;
+  }
+
+private:
+  int page_;
+  std::string value_;
+  uint32_t hue_;
+  std::string clipped_;   // the name and value in full when they don't fit, for the tooltip
+};
+
+void restoreScroll(Gtk::ScrolledWindow& sw, double want) {
+  if (want <= 0) return;
+  auto adj = sw.get_vadjustment();
+  auto conn = std::make_shared<sigc::connection>();
+  *conn = adj->signal_changed().connect([adj, want, conn] {
+    const double top = std::max(0.0, adj->get_upper() - adj->get_page_size());
+    adj->set_value(std::min(want, top));
+    if (top >= want) conn->disconnect();
+  });
+  Glib::signal_timeout().connect_once([conn] { conn->disconnect(); }, 600);
+}
+
+class SettingsTab : public Page {
+public:
+  void build() override;
+  bool back() override {
+    if (cur_ == SET_LANDING) return false;
+    open(SET_LANDING);
+    return true;
+  }
+  void update(const WadaDeskGens& g, bool force) override {
+    (void)g;
+    // The link and the device's model can change under the landing page and Device.
+    if (force) return;
+    if ((cur_ == SET_LANDING || cur_ == SET_DEVICE) && linkSeen_ != linkKey()) build();
+  }
+  void open(int p) {
+    if (p < 0 || p >= SET_PAGES) p = SET_LANDING;
+    if (p == cur_ && sw_) return;
+    from_ = cur_;
+    cur_ = p;
+    build();
+  }
+
+private:
+  int cur_ = SET_LANDING, built_ = -1, from_ = -1;
+  double landingAt_ = 0;   // the landing page's scroll, for coming back to it
+  Gtk::ScrolledWindow* sw_ = nullptr;
+  std::string linkSeen_;
+
+  static std::string linkKey() { return std::string(g_link.up ? "1" : "0") + g_link.node + "|" + g_link.via; }
+  void landing(Gtk::Box& col, const ThemeState& ts);
+  void device(Gtk::Box& col);
+  void replies(Gtk::Box& col);
+  void display(Gtk::Box& col);
+  void theme(Gtk::Box& col, const ThemeState& ts);
+  void sound(Gtk::Box& col);
+  void keyboard(Gtk::Box& col);
+  void language(Gtk::Box& col);
+  void clock(Gtk::Box& col);
+};
+
+void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
+  char dev[96] = "";
+  wadaDeskDeviceSummary(dev, sizeof dev);
+  const int lang = i18nGetLang();
+  auto value = [&](int p) -> std::string {
+    switch (p) {
+      case SET_DEVICE: return utf8(dev);
+      case SET_THEME: return themeValue(ts);
+      case SET_DISPLAY: {
+        static const char* const kSizes[3] = {"Normal", "Large", "Huge"};
+        return tr(kSizes[std::min<uint32_t>(get(WADA_DESK_SET_TEXT_SIZE), 2)]);
+      }
+      case SET_SOUND: return tr(!on(WADA_DESK_SET_SOUND) ? "Off" : on(WADA_DESK_SET_DND) ? "Do Not Disturb" : "On");
+      case SET_LANGUAGE: return lang >= 0 && lang < LANG_COUNT ? kUiLangNames[lang] : "";
+      case SET_CLOCK: return tr(on(WADA_DESK_SET_CLOCK_12H) ? "12-hour" : "24-hour");
+      default: return "";
+    }
+  };
+  struct Group { const char* title; std::vector<int> pages; };
+  const Group groups[] = {
+      {nullptr, {SET_DEVICE}},
+      {"Mesh", {SET_REPLIES}},
+      {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
+  };
+  // Two columns when there is room, as the large-screen layout has them; one when not.
+  auto* cols = Gtk::manage(new Gtk::FlowBox());
+  cols->set_selection_mode(Gtk::SELECTION_NONE);
+  cols->set_homogeneous(true);
+  cols->set_min_children_per_line(1);
+  cols->set_max_children_per_line(2);
+  cols->set_column_spacing(S.z(14));
+  cols->set_valign(Gtk::ALIGN_START);
+  auto* left = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
+  auto* right = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
+  for (Gtk::Box* b : {left, right}) {
+    b->set_size_request(S.z(300), -1);
+    b->set_valign(Gtk::ALIGN_START);
+  }
+  int n = 0;
+  for (const Group& g : groups) {
+    auto* c = cardBox(n > 1 ? *right : *left, g.title, S.z(4));
+    c->set_spacing(0);
+    for (int p : g.pages) {
+      auto* r = Gtk::manage(new CatRow(p, value(p), catHue(p, ts)));
+      r->on_click = [this, p] { later([this, p] { open(p); }); };
+      c->pack_start(*r, false, false);
+    }
+    ++n;
+  }
+  cols->add(*left);
+  cols->add(*right);
+  for (Gtk::Widget* ch : cols->get_children()) {
+    ch->set_can_focus(false);
+    ch->set_valign(Gtk::ALIGN_START);
+  }
+  col.pack_start(*cols, false, false);
+}
+
+// ---- Device, Quick replies -------------------------------------------------------------
+void SettingsTab::device(Gtk::Box& col) {
+  char hw[640] = "", fw[192] = "";
+  wadaDeskHardware(hw, sizeof hw);
+  wadaDeskFirmware(fw, sizeof fw);
+  auto block = [&](const char* title, const std::string& text) {
+    auto* c = cardBox(col, title);
+    auto* l = label(text, "f14", true);
+    l->set_selectable(true);
+    l->set_can_focus(false);
+    c->pack_start(*l, false, false);
+    return c;
+  };
+  block("Hardware", utf8(hw));
+  block("Firmware", utf8(fw));
+  linkSeen_ = linkKey();
+  block("Connection", g_link.up ? fmt(tr("%s, over %s").c_str(), g_link.node.c_str(), tr(g_link.via.c_str()).c_str())
+                                : tr("Not connected"));
+  auto* c = block("Data folder", wadaHostDataDir());
+  auto* open = Gtk::manage(new Gtk::Button(tr("Open the folder")));
+  open->set_halign(Gtk::ALIGN_START);
+  open->signal_clicked().connect([] {
+    try {
+      Gio::AppInfo::launch_default_for_uri(Glib::filename_to_uri(wadaHostDataDir()));
+    } catch (const Glib::Error& e) {
+      if (win()) win()->toast(e.what(), true);
+    }
+  });
+  c->pack_start(*open, false, false);
+}
+
+void SettingsTab::replies(Gtk::Box& col) {
+  auto* c = cardBox(col, "Quick replies");
+  c->pack_start(*label(tr("Sent with one click from a conversation's quick replies. Up to 100 characters each; "
+                          "Enter or leaving the field saves it."),
+                       "sub", true),
+                false, false);
+  for (int i = 0; i < kQuickReplies; ++i) {
+    char b[kQuickReplyMax] = "";
+    touchPrefsGetQuickReply(i, b, sizeof b);
+    auto* e = Gtk::manage(new Gtk::Entry());
+    e->set_text(utf8(b));
+    e->set_max_length(kQuickReplyMax - 1);
+    e->set_placeholder_text(fmt("%s %d", tr("Quick reply").c_str(), i + 1));
+    auto save = [e, i] {
+      const std::string t = clipUtf8(e->get_text(), kQuickReplyMax - 1);
+      char cur[kQuickReplyMax] = "";
+      touchPrefsGetQuickReply(i, cur, sizeof cur);
+      if (t == cur) return;
+      if (touchPrefsSetQuickReply(i, t.c_str())) {
+        if (MainWindow* w = win()) {
+          w->toast(tr("Quick reply saved"));
+          w->poke();
+        }
+      } else if (MainWindow* w = win()) {
+        w->toast(tr("Save failed"), true);
+      }
+    };
+    e->signal_activate().connect(save);
+    e->signal_focus_out_event().connect([save](GdkEventFocus*) {
+      save();
+      return false;
+    });
+    c->pack_start(*e, false, false);
+  }
+}
+
+// ---- Display, Sound, Keyboard ---------------------------------------------------------
+void SettingsTab::display(Gtk::Box& col) {
+  auto* c = cardBox(col, "Layout");
+  pickRow(*c, "Text size", "Makes every screen's text and controls bigger.",
+          {{tr("Normal")}, {tr("Large")}, {tr("Huge")}}, (int)get(WADA_DESK_SET_TEXT_SIZE), true,
+          [](int v) { put(WADA_DESK_SET_TEXT_SIZE, (uint32_t)v); });
+  auto* u = cardBox(col, "Status bar & units");
+  switchRow(*u, "Hide device name", "Keeps your node's name off the status bar.", on(WADA_DESK_SET_HIDE_NAME), true,
+            setter(WADA_DESK_SET_HIDE_NAME), nullptr);
+  switchRow(*u, "Distance in miles", nullptr, on(WADA_DESK_SET_MILES), true, setter(WADA_DESK_SET_MILES), nullptr);
+}
+
+std::string slotText(uint32_t slot) {
+  slot %= 48;
+  if (on(WADA_DESK_SET_CLOCK_12H)) {
+    const unsigned h = slot / 2 % 12;
+    return fmt("%u:%02u %s", h ? h : 12, slot % 2 * 30, slot < 24 ? "AM" : "PM");
+  }
+  return fmt("%02u:%02u", slot / 2, slot % 2 * 30);
+}
+
+void SettingsTab::sound(Gtk::Box& col) {
+  auto* s = cardBox(col, "Sound");
+  const bool snd = on(WADA_DESK_SET_SOUND);
+  switchRow(*s, "Sound", "Off silences everything below.", snd, true,
+            [this](bool v) {
+              put(WADA_DESK_SET_SOUND, v);
+              later([this] { build(); });   // the rows under it follow
+            },
+            nullptr);
+  auto* c = cardBox(col, "Play a sound for");
+  switchRow(*c, "Messages", nullptr, on(WADA_DESK_SET_SOUND_MESSAGES), snd, setter(WADA_DESK_SET_SOUND_MESSAGES),
+            nullptr);
+  switchRow(*c, "Direct messages", nullptr, on(WADA_DESK_SET_SOUND_DIRECT), snd, setter(WADA_DESK_SET_SOUND_DIRECT),
+            nullptr);
+  switchRow(*c, "@ mentions", "A mention has its own sound and switch, so it can get through when messages are quiet.",
+            on(WADA_DESK_SET_SOUND_MENTIONS), snd, setter(WADA_DESK_SET_SOUND_MENTIONS), nullptr);
+  auto* d = cardBox(col, "Do Not Disturb");
+  switchRow(*d, "Do Not Disturb", "Between these times every day, messages arrive without a sound, a buzz or a lit screen.",
+            on(WADA_DESK_SET_DND), true, setter(WADA_DESK_SET_DND), nullptr);
+  auto slotStep = [](uint8_t which) {
+    return [which](int dir) {
+      uint32_t v = get(which) % 48;
+      if (dir) {
+        v = (v + 48 + (uint32_t)(dir > 0 ? 1 : 47)) % 48;
+        put(which, v);
+      }
+      return slotText(v);
+    };
+  };
+  stepperRow(*d, "From", nullptr, "-30m", "+30m", slotStep(WADA_DESK_SET_DND_START));
+  stepperRow(*d, "Until", nullptr, "-30m", "+30m", slotStep(WADA_DESK_SET_DND_END));
+}
+
+void SettingsTab::keyboard(Gtk::Box& col) {
+  auto* c = cardBox(col, "Keyboard");
+  switchRow(*c, "Enter key sends message", "Off: Enter adds a new line, and Send sends.", on(WADA_DESK_SET_ENTER_SENDS),
+            true, setter(WADA_DESK_SET_ENTER_SENDS), nullptr);
+  c->pack_start(*label(tr("Shift+Enter always adds a new line, Ctrl+Enter always sends. Ctrl+1 to Ctrl+5 switch the tabs; Esc goes back."),
+                       "sub", true),
+                false, false);
+}
+
+// ---- Language, Clock & time ----------------------------------------------------------
+void SettingsTab::language(Gtk::Box& col) {
+  auto* c = cardBox(col, "Language");
+  const int cur = i18nGetLang();
+  auto* fb = Gtk::manage(new Gtk::FlowBox());
+  fb->set_selection_mode(Gtk::SELECTION_NONE);
+  fb->set_homogeneous(true);
+  fb->set_min_children_per_line(1);
+  fb->set_max_children_per_line(3);
+  fb->set_column_spacing(S.sc(8));
+  fb->set_row_spacing(S.sc(8));
+  for (int i = 0; i < LANG_COUNT; ++i) {
+    auto* b = Gtk::manage(new Gtk::Button(kUiLangNames[i]));
+    addClass(*b, i == cur ? "tile picked f14" : "tile f14");
+    b->set_size_request(S.sc(150), S.sc(34));
+    b->signal_clicked().connect([i, cur] {
+      if (i != cur) put(WADA_DESK_SET_LANGUAGE, (uint32_t)i);
+    });
+    fb->add(*b);
+  }
+  for (Gtk::Widget* ch : fb->get_children()) ch->set_can_focus(false);
+  c->pack_start(*fb, false, false);
+}
+
+// The time zones as Settings' picker lists them, the one in use picked.
+void pickTimezone(std::function<void()> done) {
+  if (!win()) return;
+  auto* d = new Gtk::Dialog(tr("Time zone"), *win(), true);
+  d->set_default_size(S.z(420), S.z(480));
+  d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
+  auto* sw = scroller();
+  auto* list = Gtk::manage(new Gtk::ListBox());
+  list->set_selection_mode(Gtk::SELECTION_SINGLE);
+  list->set_activate_on_single_click(true);
+  const int cur = (int)get(WADA_DESK_SET_TIMEZONE), n = touchPrefsTimezoneCount();
+  Gtk::ListBoxRow* sel = nullptr;
+  for (int r = 0; r < n; ++r) {
+    const int id = touchPrefsTimezoneAt(r);
+    auto* row = Gtk::manage(new Gtk::ListBoxRow());
+    auto* h = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
+    h->set_border_width(S.sc(7));
+    auto* l = label(utf8(touchPrefsTimezoneLabel(id)), id == cur ? "f14 semi" : "f14");
+    h->pack_start(*l, true, true);
+    if (id == cur) h->pack_end(*iconLabel(UI_ICON_CHECK, "glow"), false, false);
+    row->add(*h);
+    row->set_data("tz", GINT_TO_POINTER(id + 1));
+    list->append(*row);
+    if (id == cur) sel = row;
+  }
+  list->signal_row_activated().connect([d, done](Gtk::ListBoxRow* row) {
+    const int id = GPOINTER_TO_INT(row->get_data("tz")) - 1;
+    d->response(Gtk::RESPONSE_OK);
+    if (id >= 0) {
+      put(WADA_DESK_SET_TIMEZONE, (uint32_t)id);
+      later(done);
+    }
+  });
+  sw->add(*list);
+  d->get_content_area()->pack_start(*sw, true, true);
+  d->signal_response().connect([d](int) {
+    d->hide();
+    Glib::signal_idle().connect_once([d] { delete d; });
+  });
+  d->show_all();
+  if (sel) {
+    list->select_row(*sel);
+    sel->grab_focus();
+  }
+}
+
+void SettingsTab::clock(Gtk::Box& col) {
+  auto* c = cardBox(col, "Time zone");
+  auto* tz = actionRow(*c, UI_ICON_GLOBE, tr("Time zone"), utf8(touchPrefsTimezoneLabel((int)get(WADA_DESK_SET_TIMEZONE))));
+  tz->signal_clicked().connect([this] { later([this] { pickTimezone([this] { build(); }); }); });
+  stepperRow(*c, "Custom UTC offset", "Used only when the time zone is Custom (UTC offset).", "-1 h", "+1 h", [](int dir) {
+    int off = (int)(int32_t)get(WADA_DESK_SET_TIME_OFFSET);
+    if (dir) {
+      off = std::max(-23, std::min(23, off + dir));
+      put(WADA_DESK_SET_TIME_OFFSET, (uint32_t)(int32_t)off);
+    }
+    return off ? fmt("%+d h", off) : std::string("0 h");
+  });
+  switchRow(*c, "12-hour clock", nullptr, on(WADA_DESK_SET_CLOCK_12H), true, setter(WADA_DESK_SET_CLOCK_12H), nullptr);
+}
+
+// ---- Theme ----------------------------------------------------------------------------
+// Background > Image: a JPEG from this computer, copied in among the app's own files
+// (it reads its picture from its storage, where the device's picker leaves one).
+void usePicture(const std::string& src) {
+  MainWindow* w = win();
+  auto fail = [w](const std::string& why) {
+    if (w) w->toast(why, true);
+  };
+  std::string data;
+  try {
+    data = Glib::file_get_contents(src);
+  } catch (const Glib::Error& e) {
+    return fail(e.what());
+  }
+  if (data.size() < 4 || (unsigned char)data[0] != 0xFF || (unsigned char)data[1] != 0xD8)
+    return fail(tr("Only JPEG pictures can be used"));
+  if (data.size() > 4u * 1024 * 1024) return fail(tr("That picture is over 4 MB"));
+  std::string base = Glib::path_get_basename(src), ext;
+  const size_t dot = base.rfind('.');
+  if (dot != std::string::npos && dot > 0) {
+    ext = clipUtf8(base.substr(dot), 8);
+    base.erase(dot);
+  }
+  base = clipUtf8(base, 60);
+  const std::string dir = Glib::build_filename(wadaHostDataDir(), "spiffs", "pictures");
+  g_mkdir_with_parents(dir.c_str(), 0755);
+  std::string name;
+  for (int k = 1;; ++k) {   // its own name, or name-2 when another picture has that
+    if (k > 99) return fail(tr("Save failed"));
+    name = k == 1 ? base + ext : fmt("%s-%d%s", base.c_str(), k, ext.c_str());
+    const std::string at = Glib::build_filename(dir, name);
+    if (!Glib::file_test(at, Glib::FILE_TEST_EXISTS)) {
+      try {
+        Glib::file_set_contents(at, data);
+      } catch (const Glib::Error& e) {
+        return fail(e.what());
+      }
+      break;
+    }
+    std::string have;
+    try {
+      have = Glib::file_get_contents(at);
+    } catch (const Glib::Error&) {
+    }
+    if (have == data) break;   // in already
+  }
+  if (!wadaDeskSetBackgroundImage(("/pictures/" + name).c_str())) return fail(tr("Save failed"));
+  if (w) {
+    w->barsChanged();
+    w->poke();
+  }
+}
+
+void pickPicture() {
+  if (!win()) return;
+  auto* d = new Gtk::FileChooserDialog(*win(), tr("Choose an image"), Gtk::FILE_CHOOSER_ACTION_OPEN);
+  d->set_modal(true);
+  d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
+  d->add_button(tr("Choose"), Gtk::RESPONSE_ACCEPT);
+  d->set_default_response(Gtk::RESPONSE_ACCEPT);
+  auto f = Gtk::FileFilter::create();
+  f->set_name(tr("JPEG pictures"));
+  for (const char* pat : {"*.jpg", "*.jpeg", "*.JPG", "*.JPEG", "*.jpe", "*.jfif"}) f->add_pattern(pat);
+  d->add_filter(f);
+  if (const char* pics = g_get_user_special_dir(G_USER_DIRECTORY_PICTURES)) d->set_current_folder(pics);
+  d->signal_response().connect([d](int r) {
+    const std::string src = r == Gtk::RESPONSE_ACCEPT ? std::string(d->get_filename()) : std::string();
+    d->hide();
+    Glib::signal_idle().connect_once([d] { delete d; });
+    if (!src.empty()) later([src] { usePicture(src); });
+  });
+  d->show();
+}
+
+void SettingsTab::theme(Gtk::Box& col, const ThemeState& ts) {
+  // Mode: Night and Day, each a little screen in its colours, then High contrast.
+  {
+    auto* c = cardBox(col, "Mode");
+    std::vector<Opt> o;
+    const bool hc = ts.hc, day = ts.day;
+    for (int d = 0; d < 2; ++d) {
+      WadaDeskLook lk;
+      wadaDeskLookFor(modeOf(d == 1, hc), ts.more, ts.style, true, lk);
+      o.push_back({tr(d ? "Day" : "Night"), [lk, hc](const Cr& cr, Gtk::Widget&, int w, int h) {
+                     miniScreen(cr, w, h, lk, hc);
+                   },
+                   -1, d ? UI_ICON_SUN : UI_ICON_MOON});
+    }
+    pickRow(*c, nullptr, nullptr, o, day ? 1 : 0, true,
+            [hc](int d) { put(WADA_DESK_SET_THEME_MODE, modeOf(d == 1, hc)); }, S.sc(30));
+    switchRow(*c, "High contrast", "Black and white with heavy outlines, for bright sun or low vision.", hc, true,
+              [day](bool v) { put(WADA_DESK_SET_THEME_MODE, modeOf(day, v)); }, nullptr);
+  }
+
+  // Accent colour: the swatches, the one in use picked, and Custom for any colour.
+  {
+    auto* c = cardBox(col, "Accent colour");
+    const uint32_t* sw = nullptr;
+    const int n = std::max(0, wadaDeskAccentSwatches(&sw));
+    const std::vector<uint32_t> cols(sw, sw + n);
+    const uint32_t acc = get(WADA_DESK_SET_ACCENT) & 0xFFFFFFu;
+    const int at = (int)(std::find(cols.begin(), cols.end(), acc) - cols.begin());
+    const bool listed = at < n;
+    swatchRow(*c, cols, {}, listed ? at : -1, !ts.locked,
+              [cols](int i) { put(WADA_DESK_SET_ACCENT, cols[(size_t)i]); });
+    auto* cu = dotButton(tr("Custom"), listed ? T.sub : acc, !listed);
+    cu->set_name("k:custom");
+    cu->set_sensitive(!ts.locked);
+    cu->signal_clicked().connect([acc] {
+      pickColour(tr("Custom"), acc, [](uint32_t v) { put(WADA_DESK_SET_ACCENT, v); });
+    });
+    c->pack_start(*cu, false, false);
+    if (ts.locked) c->pack_start(*lockNote(ts.hc), false, false);
+  }
+
+  // Colour: Mute colours and animations (its tones under it while it is on), then
+  // MORE COLORS! with its styles right under it, then Taste the rainbow.
+  {
+    auto* c = cardBox(col, "Colour");
+    switchRow(*c, "Mute colours and animations",
+              "Nothing moves, no boot animation, quiet colours and solid panels. Your other colour choices come back "
+              "when it is off.",
+              ts.muted, true, setter(WADA_DESK_SET_MUTED), nullptr);
+    if (ts.muted && !ts.hc) {
+      WadaDeskTone tones[16];
+      const int n = wadaDeskMuteTones(tones, 16);
+      std::vector<Opt> o;
+      for (int i = 0; i < n; ++i) {
+        const WadaDeskTone t = tones[i];
+        o.push_back({utf8(t.name), [t](const Cr& cr, Gtk::Widget&, int w, int h) { toneDots(cr, w, h, t); }});
+      }
+      pickRow(*c, nullptr, nullptr, o, (int)get(WADA_DESK_SET_MUTE_TONE), true,
+              [](int i) { put(WADA_DESK_SET_MUTE_TONE, (uint32_t)i); }, S.sc(13));
+      switchRow(*c, "Tone the whole screen", "Off: only the accent takes the tone.", on(WADA_DESK_SET_MUTE_WHOLE), true,
+                setter(WADA_DESK_SET_MUTE_WHOLE), nullptr);
+    }
+    switchRow(*c, "MORE COLORS!", "A colour for every section, coloured status icons, names and glyphs in their own hue.",
+              ts.more, !ts.locked, setter(WADA_DESK_SET_MORE_COLORS), nullptr);
+    static const char* const kStyles[4] = {"Regular", "Neon", "Pastel", "Phosphor"};
+    std::vector<Opt> o;
+    for (int i = 0; i < 4; ++i) {
+      WadaDeskLook lk;
+      wadaDeskLookFor(ts.mode, true, (uint8_t)i, false, lk);
+      const std::array<uint32_t, 3> cs = {lk.glow, lk.hue_people, lk.hue_radio};
+      const bool neon = i == 1;
+      o.push_back({tr(kStyles[i]), [cs, neon](const Cr& cr, Gtk::Widget&, int w, int h) {
+                     styleDots(cr, w, h, cs, neon);
+                   }});
+    }
+    pickRow(*c, nullptr, nullptr, o, ts.more ? ts.style : -1, ts.more,
+            [](int i) { put(WADA_DESK_SET_COLOR_STYLE, (uint32_t)i); }, S.sc(16));
+    switchRow(*c, "Taste the rainbow", "Every app and page its own colour, with a little motion.", ts.rainbow, !ts.locked,
+              setter(WADA_DESK_SET_RAINBOW), nullptr);
+    if (ts.locked) c->pack_start(*lockNote(ts.hc), false, false);
+  }
+
+  // Background: what is behind every screen. Muted, it is the plain theme.
+  {
+    auto* c = cardBox(col, "Background");
+    WadaDeskLook lk;
+    wadaDeskLookFor(ts.mode, ts.more, ts.style, true, lk);
+    const int set = (int)get(WADA_DESK_SET_BACKGROUND), kind = ts.muted ? 4 : set;
+    static const char* const kNames[5] = {"Still aurora", "Moving aurora", "Colour", "Image", "None"};
+    std::vector<Opt> o;
+    const bool day = ts.day, rainbow = ts.rainbow;
+    for (int i = 0; i < 5; ++i) {
+      if (i == 3 && !wadaDeskCanPicture()) continue;
+      o.push_back({tr(kNames[i]), [i, lk, day, rainbow](const Cr& cr, Gtk::Widget& wd, int w, int h) {
+                     bgSwatch(cr, wd, w, h, i, lk, day, rainbow);
+                   },
+                   i});
+    }
+    pickRow(*c, nullptr, nullptr, o, ts.hc ? -1 : kind, !ts.locked,
+            [](int v) { put(WADA_DESK_SET_BACKGROUND, (uint32_t)v); }, S.sc(26));
+    if (!ts.locked && set == 2) {
+      const uint32_t bgc = get(WADA_DESK_SET_BG_COLOR), init = bgc == 0xFFFFFFFFu ? lk.glow : bgc;
+      auto* b = dotButton(tr("Choose the colour"), lk.bg_color, false);
+      b->set_name("k:bgcolour");
+      b->signal_clicked().connect([init] {
+        pickColour(tr("Choose the colour"), init, [](uint32_t v) { put(WADA_DESK_SET_BG_COLOR, v & 0xFFFFFFu); });
+      });
+      c->pack_start(*b, false, false);
+    }
+    if (!ts.locked && set == 3 && wadaDeskCanPicture()) {
+      char path[192] = "";
+      wadaDeskBackgroundImage(path, sizeof path);
+      const char* base = strrchr(path, '/');
+      base = base ? base + 1 : (strncmp(path, "sd:", 3) ? path : path + 3);
+      auto* b = Gtk::manage(new Gtk::Button());
+      addClass(*b, "tile act");
+      b->set_name("k:picture");
+      b->set_size_request(-1, S.sc(32));
+      b->set_halign(Gtk::ALIGN_START);
+      auto* h = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(7)));
+      h->pack_start(*iconLabel(UI_ICON_IMAGE, "sub"), false, false);
+      auto* l = label(base[0] ? utf8(base) : tr("Choose an image"), "f14");
+      l->set_ellipsize(Pango::ELLIPSIZE_MIDDLE);
+      l->set_max_width_chars(40);
+      h->pack_start(*l, false, false);
+      b->add(*h);
+      b->signal_clicked().connect([] { later(pickPicture); });
+      c->pack_start(*b, false, false);
+      pickRow(*c, "Picture dimming", "Darker with Night, lighter with Day, so the text on it stays readable.",
+              {{tr("Off")}, {tr("Light")}, {tr("Medium")}, {tr("Strong")}}, (int)get(WADA_DESK_SET_BG_DIM), true,
+              [](int v) { put(WADA_DESK_SET_BG_DIM, (uint32_t)v); });
+    }
+    switchRow(*c, "Glass tiles", "Widgets, cards and panel tiles let the background show through. Off: solid tiles.",
+              on(WADA_DESK_SET_GLASS) && !ts.muted, !ts.locked && set != 4, setter(WADA_DESK_SET_GLASS), nullptr);
+    if (ts.locked) c->pack_start(*lockNote(ts.hc), false, false);
+  }
+
+  // Chats: the icons (three sample names as each kind), the bubbles, compact messages.
+  {
+    auto* c = cardBox(col, "Chats");
+    c->pack_start(*label(tr("Chat icons"), "f14"), false, false);
+    static const char* const kSample[3] = {"Kees", "#hiking", "Mira"};
+    std::vector<Opt> o;
+    for (int i = 0; i < 2; ++i) {
+      std::array<WadaDeskAvatar, 3> av;
+      for (int k = 0; k < 3; ++k) wadaDeskAvatarAs(kSample[k], k == 1, i == 1, av[(size_t)k]);
+      o.push_back({tr(i ? "Initials" : "Glyphs"), [av](const Cr& cr, Gtk::Widget& wd, int w, int h) {
+                     const double sz = std::min<double>(h, S.sc(24)), gap = S.sc(6);
+                     double x = std::round((w - 3 * sz - 2 * gap) / 2);
+                     for (const WadaDeskAvatar& a : av) {
+                       avatar(cr, wd, a, x, std::round((h - sz) / 2), sz);
+                       x += sz + gap;
+                     }
+                   }});
+    }
+    pickRow(*c, nullptr, nullptr, o, (int)get(WADA_DESK_SET_CHAT_ICONS), true,
+            [](int v) { put(WADA_DESK_SET_CHAT_ICONS, (uint32_t)v); }, S.sc(24));
+    switchRow(*c, "Colourful bubbles", "Names are always in colour; this colours the bubbles too.",
+              on(WADA_DESK_SET_COLORFUL_BUBBLES), true, setter(WADA_DESK_SET_COLORFUL_BUBBLES), nullptr);
+    switchRow(*c, "Compact messages (IRC style)", nullptr, on(WADA_DESK_SET_COMPACT_CHAT), true,
+              setter(WADA_DESK_SET_COMPACT_CHAT), nullptr);
+  }
+}
+
+// ---- The tab --------------------------------------------------------------------------
+void SettingsTab::build() {
+  double keep = 0;
+  if (sw_) {
+    const double at = sw_->get_vadjustment()->get_value();
+    if (built_ == cur_) keep = at;
+    else if (built_ == SET_LANDING) landingAt_ = at;
+  }
+  if (cur_ == SET_LANDING && built_ != SET_LANDING) keep = landingAt_;
+  // A rebuild under the keyboard (a theme change redraws everything) keeps its place.
+  std::string focus;
+  if (auto* top = dynamic_cast<Gtk::Window*>(get_toplevel())) {
+    Gtk::Widget* f = top->get_focus();
+    if (f && built_ == cur_ && focusVisible(*this) && f->is_ancestor(*this)) focus = f->get_name();
+  }
+  clear();
+  sw_ = nullptr;
+  if (cur_ == SET_LANDING) {
+    pack_start(*headerRow(tr("Settings"), nullptr), false, false);
+  } else {
+    auto* hdr = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.z(4)));
+    hdr->set_size_request(-1, S.sc(28));
+    hdr->set_margin_start(S.z(6));
+    hdr->set_margin_end(S.z(8));
+    hdr->set_margin_top(S.z(2));
+    hdr->set_margin_bottom(S.z(4));
+    auto* back = iconButton(UI_ICON_CHEVRON_LEFT, tr("Back") + "  (Esc)", "flat");
+    back->set_valign(Gtk::ALIGN_CENTER);
+    back->set_size_request(S.z(34), S.z(34));
+    back->signal_clicked().connect([this] { later([this] { open(SET_LANDING); }); });
+    hdr->pack_start(*back, false, false);
+    auto* t = label(tr(kTitles[cur_]), "title");
+    t->set_valign(Gtk::ALIGN_CENTER);
+    t->set_ellipsize(Pango::ELLIPSIZE_END);
+    hdr->pack_start(*t, true, true);
+    pack_start(*hdr, false, false);
+  }
+  sw_ = scroller();
+  auto* body = Gtk::manage(new Clamp(S.z(cur_ == SET_LANDING ? 788 : 778)));
+  body->set_valign(Gtk::ALIGN_START);
+  body->set_margin_start(S.z(6));
+  body->set_margin_end(S.z(6));
+  body->set_margin_top(S.z(2));
+  body->set_margin_bottom(S.z(10));
+  const ThemeState ts;
+  switch (cur_) {
+    case SET_DEVICE: device(*body); break;
+    case SET_REPLIES: replies(*body); break;
+    case SET_DISPLAY: display(*body); break;
+    case SET_THEME: theme(*body, ts); break;
+    case SET_SOUND: sound(*body); break;
+    case SET_KEYBOARD: keyboard(*body); break;
+    case SET_LANGUAGE: language(*body); break;
+    case SET_CLOCK: clock(*body); break;
+    default: landing(*body, ts); break;
+  }
+  sw_->add(*body);
+  pack_start(*sw_, true, true);
+  show_all();
+  restoreScroll(*sw_, keep);
+  if (!focus.empty() && focus.compare(0, 2, "k:") == 0)
+    if (Gtk::Widget* f = findNamed(*this, focus)) f->grab_focus();
+  built_ = cur_;
+}
+
+SettingsTab* s_tab = nullptr;
+}  // namespace
+
+Page* makeSettings() {
+  s_tab = Gtk::manage(new SettingsTab());
+  return s_tab;
+}
+
+void openSettings(int p) {
+  if (s_tab) s_tab->open(p);
+  if (win()) win()->showTab(TAB_SETTINGS);
+}
+}  // namespace wd

@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The GTK desktop front end's window onto the app (#980).
+//
+// The GTK build (web/gtk, WADA_GTK) runs the same UITask as every other build, with
+// its LVGL screens kept off the display, and draws its own screens from what this
+// header hands out: plain data and calls, nothing of LVGL or Arduino, so the GTK
+// sources never need the compat headers. Colours are 0xRRGGBB, worked out by the
+// same code the LVGL screens use (UITask.cpp), so both follow every theme and look
+// setting the same way. Implemented at the end of UITask.cpp, under WADA_GTK.
+//
+// Everything here runs on the GTK main loop, which is also the thread that pumps
+// the app (web/gtk/main_gtk.cpp), so nothing needs locking.
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+constexpr int WADA_DESK_NAME   = 33;    // thread and contact names (UITask::MAX_THREAD_NAME + 1)
+constexpr int WADA_DESK_SHOWN  = 72;    // a name as shown: a nickname, or the name
+constexpr int WADA_DESK_SENDER = 32;    // sender names (UITask::MAX_SENDER_NAME + 1)
+constexpr int WADA_DESK_TEXT   = 176;   // message text (UITask::MAX_MSG_TEXT + 1, and a little room)
+constexpr int WADA_DESK_MAX_THREADS = 48;   // UITask::MAX_UI_THREADS
+constexpr int WADA_DESK_MAX_TEXT_CHARS = 160;   // what the composer takes (UITask::MAX_MSG_TEXT)
+constexpr int WADA_DESK_TABS = 5;       // Chats, Contacts, Home, Map, Settings (the LVGL tab order)
+
+enum : uint8_t {   // UITask::DELIV_*
+  WADA_DESK_DELIV_NONE = 0, WADA_DESK_DELIV_SENT = 1, WADA_DESK_DELIV_DELIVERED = 2,
+  WADA_DESK_DELIV_FAILED = 3,
+};
+enum : uint8_t {   // ADV_TYPE_*
+  WADA_DESK_TYPE_CHAT = 1, WADA_DESK_TYPE_REPEATER = 2, WADA_DESK_TYPE_ROOM = 3,
+  WADA_DESK_TYPE_SENSOR = 4,
+};
+enum : uint8_t {   // Chats: which threads (the LVGL list's filter chips)
+  WADA_DESK_THREADS_ALL = 0, WADA_DESK_THREADS_CHANNELS = 1, WADA_DESK_THREADS_DIRECT = 2,
+};
+enum : uint8_t {   // Contacts: the category filter (as the LVGL list's chips)
+  WADA_DESK_CT_ALL = 0, WADA_DESK_CT_REPEATERS = 1, WADA_DESK_CT_PEERS = 2,
+  WADA_DESK_CT_FAVOURITES = 3, WADA_DESK_CT_GPS = 4, WADA_DESK_CT_DIRECT = 5,
+  WADA_DESK_CT_ROOMS = 6,
+};
+enum : uint8_t {   // Contacts: the sort (CONTACTS_SORT_*)
+  WADA_DESK_SORT_AZ = 0, WADA_DESK_SORT_LAST_HEARD = 1, WADA_DESK_SORT_LAST_MSG = 2,
+  WADA_DESK_SORT_DISTANCE = 3, WADA_DESK_SORT_HOPS = 4, WADA_DESK_SORTS = 5,
+};
+
+// ---- Theme -----------------------------------------------------------------------
+// Settings > Theme as it stands: the mode, the look and every colour token.
+struct WadaDeskTheme {
+  bool day, high_contrast;        // Day theme; a high-contrast theme
+  bool more;                      // MORE COLORS! (the look's colours are on)
+  uint8_t style;                  // TOUCH_LOOK_*: 0 Regular, 1 Neon, 2 Pastel, 3 Phosphor
+  bool neon, pastel, phosphor;    // style, when `more` is on
+  bool rainbow;                   // Taste the rainbow
+  bool muted;                     // the muted look
+  bool initials;                  // Chat icons: initials, not glyphs
+  bool colorful_bubbles;          // bubbles in the sender's colour
+  bool compact_chat;              // compact rows and chat lines
+  bool clock12h;
+  bool use_miles;
+  bool glass;                     // cards are glass over the background
+  uint8_t ui_scale;               // Display > Text size: 0 Normal, 1 Large, 2 Huge
+  uint8_t bg_kind;                // TOUCH_BG_* (0 aurora, 1 moving aurora, 2 colour, 3 picture), 0xFF plain
+  uint8_t tint;                   // how much of a hue a tinted tile takes (0..255)
+  uint32_t bg, panel, raised, text, sub, tertiary, hair, glow, on_glow;
+  uint32_t accent, accent_press, on_accent, accent_surface, accent_border;
+  uint32_t chat_text, chat_meta, chat_link, chat_sent_bg, chat_recv_bg, chat_mention_bg;
+  uint32_t mention, mention_bg, link;
+  uint32_t ok, ok_text, warn, warn_text, danger, danger_text, info;
+  uint32_t border, field, control, control_pressed, control_disabled;
+  uint32_t secondary_action, track;
+  uint32_t hue[6];                // HUE_MSG, PEOPLE, PLACE, RADIO, SYS, DEVICE
+  // The tab bar's icons, selected (and the bar under it) and not, per tab.
+  uint32_t tab_on[WADA_DESK_TABS], tab_off[WADA_DESK_TABS];
+  char bg_image[160];             // the picture (bg_kind 3) as Settings names it; "" if none
+};
+void wadaDeskTheme(WadaDeskTheme& out);
+// Re-reads the theme settings (after the Preferences window changed one).
+void wadaDeskThemeReload();
+// The window's background (Settings > Theme > Background) as w x h pixels, 0xRRGGBB:
+// the aurora (at `phase`, seconds; the moving one changes with it) or the picture,
+// dimmed as set. False when the background is one plain colour (WadaDeskTheme::bg).
+bool wadaDeskBackground(float phase, int w, int h, uint32_t* out_rgb);
+bool wadaDeskBackgroundMoves();                  // the moving aurora: redraw it now and then
+// Blends a toward b: t 0 = all a, 255 = all b (the LVGL screens' rgbMix).
+uint32_t wadaDeskMix(uint32_t a, uint32_t b, uint8_t t);
+// Taste the rainbow: item i of n around the colour wheel, in the look's strength.
+uint32_t wadaDeskRainbow(int i, int n);
+
+// ---- Avatars ---------------------------------------------------------------------
+// A conversation's or a contact's icon: the glyph (a few lit dots on a 3x3 grid,
+// joined by lines, from a hash of the name), or two letters on a disc in the name's
+// colour (Chat icons: Initials), or an emoji picked for it. The GTK side draws the
+// glyph from `code` exactly as UITask.cpp's glyphDrawCb does:
+//   count = code & 7, star = code & 8, cell k = (code >> (4 + 4k)) & 15 (0..8, row-major).
+struct WadaDeskAvatar {
+  bool initials;                  // letters, not the glyph
+  bool square;                    // a rounded square (channel, repeater, room, sensor), else round
+  uint32_t bg;                    // the disc or tile
+  uint32_t ink;                   // the letters, or the glyph's lit dots and lines
+  uint32_t off;                   // the glyph's unlit dots
+  bool edge_on;                   // Neon: a thin ring in `edge`
+  uint32_t edge;
+  uint32_t code;                  // the glyph
+  char letters[12];               // the initials
+  char emoji[24];                 // drawn instead of either, when set
+  bool emoji_text;                // the emoji is a text symbol (★, ♥), drawn in `emoji_ink`,
+  uint32_t emoji_ink;             // not a colour emoji
+};
+void wadaDeskAvatar(const char* name, bool square, WadaDeskAvatar& out);
+uint32_t wadaDeskNameColor(const char* name);   // a sender name's colour (lookNameColor)
+uint32_t wadaDeskNameInk(const char* name);     // its ink on a tinted ground (lookNameInk)
+
+// ---- Chats -----------------------------------------------------------------------
+struct WadaDeskThread {
+  int idx;                        // the thread's slot (what the other calls take)
+  bool channel, room;
+  uint16_t unread;
+  bool mention;                   // an unread @mention of me
+  bool unreplied;                 // waiting for my reply
+  uint32_t ts;
+  char name[WADA_DESK_NAME];      // as stored (what per-thread settings are keyed on)
+  char shown[WADA_DESK_SHOWN];    // as listed: the contact's nickname, or the name
+  char time[24];                  // the row's time ("" for none)
+  uint32_t row_hue;               // the row's colour: an unread row's tint, time and count
+  bool unread_card;               // unread: a card tinted `unread_bg`...
+  uint32_t unread_bg;
+  bool unread_edge;               // ...or (Neon) an outline in row_hue
+  uint32_t pill_bg, pill_fg;      // the unread count
+  bool have_last, last_out;       // a last message; mine
+  uint8_t last_deliv;             // its delivery (my direct message)
+  char preview[160];              // "Sender: text" or the text, on one line
+  char route[24];                 // a direct chat: how their last message came ("direct", "2 hops")
+  WadaDeskAvatar avatar;
+};
+// The Chats list, newest first, as the LVGL list shows it: `filter` WADA_DESK_THREADS_*,
+// `unread_mode` TOUCH_CHATS_* (all, unread, unread or unreplied). *empty gets the text
+// to show when nothing is listed. Returns the row count.
+int wadaDeskThreads(uint8_t filter, uint8_t unread_mode, WadaDeskThread* out, int max,
+                    const char** empty);
+uint8_t wadaDeskChatsUnreadMode();              // persisted (Chats > All / Unread / Unreplied)
+void    wadaDeskSetChatsUnreadMode(uint8_t mode);
+int     wadaDeskUnreadTotal();
+bool    wadaDeskThreadName(int idx, bool* channel, char* name, size_t cap, char* shown, size_t shown_cap);
+
+// ---- A conversation ----------------------------------------------------------------
+struct WadaDeskMsg {
+  int ring;                       // its message-ring slot
+  uint32_t seq, ts;
+  bool outgoing;
+  uint8_t deliv;                  // WADA_DESK_DELIV_*
+  bool mention;                   // it @mentions me
+  bool new_day;                   // the first message of its day: a separator above it
+  char day_label[40];             // "Today", "Yesterday", "Mon 3 Mar"...
+  char sender[WADA_DESK_SHOWN];   // the name above an incoming channel or room message, or ""
+  uint32_t sender_col;
+  char text[WADA_DESK_TEXT];
+  uint8_t contacts;               // contact cards taken out of the text
+  // The bubble
+  uint32_t bubble_bg;
+  bool edge_on;                   // Neon: a thin edge in `edge`
+  uint32_t edge;
+  bool hc_border;                 // high contrast: a 2 px border in the theme's border colour
+  // Under it: how it travelled and when
+  char foot[96];
+  uint32_t foot_fg;
+  uint8_t dots;                   // the hop chain (0 = none)
+  bool own_chain;                 // mine: a lit chain that starts at me
+  bool resend;                    // a failed direct message: tapping it offers a resend
+  // Compact chat: "12:31 Name: text", then the delivery or route
+  char hhmm[12];
+  char cname[WADA_DESK_SHOWN];
+  uint32_t cname_col;
+  char ctail[24];
+  uint32_t ctail_fg;
+  // A reply's quote of the message it answers
+  bool has_quote;
+  char quote_sender[WADA_DESK_SHOWN];
+  char quote_text[96];
+  uint32_t quote_col;
+};
+// Opens a thread: it becomes the one the composer sends to, and its unread count at
+// this moment places the "New messages" divider (wadaDeskUnreadAtOpen).
+void wadaDeskOpenThread(int idx);
+void wadaDeskCloseThread();                      // leaves it (it was read: viewing is reading)
+int  wadaDeskActiveThread();                     // -1 when none is open
+bool wadaDeskActiveIsChannel();
+bool wadaDeskActiveIsRoom();
+int  wadaDeskUnreadAtOpen();
+// The line under the open thread's name, as the LVGL header has it: "3 nodes heard
+// today" for a channel, "2 hops away" or "Routed" for a direct chat.
+void wadaDeskActiveSubtitle(char* out, size_t cap);
+void wadaDeskMarkActiveRead();
+void wadaDeskMarkRead(int idx);
+void wadaDeskMarkAllRead();
+// The open thread's messages, oldest first: the newest `max` of them.
+int  wadaDeskMessages(WadaDeskMsg* out, int max);
+int  wadaDeskMsgCap();
+bool wadaDeskSend(const char* text);             // to the open thread; false if it could not go
+bool wadaDeskResend(int ring);                   // a failed direct message, again
+bool wadaDeskDeleteMessage(int ring);
+
+// ---- Contacts --------------------------------------------------------------------
+struct WadaDeskContact {
+  int mesh_idx;                   // what wadaDeskOpenContactDm takes
+  uint8_t key6[6];
+  uint8_t type;                   // WADA_DESK_TYPE_*
+  bool fav, blocked, has_gps;
+  uint32_t star_fg;               // the favourite's star
+  char name[WADA_DESK_SHOWN];     // the nickname, or the advertised name
+  char sub[48];                   // "Repeater · 2 hops"
+  uint32_t sub_fg;
+  char age[12];                   // last heard ("5m", "?")
+  uint32_t age_fg;
+  char dist[16];                  // how far, when both share a location
+  WadaDeskAvatar avatar;
+};
+// The Contacts list as the LVGL list builds it: favourites first, then `sort`
+// (WADA_DESK_SORT_*; `desc` flips it), filtered by category and a search text.
+// *total gets how many matched (the list may stop at max).
+int  wadaDeskContacts(uint8_t filter, uint8_t sort, bool desc, const char* search,
+                      WadaDeskContact* out, int max, int* total);
+int  wadaDeskContactCount();
+bool wadaDeskHasFavourites();
+// Opens (making it if need be) the direct chat with a contact; its thread, or -1.
+int  wadaDeskOpenContactDm(int mesh_idx);
+// What a contact's sheet does, done as the LVGL sheet does it (the same toasts, the
+// same saving). Favourite and Block toggle.
+enum : uint8_t {
+  WADA_DESK_ACT_FAVOURITE = 0, WADA_DESK_ACT_BLOCK, WADA_DESK_ACT_RESET_PATH,
+  WADA_DESK_ACT_SHARE, WADA_DESK_ACT_PING, WADA_DESK_ACT_DELETE,
+};
+bool wadaDeskContactAction(int mesh_idx, uint8_t action);
+bool wadaDeskContactKey(int mesh_idx, char* out, size_t cap);   // its public key, in hex
+
+// Discovered: nodes heard that are not contacts yet, in the LVGL list's order.
+struct WadaDeskFound {
+  int slot;                       // what wadaDeskAddDiscovered takes
+  uint8_t type;                   // WADA_DESK_TYPE_*
+  char name[WADA_DESK_SHOWN];
+  char meta[64];                  // "repeater · 2 hops · ab12cd34…"
+  WadaDeskAvatar avatar;
+};
+int  wadaDeskDiscoveredCount();
+int  wadaDeskDiscovered(WadaDeskFound* out, int max);
+bool wadaDeskAddDiscovered(int slot);   // to the contacts; its toast says how it went
+void wadaDeskPurgeDiscovered();
+
+// ---- Home ------------------------------------------------------------------------
+// The companion link (what it is connected to, or why not) is not here: the GTK
+// side hears it from g_wada_link_hook (web/mesh/BackendSelect.h).
+struct WadaDeskHome {
+  char node_name[32];
+  float freq, bw;                 // MHz, kHz
+  uint8_t sf, cr;
+  int8_t tx_power;                // dBm
+  char preset[32];                // the radio preset it matches, or "Custom"
+  bool has_pos;
+  double lat, lon;
+  int contacts, threads, unread;
+  int mentions;                   // unread @mentions of me
+};
+void wadaDeskHome(WadaDeskHome& out);
+const char* wadaDeskNodeName();
+// The status bar's clock (12 or 24 hours, as set), or the uptime ("UP 5m") while the
+// clock is not set: then false, and it shows in the warning colour.
+bool wadaDeskClock(char* out, size_t cap);
+// Home's clock card: "Mon 7 Dec · 08:36 - 16:29" (sunrise and sunset where known);
+// false, with "Clock not set", while the clock is not set.
+bool wadaDeskDateLine(char* out, size_t cap);
+// The status bar's signal bars: how many of four are lit (by the SNR of the last
+// packet heard; none once nothing was heard for five minutes), and their colours.
+int  wadaDeskSignal(uint32_t* lit, uint32_t* unlit);
+// Home > Advert: to the nodes in range, or (flood) across the mesh. Its toast says how it went.
+bool wadaDeskAdvert(bool flood);
+
+// ---- Settings ----------------------------------------------------------------------
+// The settings the Preferences window shows, read and saved as Settings saves them.
+// Setting one takes effect at once (the device restarts to apply a theme; this app
+// only redraws): the theme ones bump the theme generation.
+enum : uint8_t {
+  WADA_DESK_SET_THEME_MODE = 0,   // 0 Night, 1 Day, 2 Day high contrast, 3 Night high contrast
+  WADA_DESK_SET_ACCENT,           // 0xRRGGBB
+  WADA_DESK_SET_MORE_COLORS,
+  WADA_DESK_SET_COLOR_STYLE,      // 0 Regular, 1 Neon, 2 Pastel, 3 Phosphor
+  WADA_DESK_SET_RAINBOW,
+  WADA_DESK_SET_MUTED,            // Mute colours and animations
+  WADA_DESK_SET_MUTE_TONE,        // its tone (wadaDeskMuteTones)
+  WADA_DESK_SET_MUTE_WHOLE,       // the tone on the whole screen, not just the accent
+  WADA_DESK_SET_BACKGROUND,       // 0 still aurora, 1 moving aurora, 2 colour, 3 picture, 4 none
+  WADA_DESK_SET_BG_COLOR,         // 0xRRGGBB; 0xFFFFFFFF = the theme's glow
+  WADA_DESK_SET_BG_DIM,           // the picture's dimming, 0 off .. 3 strong
+  WADA_DESK_SET_GLASS,            // Glass tiles
+  WADA_DESK_SET_CHAT_ICONS,       // 0 glyphs, 1 initials
+  WADA_DESK_SET_COLORFUL_BUBBLES,
+  WADA_DESK_SET_COMPACT_CHAT,
+  WADA_DESK_SET_TEXT_SIZE,        // 0 Normal, 1 Large, 2 Huge
+  WADA_DESK_SET_CLOCK_12H,
+  WADA_DESK_SET_MILES,
+  WADA_DESK_SET_ENTER_SENDS,
+  WADA_DESK_SET_SOUND,            // the Sound switch (the chimes at all)
+  WADA_DESK_SET_SOUND_MESSAGES,   // the chimes, by kind
+  WADA_DESK_SET_SOUND_DIRECT,
+  WADA_DESK_SET_SOUND_MENTIONS,
+  WADA_DESK_SET_DND,              // Do Not Disturb, daily from DND_START to DND_END
+  WADA_DESK_SET_DND_START,        // half-hour slots, 0..47
+  WADA_DESK_SET_DND_END,
+  WADA_DESK_SET_LANGUAGE,         // UiLang (i18n.h)
+  WADA_DESK_SET_HIDE_NAME,        // Hide device name (off the status bar)
+  WADA_DESK_SET_TIMEZONE,         // a zone id; "Custom (UTC offset)" uses TIME_OFFSET
+  WADA_DESK_SET_TIME_OFFSET,      // whole hours, -23..23, as (uint32_t)(int32_t)
+  WADA_DESK_SETTINGS
+};
+uint32_t wadaDeskSetting(uint8_t which);
+void     wadaDeskSetSetting(uint8_t which, uint32_t value);
+// Settings > Theme > Background > Image: a picture file ("" for none). Only where
+// wadaDeskCanPicture() (the build has the picture decoder; the LVGL page hides it too).
+bool     wadaDeskCanPicture();
+void     wadaDeskBackgroundImage(char* out, size_t cap);
+bool     wadaDeskSetBackgroundImage(const char* path);
+// While muted or in high contrast the accent, the look and the background are fixed
+// (Settings keeps the other choices for when that is off): those rows are dimmed.
+bool     wadaDeskLooksLocked();
+// The accent swatches Settings > Theme offers, and the muted tones.
+int      wadaDeskAccentSwatches(const uint32_t** out);
+struct WadaDeskTone { const char* name; uint32_t accent, bg, glow, border; };
+int      wadaDeskMuteTones(WadaDeskTone* out, int max);
+// Settings > Theme's little pictures (the Night and Day screens, the style dots, the
+// background tiles): the colours `mode` (WADA_DESK_SET_THEME_MODE) would have with MORE
+// COLORS! (`more`) in `style`, in the accent as set; `as_set`: muted too, when it is.
+// bg_color: Background > Colour as it would show (kept dark by night, light by day).
+struct WadaDeskLook { uint32_t bg, panel, sub, text, border, glow, hue_people, hue_radio, bg_color; };
+void     wadaDeskLookFor(uint8_t mode, bool more, uint8_t style, bool as_set, WadaDeskLook& out);
+// Settings > Theme > Chats' sample icons: a name's avatar as glyphs or as initials,
+// whichever Chat icons is set to.
+void     wadaDeskAvatarAs(const char* name, bool square, bool initials, WadaDeskAvatar& out);
+// Settings > Device: the landing row's state (the model), the Hardware block
+// ("Model:  ...") and the Firmware line, worded as the LVGL page words them.
+void     wadaDeskDeviceSummary(char* out, size_t cap);
+void     wadaDeskHardware(char* out, size_t cap);
+void     wadaDeskFirmware(char* out, size_t cap);
+
+// ---- Toasts and notifications ----------------------------------------------------
+// The app's toasts ("Delivered", "New DM", errors), for the GTK side to show. Takes
+// the oldest waiting one; false when none. *subtle: a passing notice, not an alert.
+bool wadaDeskTakeAlert(char* text, size_t cap, uint32_t* ms, bool* subtle);
+// A message that just came in, for a desktop notification. `quiet` is true when the
+// settings say it should make no fuss: Do Not Disturb, a muted channel, or Settings >
+// Sound not alerting for its kind. `sound`: it would chime (the Sound switch is on).
+struct WadaDeskIncoming {
+  int thread;
+  bool channel, mention, quiet, sound;
+  char title[WADA_DESK_SHOWN];    // the thread
+  char sender[WADA_DESK_SHOWN];   // a channel post's sender, or ""
+  char text[WADA_DESK_TEXT];
+};
+bool wadaDeskTakeIncoming(WadaDeskIncoming& out);
+
+// ---- Housekeeping ----------------------------------------------------------------
+// Change counters: each goes up when its part of the app changed, so a screen
+// redraws only when the one it shows did.
+struct WadaDeskGens { uint32_t threads, timeline, contacts, theme; };
+void wadaDeskGens(WadaDeskGens& out);
+// Called each pump: keeps the hidden LVGL screens awake, so the screen timeout,
+// the screensaver and the at-a-glance view (all hardware matters) never start, and
+// stops LVGL drawing them (nobody sees them; the first call pauses its refresh).
+void wadaDeskTick();
+void wadaDeskPersist();                          // saves the history now (on quit)

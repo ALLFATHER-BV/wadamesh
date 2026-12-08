@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// wadamesh-gtk (#980): the window and its screens. Each screen draws what
+// DesktopBridge.h hands out, in the look desk.h shares, laid out as the LVGL
+// screens of the large-screen layout are.
+#pragma once
+
+#include "desk.h"
+
+namespace wd {
+
+// The tabs, in the LVGL tab bar's order.
+enum Tab { TAB_CHATS = 0, TAB_CONTACTS, TAB_HOME, TAB_MAP, TAB_SETTINGS, TAB_COUNT };
+
+// The companion link as g_wada_link_hook last reported it (main_gtk.cpp).
+struct LinkInfo {
+  bool up = false;
+  std::string node, via, key;   // when up: the node's name, "Wi-Fi" / "USB" / "Bluetooth" / "demo"
+};
+extern LinkInfo g_link;
+
+// A screen. It makes its widgets from the theme as it stands, and makes them again
+// when the theme or the text size changes: every size and colour comes from those.
+class Page : public Gtk::Box {
+public:
+  Page() : Gtk::Box(Gtk::ORIENTATION_VERTICAL) {}
+  virtual void build() = 0;
+  // The app's data moved (the generations in `g` against what it last drew), or
+  // `force`: show it again.
+  virtual void update(const WadaDeskGens& g, bool force) { (void)g; (void)force; }
+  virtual bool back() { return false; }   // Esc: true when it went back a level
+  virtual bool key(GdkEventKey* e) { (void)e; return false; }   // before the focused widget: true if taken
+  virtual void shown() {}                 // it came into view
+  virtual void tick() {}                  // once a second: clocks, ages
+
+protected:
+  void clear();                           // drops every child, before a build
+};
+
+Page* makeChats();
+Page* makeContacts();
+Page* makeHome();
+Page* makeMap();
+Page* makeSettings();
+
+// Settings' pages, for a screen that opens one (Home's clock opens Clock & time).
+enum SettingsPage {
+  SET_LANDING = 0, SET_DEVICE, SET_REPLIES, SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD,
+  SET_LANGUAGE, SET_CLOCK, SET_PAGES
+};
+void openSettings(int page);   // shows the Settings tab at that page (settings.cpp)
+
+// The open conversation, over the whole window as on the device.
+class ConvPage : public Page {
+public:
+  virtual void opened() = 0;              // the thread wadaDeskActiveThread() names was entered
+  virtual void focusComposer() = 0;
+};
+ConvPage* makeConv();
+
+// A list that is rebuilt keeps its place: call before taking the rows down; the
+// value comes back once the new rows have their size.
+void keepScroll(Gtk::ScrolledWindow& sw);
+// A vertical scroller as every list has it: no sideways scrolling, overlay bars.
+Gtk::ScrolledWindow* scroller();
+// A screen's header row (the "Chats" title and its chips), as chatsBuildHeader lays it out.
+Gtk::Box* headerRow(const std::string& title, Gtk::Box** right);
+
+class MainWindow : public Gtk::ApplicationWindow {
+public:
+  MainWindow();
+  ~MainWindow() override;
+
+  void showTab(int tab);
+  int tab() const { return tab_; }
+  void openThread(int idx);               // enters it and shows it
+  void showConv();                        // shows the thread already entered
+  void closeConv();
+  bool convOpen() const { return conv_open_; }
+  void toast(const std::string& text, bool alert = false, unsigned ms = 2200);
+  void poke();                            // something changed here: look at the generations now
+  void barsChanged();                     // the status and tab bars have something new
+  void openThreadFromNotification(int idx);
+
+private:
+  struct Impl;
+  Impl* m_;
+  int tab_ = TAB_HOME;
+  bool conv_open_ = false;
+
+  bool on_key_press_event(GdkEventKey* e) override;
+  void on_size_allocate(Gtk::Allocation& a) override;
+  friend struct Impl;
+};
+MainWindow* win();
+
+}  // namespace wd

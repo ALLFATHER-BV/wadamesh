@@ -1,0 +1,990 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// wadamesh-gtk (#980): Chats (the list of conversations) and the open conversation,
+// laid out as UITask.cpp's chat rows, bubbles and composer are.
+#include "pages.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <map>
+
+#include "i18n.h"
+#include "ui_icons.h"
+
+// The quick replies (TouchPrefsStore.h, which the GTK sources do not see).
+int  touchPrefsGetQuickReply(int idx, char* out, int out_cap);
+static constexpr int kQuickReplies = 6, kQuickReplyMax = 101;
+
+namespace wd {
+
+static std::string fmt1(const char* f, const std::string& a) {
+  char b[256];
+  snprintf(b, sizeof b, f, a.c_str());
+  return utf8(b);
+}
+
+// ---- Chats ---------------------------------------------------------------------------
+// A conversation as the LVGL list shows it: the icon, the name (and how a direct
+// chat's last message came), the time, the last message, the unread count.
+class ChatRow : public Painted {
+public:
+  WadaDeskThread t{};
+  ChatRow() { setClickable(true); }
+
+protected:
+  int heightFor(int) override {
+    if (T.compact_chat) return std::max(S.sc(36), lineH(*this, f14(SEMI)) + S.sc(8));
+    return std::max(S.sc(38), lineH(*this, f14(SEMI)) + lineH(*this, f12()) + 2 * S.sc(2));
+  }
+
+  void paint(const Cr& cr, int w, int h) override {
+    const bool compact = T.compact_chat, unread = t.unread > 0;
+    const double r = S.sc(10);
+    if (pressed()) {
+      rrect(cr, 0, 0, w, h, r);
+      color(cr, T.control);
+      cr->fill();
+    } else {
+      if (unread && t.unread_card) {
+        rrect(cr, 0, 0, w, h, r);
+        color(cr, t.unread_bg);
+        cr->fill();
+      }
+      if (hovered()) {
+        rrect(cr, 0, 0, w, h, r);
+        color(cr, T.text, 0.06);
+        cr->fill();
+      }
+    }
+    if (unread && t.unread_edge) {
+      rrect(cr, 0.5, 0.5, w - 1, h - 1, r);
+      color(cr, t.row_hue);
+      cr->set_line_width(1);
+      cr->stroke();
+    }
+    const int padL = S.z(6), padR = S.z(6);
+    const int av = compact ? S.sc(24) : S.sc(28);
+    avatar(cr, *this, t.avatar, padL, std::round((h - av) / 2.0), av);
+    const int tx = padL + av + S.z(10);
+    const Font nameF = f14(SEMI), smallF = f12(), timeF = unread ? f12(SEMI) : f12();
+    Layout tl;
+    int timeW = 0;
+    if (t.time[0]) {
+      tl = layout(*this, utf8(t.time), timeF);
+      timeW = layoutW(tl);
+    }
+    std::string cnt;
+    int pillW = 0;
+    if (unread) {
+      cnt = t.unread > 999 ? "999+" : std::to_string(t.unread);
+      pillW = std::max(S.z(16), textW(*this, cnt, font(S.z(11), BOLD)) + 2 * S.z(4));
+    }
+    const int atW = t.mention ? S.icon() + S.z(6) : 0;
+    const uint32_t timeCol = unread ? t.row_hue : T.tertiary;
+
+    if (compact) {
+      const double cy = h / 2.0;
+      if (tl) wd::draw(cr, tl, w - padR - timeW, std::round(cy - layoutH(tl) / 2.0), timeCol);
+      double right = padR + timeW + S.z(8);
+      if (pillW) {
+        pill(cr, *this, cnt, w - right, cy, t.pill_bg, t.pill_fg);
+        right += pillW + S.z(6);
+      }
+      if (t.mention) icon(cr, *this, UI_ICON_AT_SIGN, w - right - S.icon() / 2.0, cy, S.icon(), T.mention);
+      const int nameRight = padR + timeW + S.z(10) + (pillW ? pillW + S.z(8) : 0) + atW;
+      Layout nl = layout(*this, utf8(t.shown), nameF, std::max(S.z(40), w - tx - nameRight));
+      wd::draw(cr, nl, tx, std::round(cy - layoutH(nl) / 2.0), T.text);
+      return;
+    }
+    const int nameY = S.sc(2);
+    const int nameBase = nameY + ascent(*this, nameF);
+    if (tl) wd::draw(cr, tl, w - padR - timeW, nameBase - ascent(*this, timeF), timeCol);
+    const int nameMax = std::max(S.z(40), w - tx - (padR + timeW + S.z(10)));
+    Layout nl = layout(*this, utf8(t.shown), nameF, nameMax);
+    wd::draw(cr, nl, tx, nameY, T.text);
+    if (t.route[0]) {
+      const int rx = tx + layoutW(nl) + S.z(8);
+      const int room = w - padR - timeW - S.z(10) - rx;
+      if (room > S.z(24)) {
+        Layout rl = layout(*this, utf8(t.route), smallF, room);
+        wd::draw(cr, rl, rx, nameBase - ascent(*this, smallF), T.tertiary);
+      }
+    }
+    // The second line, on the row's bottom edge.
+    const int bottom = h - S.sc(2);
+    const double cy2 = bottom - lineH(*this, smallF) / 2.0;
+    if (pillW) pill(cr, *this, cnt, w - padR, bottom - S.z(8), t.pill_bg, t.pill_fg);
+    if (t.mention)
+      icon(cr, *this, UI_ICON_AT_SIGN, w - (padR + pillW + S.z(6)) - S.icon() / 2.0, cy2, S.icon(), T.mention);
+    double px = tx;
+    if (t.have_last && t.last_out) {
+      if (t.last_deliv != WADA_DESK_DELIV_NONE) {
+        const bool done = t.last_deliv == WADA_DESK_DELIV_DELIVERED;
+        icon(cr, *this, done ? UI_ICON_CHECK_CHECK : UI_ICON_CHECK, px + S.icon() / 2.0, cy2, S.icon(),
+             done ? T.glow : T.tertiary);
+        px += S.sc(20);
+      }
+      Layout yl = layout(*this, tr("You:"), smallF);
+      wd::draw(cr, yl, px, bottom - layoutH(yl), T.tertiary);
+      px += layoutW(yl) + S.z(4);
+    }
+    if (t.preview[0]) {
+      const int prevRight = padR + (pillW ? pillW + S.z(8) : 0) + S.z(6) + atW;
+      Layout pv = layout(*this, utf8(t.preview), smallF, std::max(S.z(30), (int)(w - px - prevRight)));
+      wd::draw(cr, pv, px, bottom - layoutH(pv), T.sub);
+    }
+  }
+};
+
+class ChatsPage : public Page {
+public:
+  void build() override {
+    clear();
+    rows_.clear();
+    valid_ = false;
+    Gtk::Box* right = nullptr;
+    pack_start(*headerRow(tr("Chats"), &right), false, false);
+    unreadChip_ = chip(nullptr, "A", "");
+    unreadChip_->set_size_request(S.sc(50), -1);
+    unreadChip_->signal_clicked().connect([this] {
+      wadaDeskSetChatsUnreadMode((uint8_t)((wadaDeskChatsUnreadMode() + 1) % 3));
+      syncChips();
+      refill();
+    });
+    filterChip_ = chip(WD_ICON_CHEVRON_DOWN, tr("All"), tr("Show"));
+    filterChip_->signal_clicked().connect([this] { filterMenu(); });
+    auto* more = iconButton(UI_ICON_ELLIPSIS, tr("More"), "hdr");
+    more->signal_clicked().connect([more] {
+      MenuItem all;
+      all.text = tr("Mark all as read");
+      all.sensitive = wadaDeskUnreadTotal() > 0;
+      all.fn = [] {
+        if (!win()) return;
+        confirm(*win(), tr("Mark all chats and channels as read?"), tr("Mark read"), false, [] {
+          wadaDeskMarkAllRead();
+          if (win()) win()->poke();
+        });
+      };
+      popupMenu(*more, {all});
+    });
+    right->pack_start(*unreadChip_, false, false);
+    right->pack_start(*filterChip_, false, false);
+    right->pack_start(*more, false, false);
+
+    sw_ = scroller();
+    list_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(2)));
+    list_->set_margin_start(S.z(6));
+    list_->set_margin_end(S.z(6));
+    list_->set_margin_bottom(S.z(6));
+    list_->set_valign(Gtk::ALIGN_START);
+    sw_->add(*list_);
+    list_->set_focus_vadjustment(sw_->get_vadjustment());
+    empty_ = label("", "ter", true);
+    empty_->set_justify(Gtk::JUSTIFY_CENTER);
+    empty_->set_xalign(0.5);
+    empty_->set_halign(Gtk::ALIGN_CENTER);
+    empty_->set_valign(Gtk::ALIGN_CENTER);
+    empty_->set_margin_start(S.z(40));
+    empty_->set_margin_end(S.z(40));
+    empty_->set_max_width_chars(36);   // centred: wrap at a reading width, not at every word
+    auto* body = Gtk::manage(new Gtk::Overlay());
+    body->add(*sw_);
+    body->add_overlay(*empty_);
+    body->set_overlay_pass_through(*empty_, true);
+    pack_start(*body, true, true);
+    show_all();
+    syncChips();
+  }
+
+  void update(const WadaDeskGens& g, bool force) override {
+    if (!force && valid_ && g.threads == drawn_) return;
+    drawn_ = g.threads;
+    valid_ = true;
+    refill();
+  }
+
+private:
+  Gtk::ScrolledWindow* sw_ = nullptr;
+  Gtk::Box* list_ = nullptr;
+  Gtk::Label* empty_ = nullptr;
+  Gtk::Button *unreadChip_ = nullptr, *filterChip_ = nullptr;
+  std::vector<ChatRow*> rows_;
+  WadaDeskThread buf_[WADA_DESK_MAX_THREADS];
+  uint8_t filter_ = WADA_DESK_THREADS_ALL;
+  uint32_t drawn_ = 0;
+  bool valid_ = false;
+
+  static const char* filterName(int f) {
+    return f == WADA_DESK_THREADS_CHANNELS ? "Channels" : f == WADA_DESK_THREADS_DIRECT ? "Direct" : "All";
+  }
+
+  void syncChips() {
+    static const char* const text[3] = {"A", "U", "U | UR"};
+    static const char* const tip[3] = {"All chats", "Unread only", "Unread + unreplied"};
+    const int m = std::min<int>(2, wadaDeskChatsUnreadMode());
+    setChipText(unreadChip_, nullptr, text[m]);
+    unreadChip_->set_tooltip_text(tr(tip[m]));
+    setClass(*unreadChip_, "on", m != 0);
+    setChipText(filterChip_, WD_ICON_CHEVRON_DOWN, tr(filterName(filter_)));
+  }
+
+  void filterMenu() {
+    std::vector<MenuItem> items;
+    for (int f : {WADA_DESK_THREADS_ALL, WADA_DESK_THREADS_CHANNELS, WADA_DESK_THREADS_DIRECT}) {
+      MenuItem it;
+      it.text = tr(filterName(f));
+      it.radio = filter_ == f ? 1 : 0;
+      it.fn = [this, f] {
+        filter_ = (uint8_t)f;
+        syncChips();
+        refill();
+      };
+      items.push_back(it);
+    }
+    popupMenu(*filterChip_, items);
+  }
+
+  void refill() {
+    const char* empty = nullptr;
+    const int n = std::max(0, wadaDeskThreads(filter_, wadaDeskChatsUnreadMode(), buf_, WADA_DESK_MAX_THREADS, &empty));
+    while ((int)rows_.size() > n) {
+      list_->remove(*rows_.back());
+      rows_.pop_back();
+    }
+    while ((int)rows_.size() < n) {
+      auto* r = Gtk::manage(new ChatRow());
+      r->on_click = [r] {
+        if (win()) win()->openThread(r->t.idx);
+      };
+      r->on_menu = [r](GdkEventButton* e) {
+        MenuItem open, read;
+        open.text = tr("Open");
+        open.fn = [idx = r->t.idx] {
+          if (win()) win()->openThread(idx);
+        };
+        read.text = tr("Mark as read");
+        read.sensitive = r->t.unread > 0;
+        read.fn = [idx = r->t.idx] {
+          wadaDeskMarkRead(idx);
+          if (win()) win()->poke();
+        };
+        popupMenu(*r, {open, read}, (const GdkEvent*)e);
+      };
+      list_->pack_start(*r, false, false);
+      r->show();
+      rows_.push_back(r);
+    }
+    for (int i = 0; i < n; ++i) {
+      rows_[i]->t = buf_[i];
+      rows_[i]->set_tooltip_text(utf8(buf_[i].shown));
+      rows_[i]->queue_resize();
+      rows_[i]->queue_draw();
+    }
+    empty_->set_text(n ? "" : utf8(empty && *empty ? empty : TR("No chats yet")));
+    empty_->set_visible(n == 0);
+  }
+};
+
+Page* makeChats() { return Gtk::manage(new ChatsPage()); }
+
+// ---- The conversation ------------------------------------------------------------------
+// Links in a message: http(s)://... and www...., as byte ranges of its text.
+static void findLinks(const std::string& s, std::vector<std::pair<int, int>>& out) {
+  out.clear();
+  size_t i = 0;
+  while (i < s.size()) {
+    size_t a = std::string::npos;
+    for (const char* p : {"https://", "http://", "www."}) a = std::min(a, s.find(p, i));
+    if (a == std::string::npos) break;
+    if (a > 0 && !isspace((unsigned char)s[a - 1]) && !strchr("(<[\"'", s[a - 1])) {
+      i = a + 1;
+      continue;
+    }
+    size_t b = a;
+    while (b < s.size() && !isspace((unsigned char)s[b])) ++b;
+    while (b > a && strchr(".,;:!?)]}>'\"", s[b - 1])) --b;
+    if (b - a > 4) out.push_back({(int)a, (int)b});
+    i = std::max(b, a + 1);
+  }
+}
+
+static void openLink(const std::string& url) {
+  std::string u = url.compare(0, 4, "www.") == 0 ? "https://" + url : url;
+  GError* err = nullptr;
+  GtkWindow* parent = win() ? GTK_WINDOW(win()->gobj()) : nullptr;
+  if (!gtk_show_uri_on_window(parent, u.c_str(), GDK_CURRENT_TIME, &err)) {
+    if (win()) win()->toast(err && err->message ? err->message : tr("Could not open the link"), true);
+    if (err) g_error_free(err);
+  }
+}
+
+// One message: the day's separator and the "New" divider when they come before it,
+// then its bubble and the line under it (or, Compact messages on, one line of text).
+class MsgRow : public Painted {
+public:
+  WadaDeskMsg m{};
+  bool divider = false;
+
+  MsgRow() {
+    setClickable(true);
+    on_click = [this] { clicked(); };
+    on_menu = [this](GdkEventButton* e) { menu((const GdkEvent*)e); };
+  }
+
+  // True when it changed.
+  bool set(const WadaDeskMsg& n, bool div) {
+    const bool same = div == divider && n.seq == m.seq && n.ring == m.ring && n.deliv == m.deliv &&
+                      n.dots == m.dots && n.own_chain == m.own_chain && n.resend == m.resend &&
+                      n.new_day == m.new_day && n.mention == m.mention && n.has_quote == m.has_quote &&
+                      n.bubble_bg == m.bubble_bg && n.foot_fg == m.foot_fg && !strcmp(n.foot, m.foot) &&
+                      !strcmp(n.text, m.text) && !strcmp(n.sender, m.sender) && !strcmp(n.ctail, m.ctail) &&
+                      !strcmp(n.day_label, m.day_label);
+    m = n;
+    divider = div;
+    if (same) return false;
+    geo_.width = -1;
+    findLinks(utf8(m.text), links_);
+    queue_resize();
+    queue_draw();
+    return true;
+  }
+
+protected:
+  int heightFor(int width) override {
+    compute(width);
+    return geo_.height;
+  }
+
+  void paint(const Cr& cr, int w, int h) override {
+    (void)h;
+    compute(w);
+    const Geo& g = geo_;
+    const int pad = S.z(6);
+    if (g.day) {
+      wd::draw(cr, g.day, std::round((w - layoutW(g.day)) / 2.0), S.z(2), T.tertiary);
+    }
+    if (g.newH) {
+      const double y = g.dayH + S.z(8) + 0.5;
+      const uint32_t col = T.high_contrast ? T.danger : T.glow;
+      const double alpha = T.high_contrast ? 1.0 : 0.5;
+      const double lw = layoutW(g.newLabel), lx = std::round((w - lw) / 2.0);
+      color(cr, col, alpha);
+      cr->set_line_width(1);
+      cr->move_to(pad, y);
+      cr->line_to(lx - S.z(8), y);
+      cr->move_to(lx + lw + S.z(8), y);
+      cr->line_to(w - pad, y);
+      cr->stroke();
+      wd::draw(cr, g.newLabel, lx, std::round(y - layoutH(g.newLabel) / 2.0), col);
+    }
+    if (T.compact_chat) {
+      if (hovered()) {
+        rrect(cr, pad, g.ty - S.z(1), w - 2 * pad, layoutH(g.text) + S.z(2), S.z(4));
+        color(cr, T.text, 0.05);
+        cr->fill();
+      }
+      wd::draw(cr, g.text, g.tx, g.ty, T.chat_text);
+      return;
+    }
+    // The bubble
+    const double rad = S.z(9);
+    rrect(cr, g.bx, g.by, g.bw, g.bh, rad);
+    color(cr, m.bubble_bg);
+    cr->fill();
+    if (hovered() || pressed()) {
+      rrect(cr, g.bx, g.by, g.bw, g.bh, rad);
+      color(cr, T.text, pressed() ? 0.12 : 0.06);
+      cr->fill();
+    }
+    if (m.hc_border) {
+      rrect(cr, g.bx + 1, g.by + 1, g.bw - 2, g.bh - 2, rad - 1);
+      color(cr, T.border);
+      cr->set_line_width(2);
+      cr->stroke();
+    } else if (m.edge_on) {
+      rrect(cr, g.bx - 0.5, g.by - 0.5, g.bw + 1, g.bh + 1, rad + 0.5);
+      color(cr, m.edge, 60 / 255.0);
+      cr->set_line_width(1);
+      cr->stroke();
+      rrect(cr, g.bx + 0.5, g.by + 0.5, g.bw - 1, g.bh - 1, rad - 0.5);
+      color(cr, m.edge, 200 / 255.0);
+      cr->stroke();
+    }
+    const int padH = S.z(8), padV = S.z(5);
+    double y = g.by + padV;
+    if (g.sender) {
+      wd::draw(cr, g.sender, g.bx + padH, y, m.sender_col);
+      y += lineH(*this, f12(SEMI)) + S.z(1);
+    }
+    if (g.qname) {
+      const double qx = g.bx + padH, qw = g.bw - 2 * padH, qh = g.quoteH;
+      rrect(cr, qx, y, qw, qh, 2);
+      color(cr, mix(m.bubble_bg, 0x000000u, 72));
+      cr->fill();
+      rrect(cr, qx, y, S.z(3), qh, 1.5);
+      color(cr, m.quote_col);
+      cr->fill();
+      const double ix = qx + S.z(3) + S.z(6);
+      wd::draw(cr, g.qname, ix, y + S.z(2), m.quote_col);
+      wd::draw(cr, g.qtext, ix, y + S.z(2) + lineH(*this, f12(SEMI)), T.chat_text, T.high_contrast ? 1.0 : 200 / 255.0);
+      y += qh + S.z(4);
+    }
+    wd::draw(cr, g.text, g.tx, g.ty, T.chat_text);
+    // Under it: the hop chain and how it went
+    if (g.foot) {
+      const double fy = g.footY, fh = layoutH(g.foot), cy = std::round(fy + fh / 2.0) + 0.5;
+      double x = g.footX;
+      if (g.chainW > 0) {
+        const int n = m.dots + (m.own_chain ? 1 : 0);
+        const int step = S.sc(6);
+        const double r = std::max(1, S.sc(5) / 2);
+        const uint32_t col = m.own_chain ? T.glow : T.tertiary;
+        const double x0 = x + r + (m.own_chain ? 1 : 0);
+        if (n > 1) {
+          color(cr, col, (m.own_chain ? 140 : 170) / 255.0);
+          cr->set_line_width(1);
+          if (m.own_chain) cr->set_dash(std::vector<double>{2.0, 2.0}, 0);
+          cr->move_to(x0, cy);
+          cr->line_to(x0 + (n - 1) * step, cy);
+          cr->stroke();
+          cr->unset_dash();
+        }
+        color(cr, col);
+        for (int i = 0; i < n; ++i) {
+          cr->begin_new_sub_path();
+          cr->arc(x0 + i * step, cy, (m.own_chain && i == 0) ? r + 1 : r, 0, 2 * M_PI);
+        }
+        cr->fill();
+        x += g.chainW;
+      }
+      wd::draw(cr, g.foot, x, fy, m.foot_fg);
+    }
+  }
+
+  bool on_button_press_event(GdkEventButton* e) override {
+    px_ = e->x;
+    py_ = e->y;
+    return Painted::on_button_press_event(e);
+  }
+
+private:
+  struct Geo {
+    int width = -1, height = 0, dayH = 0, newH = 0, quoteH = 0;
+    Layout day, newLabel, text, sender, qname, qtext, foot;
+    double bx = 0, by = 0, bw = 0, bh = 0, tx = 0, ty = 0, footX = 0, footY = 0, chainW = 0;
+  };
+  Geo geo_;
+  std::vector<std::pair<int, int>> links_;
+  double px_ = 0, py_ = 0;
+
+  std::string markup() const {
+    const std::string s = utf8(m.text);
+    if (links_.empty()) return esc(s);
+    std::string o;
+    int at = 0;
+    for (const auto& l : links_) {
+      o += esc(s.substr(at, l.first - at));
+      o += "<span foreground=\"" + hex(T.chat_link) + "\" underline=\"single\">" +
+           esc(s.substr(l.first, l.second - l.first)) + "</span>";
+      at = l.second;
+    }
+    o += esc(s.substr(at));
+    return o;
+  }
+
+  void compute(int width) {
+    if (geo_.width == width) return;
+    Geo g;
+    g.width = width;
+    const int pad = S.z(6), gut = S.z(2);
+    const int cw = std::max(S.z(60), width - 2 * pad);
+    int y = 0;
+    if (m.new_day && m.day_label[0]) {
+      g.day = layout(*this, "<span letter_spacing=\"1024\">" + esc(upper(utf8(m.day_label))) + "</span>", f12(SEMI),
+                     -1, 1, true);
+      g.dayH = layoutH(g.day) + S.z(6);
+      y += g.dayH;
+    }
+    if (divider) {
+      g.newLabel = layout(*this, "<span letter_spacing=\"1024\">" + esc(upper(tr("New"))) + "</span>", f12(SEMI), -1,
+                          1, true);
+      g.newH = std::max(S.z(16), layoutH(g.newLabel)) + S.z(4);
+      y += g.newH;
+    }
+    if (T.compact_chat) {
+      std::string mk = "<span foreground=\"" + hex(T.chat_meta) + "\">" + esc(utf8(m.hhmm)) + "</span> ";
+      if (m.cname[0])
+        mk += "<span foreground=\"" + hex(m.cname_col) + "\" weight=\"600\">" + esc(utf8(m.cname)) + ":</span> ";
+      mk += markup();
+      if (m.ctail[0]) mk += " <span foreground=\"" + hex(m.ctail_fg) + "\">" + esc(utf8(m.ctail)) + "</span>";
+      g.text = layout(*this, mk, f12(), cw - 2 * gut, 0, true);
+      g.tx = pad + gut;
+      g.ty = y + S.z(1);
+      g.height = (int)g.ty + layoutH(g.text) + S.z(1) + S.z(4);
+      geo_ = g;
+      return;
+    }
+    const int padH = S.z(8), padV = S.z(5);
+    const int maxB = cw * 80 / 100;
+    const int innerMax = std::max(S.z(20), maxB - 2 * padH);
+    g.text = layout(*this, markup(), f12(), innerMax, 0, true);
+    int inner = layoutW(g.text);
+    int top = padV;
+    if (m.sender[0] && !m.outgoing) {
+      g.sender = layout(*this, utf8(m.sender), f12(SEMI), innerMax);
+      inner = std::max(inner, std::min(layoutW(g.sender), innerMax));
+      top += lineH(*this, f12(SEMI)) + S.z(1);
+    }
+    if (m.has_quote) {
+      const int qin = S.z(9);
+      g.qname = layout(*this, utf8(m.quote_sender), f12(SEMI), std::max(S.z(10), innerMax - qin - S.z(4)));
+      g.qtext = layout(*this, utf8(m.quote_text), f12(), std::max(S.z(10), innerMax - qin - S.z(4)));
+      const int qw = std::max(layoutW(g.qname), layoutW(g.qtext)) + qin + S.z(4);
+      inner = std::max(inner, std::min(qw, innerMax));
+      g.quoteH = S.z(4) + lineH(*this, f12(SEMI)) + lineH(*this, f12());
+      top += g.quoteH + S.z(4);
+    }
+    inner = std::max(inner, S.z(8));
+    g.bw = inner + 2 * padH;
+    g.bh = top + layoutH(g.text) + padV;
+    g.bx = m.outgoing ? width - pad - gut - g.bw : pad + gut;
+    g.by = y;
+    g.tx = g.bx + padH;
+    g.ty = g.by + top;
+    y += (int)g.bh;
+    if (m.foot[0]) {
+      g.foot = layout(*this, utf8(m.foot), f12(), cw);
+      if (m.dots) {
+        const int n = m.dots + (m.own_chain ? 1 : 0);
+        g.chainW = (n - 1) * S.sc(6) + S.sc(5) + 6;
+      }
+      const double total = g.chainW + layoutW(g.foot);
+      g.footX = m.outgoing ? std::round(g.bx + g.bw - total) : g.bx;
+      g.footY = y + S.z(2);
+      y = (int)g.footY + layoutH(g.foot);
+    }
+    g.height = y + S.z(4);
+    geo_ = g;
+  }
+
+  // The link under the pointer, if it is on one.
+  bool linkAt(double x, double y, std::string& url) {
+    if (links_.empty() || !geo_.text) return false;
+    int index = 0, trailing = 0;
+    const int lx = (int)((x - geo_.tx) * PANGO_SCALE), ly = (int)((y - geo_.ty) * PANGO_SCALE);
+    if (lx < 0 || ly < 0 || !geo_.text->xy_to_index(lx, ly, index, trailing)) return false;
+    // In compact mode the line starts with the time and the name: the text's own offset.
+    const std::string s = utf8(m.text);
+    const std::string all = geo_.text->get_text();
+    const size_t off = T.compact_chat ? all.find(s) : 0;
+    if (off == std::string::npos) return false;
+    const int at = index - (int)off;
+    for (const auto& l : links_)
+      if (at >= l.first && at < l.second) {
+        url = s.substr(l.first, l.second - l.first);
+        return true;
+      }
+    return false;
+  }
+
+  void clicked() {
+    std::string url;
+    if (linkAt(px_, py_, url)) {
+      openLink(url);
+      return;
+    }
+    if (m.resend) menu(nullptr);
+  }
+
+  void menu(const GdkEvent* ev) {
+    std::vector<MenuItem> items;
+    MenuItem copy;
+    copy.text = tr("Copy");
+    copy.fn = [text = utf8(m.text)] { Gtk::Clipboard::get()->set_text(text); };
+    items.push_back(copy);
+    std::string url;
+    if (ev && linkAt(px_, py_, url)) {
+      MenuItem open, copyLink;
+      open.text = tr("Open link");
+      open.fn = [url] { openLink(url); };
+      copyLink.text = tr("Copy link");
+      copyLink.fn = [url] { Gtk::Clipboard::get()->set_text(url); };
+      items.push_back(open);
+      items.push_back(copyLink);
+    }
+    if (m.resend) {
+      MenuItem again;
+      again.text = tr("Resend");
+      again.fn = [ring = m.ring] {
+        wadaDeskResend(ring);
+        if (win()) win()->poke();
+      };
+      items.push_back(again);
+    }
+    MenuItem sep;
+    sep.separator = true;
+    items.push_back(sep);
+    MenuItem del;
+    del.text = tr("Delete");
+    del.fn = [ring = m.ring] {
+      if (!win()) return;
+      confirm(*win(), tr("Delete this message?"), tr("Delete"), true, [ring] {
+        wadaDeskDeleteMessage(ring);
+        if (win()) win()->poke();
+      });
+    };
+    items.push_back(del);
+    popupMenu(*this, items, ev);
+  }
+};
+
+// The conversation's header: its icon, name and the line under it, the clock at the right.
+class ConvHeader : public Painted {
+public:
+  std::string name, sub;
+  WadaDeskAvatar av{};
+  bool have = false;
+
+protected:
+  int heightFor(int) override {
+    return std::max(S.sc(44), lineH(*this, f14(SEMI)) + lineH(*this, f12()) + S.z(10));
+  }
+  void paint(const Cr& cr, int w, int h) override {
+    const int avs = S.sc(24);
+    const double cy = h / 2.0;
+    int x = 0;
+    if (have) {
+      avatar(cr, *this, av, x, std::round(cy - avs / 2.0), avs);
+      x += avs + S.z(10);
+    }
+    char clk[32] = "";
+    const bool set = wadaDeskClock(clk, sizeof clk);
+    Layout cl = layout(*this, utf8(clk), f12(SEMI));
+    const int cx = w - S.z(14) - layoutW(cl);
+    wd::draw(cr, cl, cx, S.z(6), set ? T.text : T.warn);
+    const int tw = std::max(S.z(40), cx - S.z(12) - x);
+    Layout nl = layout(*this, name, f14(SEMI), tw);
+    Layout sl = layout(*this, sub, f12(), tw);
+    const int th = layoutH(nl) + (sub.empty() ? 0 : layoutH(sl));
+    const double ty = std::round(cy - th / 2.0);
+    wd::draw(cr, nl, x, ty, T.text);
+    if (!sub.empty()) wd::draw(cr, sl, x, ty + layoutH(nl), T.sub);
+  }
+};
+
+class ConvPageImpl : public ConvPage {
+public:
+  void build() override {
+    if (tv_) draft_ = text();
+    clear();
+    rows_.clear();
+    valid_ = false;
+    tv_ = nullptr;
+
+    auto* hdr = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.z(4)));
+    hdr->set_margin_start(S.z(6));
+    auto* back = iconButton(UI_ICON_CHEVRON_LEFT, tr("Back") + "  (Esc)", "flat");
+    back->set_valign(Gtk::ALIGN_CENTER);
+    back->set_size_request(S.z(34), S.z(34));
+    back->signal_clicked().connect([] {
+      if (win()) win()->closeConv();
+    });
+    header_ = Gtk::manage(new ConvHeader());
+    hdr->pack_start(*back, false, false);
+    hdr->pack_start(*header_, true, true);
+    pack_start(*hdr, false, false);
+
+    sw_ = scroller();
+    list_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
+    list_->set_valign(Gtk::ALIGN_START);
+    list_->set_margin_top(S.z(2));
+    sw_->add(*list_);
+    list_->set_focus_vadjustment(sw_->get_vadjustment());
+    pack_start(*sw_, true, true);
+
+    // The composer: quick replies, the field, emoji, send
+    auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.z(8)));
+    row->set_margin_start(S.z(10));
+    row->set_margin_end(S.z(10));
+    row->set_margin_top(S.z(4));
+    row->set_margin_bottom(S.z(8));
+    auto* qr = iconButton(UI_ICON_MESSAGE_SQUARE_TEXT, tr("Quick replies"), "flat");
+    qr->set_valign(Gtk::ALIGN_CENTER);
+    qr->set_size_request(S.z(34), S.z(34));
+    qr->signal_clicked().connect([this, qr] { quickReplies(*qr); });
+    auto* field = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 0));
+    addClass(*field, "composer");
+    field->set_valign(Gtk::ALIGN_CENTER);
+    auto* ov = Gtk::manage(new Gtk::Overlay());
+    auto* tsw = Gtk::manage(new Gtk::ScrolledWindow());
+    tsw->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+    tsw->set_propagate_natural_height(true);
+    tsw->set_max_content_height(4 * lineH(*this, f14()) + S.z(4));
+    tsw->set_shadow_type(Gtk::SHADOW_NONE);
+    tv_ = Gtk::manage(new Gtk::TextView());
+    tv_->set_wrap_mode(Gtk::WRAP_WORD_CHAR);
+    tv_->set_accepts_tab(false);
+    tv_->set_hexpand(true);
+    tv_->set_top_margin(S.z(3));
+    tv_->set_bottom_margin(S.z(3));
+    addClass(*tv_, "f14");
+    tsw->add(*tv_);
+    hint_ = label("", "composer-hint f14");
+    hint_->set_valign(Gtk::ALIGN_CENTER);
+    hint_->set_halign(Gtk::ALIGN_START);
+    hint_->set_ellipsize(Pango::ELLIPSIZE_END);
+    ov->add(*tsw);
+    ov->add_overlay(*hint_);
+    ov->set_overlay_pass_through(*hint_, true);
+    ov->set_hexpand(true);
+    field->pack_start(*ov, true, true);
+    auto* emoji = iconButton(UI_ICON_SMILE, tr("Emoji"), "flat");
+    emoji->set_valign(Gtk::ALIGN_CENTER);
+    emoji->set_size_request(S.z(34), S.z(34));
+    emoji->signal_clicked().connect([this] {
+      tv_->grab_focus();
+      g_signal_emit_by_name(G_OBJECT(tv_->gobj()), "insert-emoji");
+    });
+    auto* send = iconButton(UI_ICON_ARROW_UP, tr("Send"), "accent");
+    send->set_valign(Gtk::ALIGN_CENTER);
+    send->set_size_request(S.z(30), S.z(30));
+    send->signal_clicked().connect([this] { this->send(); });
+    row->pack_start(*qr, false, false);
+    row->pack_start(*field, true, true);
+    row->pack_start(*emoji, false, false);
+    row->pack_start(*send, false, false);
+    pack_start(*row, false, false);
+
+    auto buf = tv_->get_buffer();
+    buf->set_text(draft_);
+    buf->signal_changed().connect([this] { changed(); });
+    tv_->signal_key_press_event().connect([this](GdkEventKey* e) { return composerKey(e); }, false);
+    show_all();
+    syncHint();
+  }
+
+  void opened() override {
+    const int idx = wadaDeskActiveThread();
+    if (idx != cur_) {
+      if (cur_ >= 0) drafts_[cur_] = text();
+      cur_ = idx;
+      setText(drafts_.count(idx) ? drafts_[idx] : std::string());
+    }
+    refreshHeader();
+    // The "New" divider stays above the first message that was unread on opening.
+    const int n = load();
+    divSeq_ = 0;
+    const int ua = wadaDeskUnreadAtOpen();
+    if (ua > 0 && n > 0) {
+      const int di = std::max(0, n - ua);
+      if (di < n) divSeq_ = msgs_[di].seq;
+    }
+    fill(n);
+    valid_ = false;
+    if (divSeq_) scrollToDivider();
+    else         scrollEnd();
+  }
+
+  void focusComposer() override {
+    if (tv_) tv_->grab_focus();
+  }
+
+  void update(const WadaDeskGens& g, bool force) override {
+    if (wadaDeskActiveThread() < 0) {
+      if (win() && win()->convOpen()) win()->closeConv();
+      return;
+    }
+    const bool head = force || !valid_ || g.threads != drawn_.threads || g.contacts != drawn_.contacts;
+    const bool body = force || !valid_ || g.timeline != drawn_.timeline;
+    drawn_ = g;
+    valid_ = true;
+    if (head) refreshHeader();
+    if (body) {
+      const bool end = atEnd();
+      fill(load());
+      if (end || force) scrollEnd();
+    }
+  }
+
+  void tick() override {
+    if (header_) header_->queue_draw();
+  }
+
+private:
+  ConvHeader* header_ = nullptr;
+  Gtk::ScrolledWindow* sw_ = nullptr;
+  Gtk::Box* list_ = nullptr;
+  Gtk::TextView* tv_ = nullptr;
+  Gtk::Label* hint_ = nullptr;
+  std::vector<MsgRow*> rows_;
+  std::vector<WadaDeskMsg> msgs_;
+  std::map<int, std::string> drafts_;
+  std::string draft_;
+  int cur_ = -1;
+  uint32_t divSeq_ = 0;
+  WadaDeskGens drawn_{};
+  bool valid_ = false, capping_ = false;
+
+  int load() {
+    const int cap = std::max(16, wadaDeskMsgCap());
+    if ((int)msgs_.size() < cap) msgs_.resize(cap);
+    return std::max(0, wadaDeskMessages(msgs_.data(), cap));
+  }
+
+  void fill(int n) {
+    while ((int)rows_.size() > n) {
+      list_->remove(*rows_.back());
+      rows_.pop_back();
+    }
+    while ((int)rows_.size() < n) {
+      auto* r = Gtk::manage(new MsgRow());
+      list_->pack_start(*r, false, false);
+      r->show();
+      rows_.push_back(r);
+    }
+    for (int i = 0; i < n; ++i) rows_[i]->set(msgs_[i], divSeq_ && msgs_[i].seq == divSeq_);
+  }
+
+  void refreshHeader() {
+    const int idx = wadaDeskActiveThread();
+    bool channel = false;
+    char name[WADA_DESK_NAME] = "", shown[WADA_DESK_SHOWN] = "";
+    if (idx >= 0 && wadaDeskThreadName(idx, &channel, name, sizeof name, shown, sizeof shown)) {
+      header_->name = utf8(shown[0] ? shown : name);
+      wadaDeskAvatar(name, channel || wadaDeskActiveIsRoom(), header_->av);
+      header_->have = true;
+    } else {
+      header_->name.clear();
+      header_->have = false;
+    }
+    char sub[96] = "";
+    wadaDeskActiveSubtitle(sub, sizeof sub);
+    header_->sub = utf8(sub);
+    header_->queue_resize();
+    header_->queue_draw();
+    syncHint();
+  }
+
+  bool atEnd() {
+    auto a = sw_->get_vadjustment();
+    return a->get_value() + a->get_page_size() >= a->get_upper() - S.z(12);
+  }
+
+  // Keeps the view pinned for a moment while the new rows find their size.
+  void pin(std::function<double()> where) {
+    auto a = sw_->get_vadjustment();
+    auto conn = std::make_shared<sigc::connection>();
+    auto go = [a, where] {
+      const double top = std::max(0.0, a->get_upper() - a->get_page_size());
+      a->set_value(std::clamp(where(), 0.0, top));
+    };
+    go();
+    *conn = a->signal_changed().connect(go);
+    Glib::signal_timeout().connect_once([conn] { conn->disconnect(); }, 400);
+  }
+
+  void scrollEnd() {
+    auto a = sw_->get_vadjustment();
+    pin([a] { return a->get_upper(); });
+  }
+
+  void scrollToDivider() {
+    MsgRow* row = nullptr;
+    for (MsgRow* r : rows_)
+      if (r->divider) row = r;
+    if (!row) {
+      scrollEnd();
+      return;
+    }
+    pin([this, row] {
+      int x = 0, y = 0;
+      if (!row->translate_coordinates(*list_, 0, 0, x, y)) return 1e9;
+      return (double)y - S.z(24);
+    });
+  }
+
+  std::string text() const { return tv_ ? std::string(tv_->get_buffer()->get_text(false)) : draft_; }
+  void setText(const std::string& s) {
+    if (tv_) tv_->get_buffer()->set_text(s);
+    else     draft_ = s;
+  }
+
+  void syncHint() {
+    if (!hint_) return;
+    hint_->set_text(fmt1(TR("Message %s"), header_ ? header_->name : std::string()));
+    hint_->set_visible(text().empty());
+  }
+
+  void changed() {
+    if (capping_) return;
+    auto buf = tv_->get_buffer();
+    const std::string s = buf->get_text(false);
+    if ((int)s.size() > WADA_DESK_MAX_TEXT_CHARS) {   // what one message carries, in bytes
+      size_t cut = WADA_DESK_MAX_TEXT_CHARS;
+      while (cut > 0 && ((unsigned char)s[cut] & 0xC0) == 0x80) --cut;
+      capping_ = true;
+      buf->erase(buf->get_iter_at_offset((int)g_utf8_strlen(s.c_str(), (gssize)cut)), buf->end());
+      capping_ = false;
+      if (auto d = get_display()) d->beep();
+    }
+    hint_->set_visible(buf->size() == 0);
+  }
+
+  bool composerKey(GdkEventKey* e) {
+    if (e->keyval != GDK_KEY_Return && e->keyval != GDK_KEY_KP_Enter && e->keyval != GDK_KEY_ISO_Enter) return false;
+    const guint m = e->state & gtk_accelerator_get_default_mod_mask();
+    if (cmdKey(e->state)) {
+      send();
+      return true;
+    }
+    if (m == 0 && wadaDeskSetting(WADA_DESK_SET_ENTER_SENDS)) {
+      send();
+      return true;
+    }
+    return false;   // Shift+Enter, or Enter while it adds a line
+  }
+
+  void send() {
+    std::string s = text();
+    while (!s.empty() && isspace((unsigned char)s.back())) s.pop_back();
+    size_t a = 0;
+    while (a < s.size() && (s[a] == '\n' || s[a] == '\r')) ++a;
+    s.erase(0, a);
+    if (s.empty()) return;
+    if (!wadaDeskSend(s.c_str())) return;   // the app's toast says why
+    setText("");
+    drafts_.erase(cur_);
+    divSeq_ = 0;
+    valid_ = false;
+    if (win()) win()->poke();
+    scrollEnd();
+  }
+
+  void quickReplies(Gtk::Widget& at) {
+    std::vector<MenuItem> items;
+    for (int i = 0; i < kQuickReplies; ++i) {
+      char b[kQuickReplyMax] = "";
+      if (touchPrefsGetQuickReply(i, b, sizeof b) <= 0 || !b[0]) continue;
+      MenuItem it;
+      it.text = utf8(b);
+      it.fn = [this, t = it.text] {
+        if (!tv_) return;
+        tv_->get_buffer()->insert_at_cursor(t);
+        tv_->grab_focus();
+      };
+      items.push_back(it);
+    }
+    if (items.empty()) {
+      MenuItem none;
+      none.text = tr("No quick replies yet");
+      none.sensitive = false;
+      items.push_back(none);
+    }
+    popupMenu(at, items);
+  }
+};
+
+ConvPage* makeConv() { return Gtk::manage(new ConvPageImpl()); }
+
+}  // namespace wd
