@@ -435,6 +435,36 @@ static void openHashtag(const std::string& tag) {
   if (idx == -1) joinHashtagForm(name, true);
 }
 
+// openChatContactTuple: a contact shared in a message, to add.
+static void openCard(const WadaDeskCard& card) {
+  if (!win()) return;
+  auto* d = new Gtk::Dialog(tr("Add contact"), *win(), true);
+  d->set_default_size(S.z(300), -1);
+  d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
+  if (Gtk::Widget* ok = d->add_button(tr("Add"), Gtk::RESPONSE_OK)) addClass(*ok, "accent");
+  d->set_default_response(Gtk::RESPONSE_OK);
+  Gtk::Box* box = d->get_content_area();
+  box->set_spacing(S.sc(4));
+  box->set_border_width(S.sc(12));
+  auto* name = label(utf8(card.name), "f16");
+  name->set_ellipsize(Pango::ELLIPSIZE_END);
+  box->pack_start(*name, false, false);
+  static const char* const kinds[] = {"Companion", "Repeater", "Room", "Sensor"};
+  box->pack_start(*label(tr(kinds[card.type >= 1 && card.type <= 3 ? card.type - 1 : 3]), "sub f14"), false, false);
+  auto* key = label(card.key, "sub", true);
+  key->set_line_wrap_mode(Pango::WRAP_CHAR);
+  box->pack_start(*key, false, false, S.sc(4));
+  d->signal_response().connect([d, card](int r) {
+    d->hide();
+    if (r == Gtk::RESPONSE_OK) {
+      wadaDeskAddCard(&card);
+      if (win()) win()->poke();
+    }
+    Glib::signal_idle().connect_once([d] { delete d; });
+  });
+  d->show_all();
+}
+
 // One message: the day's separator and the "New" divider when they come before it,
 // then its bubble and the line under it (or, Compact messages on, one line of text).
 class MsgRow : public Painted {
@@ -455,7 +485,8 @@ public:
                       n.new_day == m.new_day && n.mention == m.mention && n.has_quote == m.has_quote &&
                       n.bubble_bg == m.bubble_bg && n.foot_fg == m.foot_fg && !strcmp(n.foot, m.foot) &&
                       !strcmp(n.text, m.text) && !strcmp(n.sender, m.sender) && !strcmp(n.ctail, m.ctail) &&
-                      !strcmp(n.day_label, m.day_label);
+                      !strcmp(n.day_label, m.day_label) && n.contacts == m.contacts &&
+                      !memcmp(n.cards, m.cards, sizeof m.cards);
     m = n;
     divider = div;
     if (same) return false;
@@ -547,6 +578,7 @@ protected:
       y += qh + S.z(4);
     }
     wd::draw(cr, g.text, g.tx, g.ty, T.chat_text);
+    for (int c = 0; c < g.cards; ++c) paintCard(cr, c);
     // Under it: the hop chain and how it went
     if (g.foot) {
       const double fy = g.footY, fh = layoutH(g.foot), cy = std::round(fy + fh / 2.0) + 0.5;
@@ -586,13 +618,67 @@ protected:
 
 private:
   struct Geo {
-    int width = -1, height = 0, dayH = 0, newH = 0, quoteH = 0;
+    int width = -1, height = 0, dayH = 0, newH = 0, quoteH = 0, cards = 0;
     Layout day, newLabel, text, sender, qname, qtext, foot;
+    Layout cname[WADA_DESK_CARDS], ckey[WADA_DESK_CARDS], cini[WADA_DESK_CARDS];
     double bx = 0, by = 0, bw = 0, bh = 0, tx = 0, ty = 0, footX = 0, footY = 0, chainW = 0;
+    double cardW = 0, cardY = 0;
   };
   Geo geo_;
   std::vector<WadaDeskLink> links_;
   double px_ = 0, py_ = 0;
+
+  // chatContactCardHeight, chatContactCardGap
+  static int cardH() { return 2 * S.z(8) + S.z(38); }
+  static int cardGap() { return S.z(8); }
+  double cardTop(int c) const { return geo_.cardY + c * (cardH() + cardGap()); }
+
+  int cardAt(double x, double y) const {
+    for (int c = 0; c < geo_.cards; ++c)
+      if (x >= geo_.tx && x < geo_.tx + geo_.cardW && y >= cardTop(c) && y < cardTop(c) + cardH()) return c;
+    return -1;
+  }
+
+  // chatCreateContactCard: a panel with the accent's stripe down its left, the ball, the
+  // name and the key's ends.
+  void paintCard(const Cr& cr, int c) {
+    const WadaDeskCard& k = m.cards[c];
+    const double x = geo_.tx, y = cardTop(c), w = geo_.cardW, h = cardH();
+    const double lw = T.high_contrast ? 2 : 1, r = S.z(8);
+    rrect(cr, x, y, w, h, r);
+    color(cr, T.panel);
+    cr->fill();
+    rrect(cr, x + lw / 2, y + lw / 2, w - lw, h - lw, r - lw / 2);
+    color(cr, T.border);
+    cr->set_line_width(lw);
+    cr->stroke();
+    rrect(cr, x + lw, y + lw, S.z(4), h - 2 * lw, S.z(2));
+    color(cr, T.accent);
+    cr->fill();
+    const double as = S.z(38), ax = x + lw + S.z(8) + S.z(4), ay = y + lw + S.z(8);
+    const char* glyph = k.type == 2 ? UI_ICON_RADIO_TOWER
+                      : k.type == 3 ? UI_ICON_USERS
+                      : k.type == 4 ? UI_ICON_THERMOMETER
+                      : nullptr;
+    if (k.avatar.emoji[0]) {
+      avatar(cr, *this, k.avatar, ax, ay, as);
+    } else {
+      cr->begin_new_sub_path();
+      cr->arc(ax + as / 2, ay + as / 2, as / 2, 0, 2 * M_PI);
+      color(cr, k.avatar.bg);
+      cr->fill();
+      if (glyph) {
+        icon(cr, *this, glyph, ax + as / 2, ay + as / 2, S.z(20), k.avatar.ink);
+      } else {
+        const Layout& l = geo_.cini[c];
+        wd::draw(cr, l, std::round(ax + (as - layoutW(l)) / 2), std::round(ay + (as - layoutH(l)) / 2),
+                 k.avatar.ink);
+      }
+    }
+    const double tx = x + lw + S.z(58);
+    wd::draw(cr, geo_.cname[c], tx, y + lw + S.z(6), T.text);
+    wd::draw(cr, geo_.ckey[c], tx, y + lw + S.z(23), T.sub);
+  }
 
   std::string markup() const {
     const std::string s = utf8(m.text);
@@ -646,6 +732,25 @@ private:
     const int innerMax = std::max(S.z(20), maxB - 2 * padH);
     g.text = layout(*this, markup(), f12(), innerMax, 0, true);
     int inner = layoutW(g.text);
+    // chatContactContentHeight: the cards under the text (all of it, when there is none).
+    const int textH = (m.text[0] || !m.contacts) ? layoutH(g.text) : 0;
+    int cardsH = 0;
+    g.cards = std::min<int>(m.contacts, WADA_DESK_CARDS);
+    if (g.cards) {
+      g.cardW = std::min(innerMax, S.z(320));
+      inner = std::max(inner, (int)g.cardW);
+      const int tw = std::max(1, (int)g.cardW - S.z(58) - S.z(8));
+      for (int c = 0; c < g.cards; ++c) {
+        const WadaDeskCard& k = m.cards[c];
+        const size_t kl = strlen(k.key);
+        const std::string ends =
+            kl >= 12 ? "<" + std::string(k.key, 6) + "..." + std::string(k.key + kl - 6) + ">" : "";
+        g.cname[c] = layout(*this, utf8(k.name), f14(SEMI), tw);
+        g.ckey[c] = layout(*this, ends, f12(), tw);
+        g.cini[c] = layout(*this, utf8(k.avatar.letters), f14(SEMI));
+      }
+      cardsH = (textH > 0 ? cardGap() : 0) + g.cards * cardH() + (g.cards - 1) * cardGap();
+    }
     int top = padV;
     if (m.sender[0] && !m.outgoing) {
       g.sender = layout(*this, utf8(m.sender), f12(SEMI), innerMax);
@@ -663,11 +768,12 @@ private:
     }
     inner = std::max(inner, S.z(8));
     g.bw = inner + 2 * padH;
-    g.bh = top + layoutH(g.text) + padV;
+    g.bh = top + textH + cardsH + padV;
     g.bx = m.outgoing ? width - pad - gut - g.bw : pad + gut;
     g.by = y;
     g.tx = g.bx + padH;
     g.ty = g.by + top;
+    g.cardY = g.ty + textH + (textH > 0 ? cardGap() : 0);
     y += (int)g.bh;
     if (m.foot[0]) {
       g.foot = layout(*this, utf8(m.foot), f12(), cw);
@@ -720,6 +826,16 @@ private:
       follow(l);
       return;
     }
+    const int card = cardAt(px_, py_);
+    if (card >= 0) {
+      openCard(m.cards[card]);
+      return;
+    }
+    // bubbleContactTupleTapCb: a compact line has no card to tap, so the line opens it.
+    if (T.compact_chat && m.contacts && !m.resend) {
+      openCard(m.cards[0]);
+      return;
+    }
     if (m.resend) menu(nullptr);
   }
 
@@ -751,6 +867,12 @@ private:
         items.push_back(open);
         items.push_back(copyLink);
       }
+    }
+    for (int c = 0; c < std::min<int>(m.contacts, WADA_DESK_CARDS); ++c) {
+      MenuItem add;
+      add.text = "+  " + (m.contacts > 1 ? utf8(m.cards[c].name) : tr("Contact"));
+      add.fn = [card = m.cards[c]] { openCard(card); };
+      items.push_back(add);
     }
     if (m.resend) {
       MenuItem again;

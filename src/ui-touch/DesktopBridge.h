@@ -144,6 +144,15 @@ int     wadaDeskUnreadTotal();
 bool    wadaDeskThreadName(int idx, bool* channel, char* name, size_t cap, char* shown, size_t shown_cap);
 
 // ---- A conversation ----------------------------------------------------------------
+// A contact shared in a message (ChatContactTuple), shown as a card under its text.
+struct WadaDeskCard {
+  uint8_t type;                   // 1 companion, 2 repeater, 3 room, 4 sensor
+  char name[32];
+  char key[65];                   // the public key in hex
+  WadaDeskAvatar avatar;          // the card's ball: the name's hue for a companion, else slate
+};
+constexpr int WADA_DESK_CARDS = 2;   // all a message's text has room for
+
 struct WadaDeskMsg {
   int ring;                       // its message-ring slot
   uint32_t seq, ts;
@@ -156,6 +165,7 @@ struct WadaDeskMsg {
   uint32_t sender_col;
   char text[WADA_DESK_TEXT];
   uint8_t contacts;               // contact cards taken out of the text
+  WadaDeskCard cards[WADA_DESK_CARDS];
   // The bubble
   uint32_t bubble_bg;
   bool edge_on;                   // Neon: a thin edge in `edge`
@@ -196,6 +206,7 @@ const char* wadaDeskJoinHashtag(const char* tag, bool open, int* thread);
 const char* wadaDeskCreatePrivate(const char* name, const char* secret_hex);   // createPrivateChannelSubmitCb
 const char* wadaDeskJoinPrivate(const char* name, const char* secret_hex);     // joinPrivateChannelSubmitCb
 void wadaDeskJoinPublic();                         // addChannelJoinPublicCb: alerts either way
+void wadaDeskAddCard(const WadaDeskCard* card);    // addChatContactTuple: alerts either way
 int  wadaDeskActiveThread();                     // -1 when none is open
 bool wadaDeskActiveIsChannel();
 bool wadaDeskActiveIsRoom();

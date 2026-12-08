@@ -95143,6 +95143,13 @@ void wadaDeskJoinPublic() {
     g_lv.task->showAlert(TR("Channel table is full"), 1400);
   }
 }
+void wadaDeskAddCard(const WadaDeskCard* card) {
+  if (!card) return;
+  char tuple[ChatContactTuple::PUBLIC_KEY_HEX_LENGTH + ChatContactTuple::CONTACT_NAME_CAPACITY + 8];
+  snprintf(tuple, sizeof tuple, "<%s:%u:%s>", card->key, (unsigned)card->type, card->name);
+  ChatContactTuple::Contact contact{};
+  if (ChatContactTuple::parseAt(tuple, strlen(tuple), 0, &contact)) addChatContactTuple(contact);
+}
 int wadaDeskActiveThread() {
   return (s_desk_open && g_lv.task && g_lv.task->hasActiveThread()) ? g_lv.task->activeThreadIdx() : -1;
 }
@@ -95170,6 +95177,19 @@ void wadaDeskMarkAllRead() {
   g_lv.dirty_threads = true;
 }
 int wadaDeskMsgCap() { return g_lv.task ? g_lv.task->msgCap() : 0; }
+
+// chatCreateContactCard's ball: an emoji in the name, else a type's icon (drawn by the
+// app) or the initials.
+static void deskCard(const ChatContactTuple::Contact& c, WadaDeskCard& out) {
+  memset(&out, 0, sizeof out);
+  out.type = c.type;
+  snprintf(out.name, sizeof out.name, "%s", c.name);
+  snprintf(out.key, sizeof out.key, "%s", c.public_key_hex);
+  deskAvatarLook(c.name, false, out.avatar, 1);
+  if (c.type != 1) out.avatar.bg = 0x607D8B;
+  char emoji[20];
+  if (nameFirstEmoji(c.name, emoji, sizeof emoji)) deskAvatarEmoji(out.avatar, emoji);
+}
 
 // The open thread's messages as the LVGL chat lays them out: chatParseMessageDisplay,
 // the bubble's colours, chatBuildFoot, chatBuildCompactLine and the reply quote.
@@ -95236,7 +95256,12 @@ int wadaDeskMessages(WadaDeskMsg* out, int max) {
     const char* label = m.outgoing ? show_sender : senderShownName(show_sender);
     snprintf(d.text, sizeof d.text, "%s", show_text);
 #if CAP_CHAT_CONTACT_CARDS
-    d.contacts = (uint8_t)ChatContactTuple::extractAndRemove(d.text);
+    {
+      ChatContactTuple::Contact found[WADA_DESK_CARDS];
+      const size_t n = ChatContactTuple::extractAndRemove(d.text, found, WADA_DESK_CARDS);
+      d.contacts = (uint8_t)(n < (size_t)WADA_DESK_CARDS ? n : WADA_DESK_CARDS);
+      for (int c = 0; c < d.contacts; ++c) deskCard(found[c], d.cards[c]);
+    }
 #endif
     // The bubble.
     d.mention = (channel || room) && !m.outgoing && textMentionsMe(show_text);
