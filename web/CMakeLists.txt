@@ -298,11 +298,13 @@ if(WADA_GTK)
   # main_gtk.cpp finds Xlib's XSetIOErrorHandler at run time (glibc before 2.34).
   target_link_libraries(wadamesh-host PRIVATE ${GTKMM_LINK_LIBRARIES} ${FONTCONFIG_LINK_LIBRARIES} ${CMAKE_DL_LIBS})
   set_target_properties(wadamesh-host PROPERTIES OUTPUT_NAME wadamesh-gtk)
-  # The fonts next to the program (main_gtk.cpp looks there, then in ../share/wadamesh/fonts).
+  # The fonts next to the program (main_gtk.cpp looks there, then in ../share/wadamesh/fonts),
+  # with their licenses.
   file(GLOB GTK_FONTS ${TP}/fonts/*.ttf)
   add_custom_command(TARGET wadamesh-host POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:wadamesh-host>/fonts
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${GTK_FONTS} $<TARGET_FILE_DIR:wadamesh-host>/fonts/)
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${GTK_FONTS} ${WEB}/gtk/FONT_LICENSES.txt
+            $<TARGET_FILE_DIR:wadamesh-host>/fonts/)
 endif()
 
 if(EMSCRIPTEN)

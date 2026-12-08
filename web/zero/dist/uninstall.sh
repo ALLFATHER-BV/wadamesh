@@ -12,6 +12,7 @@ DATA=/var/lib/wadamesh-zero
 DEB=0; dpkg -s wadamesh >/dev/null 2>&1 && DEB=1
 
 pkill -TERM -f /usr/local/bin/wadamesh-desktop 2>/dev/null || true
+pkill -TERM -f /usr/local/bin/wadamesh-gtk 2>/dev/null || true
 pkill -TERM -f /usr/local/bin/wadamesh-hdmi 2>/dev/null || true
 if [ -f /etc/systemd/system/wadamesh-zero.service ]; then
   sudo systemctl disable --now wadamesh-zero 2>/dev/null || true
@@ -22,9 +23,11 @@ pkill -TERM -f /usr/local/bin/wadamesh-zero 2>/dev/null || true
 # the service pauses M5Stack's launcher while it runs; make sure it's running again
 sudo pkill -CONT -f M5CardputerZero 2>/dev/null || true
 
-for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch; do
+for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-gtk wadamesh-hdmi wadamesh-cli wadamesh-launch; do
   sudo rm -f "/usr/local/bin/$f"
 done
+sudo rm -rf /usr/local/share/wadamesh/fonts
+sudo rmdir /usr/local/share/wadamesh 2>/dev/null || true
 sudo rm -f /usr/share/applications/wadamesh.desktop /etc/sudoers.d/wadamesh
 rm -f "$HOME/.config/autostart/wadamesh.desktop"
 # The launcher icon: the .deb owns the same files, so leave them if it's installed.

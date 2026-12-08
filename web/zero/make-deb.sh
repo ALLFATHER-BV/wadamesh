@@ -5,7 +5,8 @@
 #   /usr/share/APPLaunch/...                    the launcher icon (launcher mode, the default)
 #   /usr/lib/systemd/system/wadamesh-zero@.service   boot mode, opt-in per user:
 #                                               sudo systemctl enable --now wadamesh-zero@$USER
-#   /usr/share/wadamesh/                        desktop menu entry, example hook, make_cities.py
+#   /usr/share/wadamesh/                        desktop menu entry, the desktop app's fonts,
+#                                               example hook, make_cities.py
 #   /var/lib/wadamesh-zero                      data (made by postinst, kept on removal)
 # Version: WADA_FW_TAG=beta_N -> N; a dev build's git describe (beta_N-K-gHASH[-dirty])
 # -> N+K.gHASH[.dirty], after N and before N+1; anything else -> 0~<tag>, none -> 0~local.
@@ -24,10 +25,10 @@ case "$T" in
 esac
 PKG="$ZERO/out/deb"; rm -rf "$PKG"
 B="$PKG/usr/bin"; S="$PKG/usr/share/wadamesh"; A="$PKG/usr/share/APPLaunch"
-mkdir -p "$B" "$S/hooks" "$A/applications" "$A/share/images" "$PKG/usr/lib/systemd/system" \
+mkdir -p "$B" "$S/hooks" "$S/fonts" "$A/applications" "$A/share/images" "$PKG/usr/lib/systemd/system" \
          "$PKG/usr/share/doc/wadamesh" "$PKG/DEBIAN"
 
-for f in wadamesh-zero wadamesh-desktop; do install -m 755 "$SRC/$f" "$B/$f"; done
+for f in wadamesh-zero wadamesh-desktop wadamesh-gtk; do install -m 755 "$SRC/$f" "$B/$f"; done
 for f in wadamesh-zero-run wadamesh-hdmi wadamesh-cli wadamesh-launch; do
   sed 's#/usr/local/bin/#/usr/bin/#g' "$SRC/$f" > "$B/$f"; chmod 755 "$B/$f"
 done
@@ -42,6 +43,7 @@ install -m 644 "$SRC/wadamesh-icon.png" "$A/share/images/wadamesh.png"
 sed -e 's#/usr/local/bin/#/usr/bin/#g' -e '/^Exec=/i TryExec=/usr/bin/wadamesh-hdmi' \
     "$SRC/wadamesh.desktop" > "$S/wadamesh.desktop"
 install -m 755 "$SRC/hooks/on-message.example" "$S/hooks/on-message.example"
+install -m 644 "$SRC/fonts/"*.ttf "$SRC/fonts/FONT_LICENSES.txt" "$S/fonts/"
 install -m 644 "$SRC/make_cities.py" "$S/make_cities.py"
 cat > "$PKG/usr/share/doc/wadamesh/copyright" <<'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
@@ -52,6 +54,16 @@ Files: *
 Copyright: ALLFATHER BV
 License: GPL-3.0-or-later
  On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
+
+Files: usr/share/wadamesh/fonts/Montserrat-*.ttf
+Copyright: 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)
+License: OFL-1.1
+ The full text is in /usr/share/wadamesh/fonts/FONT_LICENSES.txt.
+
+Files: usr/share/wadamesh/fonts/lucide.ttf
+Copyright: Lucide Icons and Contributors; Cole Bemis (the icons from Feather)
+License: ISC and MIT
+ The full texts are in /usr/share/wadamesh/fonts/FONT_LICENSES.txt.
 EOF
 chmod -R u+rwX,go+rX,go-w "$PKG"
 
@@ -62,7 +74,7 @@ Version: $VER
 Architecture: arm64
 Maintainer: ALLFATHER-BV <hey@allfather.io>
 Installed-Size: $SIZE
-Depends: libc6, libstdc++6, libsdl2-2.0-0, python3
+Depends: libc6, libstdc++6, libsdl2-2.0-0, python3, libgtkmm-3.0-1t64, libfontconfig1
 Section: hamradio
 Priority: optional
 Homepage: https://github.com/ALLFATHER-BV/wadamesh
@@ -71,7 +83,8 @@ Description: WADAMESH MeshCore client for the M5Stack Cardputer Zero
  and keyboard, using its LoRa companion radio. Starts from the launcher; boot
  mode (owns the LCD from power-on) is one command:
    sudo systemctl enable --now wadamesh-zero@\$USER
- Also included: wadamesh-cli for SSH and bots, and an HDMI desktop mode.
+ Also included: wadamesh-cli for SSH and bots, and WADAMESH as a desktop app
+ on the HDMI screen (wadamesh-gtk).
 EOF
 # Maintainer scripts: the store rejects rm of system paths and sudoers edits; keep them plain.
 cat > "$PKG/DEBIAN/postinst" <<'EOF'

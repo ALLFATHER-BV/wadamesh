@@ -1,25 +1,39 @@
 #!/bin/sh
-# WADAMESH as a desktop app on the HDMI screen (mouse + keyboard). The LCD version is
-# stopped while it runs (both would share the one radio link) and started again after.
+# WADAMESH as a desktop app on the HDMI screen (mouse + keyboard): wadamesh-gtk (#980), with
+# the LCD version's settings and radio. The LCD version steps aside while it runs (both
+# would share the one radio link) and comes back after; wadamesh-gtk sees to that itself,
+# and to there being one WADAMESH at a time (a second start brings the open one forward).
 #   wadamesh-hdmi            run it now (the desktop menu entry)
 #   wadamesh-hdmi --start    open it in the background and return (stays open after SSH closes)
 #   wadamesh-hdmi --stop     close it; the LCD version comes back
-#   wadamesh-hdmi --status   is it open, and on which display
+#   wadamesh-hdmi --status   which WADAMESH is open: on a desktop (and which display) or the LCD
 #   wadamesh-hdmi --watch    at login: open WADAMESH whenever an HDMI screen is plugged in,
 #                            close it when it's unplugged. Closing it by hand keeps it closed
 #                            until the screen is plugged in again.
 #   wadamesh-hdmi --autostart on|off   run --watch at login (experimental)
 #   wadamesh-hdmi --menu     put WADAMESH in this user's desktop menu (.deb install; the
 #                            LCD version and the launcher icon do it at each start)
-#   WADA_FULLSCREEN=1 wadamesh-hdmi   fill the screen (needs more graphics memory than the
-#                                     Zero has by default: dtoverlay=vc4-kms-v3d,cma-128)
+#   WADA_FULLSCREEN=1 wadamesh-hdmi   open maximized
+#   WADA_DESKTOP=sdl wadamesh-hdmi    the older SDL2 desktop app (wadamesh-desktop), for one more
+#                                     release. WADA_FULLSCREEN=1 there needs more graphics memory
+#                                     than the Zero has by default (dtoverlay=vc4-kms-v3d,cma-128).
 BIN=$(dirname "$(readlink -f "$0")")
 SHARE=/usr/share/wadamesh   # the .deb's copy of the desktop menu entry
+DATA=/var/lib/wadamesh-zero
+APP=wadamesh-gtk; [ "$WADA_DESKTOP" = sdl ] && APP=wadamesh-desktop
+
+on_display() {   # the display a wadamesh-gtk is on: the one GDK picks (main_gtk.cpp, preferX11)
+  e=$(tr '\0' '\n' 2>/dev/null < "/proc/$1/environ") || { echo "another user's display"; return; }
+  d=$(echo "$e" | sed -n 's/^DISPLAY=//p'); w=$(echo "$e" | sed -n 's/^WAYLAND_DISPLAY=//p')
+  if [ -n "$d" ] && { [ -z "$w" ] || echo "$e" | grep -qx 'XDG_SESSION_TYPE=x11'; }; then echo "display $d"
+  else echo "Wayland display ${w:-wayland-0}"; fi
+}
+
 case "$1" in
   --start) setsid -f "$0" >/dev/null 2>&1 </dev/null; echo "WADAMESH is opening on the HDMI screen."; exit 0 ;;
   --stop)
-    if pkill -TERM -f "$BIN/wadamesh-desktop"; then echo "WADAMESH closed; the LCD version is coming back."
-    else echo "WADAMESH isn't open on HDMI."; fi
+    if pkill -TERM -f "$BIN/wadamesh-(gtk|desktop)"; then echo "WADAMESH closed; the LCD version is coming back."
+    else echo "WADAMESH isn't open on a desktop."; fi
     exit 0 ;;
   --menu)
     # A package may not install into /usr/share/applications, so the .deb's entry is
@@ -41,9 +55,22 @@ case "$1" in
     esac
     exit 0 ;;
   --status)
-    if pid=$(pgrep -f "$BIN/wadamesh-desktop"); then
-      echo "open (pid $pid), $(grep -a -m1 'using display' "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/wadamesh-hdmi.log" 2>/dev/null)"
-    else echo "not open"; fi
+    # Whoever has WADAMESH holds the instance lock in its data folder, which names it.
+    kind=; pid=
+    [ -r "$DATA/instance.lock" ] && read -r kind pid _ < "$DATA/instance.lock"
+    case "$(cat "/proc/${pid:-0}/comm" 2>/dev/null)" in
+      wadamesh-gtk) echo "open on the desktop (pid $pid, $(on_display "$pid"))" ;;
+      wadamesh-zero)
+        case "$kind" in
+          service) echo "open on the LCD: the boot service's (pid $pid)" ;;
+          launcher) echo "open on the LCD: from the launcher icon (pid $pid)" ;;
+          *) echo "open on the LCD (pid $pid)" ;;
+        esac ;;
+      *)
+        if pid=$(pgrep -o -f "$BIN/wadamesh-desktop"); then
+          echo "open on the desktop (pid $pid, the SDL2 app), $(grep -a -m1 'using display' "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/wadamesh-hdmi.log" 2>/dev/null)"
+        else echo "not open"; fi ;;
+    esac
     exit 0 ;;
 esac
 # Started over SSH or by a launcher without the desktop's environment: find the session.
@@ -62,9 +89,10 @@ if [ -z "$WAYLAND_DISPLAY" ] && [ -z "$DISPLAY" ]; then
   fi
   export WAYLAND_DISPLAY
 fi
-# X11 (Xwayland) is the way onto the screen: on Wayland, SDL2 can only show a frame through
-# the GPU driver, and the Pi's Mesa crashes there (dri2_query_image). Over X11 a software
-# frame goes out with XShm, no GPU. Take the desktop's X display the same way.
+# Take the desktop's X display (Xwayland) the same way. wadamesh-gtk draws on the CPU and
+# takes Wayland when it's there, X11 otherwise. The SDL2 app goes through X11: on Wayland,
+# SDL2 can only show a frame through the GPU driver, and the Pi's Mesa crashes there
+# (dri2_query_image). Over X11 a software frame goes out with XShm, no GPU.
 if [ -z "$DISPLAY" ]; then
   for p in wf-panel-pi pcmanfm-pi pcmanfm; do
     pid=$(pgrep -n -u "$(id -u)" "$p") || continue
@@ -72,7 +100,9 @@ if [ -z "$DISPLAY" ]; then
     [ -n "$DISPLAY" ] && break
   done
 fi
-if [ -n "$DISPLAY" ] && [ -z "$WADA_GPU" ]; then
+if [ "$APP" = wadamesh-gtk ]; then
+  [ -n "$DISPLAY" ] && export DISPLAY
+elif [ -n "$DISPLAY" ] && [ -z "$WADA_GPU" ]; then
   export DISPLAY SDL_VIDEODRIVER=x11 SDL_FRAMEBUFFER_ACCELERATION=0
 fi
 LOCK="$XDG_RUNTIME_DIR/wadamesh-desktop.lock"
@@ -81,7 +111,16 @@ hdmi_on() { grep -qx connected /sys/class/drm/card*-HDMI-A-*/status 2>/dev/null;
 
 LOG="$XDG_RUNTIME_DIR/wadamesh-hdmi.log"
 
-run_app() {   # one copy at a time, whoever starts it
+run_app() {
+  [ "$APP" = wadamesh-gtk ] || { run_sdl; return; }
+  echo "wadamesh-hdmi: opening on DISPLAY=${DISPLAY:-none} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-none} (log: $LOG)" >&2
+  # Added to, not started afresh: a second start only brings the open window forward (or
+  # offers to move it here) and must not cut the open one's log short.
+  [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -ge 1000000 ] && mv -f "$LOG" "$LOG.old"
+  WADA_DATA_DIR=$DATA "$BIN/wadamesh-gtk" --tcp 127.0.0.1:5000 >>"$LOG" 2>&1
+}
+
+run_sdl() {   # one copy at a time, whoever starts it
   exec 9>"$LOCK"
   if ! flock -n 9; then
     # a copy that was just closed can take a moment to let go
@@ -125,7 +164,7 @@ while :; do
       # wait until it's closed or the screen goes away
       while kill -0 "$app" 2>/dev/null; do
         if ! hdmi_on; then
-          pkill -TERM -f "$BIN/wadamesh-desktop"
+          pkill -TERM -f "$BIN/$APP"
           wait "$app" 2>/dev/null
           break
         fi

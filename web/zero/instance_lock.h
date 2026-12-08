@@ -2,11 +2,13 @@
 // One WADAMESH at a time on a data folder (#980).
 //
 // The LCD program (wadamesh-zero: the boot service's copy, the launcher icon's copy or
-// one started by hand) and the desktop app (wadamesh-gtk, or the SDL2 wadamesh-desktop
-// through wadamesh-hdmi) share one settings folder and one radio link. Whoever runs
-// holds an flock on $WADA_DATA_DIR/instance.lock, which also names it ("<kind> <pid>").
-// The kernel lets go of an flock when its holder exits or crashes, so a crash never
-// leaves it stuck. The shell scripts (web/zero/dist) read and take the same lock.
+// one started by hand) and the desktop app (wadamesh-gtk) share one settings folder and
+// one radio link. Whoever runs holds an flock on $WADA_DATA_DIR/instance.lock, which
+// also names it ("<kind> <pid>"). The kernel lets go of an flock when its holder exits
+// or crashes, so a crash never leaves it stuck. The file stays behind with the last
+// holder's name in it: the programs ask the lock itself (wadaInstanceHeld), and a script
+// that only reads the file (wadamesh-hdmi --status) checks that the pid still runs the
+// program it names.
 //
 // Kinds: "service" (the boot service's LCD copy, which steps aside for the desktop
 // app), "launcher" (the APPLaunch icon's copy), "lcd" (wadamesh-zero started by hand)

@@ -39,9 +39,9 @@ scripting, bots and loggers that a microcontroller can't offer.
 **Experimental, community port.** Tested on a Cardputer Zero with the Cap LoRa-1262 and
 MeshCoreRPI: the LCD and keyboard (all keys and the 2D arrows), sending and receiving on a
 live mesh, the battery gauge, the GPS fix, the city locator with the full California file,
-the boot log, HUD, themes, the key help, sound through PipeWire and the HDMI desktop mode
-(in a window, opened from the menu). **Waiting for confirmation on hardware:** the shell on
-the LCD and the launcher icon. If you
+the boot log, HUD, themes, the key help, sound through PipeWire and the first HDMI desktop
+mode (SDL2, in a window, opened from the menu). **Waiting for confirmation on hardware:** the
+shell on the LCD, the launcher icon and the new desktop app (GTK). If you
 try one of them, please report how it went.
 
 ## Contents
@@ -114,7 +114,8 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
 **Off the device**
 
 - **HDMI desktop mode** (experimental): plug in a monitor or TV, use a mouse and any USB or Bluetooth
-  keyboard, and WADAMESH opens from the desktop menu in a window with its large-screen layout.
+  keyboard, and WADAMESH opens from the desktop menu as a desktop app, with your theme and
+  settings. It works in a remote desktop (VNC) too.
 - **wadamesh-cli** over SSH: status, contacts, channels, send to a channel or a person,
   advert, screenshot, and `tail` to watch the mesh live.
 - **Bots**: a script runs for every incoming message, and what it prints as `reply ...` goes
@@ -194,7 +195,8 @@ sudo systemctl restart wadamesh-zero
 
 The installer puts the programs in `/usr/local/bin`, the service in systemd, the desktop
 menu entry for HDMI (and, with `--hdmi-autostart`, opening it at login), the launcher icon, and an example bot in
-`/var/lib/wadamesh-zero/hooks`. If the desktop's SDL2 library is missing it installs it.
+`/var/lib/wadamesh-zero/hooks`. If the desktop app's libraries are missing (GTK, and SDL2 for
+the older version) it installs them.
 No sudo rule is needed: HDMI desktop mode and the launcher icon hand the radio link over
 by leaving a pause file in `/run/wadamesh-zero`, which the service watches (the rule older
 versions added in `/etc/sudoers.d/wadamesh` is removed).
@@ -266,20 +268,47 @@ fine for `htop`, `ping`, `nmcli` and `journalctl -f`, less so for a text editor.
 
 <p align="center"><img src="web/zero/docs/img/themes.png" width="640" alt="The four looks"></p>
 
-> **Experimental.** HDMI mode works on hardware (tested on a 1080p TV) but has rough edges,
-> listed below. Reports and fixes are welcome.
+> **Experimental.** The desktop app is new
+> ([#980](https://github.com/ALLFATHER-BV/wadamesh/issues/980)) and waiting for reports
+> from hardware. The first version (SDL2) is still there for one more release, see below.
+> Reports and fixes are welcome.
 
 Plug a monitor or TV into the HDMI port and log in to the desktop. Open **WADAMESH** from
-the desktop menu (the Raspberry icon, top left). It opens in an 800x480 window in the
-**large-screen layout** (the one the Tanmatsu and the 5" CrowPanel use), with:
+the desktop menu (the Raspberry icon, top left). It opens as a desktop app with WADAMESH's
+own look (your theme, its fonts and icons), in a window you can resize, maximize or make
+full screen (`F11`). It starts at 1024x640, or 1280x800 on a screen 1000 pixels or more
+tall, where everything is a quarter bigger. It has:
 
-- the mouse as the touch screen,
-- any USB keyboard, or a Bluetooth keyboard and mouse through a dongle on the USB-A port,
-- the same radio, chats and settings as the LCD version (same data folder).
+- **Chats, Contacts, Home, Map and Settings** along the bottom: `Ctrl` + `1` to `5`
+  (`Ctrl` + `,` is Settings), `Esc` goes back, `Ctrl` + `Q` closes it,
+- the mouse and any USB keyboard, or a Bluetooth keyboard and mouse through a dongle on the
+  USB-A port,
+- the same radio, chats and settings as the LCD version (same data folder). A theme or a
+  display setting changed here applies at once, and the LCD version has it the next time it
+  opens,
+- a desktop notification for a new message while the window is in the background.
 
-While it runs, the LCD version steps aside (both can't share the one radio link); close the
-window and the LCD version comes back. WADAMESH also has its own web link for running it in
-a browser, which is the lighter option if you want it big on the screen.
+It's an ordinary desktop program, so it also works in a remote desktop (VNC) on the Zero:
+open it from that desktop's menu. WADAMESH also has its own web link for running it in a
+browser.
+
+### One WADAMESH at a time
+
+The LCD version and the desktop app share one radio link and one settings folder, so one of
+them runs at a time:
+
+- The **boot service's** copy on the LCD steps aside while the desktop app is open, and
+  comes back when it closes.
+- If WADAMESH is open on the LCD **from the launcher icon** (or was started by hand), the
+  desktop app says "WADAMESH is open on the Cardputer's screen" and doesn't open: close it
+  there first (`Ctrl` + `Q`). The other way round, the launcher icon says "WADAMESH is open
+  on the desktop" for a few seconds and goes back to the launcher.
+- Opening it again on the **same desktop** brings the open window to the front.
+- If it's open on **another desktop** (on the HDMI screen while you're in a remote desktop,
+  or the other way round), it offers to close it there and open it here (**Open Here**).
+  The other copy saves before it closes.
+
+`wadamesh-hdmi --status` says which one is open, and where.
 
 ### Commands
 
@@ -290,41 +319,51 @@ a browser, which is the lighter option if you want it big on the screen.
 | Open it in the foreground (closes with the terminal) | `wadamesh-hdmi` |
 | Close it, LCD version comes back | `wadamesh-hdmi --stop` (or close the window) |
 | Is it open, and where | `wadamesh-hdmi --status` |
-| Its log | `cat /run/user/$(id -u)/wadamesh-hdmi.log` |
-| Fill the screen (needs `cma-128`, see below) | `WADA_FULLSCREEN=1 wadamesh-hdmi --start` |
-| Pick a screen when there are several | `WADA_DISPLAY=1 wadamesh-hdmi --start` |
+| Its log (`.old` beside it: the one before) | `cat /run/user/$(id -u)/wadamesh-hdmi.log` |
+| Open it maximized | `WADA_FULLSCREEN=1 wadamesh-hdmi --start` |
+| Everything bigger or smaller | `WADA_GTK_ZOOM=1.5 wadamesh-hdmi --start` |
+| The first (SDL2) version, for one more release | `WADA_DESKTOP=sdl wadamesh-hdmi --start` |
 | Open by itself at login (experimental) | `wadamesh-hdmi --autostart on` (tarball: `./install.sh --hdmi-autostart`) |
 | Stop opening at login | `wadamesh-hdmi --autostart off` |
 
 ### How it works, and the rough edges
 
-- **It's a window, not full screen.** The Zero sets aside 64 MB of memory for graphics
+- **It draws on the CPU.** The screens are drawn with Cairo and the app never uses the GPU
+  (`GDK_GL=disable`): the Pi's Mesa crashed (`dri2_query_image`) when the SDL2 version
+  showed frames through it under Wayland. On the HDMI desktop it's a Wayland app; on an X
+  desktop, as over VNC, an X11 one.
+- **A big window needs graphics memory.** The Zero sets aside 64 MB of memory for graphics
   (`dtoverlay=vc4-kms-v3d,cma-64` in `/boot/firmware/config.txt`), and a 1080p desktop
-  already uses most of it. A window much bigger than 800x480 can't get its share, so it
-  runs but the desktop never shows it (`sudo dmesg` says `Failed to allocate from GEM DMA
-  helper`). Changing `cma-64` to `cma-128` and rebooting lets `WADA_FULLSCREEN=1` fill the
-  screen, but that leaves the 512 MB Zero short of everyday memory, so the window is the
-  default. Change it back to `cma-64` when you're done.
-- **It draws on the CPU, through X11.** The Pi's Mesa crashed (`dri2_query_image`) when SDL2
-  showed a frame through the GPU under Wayland. `wadamesh-hdmi` finds the desktop's X
-  server (Xwayland, `DISPLAY=:0` or `:1` depending on the boot) and draws with SDL2's
-  software renderer, which is quick at 800x480. `WADA_GPU=1` tries the GPU path again.
+  already uses most of it. The desktop needs some of it to show any window, more the bigger
+  the window; one that can't get its share runs but never shows (`sudo dmesg` says
+  `Failed to allocate from GEM DMA helper`). The SDL2 version ran into this above 800x480.
+  How big the GTK window can get on `cma-64` hasn't been measured yet: if it doesn't show,
+  open it smaller (`WADA_GTK_ZOOM=0.75 wadamesh-hdmi --start` is 768x480, everything a
+  quarter smaller), or change `cma-64` to `cma-128` and reboot. That leaves the 512 MB Zero
+  short of everyday memory, so change it back when you're done. A remote desktop doesn't
+  use this memory.
 - **Opening at login is unreliable.** With `--hdmi-autostart` it waits for the desktop to
-  finish starting, but on our Zero the window still sometimes ran without showing up when
-  opened that early. Opening it from the menu, or with `--start`, has always worked.
+  finish starting, but on our Zero the SDL2 version still sometimes ran without showing up
+  when opened that early. Opening it from the menu, or with `--start`, is the reliable way.
 - **Memory is tight with the desktop running.** The Zero has about 350 MB for programs, and
-  the desktop takes a good share. If the Pi warns about memory, the background updater
-  `packagekitd` is often the biggest user: `sudo systemctl mask --now packagekit` stops it
-  (`sudo systemctl unmask packagekit` undoes it; `apt` keeps working). Turning off the
-  wallpaper and desktop icons (right-click the desktop, **Desktop Preferences**) helps a little.
+  the desktop takes a good share; the app itself about 45 MB. If the Pi warns about memory,
+  the background updater `packagekitd` is often the biggest user:
+  `sudo systemctl mask --now packagekit` stops it (`sudo systemctl unmask packagekit` undoes
+  it; `apt` keeps working). Turning off the wallpaper and desktop icons (right-click the
+  desktop, **Desktop Preferences**) helps a little.
+- **The first version** stays for one more release: `WADA_DESKTOP=sdl` before `wadamesh-hdmi`
+  runs the SDL2 app instead, in an 800x480 window with the large-screen layout (the one the
+  Tanmatsu and the 5" CrowPanel use). It draws through X11; there `WADA_DISPLAY=1` picks a
+  screen, `WADA_FULLSCREEN=1` fills it (needs `cma-128`) and `WADA_GPU=1` tries the GPU.
 
 ### If it doesn't show up
 
-1. `wadamesh-hdmi --status`. If it says "open", it's running but not on screen.
-2. `tail /run/user/$(id -u)/wadamesh-hdmi.log`. `frames drawn` lines mean it's drawing.
-   `display 0: HDMI-A-1 ...` shows the screens it found.
-3. `sudo dmesg | grep "Failed to allocate"`. Any lines mean graphics memory ran out: use
-   the window (no `WADA_FULLSCREEN`) or raise `cma` as above.
+1. `wadamesh-hdmi --status`. If it says "open on the desktop", it's running but not on
+   screen; it also names the display it's on.
+2. `tail /run/user/$(id -u)/wadamesh-hdmi.log`. `[gtk] link up: ...` means it's running and
+   talking to the radio; `[gtk] not opening: ...` says why it didn't open.
+3. `sudo dmesg | grep "Failed to allocate"`. Any lines mean graphics memory ran out: make
+   the window smaller or raise `cma` as above.
 4. `wadamesh-hdmi --stop`, wait a few seconds, then `wadamesh-hdmi --start`.
 5. Still nothing: open an issue with the log and the `dmesg` lines.
 
@@ -499,10 +538,12 @@ mode is the default and boot mode is `sudo systemctl enable --now wadamesh-zero@
 |---|---|
 | `/usr/local/bin/wadamesh-zero` (`.deb`: `/usr/bin`) | the LCD program |
 | `/usr/local/bin/wadamesh-zero-run` | what the boot service runs: the LCD program, paused while HDMI mode or the launcher icon has the radio link |
-| `/usr/local/bin/wadamesh-desktop`, `wadamesh-hdmi` | HDMI desktop mode and its launcher |
+| `/usr/local/bin/wadamesh-gtk`, `wadamesh-hdmi` | HDMI desktop mode: the desktop app and its launcher |
+| `/usr/local/bin/wadamesh-desktop` | the first desktop app (SDL2), for one more release |
+| `/usr/local/share/wadamesh/fonts/` (`.deb`: `/usr/share/wadamesh/fonts/`) | the desktop app's fonts (Montserrat, Lucide icons) and their licenses |
 | `/usr/local/bin/wadamesh-cli` | the command line client |
 | `/etc/systemd/system/wadamesh-zero.service` (`.deb`: `/usr/lib/systemd/system/wadamesh-zero@.service`) | boot mode |
-| `/var/lib/wadamesh-zero/` | settings, chat history, `cities.bin`, screenshots, `wadamesh.sock` |
+| `/var/lib/wadamesh-zero/` | settings, chat history, `cities.bin`, screenshots, `wadamesh.sock`, `instance.lock` (which copy has WADAMESH) |
 | `/var/lib/wadamesh-zero/hooks/` | `on-message` and the example |
 | `/var/lib/wadamesh-zero/logs/` | GPX tracks, WiGLE CSVs |
 
@@ -534,7 +575,9 @@ Command-line options of `wadamesh-zero`: `--tcp HOST:PORT` (default in the servi
 | `/dev/serial0 is in use` | Another program reads the GPS. Stop it, or set `WADA_ZERO_GPS=off` |
 | City name never shows | `cities.bin` in the data folder, GPS on, City on Home on, and a fix |
 | A key does the wrong thing | Run with `WADA_ZERO_KEYDEBUG=1` and open an issue with the keycodes |
-| HDMI: WADAMESH runs but isn't on the TV | See [If it doesn't show up](#if-it-doesnt-show-up); usually graphics memory (a window bigger than 800x480) or it was opened at login before the desktop was ready |
+| HDMI: WADAMESH runs but isn't on the TV | See [If it doesn't show up](#if-it-doesnt-show-up); usually graphics memory (a big or maximized window) or it was opened at login before the desktop was ready |
+| The desktop app says "WADAMESH is open on the Cardputer's screen" | It was opened from the launcher icon or by hand: close it there (`Ctrl` + `Q` goes back to the launcher), then open the desktop app again |
+| The launcher icon says "WADAMESH is open on the desktop" | Close the desktop app (or `wadamesh-hdmi --stop`), then open it from the launcher again |
 | HDMI or the launcher icon leaves the LCD version running | The service is from an older install without `/run/wadamesh-zero`: run `./install.sh` again (or reinstall the `.deb`) |
 | Two copies fight over the LCD after switching to the `.deb` | The tarball's service is still enabled: `sudo systemctl disable --now wadamesh-zero`, then `./uninstall.sh` from the tarball folder |
 | `wadamesh-cli: can't reach ...` | WADAMESH isn't running, or set `WADA_DATA_DIR` |
@@ -557,7 +600,7 @@ Logs: `journalctl -u wadamesh-zero -f`.
  │                    │                                                              │
  │               MeshCoreRPI ──── SPI0 ────► Cap LoRa-1262 (SX1262) ~~~ the mesh     │
  │                                                                                   │
- │  HDMI: wadamesh-desktop (same UI, large layout, SDL2) instead of wadamesh-zero    │
+ │  HDMI: wadamesh-gtk (same WADAMESH, GTK 3 screens) instead of wadamesh-zero       │
  └───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -569,8 +612,14 @@ The Cardputer Zero is a new board in that build:
   closest shipping form factor) and replaces the SDL window with `web/zero/zero_main.cpp`:
   framebuffer output, evdev input, the overlays (boot log, HUD, key help), the shell, and
   the board's hardware (`zero_battery.cpp`, `zero_gps.cpp`, `zero_audio.cpp`).
-- `wadamesh-desktop` is the normal host build with SDL2 loaded at run time
-  (`web/desktop/sdl2_dlshim.c`), so it cross-compiles without an arm64 SDL2.
+- `wadamesh-gtk` (`-DWADA_GTK=ON -DWADA_GTK_ZERO=ON`) is the desktop app: the same host app
+  with its LVGL screens kept off the display, under native GTK 3 screens (`web/gtk`) drawn
+  with Cairo in WADAMESH's look, from `src/ui-touch/DesktopBridge.h`. It links gtkmm, so
+  unlike the other two it uses the system's `libstdc++`. `web/zero/instance_lock.cpp` keeps
+  it and the LCD program to one at a time.
+- `wadamesh-desktop`, the first desktop app (for one more release), is the normal host
+  build with SDL2 loaded at run time (`web/desktop/sdl2_dlshim.c`), so it cross-compiles
+  without an arm64 SDL2.
 - Changes to shared source are `#if defined(WADA_ZERO)` blocks: the board's name and ID,
   2D arrow navigation, the Phosphor style, the city locator reading from the data folder,
   and the Pager settings that don't apply. Every other board builds exactly as before.
@@ -580,21 +629,32 @@ The Cardputer Zero is a new board in that build:
 On a 64-bit Linux PC (Debian or Ubuntu), cross-compiling for the Zero's arm64:
 
 ```sh
-sudo apt install cmake ninja-build g++-aarch64-linux-gnu libsdl2-dev python3
+sudo apt install cmake ninja-build g++-aarch64-linux-gnu libsdl2-dev python3 curl pkg-config
+sudo dpkg --add-architecture arm64 && sudo apt update
+sudo apt install libgtkmm-3.0-dev:arm64 libfontconfig-dev:arm64   # for the desktop app
 git clone https://github.com/ALLFATHER-BV/wadamesh.git
 cd wadamesh
 web/zero/build.sh          # -> web/zero/out/wadamesh-zero.tar.gz and wadamesh_0~local_arm64.deb
 ```
 
-`build.sh` fetches the pinned third-party sources (`web/fetch-deps.sh`), copies the SDL2
-headers for the desktop build (`web/desktop/vendor-sdl2-headers.sh`), builds both programs,
-and packs them with the installer. The binaries need glibc 2.38 or newer and link
-`libstdc++` statically. Building on the Zero itself works too, but the 80,000-line
-`UITask.cpp` needs close to 500 MB of memory to compile, so add swap first.
+On Ubuntu the arm64 packages come from `ports.ubuntu.com`, so add that to apt's sources
+for `arm64` first. On an arm64 Linux machine they're the plain `libgtkmm-3.0-dev` and
+`libfontconfig-dev`. Or let Docker do all of it: `scripts/build/zero-release.sh <tag>`
+(below).
+
+`build.sh` fetches the pinned third-party sources (`web/fetch-deps.sh`) and the desktop
+app's fonts (`web/gtk/fetch-fonts.sh`), copies the SDL2 headers for the first desktop app
+(`web/desktop/vendor-sdl2-headers.sh`), builds the three programs, and packs them with the
+installer. The programs need glibc 2.38 or newer. `wadamesh-zero` and `wadamesh-desktop`
+link `libstdc++` statically; `wadamesh-gtk` uses the system's, as gtkmm does. Building on
+the Zero itself works too, but the 80,000-line `UITask.cpp` needs close to 500 MB of
+memory to compile, so add swap first.
 
 To try it without a Zero: build natively with `-DWADA_ZERO=ON` and run with
 `WADA_ZERO_FAKEFB=320x170 wadamesh-host --fb /tmp/screen.raw` (the demo mesh), which renders
-into a raw RGB565 file.
+into a raw RGB565 file. The desktop app builds on any Linux or macOS machine with gtkmm-3.0:
+run `web/gtk/fetch-fonts.sh`, build with `-DWADA_GTK=ON`, and `wadamesh-gtk` with no
+arguments opens the demo mesh.
 
 `web/zero/zero_help.h` (the key help) and `web/zero/zero_font.h` (the terminal font) are
 generated by `gen_help.py` and `gen_font.py` in the same folder.

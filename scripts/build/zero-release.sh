@@ -33,7 +33,8 @@ else
     -v "$ROOT":/src:ro -v "$OUT":/out -v wadamesh-zero-deps:/deps debian:trixie sh -c '
       set -e
       apt-get update -qq >/dev/null
-      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake ninja-build g++ git ca-certificates libsdl2-dev python3 >/dev/null
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake ninja-build g++ git ca-certificates libsdl2-dev python3 \
+        curl pkg-config libgtkmm-3.0-dev libfontconfig-dev >/dev/null
       mkdir -p /w && cd /src
       tar cf - --exclude=./.pio --exclude="./web/build*" --exclude=./web/third_party --exclude=./web/node_modules \
                --exclude=./.git --exclude=./out --exclude=./web/zero/out --exclude=./web/desktop/sdl2-include . | (cd /w && tar xf -)
@@ -44,11 +45,14 @@ else
     '
 fi
 
-# Firmware data gate: the program inside must name this tag (About, test reports).
+# Firmware data gate: the programs inside must name this tag (About, test reports).
 CHK="$(mktemp -d)"; trap 'rm -rf "$CHK"' EXIT
 tar xzf "$OUT/wadamesh-zero.tar.gz" -C "$CHK"
-n="$(strings "$CHK/wadamesh-zero/wadamesh-zero" | grep -c "$TAG" || true)"
-[ "${n:-0}" -gt 0 ] || { echo "ERROR: wadamesh-zero does not embed $TAG" >&2; exit 1; }
+for p in wadamesh-zero wadamesh-gtk; do
+  n="$(strings "$CHK/wadamesh-zero/$p" | grep -c "$TAG" || true)"
+  [ "${n:-0}" -gt 0 ] || { echo "ERROR: $p does not embed $TAG" >&2; exit 1; }
+done
+ls "$CHK/wadamesh-zero/fonts/"*.ttf >/dev/null 2>&1 || { echo "ERROR: the desktop app's fonts are missing" >&2; exit 1; }
 DEB="$(cd "$OUT" && ls wadamesh_*_arm64.deb 2>/dev/null | head -1)"
 [ -n "$DEB" ] || { echo "ERROR: the .deb was not built" >&2; exit 1; }
 (cd "$OUT" && shasum -a 256 wadamesh-zero.tar.gz > wadamesh-zero.tar.gz.sha256 &&

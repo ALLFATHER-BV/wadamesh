@@ -3,7 +3,7 @@
 #   ./install.sh             WADAMESH owns the LCD from boot (M5 launcher paused while it runs)
 #   ./install.sh --launcher  WADAMESH is an app in M5Stack's launcher; nothing starts at boot
 #   add --hdmi-autostart     also open the HDMI desktop version by itself at login (experimental)
-# Both: wadamesh-cli, the HDMI desktop mode, the launcher icon and an example bot hook.
+# Both: wadamesh-cli, the HDMI desktop app (wadamesh-gtk), the launcher icon and an example bot hook.
 set -e
 cd "$(dirname "$0")"
 MODE=boot; AUTO=0
@@ -11,7 +11,10 @@ for a in "$@"; do
   case "$a" in --launcher) MODE=launcher ;; --hdmi-autostart) AUTO=1 ;; esac
 done
 DATA=/var/lib/wadamesh-zero
-for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch; do [ ! -f "$f" ] || sudo install -m 755 "$f" /usr/local/bin/ || true; done
+for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-gtk wadamesh-hdmi wadamesh-cli wadamesh-launch; do [ ! -f "$f" ] || sudo install -m 755 "$f" /usr/local/bin/ || true; done
+# The desktop app's fonts (it looks in ../share/wadamesh/fonts from its own folder).
+sudo mkdir -p /usr/local/share/wadamesh/fonts
+sudo install -m 644 fonts/* /usr/local/share/wadamesh/fonts/
 # The service runs as the user who installs it (the image's default is pi).
 SVC=$(mktemp); sed "s/^User=pi$/User=$USER/" wadamesh-zero.service > "$SVC"
 sudo install -m 644 "$SVC" /etc/systemd/system/wadamesh-zero.service; rm -f "$SVC"
@@ -33,7 +36,8 @@ if [ -d /usr/share/APPLaunch ]; then
   sudo install -m 644 wadamesh-applaunch.desktop /usr/share/APPLaunch/applications/wadamesh.desktop
   sudo install -m 644 wadamesh-icon.png /usr/share/APPLaunch/share/images/wadamesh.png
 fi
-dpkg -s libsdl2-2.0-0 >/dev/null 2>&1 || sudo apt-get install -y libsdl2-2.0-0
+dpkg -s libgtkmm-3.0-1t64 >/dev/null 2>&1 || sudo apt-get install -y libgtkmm-3.0-1t64
+dpkg -s libsdl2-2.0-0 >/dev/null 2>&1 || sudo apt-get install -y libsdl2-2.0-0   # WADA_DESKTOP=sdl, for now
 sudo systemctl daemon-reload
 if [ "$MODE" = boot ]; then sudo systemctl enable wadamesh-zero; else sudo systemctl disable --now wadamesh-zero 2>/dev/null || true; sudo systemctl restart APPLaunch.service 2>/dev/null || true; fi
 echo
