@@ -283,15 +283,19 @@ bool alive(long pid);
 // The boot service's copy steps aside: the pause file keeps wadamesh-zero-run from
 // starting it again until this copy is closed (no sudo: the same user runs both). A
 // pause file already there is taken over: no other copy runs now, so it was left behind.
+// It names the process it is for, so wadamesh-zero-run lets the LCD copy come back when
+// that one is gone without taking the file away (killed with SIGKILL, say).
+bool writePause(long pid) {
+  FILE* f = fopen(kPauseFile, "w");
+  if (!f) return false;
+  fprintf(f, "%ld\n", pid);
+  return fclose(f) == 0;
+}
+
 bool pauseService(const std::vector<long>& pids, std::string& why) {
-  struct stat st;
-  if (stat(kPauseFile, &st) != 0) {
-    FILE* f = fopen(kPauseFile, "w");
-    if (!f) {
-      why = std::string("could not be paused (") + kPauseFile + ": " + strerror(errno) + ").";
-      return false;
-    }
-    fclose(f);
+  if (!writePause((long)getpid())) {
+    why = std::string("could not be paused (") + kPauseFile + ": " + strerror(errno) + ").";
+    return false;
   }
   s_paused = true;
   if (pids.empty()) return true;
@@ -509,9 +513,13 @@ Refusal claim(const std::string& dir, const Survey& s) {
   if (s_lock == -1) {
     const bool desktop = !strcmp(h.kind, "desktop");
     // A desktop copy that started with this one won the lock: it paused the boot service
-    // too, and takes the pause away when it closes.
-    if (desktop) s_paused = false;
-    else unpause();
+    // too, and takes the pause away when it closes (the file names it, not this one).
+    if (desktop) {
+      if (s_paused) writePause(h.pid);
+      s_paused = false;
+    } else {
+      unpause();
+    }
     printf("[gtk] held by %s %ld\n", h.kind[0] ? h.kind : "?", h.pid);
     return desktop ? desktopOpen() : lcdOpen();
   }

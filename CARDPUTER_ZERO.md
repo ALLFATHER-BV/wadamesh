@@ -199,7 +199,8 @@ menu entry for HDMI (and, with `--hdmi-autostart`, opening it at login), the lau
 the older version) it installs them.
 No sudo rule is needed: HDMI desktop mode and the launcher icon hand the radio link over
 by leaving a pause file in `/run/wadamesh-zero`, which the service watches (the rule older
-versions added in `/etc/sudoers.d/wadamesh` is removed).
+versions added in `/etc/sudoers.d/wadamesh` is removed). The file names the process that left
+it, so if that process is killed outright the LCD version still comes back.
 
 Updating is the same steps with the new tarball. Your chats, settings and logs live in
 `/var/lib/wadamesh-zero` and are kept. `./uninstall.sh` removes it again (`--purge` also

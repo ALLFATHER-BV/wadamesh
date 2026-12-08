@@ -6,8 +6,20 @@
 BIN=$(dirname "$(readlink -f "$0")")
 PAUSE=/run/wadamesh-zero/pause
 "$BIN/wadamesh-hdmi" --menu >/dev/null 2>&1
+# The pause file names the process that paused (an empty one names none: wait for it to
+# go). When that process is gone and left the file behind (killed with SIGKILL, say), the
+# pause is over.
+paused() {
+  [ -e "$PAUSE" ] || return 1
+  pid=$(cat "$PAUSE" 2>/dev/null)
+  case $pid in ''|*[!0-9]*) return 0 ;; esac
+  [ -d "/proc/$pid" ] && return 0
+  [ "$(cat "$PAUSE" 2>/dev/null)" = "$pid" ] || return 0   # taken over meanwhile
+  rm -f "$PAUSE"
+  return 1
+}
 while :; do
-  while [ -e "$PAUSE" ]; do sleep 1; done
+  while paused; do sleep 1; done
   "$BIN/wadamesh-zero" "$@"
   rc=$?
   [ -e "$PAUSE" ] || exit "$rc"

@@ -134,7 +134,7 @@ run_sdl() {   # one copy at a time, whoever starts it
   # Pause the LCD version (both would share the one radio link). The boot service's
   # wadamesh-zero-run waits while the pause file is there; no sudo needed.
   paused=0
-  [ -d /run/wadamesh-zero ] && touch /run/wadamesh-zero/pause 2>/dev/null && paused=1
+  [ -d /run/wadamesh-zero ] && { echo $$ > /run/wadamesh-zero/pause; } 2>/dev/null && paused=1
   pkill -u "$(id -u)" -f "^$BIN/wadamesh-zero( |\$)"
   sleep 1
   WADA_DATA_DIR=/var/lib/wadamesh-zero WADA_FULLSCREEN="${WADA_FULLSCREEN:-0}" \
