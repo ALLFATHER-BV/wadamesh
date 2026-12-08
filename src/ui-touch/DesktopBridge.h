@@ -463,6 +463,24 @@ void     wadaDeskProfile(WadaDeskProfile& out);
 void     wadaDeskSaveName(const char* name);
 void     wadaDeskSavePosition(const char* lat, const char* lon, bool quiet);
 void     wadaDeskSetShareLocation(bool on);
+// Settings > Contact Management (buildAutoAddSettings): the add switches as the page
+// shows them (the old "add everything" mode reads as every type on), the hop limit, and
+// Remove old contacts where the build has it (has_purge).
+struct WadaDeskAutoAdd {
+  bool chat, repeater, room, sensor, overwrite;
+  int  max_hops;
+  bool has_purge, purge;
+  int  purge_days;
+};
+void     wadaDeskAutoAdd(WadaDeskAutoAdd& out);
+// The switches and the hop limit save as one. From a switch (autoAddSwitchCb) a limit
+// that doesn't parse reads as 3; from the field (saveAutoAddCb) it saves nothing, and
+// Enter (!quiet) says so, or "Auto-add saved". Leaving the field unedited saves nothing.
+void     wadaDeskSetAutoAdd(const WadaDeskAutoAdd& sw, const char* hops);
+void     wadaDeskSaveMaxHops(const WadaDeskAutoAdd& sw, const char* hops, bool quiet);
+// ctPurgeToggleCb and ctPurgeDaysSaveCb; the days come back clamped (1..999) for the field.
+void     wadaDeskSetContactPurge(bool on);
+int      wadaDeskSaveContactPurgeDays(const char* text);
 
 // ---- Toasts and notifications ----------------------------------------------------
 // The app's toasts ("Delivered", "New DM", errors), for the GTK side to show. Takes

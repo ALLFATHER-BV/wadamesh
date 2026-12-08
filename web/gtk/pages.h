@@ -57,7 +57,7 @@ Page* makeSettings();
 // Settings' pages, for a screen that opens one (Home's clock opens Clock & time).
 enum SettingsPage {
   SET_LANDING = 0, SET_DEVICE, SET_REPLIES, SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD,
-  SET_LANGUAGE, SET_CLOCK, SET_PROFILE, SET_PAGES
+  SET_LANGUAGE, SET_CLOCK, SET_PROFILE, SET_AUTOADD, SET_PAGES
 };
 void openSettings(int page);   // shows the Settings tab at that page (settings.cpp)
 void shareMine();              // the Share my contact dialog (chats.cpp); Profile's Share QR too

@@ -19,6 +19,8 @@
 
 int touchPrefsGetQuickReply(int idx, char* out, int out_cap);   // TouchPrefsStore.h
 bool touchPrefsSetQuickReply(int idx, const char* text);
+bool touchPrefsGetNewContactToast();
+bool touchPrefsSetNewContactToast(bool on);
 int touchPrefsTimezoneCount();
 int touchPrefsTimezoneAt(int row);
 const char* touchPrefsTimezoneLabel(int id);
@@ -83,10 +85,10 @@ Gtk::Label* lockNote(bool hc) {
 // A category's colour on the landing page and in its page's title.
 uint32_t catHue(int p, const ThemeState& ts) {
   if (ts.rainbow) {
-    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1};
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3};
     return wadaDeskRainbow(at[p], 21);
   }
-  if (p == SET_REPLIES || p == SET_PROFILE) return T.hue[HUE_MSG];
+  if (p == SET_REPLIES || p == SET_PROFILE || p == SET_AUTOADD) return T.hue[HUE_MSG];
   if (p == SET_DEVICE) return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
   return T.hue[HUE_DEVICE];
 }
@@ -496,10 +498,11 @@ void bgSwatch(const Cr& cr, Gtk::Widget& wd, int w, int h, int kind, const WadaD
 
 // ---- The landing page ---------------------------------------------------------------
 const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies", "Display",       "Theme",
-                                        "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile"};
+                                        "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile",
+                                        "Contact Management"};
 const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
                                         UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
-                                        UI_ICON_TIMER,    UI_ICON_USER};
+                                        UI_ICON_TIMER,    UI_ICON_USER,     UI_ICON_USER_PLUS};
 
 // A category: its tile, its name, what it is set to, a chevron (settingsLandingRow).
 class CatRow : public Painted {
@@ -610,6 +613,7 @@ private:
   void language(Gtk::Box& col);
   void clock(Gtk::Box& col);
   void profile(Gtk::Box& col);
+  void autoAdd(Gtk::Box& col);
 };
 
 void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
@@ -640,7 +644,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   struct Group { const char* title; std::vector<int> pages; };
   const Group groups[] = {
       {nullptr, {SET_DEVICE}},
-      {"Mesh", {SET_PROFILE, SET_REPLIES}},
+      {"Mesh", {SET_PROFILE, SET_AUTOADD, SET_REPLIES}},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
   };
   // Two columns when there is room, as the large-screen layout has them; one when not.
@@ -677,7 +681,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   col.pack_start(*cols, false, false);
 }
 
-// ---- Device, Profile, Quick replies ----------------------------------------------------
+// ---- Device, Profile, Contact Management, Quick replies -----------------------------
 void SettingsTab::device(Gtk::Box& col) {
   char hw[640] = "", fw[192] = "";
   wadaDeskHardware(hw, sizeof hw);
@@ -826,6 +830,104 @@ void SettingsTab::profile(Gtk::Box& col) {
   id->pack_start(*box, false, false);
   id->pack_start(*label(tr("Hold the key to copy it."), "sub", true), false, false);
   actionRow(*id, UI_ICON_QR_CODE, tr("Share QR"), "")->signal_clicked().connect([] { later([] { shareMine(); }); });
+}
+
+// A number typed into a short field at the right of its name and help (setNumFieldRow).
+Gtk::Entry* numFieldRow(Gtk::Box& card, const char* title, const char* help, int max) {
+  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(10)));
+  const int lh = lineH(*row, f14());
+  const int bh = std::max(S.sc(32), lh + S.sc(10));
+  auto* text = rowText(title, help);
+  text->set_margin_top(std::max(0, (bh - lh) / 2));
+  row->pack_start(*text, true, true);
+  auto* e = Gtk::manage(new Gtk::Entry());
+  e->set_max_length(max);
+  e->set_width_chars(max + 1);
+  e->set_alignment(0.5);
+  e->set_input_purpose(Gtk::INPUT_PURPOSE_DIGITS);
+  e->set_valign(Gtk::ALIGN_START);
+  e->set_size_request(-1, bh);
+  e->set_name(std::string("k:") + title);
+  row->pack_end(*e, false, false);
+  card.pack_start(*row, false, false);
+  return e;
+}
+
+// Which nodes join Contacts by themselves, what gives way when it's full, and old contacts
+// (buildAutoAddSettings). The switches save on a flip, the fields on Enter or leaving them.
+void SettingsTab::autoAdd(Gtk::Box& col) {
+  WadaDeskAutoAdd a;
+  wadaDeskAutoAdd(a);
+  struct Ws {
+    Gtk::Switch *chat = nullptr, *rep = nullptr, *room = nullptr, *sensor = nullptr, *over = nullptr;
+    Gtk::Entry* hops = nullptr;
+  };
+  auto w = std::make_shared<Ws>();
+  // The switches and the hop limit save as one, as autoAddSwitchCb re-reads them all.
+  auto state = [w] {
+    WadaDeskAutoAdd s{};
+    s.chat = w->chat && w->chat->get_active();
+    s.repeater = w->rep && w->rep->get_active();
+    s.room = w->room && w->room->get_active();
+    s.sensor = w->sensor && w->sensor->get_active();
+    s.overwrite = w->over && w->over->get_active();
+    return s;
+  };
+  auto flip = [w, state](bool) {
+    wadaDeskSetAutoAdd(state(), w->hops ? w->hops->get_text().c_str() : nullptr);
+  };
+  auto saveHops = [w, state](bool quiet) {
+    wadaDeskSaveMaxHops(state(), w->hops->get_text().c_str(), quiet);
+    if (MainWindow* mw = win()) mw->poke();
+  };
+
+  auto* c = cardBox(col, "Add automatically");
+  c->pack_start(*label(tr("A node you hear an advert from joins Contacts when its type is on here."), "sub", true),
+                false, false);
+  w->chat = switchRow(*c, "Chat users", nullptr, a.chat, true, flip, nullptr);
+  w->rep = switchRow(*c, "Repeaters", nullptr, a.repeater, true, flip, nullptr);
+  w->room = switchRow(*c, "Room servers", nullptr, a.room, true, flip, nullptr);
+  w->sensor = switchRow(*c, "Sensors", nullptr, a.sensor, true, flip, nullptr);
+  w->hops = numFieldRow(*c, "Max hops (0..64)",
+                        "0 adds from any distance, 1 only nodes heard directly, and N up to N-1 hops away.", 3);
+  w->hops->set_text(std::to_string(a.max_hops));
+  w->hops->signal_activate().connect([saveHops] { saveHops(false); });
+  w->hops->signal_focus_out_event().connect([saveHops](GdkEventFocus*) {
+    saveHops(true);
+    return false;
+  });
+
+  auto* f = cardBox(col, "When Contacts is full");
+  w->over = switchRow(*f, "Overwrite oldest non-favorite",
+                      "A new node replaces the oldest contact. Favourites are never replaced.", a.overwrite, true, flip,
+                      nullptr);
+
+  if (a.has_purge) {
+    auto* r = cardBox(col, "Remove old contacts");
+    switchRow(*r, "Auto-delete old contacts",
+              "Deletes contacts not heard from in the number of days below. Favourites are never deleted.", a.purge,
+              true,
+              [](bool v) {
+                wadaDeskSetContactPurge(v);
+                if (MainWindow* mw = win()) mw->poke();
+              },
+              nullptr);
+    Gtk::Entry* days = numFieldRow(*r, "Days", "Not heard from for this many days, 1 to 999.", 3);
+    days->set_text(std::to_string(a.purge_days));
+    auto saveDays = [days] {
+      days->set_text(std::to_string(wadaDeskSaveContactPurgeDays(days->get_text().c_str())));
+      if (MainWindow* mw = win()) mw->poke();
+    };
+    days->signal_activate().connect(saveDays);
+    days->signal_focus_out_event().connect([saveDays](GdkEventFocus*) {
+      saveDays();
+      return false;
+    });
+  }
+
+  auto* n = cardBox(col, "Notifications");
+  switchRow(*n, "Notify on new contact", "A short note on screen when a node is added.", touchPrefsGetNewContactToast(),
+            true, [](bool v) { touchPrefsSetNewContactToast(v); }, nullptr);
 }
 
 void SettingsTab::replies(Gtk::Box& col) {
@@ -1313,6 +1415,7 @@ void SettingsTab::build() {
     case SET_LANGUAGE: language(*body); break;
     case SET_CLOCK: clock(*body); break;
     case SET_PROFILE: profile(*body); break;
+    case SET_AUTOADD: autoAdd(*body); break;
     default: landing(*body, ts); break;
   }
   sw_->add(*body);

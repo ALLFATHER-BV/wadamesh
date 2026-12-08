@@ -9693,15 +9693,16 @@ static bool parseFloatField(lv_obj_t* ta, float& out) {
   return ta && parseFloatText(lv_textarea_get_text(ta), out);
 }
 
-static bool parseIntField(lv_obj_t* ta, int& out) {
-  if (!ta) return false;
-  const char* txt = lv_textarea_get_text(ta);
+static bool parseIntText(const char* txt, int& out) {
   if (!txt || !txt[0]) return false;
   char* endptr = nullptr;
   long v = strtol(txt, &endptr, 10);
   if (!endptr || endptr == txt || *endptr != '\0') return false;
   out = static_cast<int>(v);
   return true;
+}
+static bool parseIntField(lv_obj_t* ta, int& out) {
+  return ta && parseIntText(lv_textarea_get_text(ta), out);
 }
 
 // ============================================================
@@ -96281,6 +96282,85 @@ void wadaDeskSetShareLocation(bool on) {
   if (!g_lv.task) return;
   g_lv.task->setAdvertLocationPolicy(on ? 1u : 0u);
   refreshStatusLabels();
+}
+void wadaDeskAutoAdd(WadaDeskAutoAdd& out) {
+  memset(&out, 0, sizeof out);
+  if (const NodePrefs* p = the_mesh.getNodePrefs()) {
+    const bool all = (p->manual_add_contacts & 1) == 0;   // the old "add everything" mode
+    auto on = [&](uint8_t bit) { return all || (p->autoadd_config & bit) != 0; };
+    out.chat = on(AUTO_ADD_CHAT);
+    out.repeater = on(AUTO_ADD_REPEATER);
+    out.room = on(AUTO_ADD_ROOM_SERVER);
+    out.sensor = on(AUTO_ADD_SENSOR);
+    out.overwrite = (p->autoadd_config & AUTO_ADD_OVERWRITE_OLDEST) != 0;
+    out.max_hops = p->autoadd_max_hops;
+  }
+#if CAP_CONTACT_PURGE
+  out.has_purge = true;
+  out.purge = touchPrefsGetContactPurge();
+  out.purge_days = touchPrefsGetContactPurgeDays();
+#endif
+}
+static void deskSaveAutoAdd(const WadaDeskAutoAdd& s, int hops) {
+  uint8_t mask = 0;
+  if (s.overwrite) mask |= AUTO_ADD_OVERWRITE_OLDEST;
+  if (s.chat) mask |= AUTO_ADD_CHAT;
+  if (s.repeater) mask |= AUTO_ADD_REPEATER;
+  if (s.room) mask |= AUTO_ADD_ROOM_SERVER;
+  if (s.sensor) mask |= AUTO_ADD_SENSOR;
+  if (hops < 0) hops = 0;
+  if (hops > 64) hops = 64;
+  g_lv.task->setAutoAddConfig(mask, static_cast<uint8_t>(hops), 1u);   // always selective
+}
+void wadaDeskSetAutoAdd(const WadaDeskAutoAdd& sw, const char* hops) {
+  if (!g_lv.task) return;
+  int h = 3;
+  int v = 0;
+  if (parseIntText(hops, v)) h = v;
+  deskSaveAutoAdd(sw, h);
+}
+void wadaDeskSaveMaxHops(const WadaDeskAutoAdd& sw, const char* hops, bool quiet) {
+  if (!g_lv.task) return;
+  int h = 0;
+  if (!parseIntText(hops, h)) {
+    if (!quiet) g_lv.task->showAlert(TR("Invalid max hops"), 1200);
+    return;
+  }
+  if (quiet) {   // leaving the field unedited saves nothing (#570)
+    const NodePrefs* p = the_mesh.getNodePrefs();
+    if (p && (h < 0 ? 0 : h > 64 ? 64 : h) == p->autoadd_max_hops) return;
+  }
+  deskSaveAutoAdd(sw, h);
+  if (!quiet) g_lv.task->showAlert(TR("Auto-add saved"), 1000);
+  refreshStatusLabels();
+}
+void wadaDeskSetContactPurge(bool on) {
+#if CAP_CONTACT_PURGE
+  touchPrefsSetContactPurge(on);
+  if (on) contactPurgeRequestSoon();
+  if (g_lv.task) g_lv.task->showAlert(on ? TR("Auto-delete: on") : TR("Auto-delete: off"), 1100);
+#else
+  (void)on;
+#endif
+}
+int wadaDeskSaveContactPurgeDays(const char* text) {
+#if CAP_CONTACT_PURGE
+  int d = atoi(text ? text : "");
+  if (d < TOUCH_CT_PURGE_MIN_DAYS) d = TOUCH_CT_PURGE_MIN_DAYS;
+  if (d > TOUCH_CT_PURGE_MAX_DAYS) d = TOUCH_CT_PURGE_MAX_DAYS;
+  if (d == (int)touchPrefsGetContactPurgeDays()) return d;
+  touchPrefsSetContactPurgeDays((uint16_t)d);
+  if (touchPrefsGetContactPurge()) contactPurgeRequestSoon();
+  if (g_lv.task) {
+    char msg[40];
+    snprintf(msg, sizeof msg, TR("Delete after %d days"), d);
+    g_lv.task->showAlert(msg, 1100);
+  }
+  return d;
+#else
+  (void)text;
+  return 0;
+#endif
 }
 
 void wadaDeskBackgroundImage(char* out, size_t cap) {
