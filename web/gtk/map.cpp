@@ -41,6 +41,7 @@ const char* const ICON_SHUFFLE = "\xEE\x85\x9E";   // U+E15E shuffle (LV_SYMBOL_
 // The map's own colours: the same over any theme, as they are over the tiles.
 constexpr uint32_t DOT_REPEATER = 0x4DA8FF, DOT_ROOM = 0xC9A24A, DOT_PEER = 0xFF6F4D;
 constexpr uint32_t CHIP_BG = 0x101418, LINK_COL = 0x6FA8DA;
+constexpr uint32_t PIN_COL = 0xE04455, PIN_EDGE = 0x101418;   // a message's coordinates
 
 // accentLuma: how light a colour looks, 0 to 255.
 unsigned luma(uint32_t rgb) {
@@ -300,7 +301,8 @@ public:
   }
 
 private:
-  struct Hit { int mesh_idx; double x, y; int node; };   // mesh_idx -1: this node
+  struct Hit { int mesh_idx; double x, y; int node; };   // mesh_idx -1: this node; PIN: the pin
+  static constexpr int PIN = -2;
 
   Gtk::DrawingArea* canvas_ = nullptr;
   Gtk::Button *gear_ = nullptr, *zoomTog_ = nullptr, *plus_ = nullptr, *minus_ = nullptr, *recenter_ = nullptr,
@@ -844,6 +846,24 @@ private:
           wd::draw(cr, l, lx + px, ly + py, 0xFFFFFF);
         }
       }
+
+      // A message's coordinates: the red pin, there with the contacts off or capped, and
+      // last so no contact hides it.
+      double pla = 0, plo = 0;
+      if (wadaDeskMapPin(&pla, &plo)) {
+        double px, py;
+        screen(pla, plo, px, py);
+        if (onScreen(px, py, S.z(12))) {
+          cr->arc(px, py, R, 0, 2 * M_PI);
+          color(cr, PIN_COL);
+          cr->fill();
+          cr->arc(px, py, R - bw / 2, 0, 2 * M_PI);
+          cr->set_line_width(bw);
+          color(cr, PIN_EDGE);
+          cr->stroke();
+          hits_.push_back({PIN, px, py, -1});
+        }
+      }
     }
 
     // The read-outs: this node's position bottom-left, the count (or how the tiles are
@@ -962,6 +982,10 @@ private:
     std::string t;
     for (size_t i = 0; i < hs.size() && i < 6; ++i) {
       if (i) t += "\n";
+      if (hs[i].mesh_idx == PIN) {
+        t += tr("POI");
+        continue;
+      }
       if (hs[i].mesh_idx < 0) {
         t += "(you)";
         continue;
@@ -995,7 +1019,9 @@ private:
     for (const Hit& h : hs) {
       MenuItem it;
       it.markup = true;
-      if (h.mesh_idx < 0) {
+      if (h.mesh_idx == PIN) {
+        it.text = iconMarkup(ICON_NAV, tr("POI"));
+      } else if (h.mesh_idx < 0) {
         it.text = iconMarkup(ICON_NAV, "(you)");
       } else {
         const WadaDeskMapNode& n = nodes_[h.node];
@@ -1007,8 +1033,24 @@ private:
     popupMenu(*canvas_, items, ev);
   }
 
-  // openMarkerPopupForContact: this node says where it is; a contact opens the map's sheet.
+  // openMarkerPopupForContact: this node says where it is; a contact opens the map's sheet;
+  // the pin, its card (openMapLocationMenu).
   void openMarker(const Hit& h, const GdkEvent* ev) {
+    if (h.mesh_idx == PIN) {
+      std::vector<MenuItem> items;
+      MenuItem head, del;
+      head.text = tr("POI");
+      head.sensitive = false;
+      del.text = tr("Delete");
+      del.fn = [this] {
+        wadaDeskMapRemovePin();
+        redraw();
+      };
+      items.push_back(head);
+      items.push_back(del);
+      popupMenu(*canvas_, items, ev);
+      return;
+    }
     if (h.mesh_idx < 0) {
       double la = 0, lo = 0;
       wadaDeskSelfPosition(&la, &lo);

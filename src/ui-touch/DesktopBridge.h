@@ -199,6 +199,11 @@ int  wadaDeskMsgCap();
 bool wadaDeskSend(const char* text);             // to the open thread; false if it could not go
 bool wadaDeskResend(int ring);                   // a failed direct message, again
 bool wadaDeskDeleteMessage(int ring);
+// The links in a message's text, in order, as the device underlines them
+// (nextChatLinkChoice): byte ranges of `text`, a coordinate's with its latitude and longitude.
+enum : uint8_t { WADA_DESK_LINK_URL = 0, WADA_DESK_LINK_HASHTAG, WADA_DESK_LINK_COORD, WADA_DESK_LINK_CONTACT };
+struct WadaDeskLink { uint8_t kind; int start, end; double lat, lon; };
+int  wadaDeskChatLinks(const char* text, WadaDeskLink* out, int max);
 
 // ---- Contacts --------------------------------------------------------------------
 struct WadaDeskContact {
@@ -306,6 +311,11 @@ void wadaDeskSetMapView(const WadaDeskMapView& v);   // saves the zoom when it c
 // when it has no position.
 bool wadaDeskMapShowContact(int mesh_idx);
 bool wadaDeskSelfPosition(double* lat, double* lon);   // false while this node has none
+// A message's coordinates (openMapAtCoords, without the tab switch): the map on them at
+// zoom 15, with the red pin there until its Delete.
+void wadaDeskMapOpenAt(double lat, double lon);
+bool wadaDeskMapPin(double* lat, double* lon);   // false while there is no pin
+void wadaDeskMapRemovePin();                     // the pin's Delete (removeMapLocation)
 // The contacts with a position, in the contacts' order: with `filtered`, only those the
 // map's options let on it (Show contacts, Direct only, Favorites only). *positioned gets
 // how many have a position at all (the map's corner count).

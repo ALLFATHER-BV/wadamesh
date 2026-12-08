@@ -290,24 +290,14 @@ private:
 Page* makeChats() { return Gtk::manage(new ChatsPage()); }
 
 // ---- The conversation ------------------------------------------------------------------
-// Links in a message: http(s)://... and www...., as byte ranges of its text.
-static void findLinks(const std::string& s, std::vector<std::pair<int, int>>& out) {
+// The links in a message, as the device finds them (byte ranges of its text): web
+// addresses, and coordinates, which open the map on them.
+static void findLinks(const std::string& s, std::vector<WadaDeskLink>& out) {
   out.clear();
-  size_t i = 0;
-  while (i < s.size()) {
-    size_t a = std::string::npos;
-    for (const char* p : {"https://", "http://", "www."}) a = std::min(a, s.find(p, i));
-    if (a == std::string::npos) break;
-    if (a > 0 && !isspace((unsigned char)s[a - 1]) && !strchr("(<[\"'", s[a - 1])) {
-      i = a + 1;
-      continue;
-    }
-    size_t b = a;
-    while (b < s.size() && !isspace((unsigned char)s[b])) ++b;
-    while (b > a && strchr(".,;:!?)]}>'\"", s[b - 1])) --b;
-    if (b - a > 4) out.push_back({(int)a, (int)b});
-    i = std::max(b, a + 1);
-  }
+  std::vector<WadaDeskLink> all(s.size() / 2 + 1);   // a link takes two bytes at least
+  const int n = wadaDeskChatLinks(s.c_str(), all.data(), (int)all.size());
+  for (int i = 0; i < n; ++i)
+    if (all[i].kind == WADA_DESK_LINK_URL || all[i].kind == WADA_DESK_LINK_COORD) out.push_back(all[i]);
 }
 
 static void openLink(const std::string& url) {
@@ -318,6 +308,15 @@ static void openLink(const std::string& url) {
     if (win()) win()->toast(err && err->message ? err->message : tr("Could not open the link"), true);
     if (err) g_error_free(err);
   }
+}
+
+// openMapAtCoords: the Map tab, on the coordinates and their pin. Later, as the
+// conversation it leaves may take down the row that asked.
+static void showOnMap(double lat, double lon) {
+  wadaDeskMapOpenAt(lat, lon);
+  later([] {
+    if (win()) win()->showTab(TAB_MAP);
+  });
 }
 
 // One message: the day's separator and the "New" divider when they come before it,
@@ -476,7 +475,7 @@ private:
     double bx = 0, by = 0, bw = 0, bh = 0, tx = 0, ty = 0, footX = 0, footY = 0, chainW = 0;
   };
   Geo geo_;
-  std::vector<std::pair<int, int>> links_;
+  std::vector<WadaDeskLink> links_;
   double px_ = 0, py_ = 0;
 
   std::string markup() const {
@@ -485,10 +484,10 @@ private:
     std::string o;
     int at = 0;
     for (const auto& l : links_) {
-      o += esc(s.substr(at, l.first - at));
+      o += esc(s.substr(at, l.start - at));
       o += "<span foreground=\"" + hex(T.chat_link) + "\" underline=\"single\">" +
-           esc(s.substr(l.first, l.second - l.first)) + "</span>";
-      at = l.second;
+           esc(s.substr(l.start, l.end - l.start)) + "</span>";
+      at = l.end;
     }
     o += esc(s.substr(at));
     return o;
@@ -570,7 +569,7 @@ private:
   }
 
   // The link under the pointer, if it is on one.
-  bool linkAt(double x, double y, std::string& url) {
+  bool linkAt(double x, double y, WadaDeskLink& link) {
     if (links_.empty() || !geo_.text) return false;
     int index = 0, trailing = 0;
     const int lx = (int)((x - geo_.tx) * PANGO_SCALE), ly = (int)((y - geo_.ty) * PANGO_SCALE);
@@ -582,17 +581,25 @@ private:
     if (off == std::string::npos) return false;
     const int at = index - (int)off;
     for (const auto& l : links_)
-      if (at >= l.first && at < l.second) {
-        url = s.substr(l.first, l.second - l.first);
+      if (at >= l.start && at < l.end) {
+        link = l;
         return true;
       }
     return false;
   }
 
+  std::string linkText(const WadaDeskLink& l) const { return utf8(m.text).substr(l.start, l.end - l.start); }
+
+  // bubbleChatLinkTapCb: a web address opens in the browser, coordinates on the map.
+  void follow(const WadaDeskLink& l) {
+    if (l.kind == WADA_DESK_LINK_COORD) showOnMap(l.lat, l.lon);
+    else openLink(linkText(l));
+  }
+
   void clicked() {
-    std::string url;
-    if (linkAt(px_, py_, url)) {
-      openLink(url);
+    WadaDeskLink l{};
+    if (linkAt(px_, py_, l)) {
+      follow(l);
       return;
     }
     if (m.resend) menu(nullptr);
@@ -604,15 +611,23 @@ private:
     copy.text = tr("Copy");
     copy.fn = [text = utf8(m.text)] { Gtk::Clipboard::get()->set_text(text); };
     items.push_back(copy);
-    std::string url;
-    if (ev && linkAt(px_, py_, url)) {
-      MenuItem open, copyLink;
-      open.text = tr("Open link");
-      open.fn = [url] { openLink(url); };
-      copyLink.text = tr("Copy link");
-      copyLink.fn = [url] { Gtk::Clipboard::get()->set_text(url); };
-      items.push_back(open);
-      items.push_back(copyLink);
+    WadaDeskLink l{};
+    if (ev && linkAt(px_, py_, l)) {
+      if (l.kind == WADA_DESK_LINK_COORD) {
+        MenuItem map;
+        map.text = tr("Show on map");
+        map.fn = [lat = l.lat, lon = l.lon] { showOnMap(lat, lon); };
+        items.push_back(map);
+      } else {
+        const std::string url = linkText(l);
+        MenuItem open, copyLink;
+        open.text = tr("Open link");
+        open.fn = [url] { openLink(url); };
+        copyLink.text = tr("Copy link");
+        copyLink.fn = [url] { Gtk::Clipboard::get()->set_text(url); };
+        items.push_back(open);
+        items.push_back(copyLink);
+      }
     }
     if (m.resend) {
       MenuItem again;

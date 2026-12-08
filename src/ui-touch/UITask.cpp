@@ -95259,6 +95259,17 @@ bool wadaDeskDeleteMessage(int ring) {
   task->showAlert(TR("Message deleted"), 1100);
   return true;
 }
+static_assert(WADA_DESK_LINK_URL == CHAT_LINK_URL && WADA_DESK_LINK_HASHTAG == CHAT_LINK_HASHTAG &&
+              WADA_DESK_LINK_COORD == CHAT_LINK_COORD && WADA_DESK_LINK_CONTACT == CHAT_LINK_CONTACT,
+              "the desktop's link kinds are the chat's");
+int wadaDeskChatLinks(const char* text, WadaDeskLink* out, int max) {
+  if (!text || !out) return 0;
+  int n = 0;
+  ChatLinkChoice c{};
+  for (int from = 0; n < max && nextChatLinkChoice(text, from, &c); from = c.end)
+    out[n++] = { (uint8_t)c.kind, c.start, c.end, c.lat, c.lon };
+  return n;
+}
 
 // ---- Contacts --------------------------------------------------------------------
 namespace {
@@ -95687,6 +95698,25 @@ bool wadaDeskMapShowContact(int mesh_idx) {   // actionSheetShowOnMapCb, without
   s_map_view_inited = true;
   if (s_map_zoom < k_map_zoom_max) s_map_zoom = (uint8_t)(s_map_zoom + 1);
   return true;
+}
+void wadaDeskMapOpenAt(double lat, double lon) {
+  s_map_location_valid = true;
+  s_map_location_lat = lat;
+  s_map_location_lon = lon;
+  s_map_center_lat = lat;
+  s_map_center_lon = lon;
+  s_map_view_inited = true;
+  s_map_zoom = 15;
+}
+bool wadaDeskMapPin(double* lat, double* lon) {
+  if (lat) *lat = s_map_location_lat;
+  if (lon) *lon = s_map_location_lon;
+  return s_map_location_valid;
+}
+void wadaDeskMapRemovePin() {
+  s_map_location_valid = false;
+  s_map_location_lat = 0.0;
+  s_map_location_lon = 0.0;
 }
 bool wadaDeskSelfPosition(double* lat, double* lon) {
   const double la = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
