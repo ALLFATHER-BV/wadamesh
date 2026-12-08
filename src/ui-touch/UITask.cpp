@@ -24717,6 +24717,7 @@ static void buildWifiSettings() {
     lv_obj_set_style_pad_left(st, 2, LV_PART_MAIN);
     lv_label_set_text(st, TR("Loading..."));
     g_set_modal.wifi_sta_status_l = st;
+    refreshSettingsSectionSubtitles();   // the state at once, not "Loading..." until the next tick
   }
 
   // Make sure the network we're currently using shows up as saved, and on first
@@ -62127,7 +62128,7 @@ static void refreshSettingsSectionSubtitles() {
 
   // Live GPS status while the GPS page (or the legacy Device modal) is open. (The control-center
   // drop-down's GPS + system line are refreshed from the periodic refreshStatusLabels tick
-  // instead — this function only runs while Settings is.)
+  // instead — this function only runs while Settings or a settings page is open.)
   //
   // This used to require kind == SettingsModalKind::Device, which stopped being true when the
   // settings reorg moved the GPS block into its own PAGE (CAT_GPS -> buildDeviceSettings(DSEC_GPS)).
@@ -74142,7 +74143,10 @@ static void refreshStatusLabels() {
         onOff(g_lv.task->getGPSState()), g_lv.task->isBuzzerQuiet() ? "quiet" : "on");
     setLabelIfChanged(g_lv.settings_status, ss);
   }
-  if (settings_active || g_set_modal.root) refreshSettingsSectionSubtitles();
+  // A page opened over another tab (Home's Links widget opens Wi-Fi, a held control
+  // panel tile opens its page) keeps its live lines too: gated on the Settings tab
+  // alone, its Wi-Fi status stayed on "Loading..." (#978).
+  if (settings_active || g_set_modal.root || s_settings_sheet) refreshSettingsSectionSubtitles();
 }
 
 // ============================================================
