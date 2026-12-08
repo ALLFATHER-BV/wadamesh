@@ -265,6 +265,7 @@ void addFonts() {
 // Why this copy may not run, for the dialog; empty when it may.
 struct Refusal {
   std::string primary, secondary;
+  bool desktop = false;   // another desktop copy has it
 };
 
 Refusal lcdOpen() {
@@ -274,7 +275,7 @@ Refusal lcdOpen() {
 }
 Refusal desktopOpen() {
   return {"WADAMESH is already open",
-          "Only one copy runs at a time: two would share one radio link and one set of settings."};
+          "Only one copy runs at a time: two would share one radio link and one set of settings.", true};
 }
 
 bool alive(long pid);
@@ -402,14 +403,7 @@ Peer peerOf(long pid) {
   const bool sdl = p.prog == "wadamesh-desktop";
   p.display = displayKey(env, sdl);
   p.link = wadaLinkOf(a);
-  // The data folder: main()'s default here, the SDL2 app's own (relative to where it runs).
-  std::string d = env("WADA_DATA_DIR");
-  if (d.empty() && sdl) d = "wadamesh-data";
-  if (d.empty()) {
-    const std::string x = env("XDG_DATA_HOME");
-    d = (!x.empty() && x[0] == '/' ? x : env("HOME") + "/.local/share") + "/wadamesh";
-  }
-  p.dataDir = wadaRealPath(d[0] == '/' ? d : "/proc/" + std::to_string(pid) + "/cwd/" + d);
+  p.dataDir = wadaProcDataDir(pid);   // main()'s default here, the SDL2 app's own
   p.raisable = p.prog == "wadamesh-gtk" && catches(pid, SIGUSR1);
   const long parent = wadaProcParent(pid);
   if (wadaProcProg(parent).compare(0, 9, "wadamesh-") == 0) p.launcher = parent;
@@ -475,6 +469,9 @@ Survey survey(const std::string& dir, bool shared, const std::string& link) {
       if (wadaProcProg(wadaProcParent(pid)) == "wadamesh-zero-run") s.service.push_back(pid);
       else s.lcd = true;   // the launcher's copy, or one started by hand
     } else if (prog == "wadamesh-gtk" || prog == "wadamesh-desktop") {
+      // A wadamesh-gtk has it once it holds its folder's lock: not while it starts, says
+      // why it doesn't open or asks to take over. The SDL2 app takes no lock.
+      if (prog == "wadamesh-gtk" && !wadaProcHoldsLock(pid)) continue;
       Peer p = peerOf(pid);
       if (p.dataDir == dir || (!link.empty() && p.link == link)) add(std::move(p));
     }
@@ -510,9 +507,13 @@ Refusal claim(const std::string& dir, const Survey& s) {
     s_lock = wadaInstanceLockWait(dir.c_str(), "desktop", 10000, &h);
   }
   if (s_lock == -1) {
-    unpause();
+    const bool desktop = !strcmp(h.kind, "desktop");
+    // A desktop copy that started with this one won the lock: it paused the boot service
+    // too, and takes the pause away when it closes.
+    if (desktop) s_paused = false;
+    else unpause();
     printf("[gtk] held by %s %ld\n", h.kind[0] ? h.kind : "?", h.pid);
-    return !strcmp(h.kind, "desktop") ? desktopOpen() : lcdOpen();
+    return desktop ? desktopOpen() : lcdOpen();
   }
   if (s_lock == -2) fprintf(stderr, "[gtk] no instance lock in %s: running unguarded\n", dir.c_str());
   return {};
@@ -707,6 +708,7 @@ int main(int argc, char** argv) {
   };
   // Who has WADAMESH, and so what this copy does: open, bring the open one to the front,
   // offer to take over from it, or say why not.
+  bool raced = false;
   decide = [&] {
     const Survey s = survey(dirKey, shared, link);
     if (s.lcd) {
@@ -730,8 +732,14 @@ int main(int argc, char** argv) {
       return;
     }
     const Refusal r = claim(dirKey, s);
-    if (!r.primary.empty()) refuse(r);
-    else start();
+    if (r.primary.empty()) {
+      start();
+    } else if (r.desktop && !raced) {   // another desktop copy opened since the survey (two started at once): as if it had been open
+      raced = true;
+      decide();
+    } else {
+      refuse(r);
+    }
   };
   app->signal_activate().connect([&] {
     watchDisplay();

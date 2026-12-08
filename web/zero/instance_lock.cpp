@@ -181,6 +181,41 @@ long wadaProcParent(long pid) {
 #endif
 }
 
+std::string wadaProcDataDir(long pid) {
+#if defined(__linux__)
+  const std::string proc = "/proc/" + std::to_string(pid);
+  std::ifstream f(proc + "/environ", std::ios::binary);
+  std::string dir, xdg, home;
+  bool any = false, seen_dir = false, seen_xdg = false, seen_home = false;
+  auto take = [](const std::string& s, const char* key, bool& seen, std::string& out) {
+    const size_t n = strlen(key);
+    if (seen || s.compare(0, n, key) != 0) return;
+    seen = true;   // the first one, as getenv() finds it
+    out = s.substr(n);
+  };
+  for (std::string s; std::getline(f, s, '\0');) {
+    any = true;
+    take(s, "WADA_DATA_DIR=", seen_dir, dir);
+    take(s, "XDG_DATA_HOME=", seen_xdg, xdg);
+    take(s, "HOME=", seen_home, home);
+  }
+  if (!any) return {};
+  if (dir.empty() && wadaProcProg(pid) == "wadamesh-desktop") dir = "wadamesh-data";
+  if (dir.empty()) dir = (!xdg.empty() && xdg[0] == '/' ? xdg : home + "/.local/share") + "/wadamesh";
+  return wadaRealPath(dir[0] == '/' ? dir : proc + "/cwd/" + dir);
+#else
+  (void)pid;
+  return {};
+#endif
+}
+
+bool wadaProcHoldsLock(long pid) {
+  const std::string d = wadaProcDataDir(pid);
+  if (d.empty()) return true;
+  WadaInstanceHolder h{};
+  return wadaInstanceHeld(d.c_str(), &h) && h.pid == pid;
+}
+
 std::string wadaRealPath(const std::string& p) {
   char r[PATH_MAX];
   return realpath(p.c_str(), r) ? r : p;
