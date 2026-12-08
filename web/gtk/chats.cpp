@@ -675,7 +675,10 @@ protected:
 
 class ConvPageImpl : public ConvPage {
 public:
+  ~ConvPageImpl() override { unpin(); }
+
   void build() override {
+    unpin();
     if (tv_) draft_ = text();
     clear();
     rows_.clear();
@@ -701,6 +704,14 @@ public:
     list_->set_margin_top(S.z(2));
     sw_->add(*list_);
     list_->set_focus_vadjustment(sw_->get_vadjustment());
+    sw_->signal_scroll_event().connect([this](GdkEventScroll*) {
+      unpin();
+      return false;
+    }, false);
+    sw_->get_vscrollbar()->signal_button_press_event().connect([this](GdkEventButton*) {
+      unpin();
+      return false;
+    }, false);
     pack_start(*sw_, true, true);
 
     // The composer: quick replies, the field, emoji, send
@@ -801,7 +812,9 @@ public:
     valid_ = true;
     if (head) refreshHeader();
     if (body) {
-      const bool end = atEnd();
+      // Opening holds the view on the "New" divider: the first update comes before the page
+      // has its size, when the view only seems to be at the end.
+      const bool end = !pinDiv_ && atEnd();
       fill(load());
       if (end || force) scrollEnd();
     }
@@ -823,6 +836,9 @@ private:
   std::string draft_;
   int cur_ = -1;
   uint32_t divSeq_ = 0;
+  sigc::connection pin_, unpin_;   // pin(): the view held while new rows find their size
+  bool pinDiv_ = false;            // ... on the "New" divider
+  gint64 pinEnd_ = 0;
   WadaDeskGens drawn_{};
   bool valid_ = false, capping_ = false;
 
@@ -871,17 +887,37 @@ private:
     return a->get_value() + a->get_page_size() >= a->get_upper() - S.z(12);
   }
 
-  // Keeps the view pinned for a moment while the new rows find their size.
-  void pin(std::function<double()> where) {
+  // Holds the view where `where` says while the new rows find their size: until the sizes
+  // settle (no change for 400 ms), two seconds at most. Scrolling by hand lets go.
+  void pin(std::function<double()> where, bool divider = false) {
+    unpin();
     auto a = sw_->get_vadjustment();
-    auto conn = std::make_shared<sigc::connection>();
     auto go = [a, where] {
       const double top = std::max(0.0, a->get_upper() - a->get_page_size());
       a->set_value(std::clamp(where(), 0.0, top));
     };
     go();
-    *conn = a->signal_changed().connect(go);
-    Glib::signal_timeout().connect_once([conn] { conn->disconnect(); }, 400);
+    pinDiv_ = divider;
+    pinEnd_ = g_get_monotonic_time() + 2000000;
+    pin_ = a->signal_changed().connect([this, go] {
+      go();
+      settle();
+    });
+    settle();
+  }
+  void settle() {
+    unpin_.disconnect();
+    const gint64 left = std::clamp<gint64>((pinEnd_ - g_get_monotonic_time()) / 1000, 0, 400);
+    unpin_ = Glib::signal_timeout().connect([this] {
+      pin_.disconnect();
+      pinDiv_ = false;
+      return false;
+    }, (unsigned)left);
+  }
+  void unpin() {
+    pin_.disconnect();
+    unpin_.disconnect();
+    pinDiv_ = false;
   }
 
   void scrollEnd() {
@@ -889,19 +925,25 @@ private:
     pin([a] { return a->get_upper(); });
   }
 
-  void scrollToDivider() {
+  // The row under the "New" divider: rows_ holds only the rows in the list now.
+  MsgRow* dividerRow() const {
     MsgRow* row = nullptr;
     for (MsgRow* r : rows_)
       if (r->divider) row = r;
-    if (!row) {
+    return row;
+  }
+
+  void scrollToDivider() {
+    if (!dividerRow()) {
       scrollEnd();
       return;
     }
-    pin([this, row] {
+    pin([this] {
+      MsgRow* row = dividerRow();   // each time: fill() may have taken the row away since
       int x = 0, y = 0;
-      if (!row->translate_coordinates(*list_, 0, 0, x, y)) return 1e9;
+      if (!row || !row->translate_coordinates(*list_, 0, 0, x, y)) return 1e9;
       return (double)y - S.z(24);
-    });
+    }, true);
   }
 
   std::string text() const { return tv_ ? std::string(tv_->get_buffer()->get_text(false)) : draft_; }

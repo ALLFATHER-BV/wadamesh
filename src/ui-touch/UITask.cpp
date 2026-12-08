@@ -95004,16 +95004,13 @@ bool wadaDeskThreadName(int idx, bool* channel, char* name, size_t cap, char* sh
 
 // ---- A conversation ----------------------------------------------------------------
 // The thread just entered: what it had unread, whether it is a room's, and read now
-// (viewing is reading, as when the LVGL chat opens).
-static void deskEntered(int idx) {
+// (viewing is reading, as when the LVGL chat opens). Entering already cleared the unread
+// count: setActiveThread kept it in s_unread_at_open, for the "New" divider.
+static void deskEntered() {
   UITask* task = g_lv.task;
-  bool ch = false;
-  uint16_t un = 0;
-  uint32_t ts = 0;
-  char nm[UITask::MAX_THREAD_NAME + 1];
-  s_desk_unread_at_open = task->getThreadInfo(idx, ch, un, ts, nm, sizeof nm) ? un : 0;
+  s_desk_unread_at_open = s_unread_at_open;
   ContactInfo rc;
-  s_desk_room = !ch && task->lookupActiveContact(rc) && rc.type == ADV_TYPE_ROOM;
+  s_desk_room = !task->activeThreadIsChannel() && task->lookupActiveContact(rc) && rc.type == ADV_TYPE_ROOM;
   s_desk_open = true;
   task->markActiveThreadRead();
   g_lv.dirty_threads = true;
@@ -95029,7 +95026,7 @@ void wadaDeskOpenThread(int idx) {
   if (!task->getThreadInfo(idx, ch, un, ts, nm, sizeof nm)) return;
   task->enterThread(ch, idx);
   if (task->activeThreadIdx() != idx) return;
-  deskEntered(idx);
+  deskEntered();
 }
 void wadaDeskCloseThread() {
   if (g_lv.task && s_desk_open && g_lv.task->hasActiveThread()) {
@@ -95411,7 +95408,7 @@ int wadaDeskOpenContactDm(int mesh_idx) {
   if (!task || mesh_idx < 0) return -1;
   const int t = task->enterContactDmThread((uint32_t)mesh_idx);
   if (t < 0) return -1;
-  deskEntered(t);
+  deskEntered();
   return t;
 }
 bool wadaDeskContactAction(int mesh_idx, uint8_t action) {
