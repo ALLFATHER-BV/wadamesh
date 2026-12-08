@@ -268,7 +268,7 @@ struct Refusal {
 
 Refusal lcdOpen() {
   return {"WADAMESH is open on the Cardputer's screen",
-          "Close it there first (hold Esc to go back to the launcher), then open WADAMESH here again. "
+          "Close it there first (Ctrl+Q goes back to the launcher), then open WADAMESH here again. "
           "The two would share one radio link and one set of settings."};
 }
 Refusal desktopOpen() {
