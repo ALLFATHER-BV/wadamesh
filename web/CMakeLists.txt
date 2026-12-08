@@ -294,8 +294,9 @@ if(WADA_GTK)
   target_compile_definitions(wada_gtk_ui PRIVATE WADA_GTK=1 ${WADA_VERSION_DEFS}
                              $<$<BOOL:${WADA_GTK_ZERO}>:WADA_GTK_ZERO=1>)
   target_sources(wadamesh-host PRIVATE $<TARGET_OBJECTS:wada_gtk_ui>)
-  # The full library paths, not the include dirs: those stay off the app's sources.
-  target_link_libraries(wadamesh-host PRIVATE ${GTKMM_LINK_LIBRARIES} ${FONTCONFIG_LINK_LIBRARIES})
+  # The full library paths, not the include dirs: those stay off the app's sources. dl:
+  # main_gtk.cpp finds Xlib's XSetIOErrorHandler at run time (glibc before 2.34).
+  target_link_libraries(wadamesh-host PRIVATE ${GTKMM_LINK_LIBRARIES} ${FONTCONFIG_LINK_LIBRARIES} ${CMAKE_DL_LIBS})
   set_target_properties(wadamesh-host PROPERTIES OUTPUT_NAME wadamesh-gtk)
   # The fonts next to the program (main_gtk.cpp looks there, then in ../share/wadamesh/fonts).
   file(GLOB GTK_FONTS ${TP}/fonts/*.ttf)
