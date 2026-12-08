@@ -144,16 +144,21 @@ struct MenuItem {
 };
 // A menu under `at` (or, with an event, at the pointer).
 void popupMenu(Gtk::Widget& at, const std::vector<MenuItem>& items, const GdkEvent* ev = nullptr);
-// A question with a Cancel and a `yes` button; fn runs on yes.
+// A question with a Cancel and a `yes` button; fn runs on yes. Enter says Cancel, as the
+// device's confirm starts on its X, unless `focusYes` (showConfirm's focus_confirm).
 void confirm(Gtk::Window& parent, const std::string& text, const std::string& yes, bool destructive,
-             std::function<void()> fn);
+             std::function<void()> fn, bool focusYes = false);
 // After the handler running now (a callback that may rebuild what called it).
 void later(std::function<void()> fn);
 // A key event's modifiers are the shortcut key alone: Ctrl, or on a Mac Command.
 bool cmdKey(guint state);
 
-// Chevrons (lucide), which ui_icons.h does not name.
+// Chevrons, and Settings > Backups' save, download and upload (lucide), which ui_icons.h
+// does not name.
 #define WD_ICON_CHEVRON_DOWN "\xEE\x81\xAD"
 #define WD_ICON_CHEVRON_UP   "\xEE\x81\xB0"
+#define WD_ICON_SAVE         "\xEE\x85\x8D"
+#define WD_ICON_DOWNLOAD     "\xEE\x82\xB2"
+#define WD_ICON_UPLOAD       "\xEE\x86\x9E"
 
 }  // namespace wd

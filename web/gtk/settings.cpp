@@ -14,6 +14,8 @@
 #include <cstring>
 #include <memory>
 
+#include <glib/gstdio.h>
+
 #include "i18n.h"
 #include "ui_icons.h"
 
@@ -86,13 +88,14 @@ Gtk::Label* lockNote(bool hc) {
 // A category's colour on the landing page and in its page's title.
 uint32_t catHue(int p, const ThemeState& ts) {
   if (ts.rainbow) {
-    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7, 18};
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7, 18, 19, 19};
     return wadaDeskRainbow(at[p], 21);
   }
   if (p == SET_REPLIES || p == SET_PROFILE || p == SET_AUTOADD) return T.hue[HUE_MSG];
   if (p == SET_RADIO || p == SET_REGIONS || p == SET_ADVERT) return T.hue[HUE_RADIO];
   if (p == SET_GPS) return T.hue[HUE_PLACE];
-  if (p == SET_DEVICE || p == SET_GENERAL) return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
+  if (p == SET_DEVICE || p == SET_GENERAL || p == SET_BACKUPS || p == SET_BACKUP_PICK)
+    return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
   return T.hue[HUE_DEVICE];
 }
 
@@ -606,13 +609,18 @@ void bgSwatch(const Cr& cr, Gtk::Widget& wd, int w, int h, int kind, const WadaD
 const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies", "Display",       "Theme",
                                         "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile",
                                         "Contact Management",   "Radio & Mesh",  "Known regions", "Send advert",
-                                        "GPS",      "General"};
+                                        "GPS",      "General",  "Backups",       "Import settings"};
 const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
                                         UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
                                         UI_ICON_TIMER,    UI_ICON_USER,     UI_ICON_USER_PLUS, UI_ICON_RADIO_TOWER,
-                                        UI_ICON_HASH,     UI_ICON_RADIO_TOWER, UI_ICON_SATELLITE, UI_ICON_SETTINGS};
-// Where a page's Back goes: Known regions and Send advert open from Radio & Mesh.
-int parentOf(int p) { return p == SET_REGIONS || p == SET_ADVERT ? SET_RADIO : SET_LANDING; }
+                                        UI_ICON_HASH,     UI_ICON_RADIO_TOWER, UI_ICON_SATELLITE, UI_ICON_SETTINGS,
+                                        UI_ICON_HISTORY,  UI_ICON_HISTORY};
+// Where a page's Back goes: Known regions and Send advert open from Radio & Mesh, Import
+// settings from Backups.
+int parentOf(int p) {
+  if (p == SET_REGIONS || p == SET_ADVERT) return SET_RADIO;
+  return p == SET_BACKUP_PICK ? SET_BACKUPS : SET_LANDING;
+}
 
 // A category: its tile, its name, what it is set to, a chevron (settingsLandingRow).
 class CatRow : public Painted {
@@ -792,6 +800,11 @@ private:
   void advert(Gtk::Box& col);
   void gps(Gtk::Box& col);
   void general(Gtk::Box& col);
+  void backups(Gtk::Box& col);
+  void backupPick(Gtk::Box& col);
+  void importBackup();
+  void pickBackup();
+  void adoptBackup(const std::string& src);
 };
 
 void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
@@ -830,7 +843,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
       {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
       {"Connections", {SET_GPS}},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
-      {"System", {SET_GENERAL}},
+      {"System", {SET_GENERAL, SET_BACKUPS}},
   };
   auto rows = [&](Gtk::Box& into, const char* title, const std::vector<int>& pages) {
     if (title) {
@@ -2095,6 +2108,233 @@ void SettingsTab::general(Gtk::Box& col) {
   }
 }
 
+// ---- Backups, Import settings ---------------------------------------------------------
+// A full-width button with its glyph and name centred on it (setButton): "primary", the
+// page's one main action, in the glow; "dangerbtn", in red letters.
+Gtk::Button* wideButton(Gtk::Box& card, const char* glyph, const std::string& name, const char* cls) {
+  auto* b = Gtk::manage(new Gtk::Button());
+  addClass(*b, cls);
+  b->set_size_request(-1, S.sc(36));
+  auto* h = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(7)));
+  h->set_halign(Gtk::ALIGN_CENTER);
+  h->pack_start(*iconLabel(glyph), false, false);
+  auto* n = label(name, strcmp(cls, "primary") == 0 ? "f14 semi" : "f14");
+  n->set_ellipsize(Pango::ELLIPSIZE_END);
+  h->pack_start(*n, true, true);
+  b->add(*h);
+  card.pack_start(*b, false, false);
+  return b;
+}
+
+void note(Gtk::Box& card, const std::string& text) { card.pack_start(*label(text, "sub", true), false, false); }
+
+// The import, once asked (confirmBackupImport). It restarts the app a moment later, with
+// the counts up meanwhile, so the window takes nothing more till then.
+void confirmImport(const std::string& path) {
+  MainWindow* w = win();
+  if (!w) return;
+  confirm(*w, tr("Import this backup?\nReplaces identity,\nchannels & contacts,\nthen reboots."), tr("Import"), false,
+          [path] {
+            const bool restarting = wadaDeskBackupImport(path.c_str());
+            if (MainWindow* m = win()) {
+              if (restarting) m->restarting();
+              m->poke();
+            }
+          },
+          true);
+}
+
+// A picked file's name among the app's own, as the browser names it (app.js): each
+// character but a letter, digit, '.', '_' and '-' an '_' (two for one JavaScript counts
+// as two), no dot first, 48 at most, and .json at the end.
+std::string backupFileName(const std::string& picked) {
+  std::string n;
+  for (unsigned char ch : picked) {
+    if (ch < 0x80 && (g_ascii_isalnum(ch) || ch == '.' || ch == '_' || ch == '-')) n += (char)ch;
+    else if (ch >= 0xF0) n += "__";
+    else if (ch < 0x80 || ch >= 0xC0) n += '_';   // not a continuation byte
+  }
+  n.erase(0, n.find_first_not_of('.'));
+  if (n.size() > 48) n.resize(48);
+  if (n.empty()) n = "import.json";
+  if (n.size() < 5 || g_ascii_strcasecmp(n.c_str() + n.size() - 5, ".json") != 0) n += ".json";
+  return n;
+}
+
+// Import from this computer: the file copied in among the app's own, where the browser's
+// picker leaves one, then the same confirm as for a saved one.
+void SettingsTab::adoptBackup(const std::string& src) {
+  MainWindow* w = win();
+  auto bad = [w] {
+    if (w) w->toast(tr("Import failed (bad/unreadable JSON)"), true, 2400);
+  };
+  GStatBuf st;
+  if (g_stat(src.c_str(), &st) != 0 || st.st_size > 4 * 1024 * 1024) return bad();   // a backup is ~60 KB
+  std::string data;
+  try {
+    data = Glib::file_get_contents(src);
+  } catch (const Glib::Error&) {
+    return bad();
+  }
+  const std::string name = backupFileName(Glib::path_get_basename(src));
+  const std::string dir = Glib::build_filename(wadaHostDataDir(), "spiffs");
+  g_mkdir_with_parents(dir.c_str(), 0755);
+  try {
+    Glib::file_set_contents(Glib::build_filename(dir, name), data);
+  } catch (const Glib::Error& e) {
+    if (w) w->toast(e.what(), true);
+    return;
+  }
+  if (cur_ == SET_BACKUPS) build();   // among the saved backups now
+  confirmImport("int:/" + name);
+}
+
+void SettingsTab::pickBackup() {
+  if (!win()) return;
+  auto* d = new Gtk::FileChooserDialog(*win(), tr("Import from this computer"), Gtk::FILE_CHOOSER_ACTION_OPEN);
+  d->set_modal(true);
+  d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
+  d->add_button(tr("Choose"), Gtk::RESPONSE_ACCEPT);
+  d->set_default_response(Gtk::RESPONSE_ACCEPT);
+  auto f = Gtk::FileFilter::create();
+  f->set_name(tr("Backup files"));
+  f->add_mime_type("application/json");
+  for (const char* pat : {"*.json", "*.JSON"}) f->add_pattern(pat);   // GTK 3 matches case and all
+  d->add_filter(f);
+  const char* downloads = g_get_user_special_dir(G_USER_DIRECTORY_DOWNLOAD);
+  d->set_current_folder(downloads ? std::string(downloads) : Glib::get_home_dir());
+  d->signal_response().connect([this, d](int r) {
+    const std::string src = r == Gtk::RESPONSE_ACCEPT ? std::string(d->get_filename()) : std::string();
+    d->hide();
+    Glib::signal_idle().connect_once([d] { delete d; });
+    if (!src.empty()) later([this, src] { adoptBackup(src); });
+  });
+  d->show();
+}
+
+// Import backup (openBackupPicker): none, a word; one, straight to its confirm; more,
+// Import settings to pick one from.
+void SettingsTab::importBackup() {
+  std::vector<WadaDeskBackup> list(24);   // as many as the device lists (kBackupMax)
+  const int n = wadaDeskBackups(list.data(), (int)list.size());
+  if (n <= 0) {
+    if (MainWindow* w = win()) w->toast(tr("No backups available to restore."), true, 2000);
+  } else if (n == 1) {
+    confirmImport(list[0].path);
+  } else {
+    later([this] { open(SET_BACKUP_PICK); });
+  }
+}
+
+void SettingsTab::backups(Gtk::Box& col) {
+  // One backup file. Timestamped, every export is a new snapshot; without, it reuses the
+  // fixed name the MeshCore app reads and writes.
+  {
+    auto* c = cardBox(col, "Export");
+    auto* b = wideButton(*c, WD_ICON_SAVE, tr("Export backup"), "primary");
+    b->set_name("k:export");
+    b->signal_clicked().connect([this] {
+      wadaDeskBackupExport();
+      if (MainWindow* w = win()) w->poke();
+      later([this] { build(); });   // its file in the list
+    });
+    switchRow(*c, "Append timestamp", "Off reuses meshcore-backup.json, the file name the MeshCore app uses.",
+              on(WADA_DESK_SET_BACKUP_STAMP), true, setter(WADA_DESK_SET_BACKUP_STAMP), nullptr);
+    std::string where = tr("Kept in the app, with a copy in %s.");
+    const size_t at = where.find("%s");
+    if (at != std::string::npos) where.replace(at, 2, Glib::build_filename(wadaHostDataDir(), "downloads"));
+    note(*c, where);
+  }
+  // Restore: every saved backup in a picker, then a confirmation.
+  {
+    auto* c = cardBox(col, "Import");
+    auto* b = actionRow(*c, WD_ICON_DOWNLOAD, tr("Import backup"), "");
+    b->set_name(fmt("k:cat:%d", SET_BACKUP_PICK));   // Back from Import settings lands here
+    b->signal_clicked().connect([this] { importBackup(); });
+    b = actionRow(*c, WD_ICON_UPLOAD, tr("Import from this computer"), "");
+    b->set_name("k:import-file");
+    b->signal_clicked().connect([this] { pickBackup(); });
+    note(*c, tr("Replaces identity, channels and contacts with the backup's, then restarts."));
+  }
+  // What is saved now, each with its own delete.
+  {
+    auto* c = cardBox(col, "Saved backups");
+    std::vector<WadaDeskBackup> list(24);
+    list.resize((size_t)std::max(0, wadaDeskBackups(list.data(), (int)list.size())));
+    if (list.empty()) note(*c, tr("No backups yet. Use Export backup above to create one."));
+    for (size_t i = 0; i < list.size(); ++i) {
+      auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(10)));
+      auto* n = label(utf8(list[i].label), "f14");
+      n->set_ellipsize(Pango::ELLIPSIZE_END);
+      n->set_margin_start(2);
+      row->pack_start(*n, true, true);
+      auto* del = Gtk::manage(new Gtk::Button());
+      addClass(*del, "dangerbtn tight");
+      del->add(*iconLabel(UI_ICON_TRASH_2));
+      del->set_size_request(S.sc(40), S.sc(32));
+      del->set_valign(Gtk::ALIGN_CENTER);
+      del->set_tooltip_text(tr("Delete"));
+      del->set_name(fmt("k:del:%d", (int)i));
+      const std::string path = list[i].path;
+      del->signal_clicked().connect([this, path, i] {
+        MainWindow* w = win();
+        if (!w) return;
+        confirm(*w, tr("Delete this backup file?\nThis cannot be undone."), tr("Delete"), true, [this, path, i] {
+          wadaDeskBackupDelete(path.c_str());
+          if (MainWindow* m = win()) m->poke();
+          build();
+          // Under the keyboard: on the row that took its place, else the one above, else Export.
+          if (!focusVisible(*this) || findNamed(*this, fmt("k:del:%d", (int)i))) return;
+          Gtk::Widget* f = i > 0 ? findNamed(*this, fmt("k:del:%d", (int)i - 1)) : nullptr;
+          if (!f) f = findNamed(*this, "k:export");
+          if (f) f->grab_focus();
+        });
+      });
+      row->pack_start(*del, false, false);
+      row->set_size_request(-1, S.sc(34));
+      c->pack_start(*row, false, false);
+    }
+  }
+  {
+    auto* c = cardBox(col, "Danger zone");
+    auto* b = wideButton(*c, UI_ICON_TRASH_2, tr("Factory reset"), "dangerbtn");
+    b->set_name("k:factory-reset");
+    b->signal_clicked().connect([] {
+      if (MainWindow* w = win())
+        confirm(*w,
+                tr("Factory reset?\n\nErases identity, contacts,\nchannels, messages, Wi-Fi\nand every setting. This\n"
+                   "cannot be undone."),
+                tr("Erase all"), true, [] { wadaDeskFactoryReset(); });
+    });
+    note(*c, tr("Erases identity, contacts, channels, messages, Wi-Fi and all settings, then reboots."));
+  }
+}
+
+// Import settings (openBackupPicker's list): a click closes it for that backup's confirm.
+void SettingsTab::backupPick(Gtk::Box& col) {
+  std::vector<WadaDeskBackup> list(24);
+  list.resize((size_t)std::max(0, wadaDeskBackups(list.data(), (int)list.size())));
+  if (list.empty()) note(col, tr("No backups available to restore."));
+  auto* box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(6)));
+  for (size_t i = 0; i < list.size(); ++i) {
+    auto* b = Gtk::manage(new Gtk::Button());
+    b->set_size_request(-1, S.sc(36));
+    auto* l = label(utf8(list[i].label), "f14");
+    l->set_ellipsize(Pango::ELLIPSIZE_END);
+    b->add(*l);
+    b->set_name(fmt("k:pick:%d", (int)i));
+    const std::string path = list[i].path;
+    b->signal_clicked().connect([this, path] {
+      later([this, path] {
+        open(SET_BACKUPS);
+        confirmImport(path);
+      });
+    });
+    box->pack_start(*b, false, false);
+  }
+  col.pack_start(*box, false, false);
+}
+
 // ---- The tab --------------------------------------------------------------------------
 void SettingsTab::build() {
   double keep = 0;
@@ -2172,6 +2412,8 @@ void SettingsTab::build() {
     case SET_ADVERT: advert(*body); break;
     case SET_GPS: gps(*body); break;
     case SET_GENERAL: general(*body); break;
+    case SET_BACKUPS: backups(*body); break;
+    case SET_BACKUP_PICK: backupPick(*body); break;
     default: landing(*body, ts); break;
   }
   sw_->add(*body);

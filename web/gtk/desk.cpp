@@ -122,6 +122,23 @@ static std::string buildCss() {
   c += "button.accent:disabled { background-color: " + ctld + "; border-color: " + ctld + "; color: " + ter + "; }\n";
   c += "button.destructive-action { background-color: " + control + "; color: " + danger + "; }\n";
   c += "button.destructive-action:hover { background-color: mix(" + control + ", " + danger + ", 0.15); }\n";
+  // Settings' buttons (setButton): the page's one main action in the glow, its ink on it
+  // (stylePrimary: with Neon or the rainbow the glow runs into the people's hue, and
+  // Neon adds a halo; no edge, even in high contrast), and one in red letters (styleDanger).
+  {
+    const std::string onglow = hex(T.on_glow);
+    const bool grad = T.neon || T.rainbow;
+    auto fill = [&](const std::string& from) {
+      return grad ? "background-color: " + from + "; background-image: linear-gradient(to right, " + from + ", " +
+                        hex(T.hue[HUE_PEOPLE]) + ");"
+                  : "background-color: " + from + ";";
+    };
+    c += "button.primary { " + fill(glow) + " border-color: transparent; color: " + onglow + "; }\n";
+    if (T.neon) c += "button.primary { box-shadow: 0 0 0 2px " + rgba(T.glow, 70 / 255.0) + "; }\n";
+    c += "button.primary:hover { " + fill("mix(" + glow + ", " + onglow + ", 0.08)") + " }\n";
+    c += "button.primary:active { " + fill(accp) + " }\n";
+    c += "button.dangerbtn { color: " + hex(T.danger_text) + "; }\n";
+  }
   // The headers' chips (chatsBuildHeader): raised pills in semibold
   c += "button.chip { border-radius: 999px; padding: 0 " + px(S.sc(8)) + "; min-height: " + px(S.sc(22)) +
        "; background-color: " + raised + "; color: " + text + "; font-weight: 600; -gtk-outline-radius: 999px; }\n";
@@ -772,12 +789,12 @@ void popupMenu(Gtk::Widget& at, const std::vector<MenuItem>& items, const GdkEve
 }
 
 void confirm(Gtk::Window& parent, const std::string& text, const std::string& yes, bool destructive,
-             std::function<void()> fn) {
+             std::function<void()> fn, bool focusYes) {
   auto* d = new Gtk::MessageDialog(parent, text, false, Gtk::MESSAGE_QUESTION, Gtk::BUTTONS_NONE, true);
   d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
   Gtk::Widget* ok = d->add_button(yes, Gtk::RESPONSE_OK);
   if (ok) addClass(*ok, destructive ? "destructive-action" : "accent");
-  d->set_default_response(Gtk::RESPONSE_OK);
+  d->set_default_response(focusYes ? Gtk::RESPONSE_OK : Gtk::RESPONSE_CANCEL);
   d->signal_response().connect([d, fn](int r) {
     d->hide();
     if (r == Gtk::RESPONSE_OK && fn) later(fn);

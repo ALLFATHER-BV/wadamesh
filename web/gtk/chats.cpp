@@ -309,10 +309,13 @@ public:
       all.sensitive = wadaDeskUnreadTotal() > 0;
       all.fn = [] {
         if (!win()) return;
-        confirm(*win(), tr("Mark all chats and channels as read?"), tr("Mark read"), false, [] {
-          wadaDeskMarkAllRead();
-          if (win()) win()->poke();
-        });
+        confirm(
+            *win(), tr("Mark all chats and channels as read?"), tr("Mark read"), false,
+            [] {
+              wadaDeskMarkAllRead();
+              if (win()) win()->poke();
+            },
+            true);
       };
       MenuItem share;
       share.text = tr("Share my contact");

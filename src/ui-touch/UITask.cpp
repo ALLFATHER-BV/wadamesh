@@ -58596,23 +58596,51 @@ static void backupPickerClose() {
   popupClose(&s_backup_picker);
   settingsSubPageClose(backupPickerClose);
 }
+// A full-screen veil with a line on it ("Importing settings…"), painted before a long
+// blocking job; busyVeilDone takes it down. None in wadamesh-gtk: it shows its own
+// screens, not these, so painting these for it would only cost time.
+static lv_obj_t* busyVeil(const char* text, lv_opa_t opa = LV_OPA_70) {
+#if defined(WADA_GTK)
+  (void)text; (void)opa;
+  return nullptr;
+#else
+  lv_obj_t* ov = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(ov);
+  lv_obj_set_size(ov, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
+  lv_obj_set_style_bg_color(ov, lv_color_black(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(ov, opa, LV_PART_MAIN);
+  lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t* ol = lv_label_create(ov);
+  lv_label_set_text(ol, text);
+  lv_obj_set_style_text_color(ol, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+  lv_obj_set_style_text_font(ol, &g_font_16, LV_PART_MAIN);
+  lv_obj_center(ol);
+  lv_refr_now(nullptr);
+  return ov;
+#endif
+}
+static void busyVeilDone(lv_obj_t* ov) { if (ov) lv_obj_del(ov); }
+// The reboot after an import: the clock's floor and the prefs saved first.
+static void backupRebootNow() {
+  touchPrefsSetClockFloor(rtc_clock.getFloor());
+  touchPrefsFlush();
+  ESP.restart();
+}
+#if defined(WADA_GTK)
+// wadamesh-gtk keeps drawing its own screens while the import's toast is up, so it
+// waits for the reboot by the clock (wadaDeskTick), not in a delay(): when it is due
+// (millis()), 0 for none.
+static uint32_t s_backup_reboot_at = 0;
+#endif
 // Import a backup file and, on success, show the counts and reboot (never
-// returns). On failure returns false with the "Importing…" overlay removed.
+// returns; in wadamesh-gtk it returns Rebooting, the restart a moment away).
+// On failure returns false with the "Importing…" overlay removed.
 // Shared by the on-device picker and the File Transfer page's Restore button.
 static BackupImport backupImportAndReboot(fs::FS* fsp, const char* path,
                                           void (*on_imported)(int nch, int nco)) {
   if (!g_lv.task || !fsp || !path) return BackupImport::BadFile;
   // "Importing…" overlay, painted before the blocking parse + apply.
-  lv_obj_t* ov = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(ov);
-  lv_obj_set_size(ov, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
-  lv_obj_set_style_bg_color(ov, lv_color_black(), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(ov, LV_OPA_70, LV_PART_MAIN);
-  lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
-  { lv_obj_t* ol = lv_label_create(ov); lv_label_set_text(ol, TR("Importing settings\xe2\x80\xa6"));
-    lv_obj_set_style_text_color(ol, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
-    lv_obj_set_style_text_font(ol, &g_font_16, LV_PART_MAIN); lv_obj_center(ol); }
-  lv_refr_now(nullptr);
+  lv_obj_t* ov = busyVeil(TR("Importing settings\xe2\x80\xa6"));
   File f = fsp->open(path, FILE_READ);
   // uiImportBackup is a long synchronous burst of SPIFFS writes — identity,
   // channels, and DataStore::saveContacts issues ~12 writes per contact (2000+
@@ -58630,7 +58658,7 @@ static BackupImport backupImportAndReboot(fs::FS* fsp, const char* path,
     // !saved: the screen/app prefs (NVS) took, but identity, channels and contacts had
     // nowhere to go. Rebooting would hide that behind a "restored" message (#708).
     wdtHeavyEnd();
-    lv_obj_del(ov);
+    busyVeilDone(ov);
     return ok ? BackupImport::StoreFailed : BackupImport::BadFile;
   }
   g_lv.task->persistHistoryNow();   // nests under the guard above (ref-counted)
@@ -58638,15 +58666,18 @@ static BackupImport backupImportAndReboot(fs::FS* fsp, const char* path,
   // Surface the result BEFORE the reboot. A silent restart that came back reading
   // "0 contacts" looked to users like the import "did nothing" — now the counts
   // are visible, and if they read 0 the problem is the file/JSON, not the apply.
-  lv_obj_del(ov);
+  busyVeilDone(ov);
   char dmsg[80];
   snprintf(dmsg, sizeof dmsg, "Imported %d contacts, %d channels.\nRebooting\xe2\x80\xa6", nco, nch);
   g_lv.task->showAlert(dmsg, 2600);
+#if defined(WADA_GTK)
+  s_backup_reboot_at = millis() + 2600;
+  if (!s_backup_reboot_at) s_backup_reboot_at = 1;
+#else
   lv_refr_now(nullptr);
   delay(2600);
-  touchPrefsSetClockFloor(rtc_clock.getFloor());
-  touchPrefsFlush();
-  ESP.restart();
+  backupRebootNow();
+#endif
   return BackupImport::Rebooting;
 }
 // Apply the file stashed in s_backup_chosen, then reboot.
@@ -58851,18 +58882,7 @@ static void backupMakeFilename(char* out, size_t cap, bool probe_storage) {
 // settings" button (fixed app-compatible name) and the Backups page (timestamped).
 static void doExportBackupFile(const char* fname) {
   if (!g_lv.task) return;
-  lv_obj_t* ov = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(ov);
-  lv_obj_set_size(ov, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
-  lv_obj_set_style_bg_color(ov, lv_color_black(), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(ov, LV_OPA_70, LV_PART_MAIN);
-  lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
-  { lv_obj_t* ol = lv_label_create(ov);
-    lv_label_set_text(ol, TR("Exporting settings\xe2\x80\xa6"));
-    lv_obj_set_style_text_color(ol, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
-    lv_obj_set_style_text_font(ol, &g_font_16, LV_PART_MAIN);
-    lv_obj_center(ol); }
-  lv_refr_now(nullptr);
+  lv_obj_t* ov = busyVeil(TR("Exporting settings\xe2\x80\xa6"));
 
   char path[96]; snprintf(path, sizeof path, "/%s", fname);
   File f; const char* where = "internal";
@@ -58873,18 +58893,29 @@ static void doExportBackupFile(const char* fname) {
     if (f) where = "SD";
   }
   if (!f) { f = backupInternalFs()->open(path, FILE_WRITE); }
-  if (!f) { lv_obj_del(ov); g_lv.task->showAlert(TR("Export failed (can't open file)"), 1800); return; }
+  if (!f) { busyVeilDone(ov); g_lv.task->showAlert(TR("Export failed (can't open file)"), 1800); return; }
   { WdtHeavyGuard _wg;   // a 60 KB backup write to internal flash can trigger a SPIFFS GC
     { FileBufWriter bw(f);
       the_mesh.uiExportBackup(bw, g_lv.task->getNodeLat(), g_lv.task->getNodeLon());
       bw.flushBuf(); }
     f.close(); }
-  lv_obj_del(ov);
+  busyVeilDone(ov);
   char msg[120]; snprintf(msg, sizeof msg, "Saved %s:%s", where, path);
   g_lv.task->showAlert(msg, 2600);
 #if CAP_FILE_HANDOFF
   boardHandOffFile(*backupInternalFs(), path, fname);   // and to the computer (a browser download)
 #endif
+}
+// The Backups page's Export backup: a new time-stamped file, or with Append timestamp
+// off the MeshCore app's fixed name.
+static void doExportBackupNow() {
+  char timestamped[48];
+  const char* filename = "meshcore-backup.json";
+  if (s_backup_append_timestamp) {
+    backupMakeFilename(timestamped, sizeof timestamped, true);
+    filename = timestamped;
+  }
+  doExportBackupFile(filename);
 }
 
 static void doDeleteBackup() {
@@ -58928,25 +58959,14 @@ static bool factoryWipeSdData() {
 static void doFactoryReset() {
 #if defined(ESP32)
   // Full-screen "erasing" overlay, painted before the blocking format/erase.
-  lv_obj_t* ov = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(ov);
-  lv_obj_set_size(ov, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
-  lv_obj_set_style_bg_color(ov, lv_color_black(), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(ov, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
-  { lv_obj_t* ol = lv_label_create(ov);
-    lv_label_set_text(ol, TR("Erasing everything\xe2\x80\xa6"));
-    lv_obj_set_style_text_color(ol, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
-    lv_obj_set_style_text_font(ol, &g_font_16, LV_PART_MAIN);
-    lv_obj_center(ol); }
-  lv_refr_now(nullptr);
+  lv_obj_t* ov = busyVeil(TR("Erasing everything\xe2\x80\xa6"), LV_OPA_COVER);
   delay(150);                      // let the overlay actually hit the panel
   wdtHeavyBegin();                 // SPIFFS format is a long flash burst
   touchPrefsFlush();               // do not format under an open prefs worker handle
   uiHistWaitWorkerIdle();          // do not erase under an open history handle
   if (s_hist_flush_busy) {
     wdtHeavyEnd();
-    lv_obj_del(ov);
+    busyVeilDone(ov);
     if (g_lv.task) {
       g_lv.task->flushHistorySoon();
       g_lv.task->showAlert(TR("Factory reset blocked: storage is busy"), 2600);
@@ -58957,7 +58977,7 @@ static void doFactoryReset() {
 #if defined(TLORA_PAGER)
   if (sdRuntimeLifecycleBusy()) {
     wdtHeavyEnd();
-    lv_obj_del(ov);
+    busyVeilDone(ov);
     if (g_lv.task) {
       g_lv.task->flushHistorySoon();
       g_lv.task->showAlert(TR("Factory reset blocked: SD activity is still running; close tools and retry."), 3600);
@@ -58976,7 +58996,7 @@ static void doFactoryReset() {
       sd_state != TLoraPagerBoard::SdCardState::Absent;
   if (!sd_wiped && card_may_still_hold_data) {
     wdtHeavyEnd();
-    lv_obj_del(ov);
+    busyVeilDone(ov);
     if (g_lv.task) {
       g_lv.task->flushHistorySoon();
       g_lv.task->showAlert(TR("Factory reset incomplete: SD data may already be partially erased. Retry to finish, or remove the card before resetting internal data."), 6000);
@@ -59004,13 +59024,7 @@ static void buildBackupsSettings() {
     lv_obj_t* c = setCard("Export");
     setButton(c, LV_SYMBOL_SAVE, "Export backup", [](lv_event_t* e) {
       if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-      char timestamped[48];
-      const char* filename = "meshcore-backup.json";
-      if (s_backup_append_timestamp) {
-        backupMakeFilename(timestamped, sizeof timestamped, true);
-        filename = timestamped;
-      }
-      doExportBackupFile(filename);
+      doExportBackupNow();
       lv_async_call(backupsRebuildAsyncCb, nullptr);   // re-list once the event unwinds
     }, nullptr, SET_PRIMARY);
     setSwitchRow(c, "Append timestamp", "Off reuses meshcore-backup.json, the file name the MeshCore app uses.",
@@ -94767,6 +94781,11 @@ void wadaDeskTick() {
     if (d && d->refr_timer) { lv_timer_pause(d->refr_timer); s_refr_paused = true; }
   }
   if (g_lv.task) g_lv.task->noteUserInput();
+  // An import's reboot, once its toast has had its time (backupImportAndReboot).
+  if (s_backup_reboot_at && (int32_t)(millis() - s_backup_reboot_at) >= 0) {
+    s_backup_reboot_at = 0;
+    backupRebootNow();
+  }
 }
 void wadaDeskPersist() { if (g_lv.task) g_lv.task->persistHistoryNow(); }
 
@@ -96182,6 +96201,7 @@ uint32_t wadaDeskSetting(uint8_t which) {
       for (uint32_t i = 0; i < sizeof k_hist_sync_opts; ++i)
         if (k_hist_sync_opts[i] == touchPrefsGetHistSyncAfter()) return i;
       return 2;
+    case WADA_DESK_SET_BACKUP_STAMP:     return s_backup_append_timestamp;
     default:                             return 0;
   }
 }
@@ -96392,6 +96412,9 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
       return;
     case WADA_DESK_SET_HIST_SYNC:   // histSyncPickCb
       if (v < sizeof k_hist_sync_opts) touchPrefsSetHistSyncAfter(k_hist_sync_opts[v]);
+      return;
+    case WADA_DESK_SET_BACKUP_STAMP:   // backupAppendTimestampCb
+      s_backup_append_timestamp = on;
       return;
     default: return;
   }
@@ -96724,6 +96747,34 @@ void wadaDeskGps(WadaDeskGps& out) {
   snprintf(out.probe_fix, sizeof out.probe_fix, "%s \xc2\xb7 00 sats \xc2\xb7 0000 m\n00.00000, 000.00000",
            TR("GPS: fix"));
 }
+
+// Settings > Backups (buildBackupsSettings): the saved backups as its list labels
+// them, and its actions.
+int wadaDeskBackups(WadaDeskBackup* out, int max) {
+  backupScan();
+  if (!out || max <= 0) return 0;
+  char (*lbl)[64] = backupListLabelsNew();   // nullptr: the file names, as the page shows then
+  const int n = s_backup_count < max ? s_backup_count : max;
+  for (int i = 0; i < n; ++i) {
+    snprintf(out[i].label, sizeof out[i].label, "%s", lbl ? lbl[i] : s_backup_disp[i]);
+    snprintf(out[i].path, sizeof out[i].path, "%s", s_backup_paths[i]);
+  }
+  heap_caps_free(lbl);
+  return n;
+}
+void wadaDeskBackupExport() { doExportBackupNow(); }
+void wadaDeskBackupDelete(const char* path) {
+  if (!path || !*path) return;
+  snprintf(s_backup_del_path, sizeof s_backup_del_path, "%s", path);
+  doDeleteBackup();   // says "Delete failed" itself
+}
+bool wadaDeskBackupImport(const char* path) {
+  if (!path || !*path) return false;
+  snprintf(s_backup_chosen, sizeof s_backup_chosen, "%s", path);
+  doBackupImportChosen();   // the outcome's toast, and on success the reboot armed
+  return s_backup_reboot_at != 0;
+}
+void wadaDeskFactoryReset() { doFactoryReset(); }
 
 void wadaDeskBackgroundImage(char* out, size_t cap) {
   if (!out || !cap) return;

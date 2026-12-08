@@ -441,6 +441,7 @@ enum : uint8_t {
   WADA_DESK_SET_GPS_FUZZ,         // Location privacy: 0 Exact, 1 100 m, 2 250 m, 3 1 km
   WADA_DESK_SET_HIST_CAP,         // Settings > General > Keep per chat: its list's index (100 .. 2000, No limit)
   WADA_DESK_SET_HIST_SYNC,        // Save in the foreground after: its list's index (Off, 1, 2, 3, 5, 8)
+  WADA_DESK_SET_BACKUP_STAMP,     // Settings > Backups > Append timestamp (this run only; on at each start)
   WADA_DESK_SETTINGS
 };
 // Settings > Display > Navigation bar, as saved (TOUCH_NAV_*): along the bottom or the
@@ -552,6 +553,17 @@ bool        wadaDeskAdvertNow();
 // with its hint, a fix), which its height is pinned to so the rows below stay put.
 struct WadaDeskGps { char line[320]; char state[48]; char probe_search[400]; char probe_fix[96]; };
 void        wadaDeskGps(WadaDeskGps& out);
+// Settings > Backups: the saved backups (24 at most), each with its list label (its
+// date, "Default", ...) and where it is ("int:/meshcore-backup.json"), the path the
+// rest take. Export, Delete and Import show their own toasts, as the page's do. A
+// successful import says so and restarts the app 2.6 s later: true then, and the
+// window should take no more input. A factory reset erases everything and restarts.
+struct WadaDeskBackup { char label[64]; char path[160]; };
+int         wadaDeskBackups(WadaDeskBackup* out, int max);
+void        wadaDeskBackupExport();
+void        wadaDeskBackupDelete(const char* path);
+bool        wadaDeskBackupImport(const char* path);
+void        wadaDeskFactoryReset();
 
 // ---- Toasts and notifications ----------------------------------------------------
 // The app's toasts ("Delivered", "New DM", errors), for the GTK side to show. Takes

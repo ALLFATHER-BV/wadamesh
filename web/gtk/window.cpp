@@ -306,6 +306,9 @@ struct MainWindow::Impl {
     if (refocus && o->get_mapped()) o->grab_focus();
   }
 
+  // Over everything while the app restarts (restarting): takes every click and scroll.
+  Gtk::EventBox busyLayer;
+
   Cairo::RefPtr<Cairo::ImageSurface> bg;   // the background, or none for the plain colour
   int bgForW = 0, bgForH = 0;
   sigc::connection bgLater, anim;
@@ -605,6 +608,12 @@ MainWindow::MainWindow() : m_(new Impl(*this)) {
     return true;
   });
   m.overlay.add_overlay(m.dropLayer);
+  m.busyLayer.set_visible_window(false);
+  m.busyLayer.set_no_show_all(true);
+  m.busyLayer.add_events(Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON_RELEASE_MASK | Gdk::SCROLL_MASK |
+                         Gdk::SMOOTH_SCROLL_MASK);
+  m.busyLayer.signal_event().connect([](GdkEvent*) { return true; });
+  m.overlay.add_overlay(m.busyLayer);
   addPassThrough(m.overlay, m.toastRev);
   m.overlay.signal_draw().connect(sigc::mem_fun(m, &Impl::drawBg), false);
   add(m.overlay);
@@ -709,6 +718,13 @@ void MainWindow::toast(const std::string& text, bool alert, unsigned ms) {
 }
 
 void MainWindow::poke() { m_->pokeNow = true; }
+
+void MainWindow::restarting() {
+  restarting_ = true;
+  m_->closeDrop(false);
+  m_->busyLayer.show();
+  if (auto gw = get_window()) gw->set_cursor(Gdk::Cursor::create(get_display(), "wait"));
+}
 
 void MainWindow::barsChanged() {
   m_->status.queue_draw();
@@ -819,6 +835,7 @@ void MainWindow::dropList(Gtk::Widget& at, const std::vector<std::string>& opts,
 }
 
 bool MainWindow::on_key_press_event(GdkEventKey* e) {
+  if (restarting_) return true;
   const guint mods = e->state & gtk_accelerator_get_default_mod_mask();
   // An open dropdown list has the keys: Esc closes it, Tab closes it and goes on from the
   // dropdown (LVGL closes it as the dropdown loses focus), the rest are its own.
