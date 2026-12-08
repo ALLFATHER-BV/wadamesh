@@ -55,9 +55,10 @@ Page* makeMap();
 Page* makeSettings();
 
 // Settings' pages, for a screen that opens one (Home's clock opens Clock & time).
+// Known regions and Send advert open from Radio & Mesh, and go back to it.
 enum SettingsPage {
   SET_LANDING = 0, SET_DEVICE, SET_REPLIES, SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD,
-  SET_LANGUAGE, SET_CLOCK, SET_PROFILE, SET_AUTOADD, SET_PAGES
+  SET_LANGUAGE, SET_CLOCK, SET_PROFILE, SET_AUTOADD, SET_RADIO, SET_REGIONS, SET_ADVERT, SET_PAGES
 };
 void openSettings(int page);   // shows the Settings tab at that page (settings.cpp)
 void shareMine();              // the Share my contact dialog (chats.cpp); Profile's Share QR too
@@ -100,6 +101,10 @@ public:
   int chrome() const;                     // the bars' colours: the visible screen's Page::chrome()
   int navPos() const;                     // where the tab bar sits: WADA_DESK_NAV_*
   void openThreadFromNotification(int idx);
+  // A dropdown's open list, in the window as lv_dropdown's is on the screen: under `at`
+  // and as wide, or over it when there is more room there. pick(i) runs once it closes.
+  void dropList(Gtk::Widget& at, const std::vector<std::string>& opts, int cur, bool onPanel, bool big,
+                const sigc::slot<void, int>& pick);
 
 private:
   struct Impl;

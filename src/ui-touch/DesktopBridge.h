@@ -418,6 +418,25 @@ enum : uint8_t {
   WADA_DESK_SET_TIMEZONE,         // a zone id; "Custom (UTC offset)" uses TIME_OFFSET
   WADA_DESK_SET_TIME_OFFSET,      // whole hours, -23..23, as (uint32_t)(int32_t)
   WADA_DESK_SET_NAV_POS,          // where the navigation bar sits: WADA_DESK_NAV_*
+  // Settings > Radio & Mesh (buildRadioSettings, buildExperimentalSettings), saved
+  // with the LVGL page's toasts.
+  WADA_DESK_SET_TELEMETRY,        // Answer telemetry requests
+  WADA_DESK_SET_IGNORE_TINY,      // Ignore 1-character messages
+  WADA_DESK_SET_HIDE_TAK,         // Hide MediaMesh and TAK texts
+  WADA_DESK_SET_LOC_SHARE,        // Share my location when asked: 0 never, 1 chosen, 2 anyone
+  WADA_DESK_SET_TELEM_LOC_EXACT,  // Exact position to those contacts
+  WADA_DESK_SET_PATH_HASH,        // Multi-byte routing: 0..2, one byte less than it says
+  WADA_DESK_SET_SCOPE_DIRECT,     // Scope direct msgs to region
+  WADA_DESK_SET_RX_QUEUE,         // Buffered receive
+  WADA_DESK_SET_RETRY_ECHO,       // Retry sends until heard
+  WADA_DESK_SET_SIG_PROBE,        // Signal probe: Auto-discover
+  WADA_DESK_SET_SIG_MOVING,       // Signal probe: Only when moving
+  WADA_DESK_SET_MULTI_ACKS,       // Experimental
+  WADA_DESK_SET_CLIENT_REPEAT,
+  WADA_DESK_SET_RX_BOOST,
+  WADA_DESK_SET_BOOT_ADVERT,      // Send advert: On boot
+  WADA_DESK_SET_FLOOD_ADVERT,     // Send advert: Flood every, its list's index (Off, 1, 2, 3, 7 days)
+  WADA_DESK_SET_LOCAL_ADVERT,     // Send advert: Local every, its list's index (Off, 60, 90 min, 2, 3, 4 h)
   WADA_DESK_SETTINGS
 };
 // Settings > Display > Navigation bar, as saved (TOUCH_NAV_*): along the bottom or the
@@ -481,6 +500,47 @@ void     wadaDeskSaveMaxHops(const WadaDeskAutoAdd& sw, const char* hops, bool q
 // ctPurgeToggleCb and ctPurgeDaysSaveCb; the days come back clamped (1..999) for the field.
 void     wadaDeskSetContactPurge(bool on);
 int      wadaDeskSaveContactPurgeDays(const char* text);
+// Settings > Radio & Mesh: the radio fields as the page fills them, the community preset
+// it shows (0 "Custom (manual)", else 1 + the preset), the airtime readout, whether the
+// board has GPS (the "Only when moving" row), and the signal probe's poll interval.
+constexpr int WADA_DESK_REGION_MAX = 32;   // a region name and its NUL (RegionEntry::name)
+struct WadaDeskRadio {
+  char freq[24], bw[24], sf[12], cr[12], tx[12], af[24];
+  char region[WADA_DESK_REGION_MAX];
+  int  preset;
+  char duty[32], toa[32];
+  bool has_gps;
+  int  sig_poll_mins;
+};
+void        wadaDeskRadio(WadaDeskRadio& out);
+int         wadaDeskRadioPresets();
+const char* wadaDeskRadioPresetName(int i);
+// saveRadioParams: the fields apply as one. `quiet` (a field left, not Enter) saves only
+// what changed and says nothing. True when TX power was over the board's maximum: `tx`
+// then holds the maximum for the field.
+struct WadaDeskRadioForm { const char *freq, *bw, *sf, *cr, *tx, *af, *region; };
+bool        wadaDeskRadioSave(const WadaDeskRadioForm& form, bool quiet, char* tx, size_t cap);
+// radioPresetChangedCb: 0 forgets the preset; any other fills `form` with its values,
+// remembers it and applies it with `region`, as the page does.
+void        wadaDeskRadioPickPreset(int pick, const char* region, WadaDeskRadio& form);
+// radioSigPollSaveCb; the minutes come back clamped (1..1440) for the field.
+int         wadaDeskSaveSigPollMins(const char* text);
+// Settings > Radio & Mesh > Known regions: the live regions (id: the slot) and what the
+// last scan found that isn't one of them (id: its index), with the LVGL page's toasts.
+struct WadaDeskRegion { int id; char name[WADA_DESK_REGION_MAX]; };
+int         wadaDeskRegions(WadaDeskRegion* out, int max);
+int         wadaDeskRegionFinds(WadaDeskRegion* out, int max);
+bool        wadaDeskRegionAdd(const char* name);   // true: added, so the field clears
+void        wadaDeskRegionRemove(int slot);
+void        wadaDeskRegionAddFound(int index);
+// Scan asks the repeaters in range for their regions, over a minute or two. The status
+// line reads as the page's does; true while a scan runs. Stop ends one and resets it.
+void        wadaDeskRegionScan();
+bool        wadaDeskRegionScanStatus(char* out, size_t cap);
+void        wadaDeskRegionScanStop();
+uint32_t    wadaDeskRegionsGen();   // changes whenever the lists may have
+// Settings > Radio & Mesh > Send advert: the buttons, with their toasts (not Home's).
+bool        wadaDeskAdvertApp(bool flood);
 
 // ---- Toasts and notifications ----------------------------------------------------
 // The app's toasts ("Delivered", "New DM", errors), for the GTK side to show. Takes

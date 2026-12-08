@@ -94,6 +94,7 @@ static std::string buildCss() {
   c += ".danger { color: " + danger + "; }\n";
   c += ".okc { color: " + ok + "; }\n";
   c += ".glow { color: " + glow + "; }\n";
+  c += ".acc { color: " + accent + "; }\n";
   c += ".f14 { font-size: " + px(S.f14()) + "; }\n";
   c += ".f16 { font-size: " + px(S.f16()) + "; }\n";
   c += ".title { font-size: " + px(S.f16()) + "; font-weight: 600; }\n";
@@ -176,6 +177,28 @@ static std::string buildCss() {
   c += "menuitem:hover { background-color: " + control + "; color: " + text + "; }\n";
   c += "menuitem:disabled { color: " + ter + "; }\n";
   c += "menu separator { background-color: " + border + "; margin: " + px(S.z(4)) + " 0; min-height: 1px; }\n";
+  // Dropdowns (lv_dropdown as themeStylesBuild has it): the field's ground in an edge,
+  // the list on the control fill with the picked option in the accent's surface. The
+  // Send advert page's (styleDropdown) sit on the panel, the picked option in the accent.
+  c += "button.dd { background-color: " + field + "; color: " + text + "; border: " + edge + " solid " + edge_col +
+       "; border-radius: " + px(S.sc(9)) + "; padding: 0 " + px(S.sc(10)) + "; -gtk-outline-radius: " +
+       px(S.sc(9)) + "; }\n";
+  c += "button.dd:hover { background-color: mix(" + field + ", " + text + ", 0.06); }\n";
+  c += "button.dd:active { background-color: " + ctlp + "; }\n";
+  c += "button.dd.onpanel { background-color: " + panel + "; border-color: " + border + "; }\n";
+  c += "button.dd.onpanel:hover { background-color: mix(" + panel + ", " + text + ", 0.06); }\n";
+  c += "button.dd:focus, button.dd.onpanel:focus, button.dd.open { border-color: " + accb + "; }\n";
+  c += ".ddlist { background-color: " + control + "; color: " + text + "; border: " + edge + " solid " + edge_col +
+       "; border-radius: " + px(S.sc(9)) + "; padding: " + px(S.z(4)) + " 0; }\n";
+  c += ".ddlist.onpanel { background-color: " + panel + "; }\n";
+  c += ".ddlist row { padding: " + px(S.z(6)) + " " + px(S.z(14)) + "; background-color: transparent; color: " +
+       text + "; outline-style: none; box-shadow: none; }\n";
+  c += ".ddlist row:hover { background-color: " + ctlp + "; }\n";
+  c += ".ddlist row:focus { outline-style: none; box-shadow: inset 0 0 0 2px " + accb + "; }\n";
+  c += ".ddlist row.picked, .ddlist row.picked:hover { background-color: " +
+       (T.high_contrast ? accent : hex(T.accent_surface)) + "; color: " + (T.high_contrast ? onacc : glow) + "; }\n";
+  c += ".ddlist.onpanel row.picked, .ddlist.onpanel row.picked:hover { background-color: " + accent +
+       "; color: " + onacc + "; }\n";
   c += "check, radio { background-image: none; background-color: " + field + "; border: 1px solid " + border +
        "; color: " + onacc + "; box-shadow: none; }\n";
   c += "check:checked, radio:checked { background-color: " + accent + "; border-color: " + accent + "; }\n";

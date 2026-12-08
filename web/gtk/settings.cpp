@@ -30,6 +30,7 @@ namespace wd {
 namespace {
 
 constexpr int kQuickReplies = 6, kQuickReplyMax = 101;   // TouchPrefsStore: 100 bytes each
+constexpr int kRegionScopeMax = 30;   // TOUCH_REGION_SCOPE_MAXLEN - 1: '#' and a 29-byte name
 
 std::string fmt(const char* f, ...) {
   char b[256];
@@ -85,10 +86,11 @@ Gtk::Label* lockNote(bool hc) {
 // A category's colour on the landing page and in its page's title.
 uint32_t catHue(int p, const ThemeState& ts) {
   if (ts.rainbow) {
-    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3};
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2};
     return wadaDeskRainbow(at[p], 21);
   }
   if (p == SET_REPLIES || p == SET_PROFILE || p == SET_AUTOADD) return T.hue[HUE_MSG];
+  if (p == SET_RADIO || p == SET_REGIONS || p == SET_ADVERT) return T.hue[HUE_RADIO];
   if (p == SET_DEVICE) return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
   return T.hue[HUE_DEVICE];
 }
@@ -246,6 +248,91 @@ Gtk::Button* actionRow(Gtk::Box& card, const char* glyph, const std::string& nam
   b->add(*h);
   card.pack_start(*b, false, false);
   return b;
+}
+
+// One of a list, shown as the one picked and a chevron (lv_dropdown): a click opens the
+// list under it, the picked one lit. `onPanel`: the Send advert page's look
+// (styleDropdown); `big`: in the 14 px font. set() shows another without calling fn.
+class DropDown : public Gtk::Button {
+public:
+  DropDown(std::vector<std::string> opts, int cur, std::function<void(int)> fn, bool onPanel, bool big)
+      : opts_(std::move(opts)), fn_(std::move(fn)), onPanel_(onPanel), big_(big) {
+    addClass(*this, onPanel ? "dd onpanel" : "dd");
+    auto* h = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(6)));
+    text_ = label("", big ? "f14" : nullptr);
+    text_->set_ellipsize(Pango::ELLIPSIZE_END);
+    h->pack_start(*text_, true, true);
+    h->pack_end(*iconLabel(WD_ICON_CHEVRON_DOWN), false, false);
+    add(*h);
+    set(cur);
+  }
+  ~DropDown() override { fire_.disconnect(); }
+  void set(int i) {
+    cur_ = i >= 0 && i < (int)opts_.size() ? i : 0;
+    text_->set_text(opts_.empty() ? std::string() : opts_[(size_t)cur_]);
+  }
+
+protected:
+  void on_clicked() override {
+    // Bound to this button: gone with it, should the page be built again first.
+    if (MainWindow* w = win()) w->dropList(*this, opts_, cur_, onPanel_, big_, sigc::mem_fun(*this, &DropDown::pick));
+  }
+
+private:
+  std::vector<std::string> opts_;
+  std::function<void(int)> fn_;
+  bool onPanel_, big_;
+  int cur_ = 0;
+  Gtk::Label* text_ = nullptr;
+  sigc::connection fire_;
+
+  // Once the list has gone; never, should this dropdown go first (a slot of its own).
+  void pick(int i) {
+    if (i == cur_) return;
+    set(i);
+    fire_.disconnect();
+    fire_ = Glib::signal_idle().connect(sigc::mem_fun(*this, &DropDown::fire));
+  }
+  bool fire() {
+    if (fn_) fn_(cur_);
+    return false;
+  }
+};
+
+// A name and what it is, side by side (setInfoRow).
+Gtk::Label* infoRow(Gtk::Box& card, const char* title, const std::string& value) {
+  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
+  row->set_homogeneous(true);
+  auto* t = label(tr(title), "f14");
+  t->set_ellipsize(Pango::ELLIPSIZE_END);
+  row->pack_start(*t, true, true);
+  auto* v = label(value, "f14 sub");
+  v->set_xalign(1);
+  v->set_ellipsize(Pango::ELLIPSIZE_END);
+  row->pack_start(*v, true, true);
+  card.pack_start(*row, false, false);
+  return v;
+}
+
+// A list's options as LVGL has them, one to a line.
+std::vector<std::string> lines(const std::string& s) {
+  std::vector<std::string> out;
+  for (size_t a = 0;;) {
+    const size_t b = s.find('\n', a);
+    out.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a));
+    if (b == std::string::npos) return out;
+    a = b + 1;
+  }
+}
+
+// A text that starts with an LVGL symbol (U+F000..U+F8FF, "\xEF\x82\x93  Flood"): what
+// follows it, for a button that draws its own icon.
+std::string unsymbol(const std::string& s) {
+  size_t i = 0;
+  if (s.size() >= 3 && (unsigned char)s[0] == 0xEF && (unsigned char)s[1] >= 0x80 && (unsigned char)s[1] <= 0xA3)
+    i = 3;
+  while (i < s.size() && s[i] == ' ') ++i;
+  return s.substr(i);
 }
 
 // "Custom" / "Choose the colour": a tile with a dot of the colour in it.
@@ -499,10 +586,13 @@ void bgSwatch(const Cr& cr, Gtk::Widget& wd, int w, int h, int kind, const WadaD
 // ---- The landing page ---------------------------------------------------------------
 const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies", "Display",       "Theme",
                                         "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile",
-                                        "Contact Management"};
+                                        "Contact Management",   "Radio & Mesh",  "Known regions", "Send advert"};
 const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
                                         UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
-                                        UI_ICON_TIMER,    UI_ICON_USER,     UI_ICON_USER_PLUS};
+                                        UI_ICON_TIMER,    UI_ICON_USER,     UI_ICON_USER_PLUS, UI_ICON_RADIO_TOWER,
+                                        UI_ICON_HASH,     UI_ICON_RADIO_TOWER};
+// Where a page's Back goes: Known regions and Send advert open from Radio & Mesh.
+int parentOf(int p) { return p == SET_REGIONS || p == SET_ADVERT ? SET_RADIO : SET_LANDING; }
 
 // A category: its tile, its name, what it is set to, a chevron (settingsLandingRow).
 class CatRow : public Painted {
@@ -576,10 +666,11 @@ void restoreScroll(Gtk::ScrolledWindow& sw, double want) {
 
 class SettingsTab : public Page {
 public:
+  ~SettingsTab() override { regionsPoll_.disconnect(); }
   void build() override;
   bool back() override {
     if (cur_ == SET_LANDING) return false;
-    open(SET_LANDING);
+    open(parentOf(cur_));
     return true;
   }
   void update(const WadaDeskGens& g, bool force) override {
@@ -599,8 +690,16 @@ public:
 private:
   int cur_ = SET_LANDING, built_ = -1, from_ = -1;
   double landingAt_ = 0;   // the landing page's scroll, for coming back to it
+  double radioAt_ = 0;     // Radio & Mesh's, for coming back from Known regions or Send advert
   Gtk::ScrolledWindow* sw_ = nullptr;
   std::string linkSeen_;
+  // Known regions while it is shown: the list, the scan's button and its line, and the
+  // timer that keeps them up with the scan.
+  Gtk::Box* regionList_ = nullptr;
+  Gtk::Button* scanBtn_ = nullptr;
+  Gtk::Label* scanStatus_ = nullptr;
+  uint32_t regionsGen_ = 0;
+  sigc::connection regionsPoll_;
 
   static std::string linkKey() { return std::string(g_link.up ? "1" : "0") + g_link.node + "|" + g_link.via; }
   void landing(Gtk::Box& col, const ThemeState& ts);
@@ -614,6 +713,11 @@ private:
   void clock(Gtk::Box& col);
   void profile(Gtk::Box& col);
   void autoAdd(Gtk::Box& col);
+  void radio(Gtk::Box& col);
+  void regions(Gtk::Box& col);
+  void fillRegions();
+  void pollRegions();
+  void advert(Gtk::Box& col);
 };
 
 void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
@@ -624,10 +728,13 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   wadaDeskLanguageFile(langFile, sizeof langFile);
   WadaDeskProfile prof;
   wadaDeskProfile(prof);
+  WadaDeskRadio radio;
+  wadaDeskRadio(radio);
   auto value = [&](int p) -> std::string {
     switch (p) {
       case SET_DEVICE: return utf8(dev);
       case SET_PROFILE: return utf8(prof.name);
+      case SET_RADIO: return std::string(radio.freq) + " MHz";
       case SET_THEME: return themeValue(ts);
       case SET_DISPLAY: {
         static const char* const kSizes[3] = {"Normal", "Large", "Huge"};
@@ -644,7 +751,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   struct Group { const char* title; std::vector<int> pages; };
   const Group groups[] = {
       {nullptr, {SET_DEVICE}},
-      {"Mesh", {SET_PROFILE, SET_AUTOADD, SET_REPLIES}},
+      {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
   };
   // Two columns when there is room, as the large-screen layout has them; one when not.
@@ -712,15 +819,16 @@ void SettingsTab::device(Gtk::Box& col) {
   c->pack_start(*open, false, false);
 }
 
-// A text field under its name, as a form (setField).
-Gtk::Entry* fieldUnder(Gtk::Box& box, const char* title, int max) {
+// A text field under its name, as a form (setField). `hint`: what the empty field says,
+// when not its name.
+Gtk::Entry* fieldUnder(Gtk::Box& box, const char* title, int max, const char* hint = nullptr) {
   auto* col = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(4)));
   auto* t = label(tr(title), "sub");
   t->set_ellipsize(Pango::ELLIPSIZE_END);
   col->pack_start(*t, false, false);
   auto* e = Gtk::manage(new Gtk::Entry());
   e->set_max_length(max);
-  e->set_placeholder_text(tr(title));
+  e->set_placeholder_text(tr(hint ? hint : title));
   e->set_name(std::string("k:") + title);
   col->pack_start(*e, false, false);
   box.pack_start(*col, true, true);
@@ -928,6 +1036,419 @@ void SettingsTab::autoAdd(Gtk::Box& col) {
   auto* n = cardBox(col, "Notifications");
   switchRow(*n, "Notify on new contact", "A short note on screen when a node is added.", touchPrefsGetNewContactToast(),
             true, [](bool v) { touchPrefsSetNewContactToast(v); }, nullptr);
+}
+
+// ---- Radio & Mesh, Known regions, Send advert ----------------------------------------
+// The radio and how this node takes part in the mesh (buildRadioSettings, then
+// buildExperimentalSettings). Switches and picks save at once. The radio's fields and
+// the region scope apply as one form, on Enter or when one is left (quietly then, and
+// only what changed).
+void SettingsTab::radio(Gtk::Box& col) {
+  WadaDeskRadio r;
+  wadaDeskRadio(r);
+  struct Form {
+    Gtk::Entry *freq = nullptr, *bw = nullptr, *sf = nullptr, *cr = nullptr, *tx = nullptr, *af = nullptr,
+               *region = nullptr;
+    Gtk::Label *duty = nullptr, *toa = nullptr;
+  };
+  auto f = std::make_shared<Form>();
+  // The readout under the fields, from what is saved now (radioAirtimeRefresh). The
+  // preset list is left as it is, as the LVGL page leaves it.
+  auto airtime = [f] {
+    WadaDeskRadio now;
+    wadaDeskRadio(now);
+    f->duty->set_text(now.duty);
+    f->toa->set_text(now.toa);
+  };
+  auto save = [f, airtime](bool quiet) {
+    if (!f->region) return;
+    const std::string freq = f->freq->get_text(), bw = f->bw->get_text(), sf = f->sf->get_text(),
+                      cr = f->cr->get_text(), tx = f->tx->get_text(), af = f->af->get_text(),
+                      region = f->region->get_text();
+    const WadaDeskRadioForm form = {freq.c_str(), bw.c_str(), sf.c_str(),    cr.c_str(),
+                                    tx.c_str(),   af.c_str(), region.c_str()};
+    char max[12];
+    if (wadaDeskRadioSave(form, quiet, max, sizeof max)) f->tx->set_text(max);
+    airtime();
+    if (MainWindow* w = win()) w->poke();
+  };
+  auto wire = [save](Gtk::Entry* e) {
+    e->signal_activate().connect([save] { save(false); });
+    e->signal_focus_out_event().connect([save](GdkEventFocus*) {
+      save(true);
+      return false;
+    });
+  };
+
+  // The radio itself: a community preset, or the numbers by hand.
+  auto* c = cardBox(col, "Radio");
+  c->pack_start(*rowText("Community preset", "Picking one applies it straight away."), false, false);
+  std::vector<std::string> presets{"Custom (manual)"};   // the LVGL page doesn't translate these
+  for (int i = 0; i < wadaDeskRadioPresets(); ++i) presets.push_back(utf8(wadaDeskRadioPresetName(i)));
+  auto* dd = Gtk::manage(new DropDown(
+      std::move(presets), r.preset,
+      [f, airtime](int pick) {
+        WadaDeskRadio form{};
+        const std::string region = f->region->get_text();
+        wadaDeskRadioPickPreset(pick, region.c_str(), form);
+        if (pick <= 0) return;   // "Custom (manual)" only forgets the preset
+        f->freq->set_text(form.freq);
+        f->bw->set_text(form.bw);
+        f->sf->set_text(form.sf);
+        f->cr->set_text(form.cr);
+        f->tx->set_text(form.tx);
+        f->af->set_text(form.af);
+        airtime();
+        if (MainWindow* w = win()) w->poke();
+      },
+      false, true));
+  dd->set_size_request(-1, S.sc(34));
+  dd->set_name("k:Community preset");
+  c->pack_start(*dd, false, false);
+  auto fieldRow = [&] {
+    auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
+    row->set_homogeneous(true);
+    c->pack_start(*row, false, false);
+    return row;
+  };
+  Gtk::Box* r1 = fieldRow();
+  f->freq = fieldUnder(*r1, "Frequency (MHz)", 15, "MHz");
+  f->bw = fieldUnder(*r1, "Bandwidth (kHz)", 10, "kHz");
+  Gtk::Box* r2 = fieldRow();
+  f->sf = fieldUnder(*r2, "SF", 2, "SF");
+  f->cr = fieldUnder(*r2, "CR", 2, "CR");
+  f->tx = fieldUnder(*r2, "TX dBm", 4, "TX");
+  f->af = fieldUnder(*r2, "AF", 6, "AF");
+  f->freq->set_text(r.freq);
+  f->bw->set_text(r.bw);
+  f->sf->set_text(r.sf);
+  f->cr->set_text(r.cr);
+  f->tx->set_text(r.tx);
+  f->af->set_text(r.af);
+  for (Gtk::Entry* e : {f->freq, f->bw, f->sf, f->cr, f->tx, f->af}) {
+    e->set_width_chars(2);   // the row shares out its width: no field asks for more
+    wire(e);
+  }
+  c->pack_start(*label(tr("SF is the spreading factor, CR the coding rate, AF the airtime factor. A field applies when "
+                          "you leave it."),
+                       "sub", true),
+                false, false);
+  f->duty = infoRow(*c, "Max duty cycle", r.duty);
+  f->toa = infoRow(*c, "Time on air", r.toa);
+
+  // What this node answers and what it drops.
+  auto* m = cardBox(col, "Mesh");
+  Gtk::Switch* telem = switchRow(
+      *m, "Answer telemetry requests",
+      "Battery and sensor readings, for nodes that ask. Your location has its own setting below.",
+      on(WADA_DESK_SET_TELEMETRY), true,
+      [](bool v) {
+        if (v != on(WADA_DESK_SET_TELEMETRY)) put(WADA_DESK_SET_TELEMETRY, v);
+      },
+      nullptr);
+  switchRow(*m, "Ignore 1-character messages",
+            "Most mesh spam is a single character, because it is the cheapest message to send. Dropped silently: no "
+            "chat entry, no notification, no sound.",
+            on(WADA_DESK_SET_IGNORE_TINY), true, setter(WADA_DESK_SET_IGNORE_TINY), nullptr);
+  switchRow(*m, "Hide MediaMesh and TAK texts",
+            "Apps like MeshCore Open TAK send photos, voice and team tracking as text. Messages between apps are "
+            "dropped, and the rest become a short label such as Photo. A connected phone app still gets everything.",
+            on(WADA_DESK_SET_HIDE_TAK), true, setter(WADA_DESK_SET_HIDE_TAK), nullptr);
+
+  // Position on request: encrypted to the contact that asked, never broadcast. Sharing
+  // turns Answer telemetry requests on too, so its switch follows.
+  auto* l = cardBox(col, "Location sharing");
+  pickRow(*l, "Share my location when asked",
+          "Sent only when that contact asks, encrypted to them. Nothing is broadcast. Needs \"Answer telemetry "
+          "requests\" on. Pick contacts in a contact's menu.",
+          {{tr("Never")}, {tr("Chosen contacts only")}, {tr("Anyone who asks")}}, (int)get(WADA_DESK_SET_LOC_SHARE),
+          true, [telem](int v) {
+            put(WADA_DESK_SET_LOC_SHARE, (uint32_t)v);
+            const bool t = on(WADA_DESK_SET_TELEMETRY);
+            if (telem->get_active() != t) telem->set_active(t);
+          });
+  switchRow(*l, "Exact position to those contacts",
+            "Off sends them the shifted position your adverts use (GPS > Location privacy).",
+            on(WADA_DESK_SET_TELEM_LOC_EXACT), true, setter(WADA_DESK_SET_TELEM_LOC_EXACT), nullptr);
+
+  // Paths and regions: how this node's floods are stamped and scoped.
+  auto* rt = cardBox(col, "Routing");
+  pickRow(*rt, "Multi-byte routing (path hash)",
+          "More bytes tell repeaters apart in a big mesh. Repeaters older than MeshCore 1.14 drop 2 and 3 byte "
+          "packets.",
+          {{tr("1 byte")}, {tr("2 bytes")}, {tr("3 bytes")}}, (int)get(WADA_DESK_SET_PATH_HASH), true,
+          [](int v) { put(WADA_DESK_SET_PATH_HASH, (uint32_t)v); });
+  auto* scope = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(4)));
+  f->region = fieldUnder(*scope, "Region scope (#tag, blank = none)", kRegionScopeMax, "#region");
+  f->region->set_text(utf8(r.region));
+  wire(f->region);
+  scope->pack_start(*label(tr("Channel-specific regions can be set in each channel's settings."), "sub", true), false,
+                    false);
+  rt->pack_start(*scope, false, false);
+  actionRow(*rt, UI_ICON_HASH, tr("Known regions"), "")->signal_clicked().connect([this] {
+    later([this] { open(SET_REGIONS); });
+  });
+  switchRow(*rt, "Scope direct msgs to region",
+            "Turn on only if your repeater re-floods just one region. Otherwise it can block logins and direct "
+            "messages across regions.",
+            on(WADA_DESK_SET_SCOPE_DIRECT), true, setter(WADA_DESK_SET_SCOPE_DIRECT), nullptr);
+
+  // The receiver and the sending side.
+  auto* sg = cardBox(col, "Signal");
+  switchRow(*sg, "Buffered receive (experimental)",
+            "Reads packets on a background task so a busy screen can't drop them.", on(WADA_DESK_SET_RX_QUEUE), true,
+            setter(WADA_DESK_SET_RX_QUEUE), nullptr);
+  switchRow(*sg, "Retry sends until heard",
+            "Resends a message until a repeater echoes it or the recipient ACKs. Turn off to send once only.",
+            on(WADA_DESK_SET_RETRY_ECHO), true, setter(WADA_DESK_SET_RETRY_ECHO), nullptr);
+
+  // The signal probe: the same setting as Home's Signal popup.
+  auto* sp = cardBox(col, "Signal probe");
+  switchRow(*sp, "Auto-discover",
+            "While the screen is on, asks nearby repeaters for a signal reading when none has been heard for a "
+            "while. Neighbours only; nothing is repeated.",
+            on(WADA_DESK_SET_SIG_PROBE), true, setter(WADA_DESK_SET_SIG_PROBE), nullptr);
+  if (r.has_gps)
+    switchRow(*sp, "Only when moving (GPS)",
+              "With a GPS fix, asks again only after you move about 250 m, or once an hour.",
+              on(WADA_DESK_SET_SIG_MOVING), true, setter(WADA_DESK_SET_SIG_MOVING), nullptr);
+  Gtk::Entry* poll = numFieldRow(*sp, "Poll every", "Minutes, 1 to 1440.", 4);
+  poll->set_text(std::to_string(r.sig_poll_mins));
+  auto savePoll = [poll] {
+    poll->set_text(std::to_string(wadaDeskSaveSigPollMins(poll->get_text().c_str())));
+    if (MainWindow* w = win()) w->poke();
+  };
+  poll->signal_activate().connect(savePoll);
+  poll->signal_focus_out_event().connect([savePoll](GdkEventFocus*) {
+    savePoll();
+    return false;
+  });
+
+  // Adverts live in the Advertise app: surfaced here so Radio & Mesh leads to them.
+  auto* aa = cardBox(col, "Auto advert");
+  actionRow(*aa, UI_ICON_RADIO_TOWER, tr("Open Advertise app"), "")->signal_clicked().connect([this] {
+    later([this] { open(SET_ADVERT); });
+  });
+  aa->pack_start(*label(tr("Send an advert now, or set how often you re-advertise."), "sub", true), false, false);
+
+  auto* ex = cardBox(col, "Experimental");
+  switchRow(*ex, "Multi ACKs", "Sends an extra copy of each ACK, so the sender is likelier to hear one.",
+            on(WADA_DESK_SET_MULTI_ACKS), true, setter(WADA_DESK_SET_MULTI_ACKS), nullptr);
+  switchRow(*ex, "Client repeat", "Forwards other nodes' packets, like a repeater. Costs airtime and battery.",
+            on(WADA_DESK_SET_CLIENT_REPEAT), true, setter(WADA_DESK_SET_CLIENT_REPEAT), nullptr);
+  switchRow(*ex, "RX boosted gain", "A little more receive sensitivity for a little more current.",
+            on(WADA_DESK_SET_RX_BOOST), true, setter(WADA_DESK_SET_RX_BOOST), nullptr);
+}
+
+// Known regions (openRegionsModal): add one by name, or scan the repeaters in range for
+// theirs. The lists and the scan's line keep up while it runs.
+void SettingsTab::regions(Gtk::Box& col) {
+  auto* top = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(6)));
+  top->set_margin_top(S.sc(4));
+  auto* name = Gtk::manage(new Gtk::Entry());
+  name->set_max_length(kRegionScopeMax);
+  name->set_placeholder_text(tr("#region"));
+  name->set_name("k:#region");
+  name->set_size_request(-1, S.sc(32));
+  top->pack_start(*name, true, true);
+  auto* add = Gtk::manage(new Gtk::Button(tr("Add")));
+  add->set_size_request(S.sc(64), S.sc(32));
+  add->set_name("k:region:add");
+  top->pack_start(*add, false, false);
+  auto doAdd = [this, name] {
+    const std::string t = name->get_text();
+    if (wadaDeskRegionAdd(t.c_str())) name->set_text("");
+    if (MainWindow* w = win()) w->poke();
+    later([this] { pollRegions(); });
+  };
+  name->signal_activate().connect(doAdd);
+  add->signal_clicked().connect(doAdd);
+  col.pack_start(*top, false, false);
+
+  auto* scan = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(6)));
+  scan->set_margin_top(S.sc(6));
+  scan->set_margin_bottom(S.sc(6));
+  scanBtn_ = Gtk::manage(new Gtk::Button(tr("Scan")));
+  scanBtn_->set_size_request(S.sc(72), S.sc(30));
+  scanBtn_->set_name("k:region:scan");
+  scanBtn_->signal_clicked().connect([this] {
+    wadaDeskRegionScan();
+    if (MainWindow* w = win()) w->poke();
+    later([this] { pollRegions(); });
+  });
+  scan->pack_start(*scanBtn_, false, false);
+  scanStatus_ = label("", "sub");
+  scanStatus_->set_ellipsize(Pango::ELLIPSIZE_END);
+  scan->pack_start(*scanStatus_, true, true);
+  col.pack_start(*scan, false, false);
+
+  regionList_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(5)));
+  col.pack_start(*regionList_, false, false);
+  fillRegions();
+  pollRegions();
+  regionsPoll_ = Glib::signal_timeout().connect(
+      [this] {
+        pollRegions();
+        return true;
+      },
+      250);
+}
+
+// The two lists as regionsRenderList draws them. A row's button only asks for this
+// again (later): it is never rebuilt from inside its own click.
+void SettingsTab::fillRegions() {
+  if (!regionList_) return;
+  regionsGen_ = wadaDeskRegionsGen();
+  std::string focus;
+  if (auto* top = dynamic_cast<Gtk::Window*>(get_toplevel()))
+    if (Gtk::Widget* fw = top->get_focus())
+      if (fw->is_ancestor(*regionList_)) focus = fw->get_name();
+  for (Gtk::Widget* ch : regionList_->get_children()) {
+    regionList_->remove(*ch);
+    delete ch;
+  }
+  WadaDeskRegion known[32], found[32];
+  const int nk = wadaDeskRegions(known, 32);
+  const int nf = wadaDeskRegionFinds(found, 32);
+  auto row = [this](const WadaDeskRegion& rg, const char* action, std::function<void()> fn) {
+    auto* item = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(6)));
+    item->set_size_request(-1, S.sc(36));
+    item->signal_draw().connect(
+        [item](const Cr& cr) {
+          const int w = item->get_allocated_width(), h = item->get_allocated_height();
+          if (T.glass && !T.high_contrast) {
+            card(cr, 0, 0, w, h, S.z(6));
+          } else {
+            rrect(cr, 0, 0, w, h, S.z(6));
+            color(cr, T.panel);
+            cr->fill();
+          }
+          return false;
+        },
+        false);
+    auto* n = label(utf8(rg.name), "f14");
+    n->set_ellipsize(Pango::ELLIPSIZE_END);
+    n->set_valign(Gtk::ALIGN_CENTER);
+    n->set_margin_start(S.sc(6));
+    item->pack_start(*n, true, true);
+    auto* b = Gtk::manage(new Gtk::Button(tr(action)));
+    b->set_size_request(S.sc(72), S.sc(28));
+    b->set_valign(Gtk::ALIGN_CENTER);
+    b->set_margin_end(S.sc(5));
+    b->set_name(std::string("k:region:") + action + ":" + rg.name);
+    b->signal_clicked().connect([this, fn] {
+      fn();
+      if (MainWindow* w = win()) w->poke();
+      later([this] { pollRegions(); });
+    });
+    item->pack_end(*b, false, false);
+    regionList_->pack_start(*item, false, false);
+  };
+  if (nk > 0) regionList_->pack_start(*label(tr("Known regions"), "sub"), false, false);
+  for (int i = 0; i < nk; ++i) {
+    const int slot = known[i].id;
+    row(known[i], "Remove", [slot] { wadaDeskRegionRemove(slot); });
+  }
+  if (nf > 0) regionList_->pack_start(*label(tr("Discovered"), "sub"), false, false);
+  for (int i = 0; i < nf; ++i) {
+    const int index = found[i].id;
+    row(found[i], "Add", [index] { wadaDeskRegionAddFound(index); });
+  }
+  if (nk == 0 && nf == 0)
+    regionList_->pack_start(
+        *label(tr("No regions yet.\n\nAdd a #region to have messages\nscoped to it named in message details."), "sub",
+               true),
+        false, false);
+  regionList_->show_all();
+  if (!focus.empty())
+    if (Gtk::Widget* w = findNamed(*regionList_, focus)) w->grab_focus();
+}
+
+void SettingsTab::pollRegions() {
+  if (!regionList_) return;
+  if (wadaDeskRegionsGen() != regionsGen_) fillRegions();
+  char st[96];
+  const bool scanning = wadaDeskRegionScanStatus(st, sizeof st);
+  const std::string s = utf8(st);
+  if (scanStatus_->get_text().raw() != s) scanStatus_->set_text(s);
+  if (scanBtn_->get_sensitive() == scanning) scanBtn_->set_sensitive(!scanning);
+}
+
+// The Advertise app (openAdvertPage): an advert now, flood or zero-hop, which goes back
+// to Radio & Mesh as the LVGL page closes; then how often to re-advertise.
+void SettingsTab::advert(Gtk::Box& col) {
+  auto* hint = label(tr("Flood: relayed across the mesh (multi-hop).\nZero-hop: neighbours only (no relaying)."), "sub",
+                     true);
+  hint->set_margin_start(2);
+  hint->set_margin_bottom(10);
+  col.pack_start(*hint, false, false);
+
+  auto* btns = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, 6));
+  btns->set_homogeneous(true);
+  btns->set_margin_start(2);
+  btns->set_margin_bottom(S.sc(14));
+  auto button = [&](const char* glyph, const char* text, bool flood) {
+    auto* b = Gtk::manage(new Gtk::Button());
+    b->set_size_request(-1, S.sc(40));
+    b->set_name(flood ? "k:advert:flood" : "k:advert:zero");
+    auto* h = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(6)));
+    h->set_halign(Gtk::ALIGN_CENTER);
+    h->pack_start(*iconLabel(glyph), false, false);
+    h->pack_start(*label(unsymbol(tr(text)), "f14"), false, false);
+    b->add(*h);
+    b->signal_clicked().connect([this, flood] {
+      wadaDeskAdvertApp(flood);
+      if (MainWindow* w = win()) w->poke();
+      later([this] { open(SET_RADIO); });
+    });
+    btns->pack_start(*b, true, true);
+  };
+  button("\xEE\x86\x9E", "\xEF\x82\x93  Flood", true);   // Lucide's upload, for LV_SYMBOL_UPLOAD
+  button(UI_ICON_WIFI, "\xEF\x87\xAB  Zero-hop", false);   // LV_SYMBOL_WIFI
+  col.pack_start(*btns, false, false);
+
+  auto* sec = label(tr("AUTOMATIC ADVERTS"), "acc");
+  sec->set_margin_start(2);
+  sec->set_margin_bottom(S.sc(22) - lineH(*sec, f12()));
+  col.pack_start(*sec, false, false);
+  // A name at the left, its control at the right, `h` apart as the LVGL page spaces them.
+  auto line = [&](const char* name, Gtk::Widget& ctl, int h, int drop) {
+    auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(10)));
+    row->set_size_request(-1, h);
+    auto* n = label(tr(name));
+    n->set_valign(Gtk::ALIGN_START);
+    n->set_margin_start(2);
+    n->set_margin_top(drop);
+    row->pack_start(*n, true, true);
+    ctl.set_valign(Gtk::ALIGN_START);
+    ctl.set_margin_end(4);
+    row->pack_end(ctl, false, false);
+    col.pack_start(*row, false, false);
+  };
+  auto* boot = Gtk::manage(new Gtk::Switch());
+  boot->set_active(on(WADA_DESK_SET_BOOT_ADVERT));
+  boot->set_name("k:On boot");
+  boot->property_active().signal_changed().connect([boot] { put(WADA_DESK_SET_BOOT_ADVERT, boot->get_active()); });
+  line("On boot", *boot, S.sc(40), S.sc(6));
+  auto list = [](const char* opts, uint8_t which, const char* key) {
+    auto* dd = Gtk::manage(new DropDown(lines(tr(opts)), (int)get(which),
+                                        [which](int i) { put(which, (uint32_t)i); }, true, false));
+    dd->set_size_request(S.sc(120), S.sc(32));
+    dd->set_name(key);
+    return dd;
+  };
+  line("Flood every", *list("Off\n1 day\n2 days\n3 days\n7 days", WADA_DESK_SET_FLOOD_ADVERT, "k:Flood every"),
+       S.sc(44), S.sc(8));
+  line("Local every", *list("Off\n60 min\n90 min\n2 hours\n3 hours\n4 hours", WADA_DESK_SET_LOCAL_ADVERT, "k:Local every"),
+       S.sc(46), S.sc(8));
+
+  auto* note = label(tr("Mesh health: a flood advert is rebroadcast by every repeater in range, so frequent floods add "
+                        "airtime for the whole network. Keep them infrequent (a day or more). Your neighbours still "
+                        "see you from zero-hop adverts and your message replies, so flood mainly when distant nodes "
+                        "need to rediscover you. Leave both Off to advertise only when you tap the buttons above."),
+                     "sub", true);
+  note->set_margin_start(2);
+  col.pack_start(*note, false, false);
 }
 
 void SettingsTab::replies(Gtk::Box& col) {
@@ -1367,14 +1888,23 @@ void SettingsTab::build() {
     const double at = sw_->get_vadjustment()->get_value();
     if (built_ == cur_) keep = at;
     else if (built_ == SET_LANDING) landingAt_ = at;
+    else if (built_ == SET_RADIO) radioAt_ = at;
   }
   if (cur_ == SET_LANDING && built_ != SET_LANDING) keep = landingAt_;
+  if (cur_ == SET_RADIO && (built_ == SET_REGIONS || built_ == SET_ADVERT)) keep = radioAt_;
   // A rebuild under the keyboard (a theme change redraws everything) keeps its place.
   std::string focus;
   if (auto* top = dynamic_cast<Gtk::Window*>(get_toplevel())) {
     Gtk::Widget* f = top->get_focus();
     if (f && built_ == cur_ && focusVisible(*this) && f->is_ancestor(*this)) focus = f->get_name();
   }
+  // Known regions' scan runs while the page is open, as the LVGL page's does: opening
+  // it and leaving it both stop one. Rebuilding it in place lets it run on.
+  regionsPoll_.disconnect();
+  regionList_ = nullptr;
+  scanBtn_ = nullptr;
+  scanStatus_ = nullptr;
+  if (built_ != cur_ && (built_ == SET_REGIONS || cur_ == SET_REGIONS)) wadaDeskRegionScanStop();
   clear();
   sw_ = nullptr;
   if (cur_ == SET_LANDING) {
@@ -1389,7 +1919,7 @@ void SettingsTab::build() {
     auto* back = iconButton(UI_ICON_CHEVRON_LEFT, tr("Back") + "  (Esc)", "flat");
     back->set_valign(Gtk::ALIGN_CENTER);
     back->set_size_request(S.z(34), S.z(34));
-    back->signal_clicked().connect([this] { later([this] { open(SET_LANDING); }); });
+    back->signal_clicked().connect([this] { later([this] { open(parentOf(cur_)); }); });
     hdr->pack_start(*back, false, false);
     auto* t = label(tr(kTitles[cur_]), "title");
     t->set_valign(Gtk::ALIGN_CENTER);
@@ -1416,6 +1946,9 @@ void SettingsTab::build() {
     case SET_CLOCK: clock(*body); break;
     case SET_PROFILE: profile(*body); break;
     case SET_AUTOADD: autoAdd(*body); break;
+    case SET_RADIO: radio(*body); break;
+    case SET_REGIONS: regions(*body); break;
+    case SET_ADVERT: advert(*body); break;
     default: landing(*body, ts); break;
   }
   sw_->add(*body);

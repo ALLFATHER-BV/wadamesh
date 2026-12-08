@@ -308,6 +308,7 @@ public:
     clock_->tap([] { openSettings(SET_CLOCK); }, tr("Clock & time"));
     contacts_->tap([] { if (win()) win()->showTab(TAB_CONTACTS); }, tr("Contacts"));
     unread_->tap([] { openUnread(); }, tr("Chats"));
+    radio_->tap([] { openSettings(SET_RADIO); }, tr("Radio & Mesh"));   // hwRadioTap
     pos_->tap(
         [this] {
           showPosUntil_ = shownPos() ? 0 : g_get_monotonic_time() + 15 * G_USEC_PER_SEC;

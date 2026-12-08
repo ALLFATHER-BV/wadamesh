@@ -285,6 +285,27 @@ struct MainWindow::Impl {
   std::string toastCur;
   sigc::connection toastTimer;
 
+  // A dropdown's open list (dropList): a layer over the screens, as LVGL raises the list
+  // to lv_layer_top (clampDropdownListCb). A click beside the list closes it.
+  Gtk::EventBox dropLayer;
+  Gtk::Fixed dropFixed;
+  Gtk::Widget* dropFrame = nullptr;   // the list shown last, replaced by the next one
+  Gtk::Widget* dropOwner = nullptr;   // the dropdown it is for
+  sigc::connection dropGone;
+  int dropForW = 0, dropForH = 0;     // the window size it was placed for
+
+  bool dropOpen() const { return dropLayer.get_visible(); }
+  void closeDrop(bool refocus) {
+    if (!dropLayer.get_visible()) return;
+    dropGone.disconnect();
+    dropLayer.hide();
+    Gtk::Widget* o = dropOwner;
+    dropOwner = nullptr;
+    if (!o) return;
+    o->get_style_context()->remove_class("open");
+    if (refocus && o->get_mapped()) o->grab_focus();
+  }
+
   Cairo::RefPtr<Cairo::ImageSurface> bg;   // the background, or none for the plain colour
   int bgForW = 0, bgForH = 0;
   sigc::connection bgLater, anim;
@@ -381,6 +402,7 @@ struct MainWindow::Impl {
 
   void sized() {
     const int ww = overlay.get_allocated_width(), hh = overlay.get_allocated_height();
+    if (dropOpen() && (ww != dropForW || hh != dropForH)) closeDrop(false);   // placed for the old size
     if (ww == bgForW && hh == bgForH) return;
     if (!bg) {   // nothing to stretch meanwhile
       makeBg();
@@ -561,6 +583,28 @@ MainWindow::MainWindow() : m_(new Impl(*this)) {
   m.toastRev.set_valign(Gtk::ALIGN_END);
 
   m.overlay.add(m.root);
+  m.dropLayer.set_visible_window(false);
+  m.dropLayer.set_no_show_all(true);
+  m.dropLayer.add(m.dropFixed);
+  m.dropFixed.show();
+  m.dropLayer.signal_button_press_event().connect([&m](GdkEventButton* e) {
+    // From inside the list: its own. On the layer: in the list's edge, nothing; beside it,
+    // the list closes. (Bubbled from the list's windows, e->x/y are theirs, not the layer's.)
+    GtkWidget* hit = gtk_get_event_widget(reinterpret_cast<GdkEvent*>(e));
+    if (m.dropFrame) {
+      GtkWidget* f = GTK_WIDGET(m.dropFrame->gobj());
+      if (hit && hit != GTK_WIDGET(m.dropLayer.gobj()) && (hit == f || gtk_widget_is_ancestor(hit, f)))
+        return false;
+      int fx = 0, fy = 0;
+      m.dropFrame->translate_coordinates(m.dropLayer, 0, 0, fx, fy);
+      if (hit == GTK_WIDGET(m.dropLayer.gobj()) && e->x >= fx && e->y >= fy &&
+          e->x < fx + m.dropFrame->get_allocated_width() && e->y < fy + m.dropFrame->get_allocated_height())
+        return true;
+    }
+    m.closeDrop(true);
+    return true;
+  });
+  m.overlay.add_overlay(m.dropLayer);
   addPassThrough(m.overlay, m.toastRev);
   m.overlay.signal_draw().connect(sigc::mem_fun(m, &Impl::drawBg), false);
   add(m.overlay);
@@ -588,6 +632,7 @@ MainWindow::MainWindow() : m_(new Impl(*this)) {
 }
 
 MainWindow::~MainWindow() {
+  m_->closeDrop(false);   // before its dropdown goes with the screens
   m_->toastTimer.disconnect();
   m_->bgLater.disconnect();
   m_->anim.disconnect();
@@ -674,8 +719,119 @@ int MainWindow::chrome() const { return conv_open_ ? 0 : m_->page[tab_]->chrome(
 
 int MainWindow::navPos() const { return m_->tabbar.pos(); }
 
+void MainWindow::dropList(Gtk::Widget& at, const std::vector<std::string>& opts, int cur, bool onPanel, bool big,
+                          const sigc::slot<void, int>& pick) {
+  Impl& m = *m_;
+  m.closeDrop(false);
+  if (opts.empty() || !at.get_mapped()) return;
+  if (m.dropFrame) {
+    m.dropFixed.remove(*m.dropFrame);
+    delete m.dropFrame;
+    m.dropFrame = nullptr;
+  }
+  auto* frame = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
+  addClass(*frame, onPanel ? "ddlist onpanel" : "ddlist");
+  auto* sw = Gtk::manage(new Gtk::ScrolledWindow());
+  sw->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  auto* list = Gtk::manage(new Gtk::ListBox());
+  list->set_selection_mode(Gtk::SELECTION_NONE);
+  list->set_focus_vadjustment(sw->get_vadjustment());
+  // At its ends Up/Down stay in the list (unhandled, GtkListBox moves the focus on)
+  g_signal_connect(list->gobj(), "keynav-failed",
+                   G_CALLBACK(+[](GtkWidget*, GtkDirectionType, gpointer) -> gboolean { return TRUE; }), nullptr);
+  Gtk::ListBoxRow* picked = nullptr;
+  for (size_t i = 0; i < opts.size(); ++i) {
+    auto* row = Gtk::manage(new Gtk::ListBoxRow());
+    auto* l = label(opts[i], big ? "f14" : nullptr);
+    l->set_xalign(0);
+    l->set_ellipsize(Pango::ELLIPSIZE_END);
+    row->add(*l);
+    if ((int)i == cur) {
+      addClass(*row, "picked");
+      picked = row;
+    }
+    list->append(*row);
+  }
+  list->signal_row_activated().connect([this, pick](Gtk::ListBoxRow* r) {
+    const int i = r->get_index();
+    m_->closeDrop(true);
+    pick(i);   // nothing, should the dropdown have gone
+  });
+  sw->add(*list);
+  frame->pack_start(*sw, true, true);
+  m.dropFixed.put(*frame, 0, 0);
+  m.dropFrame = frame;
+  frame->show_all();
+
+  // lv_dropdown_open: under the dropdown, unless the list does not fit there and there
+  // is more room over it; no taller than the room, nor than the theme's LV_DPI_DEF * 2.
+  // Then clampDropdownListCb: never over the bar (here, whatever the page keeps in view
+  // above its scrolling part), never off the bottom.
+  int bx = 0, by = 0, top = 0;
+  at.translate_coordinates(m.overlay, 0, 0, bx, by);
+  for (Gtk::Widget* p = at.get_parent(); p; p = p->get_parent())
+    if (dynamic_cast<Gtk::ScrolledWindow*>(p)) {
+      int sx = 0;
+      p->translate_coordinates(m.overlay, 0, 0, sx, top);
+      break;
+    }
+  const int bw = at.get_allocated_width(), bh = at.get_allocated_height();
+  const int bottom = m.overlay.get_allocated_height();
+  auto ctx = frame->get_style_context();
+  const Gtk::Border pad = ctx->get_padding(ctx->get_state()), edge = ctx->get_border(ctx->get_state());
+  const int chromeW = pad.get_left() + pad.get_right() + edge.get_left() + edge.get_right();
+  const int chromeH = pad.get_top() + pad.get_bottom() + edge.get_top() + edge.get_bottom();
+  int lmin = 0, lnat = 0, rmin = 0, rnat = 0;
+  list->get_preferred_height_for_width(std::max(1, bw - chromeW), lmin, lnat);
+  list->get_row_at_index(0)->get_preferred_height(rmin, rnat);
+  const int fit = lnat + chromeH, below = bottom - (by + bh), above = by - top;
+  bool up = false;
+  int h = fit;
+  if (by + bh + fit > bottom) {
+    up = above > below;
+    h = up ? above : below;
+  }
+  h = std::min({h, fit, S.z(260)});
+  h = std::max(h, std::min(fit, rnat + chromeH));   // a row at least, over the dropdown if need be
+  const int y = std::clamp(up ? by - h : by + bh, top, std::max(top, bottom - h));
+  sw->set_size_request(-1, h - chromeH);
+  frame->set_size_request(bw, -1);
+  m.dropFixed.move(*frame, bx, y);
+
+  // position_to_selected: the picked option first in view.
+  if (picked) {
+    auto once = std::make_shared<sigc::connection>();
+    *once = list->signal_size_allocate().connect([once, list, picked, sw](Gtk::Allocation&) {
+      once->disconnect();
+      int rx = 0, ry = 0;
+      picked->translate_coordinates(*list, 0, 0, rx, ry);
+      sw->get_vadjustment()->set_value(ry);
+    });
+  }
+  m.dropOwner = &at;
+  at.get_style_context()->add_class("open");   // lit as focused while open, as LVGL's stays
+  m.dropGone = at.signal_unmap().connect([&m] { m.closeDrop(false); });   // its page went
+  m.dropForW = m.overlay.get_allocated_width();
+  m.dropForH = bottom;
+  m.dropLayer.show();
+  if (picked) picked->grab_focus();
+  else if (Gtk::ListBoxRow* r = list->get_row_at_index(0)) r->grab_focus();
+}
+
 bool MainWindow::on_key_press_event(GdkEventKey* e) {
   const guint mods = e->state & gtk_accelerator_get_default_mod_mask();
+  // An open dropdown list has the keys: Esc closes it, Tab closes it and goes on from the
+  // dropdown (LVGL closes it as the dropdown loses focus), the rest are its own.
+  if (m_->dropOpen()) {
+    if (e->keyval == GDK_KEY_Escape) {
+      m_->closeDrop(true);
+      return true;
+    }
+    if (e->keyval == GDK_KEY_Tab || e->keyval == GDK_KEY_ISO_Left_Tab || e->keyval == GDK_KEY_KP_Tab)
+      m_->closeDrop(true);
+    Gtk::ApplicationWindow::on_key_press_event(e);
+    return true;
+  }
   if (cmdKey(e->state)) {
     if (e->keyval >= GDK_KEY_1 && e->keyval <= GDK_KEY_5) {
       showTab((int)(e->keyval - GDK_KEY_1));

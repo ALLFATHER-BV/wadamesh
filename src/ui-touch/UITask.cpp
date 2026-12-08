@@ -5167,27 +5167,34 @@ static void healPresetAirtimeFactor() {
   }
 }
 
-static void applyMeshRadioPresetFields(unsigned preset_idx) {
-  if (preset_idx >= k_mesh_radio_preset_count || !g_set_modal.freq_ta) return;
-  kbMirrorSyncToReal();
+// The Radio page's six fields as a preset fills them in (shared with the desktop app).
+struct RadioFieldText { char freq[24], bw[24], sf[12], cr[12], tx[12], af[24]; };
+
+static void meshRadioPresetText(unsigned preset_idx, RadioFieldText& out) {
   const MeshRadioPreset& p = k_mesh_radio_presets[preset_idx];
-  char buf[28];
-  snprintf(buf, sizeof(buf), "%.3f", static_cast<double>(p.freq_mhz));
-  lv_textarea_set_text(g_set_modal.freq_ta, buf);
-  snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(p.bw_khz));
-  lv_textarea_set_text(g_set_modal.bw_ta, buf);
-  snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(p.sf));
-  lv_textarea_set_text(g_set_modal.sf_ta, buf);
-  snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(p.cr));
-  lv_textarea_set_text(g_set_modal.cr_ta, buf);
-  snprintf(buf, sizeof(buf), "%d", static_cast<int>(meshPresetTxDbm(p)));   // already clamped: no "TX max" alert
-  lv_textarea_set_text(g_set_modal.tx_ta, buf);
+  snprintf(out.freq, sizeof out.freq, "%.3f", static_cast<double>(p.freq_mhz));
+  snprintf(out.bw, sizeof out.bw, "%.1f", static_cast<double>(p.bw_khz));
+  snprintf(out.sf, sizeof out.sf, "%u", static_cast<unsigned>(p.sf));
+  snprintf(out.cr, sizeof out.cr, "%u", static_cast<unsigned>(p.cr));
+  snprintf(out.tx, sizeof out.tx, "%d", static_cast<int>(meshPresetTxDbm(p)));   // already clamped: no "TX max" alert
   // #161: MeshCore's airtime_factor is a TX pacing multiplier -- the core's Dispatcher runs at
   // duty = 1/(1+af). A 10% duty limit therefore needs af = 9, NOT 0.10: the old pct/100 write
   // configured every preset user's radio to ~91% duty (and the Home meter honestly said so).
   const float af = meshPresetAirtimeFactor(p.airtime_limit_pct);
-  snprintf(buf, sizeof(buf), "%.2f", static_cast<double>(af));
-  lv_textarea_set_text(g_set_modal.airtime_ta, buf);
+  snprintf(out.af, sizeof out.af, "%.2f", static_cast<double>(af));
+}
+
+static void applyMeshRadioPresetFields(unsigned preset_idx) {
+  if (preset_idx >= k_mesh_radio_preset_count || !g_set_modal.freq_ta) return;
+  kbMirrorSyncToReal();
+  RadioFieldText t;
+  meshRadioPresetText(preset_idx, t);
+  lv_textarea_set_text(g_set_modal.freq_ta, t.freq);
+  lv_textarea_set_text(g_set_modal.bw_ta, t.bw);
+  lv_textarea_set_text(g_set_modal.sf_ta, t.sf);
+  lv_textarea_set_text(g_set_modal.cr_ta, t.cr);
+  lv_textarea_set_text(g_set_modal.tx_ta, t.tx);
+  lv_textarea_set_text(g_set_modal.airtime_ta, t.af);
 }
 
 static void saveRadioParams(bool silent);   // defined with saveRadioParamsCb
@@ -16666,14 +16673,18 @@ static void saveRadioParamsCb(lv_event_t* e) {
   saveRadioParams(_c == LV_EVENT_DEFOCUSED);   // blur auto-save: apply quietly, no alerts
 }
 
-static void saveRadioParams(bool silent) {
-  if (!g_lv.task) return;
-  kbMirrorSyncToReal();
+// The Radio page's fields as text, from its textareas or the desktop app's. A null
+// region means the page has no region field, so the stored region is left alone.
+struct RadioFormText { const char *freq, *bw, *sf, *cr, *tx, *af, *region; };
+
+// Applies the Radio page. skip_unchanged writes nothing when the values match what is
+// stored. *tx_clamped is set when TX power was over the board's maximum and was cut to it.
+static void saveRadioForm(const RadioFormText& f, bool silent, bool skip_unchanged, bool* tx_clamped) {
   float freq = 0.0f, bw = 0.0f, af = 0.0f;
   int sf = 0, cr = 0, tx = 0;
-  if (!parseFloatField(g_set_modal.freq_ta, freq) || !parseFloatField(g_set_modal.bw_ta, bw) ||
-      !parseIntField(g_set_modal.sf_ta, sf) || !parseIntField(g_set_modal.cr_ta, cr) ||
-      !parseIntField(g_set_modal.tx_ta, tx) || !parseFloatField(g_set_modal.airtime_ta, af)) {
+  if (!parseFloatText(f.freq, freq) || !parseFloatText(f.bw, bw) ||
+      !parseIntText(f.sf, sf) || !parseIntText(f.cr, cr) ||
+      !parseIntText(f.tx, tx) || !parseFloatText(f.af, af)) {
     if (!silent) g_lv.task->showAlert(TR("Invalid radio values"), 1200);
     return;
   }
@@ -16681,14 +16692,14 @@ static void saveRadioParams(bool silent) {
     tx = (int)MAX_LORA_TX_POWER;
     char m[40]; snprintf(m, sizeof m, "TX max is %d dBm", tx);
     if (!silent) g_lv.task->showAlert(m, 1500);
-    if (g_set_modal.tx_ta) { char v[8]; snprintf(v, sizeof v, "%d", tx); lv_textarea_set_text(g_set_modal.tx_ta, v); }   // reflect the clamp in the field
+    if (tx_clamped) *tx_clamped = true;   // the caller reflects the clamp in its field
   }
   // Region scope — trimmed the same way it's persisted, so it can be compared below.
   char region[TOUCH_REGION_SCOPE_MAXLEN] = {0};
-  const bool has_region_ta = (g_set_modal.region_ta != nullptr);
+  const bool has_region_ta = (f.region != nullptr);
   bool region_ok = true;
   if (has_region_ta) {
-    strncpy(region, lv_textarea_get_text(g_set_modal.region_ta), sizeof(region) - 1);
+    strncpy(region, f.region, sizeof(region) - 1);
     char* r = region;                                    // trim so the stored name matches the key
     while (*r == ' ' || *r == '\t') r++;
     size_t rl = strlen(r);
@@ -16705,16 +16716,7 @@ static void saveRadioParams(bool silent) {
       region_ok = false;
     }
   }
-#if defined(TLORA_PAGER)
-  // Blur auto-save fires on EVERY field defocus, including pure keyboard/encoder nav that
-  // never edits anything (no touch fallback on the pager — moving focus off a field IS a
-  // defocus). Skip the flash write + live radio SPI reconfigure when nothing actually
-  // changed, so tabbing through this row doesn't retrigger a several-hundred-ms-to-
-  // multi-second radio reinit per field — observed on hardware as escalating
-  // [STALL] ui:lvgl entries while navigating this screen with no edits made. Touch boards
-  // don't hit this (a field only blurs on a deliberate tap-out after an edit), so they
-  // keep the original always-save-on-blur behavior.
-  if (silent) {
+  if (skip_unchanged) {
     NodePrefs* prefs = the_mesh.getNodePrefs();
     char cur_region[TOUCH_REGION_SCOPE_MAXLEN] = {0};
     if (has_region_ta) touchPrefsGetRegionScope(cur_region, sizeof(cur_region));
@@ -16728,7 +16730,6 @@ static void saveRadioParams(bool silent) {
         && (!has_region_ta || !region_ok || strcmp(cur_region, region) == 0);
     if (unchanged) return;
   }
-#endif
   bool ok = g_lv.task->setRadioParams(freq, bw, static_cast<uint8_t>(sf), static_cast<uint8_t>(cr),
                                       static_cast<int8_t>(tx), af);
   // Region scope — independent of the freq/SF values above. Derive + persist the
@@ -16749,6 +16750,34 @@ static void saveRadioParams(bool silent) {
     if (!silent) g_lv.task->showAlert(has_region ? TR("Radio + region set") : TR("Radio applied"), 1000);
     radioAirtimeRefresh();
     refreshStatusLabels();
+  }
+}
+
+static void saveRadioParams(bool silent) {
+  if (!g_lv.task) return;
+  kbMirrorSyncToReal();
+  auto text = [](lv_obj_t* ta) -> const char* { return ta ? lv_textarea_get_text(ta) : nullptr; };
+  const RadioFormText f = {text(g_set_modal.freq_ta), text(g_set_modal.bw_ta), text(g_set_modal.sf_ta),
+                           text(g_set_modal.cr_ta), text(g_set_modal.tx_ta), text(g_set_modal.airtime_ta),
+                           text(g_set_modal.region_ta)};
+#if defined(TLORA_PAGER)
+  // Blur auto-save fires on EVERY field defocus, including pure keyboard/encoder nav that
+  // never edits anything (no touch fallback on the pager — moving focus off a field IS a
+  // defocus). Skip the flash write + live radio SPI reconfigure when nothing actually
+  // changed, so tabbing through this row doesn't retrigger a several-hundred-ms-to-
+  // multi-second radio reinit per field — observed on hardware as escalating
+  // [STALL] ui:lvgl entries while navigating this screen with no edits made. Touch boards
+  // don't hit this (a field only blurs on a deliberate tap-out after an edit), so they
+  // keep the original always-save-on-blur behavior.
+  const bool skip_unchanged = silent;
+#else
+  const bool skip_unchanged = false;
+#endif
+  bool clamped = false;
+  saveRadioForm(f, silent, skip_unchanged, &clamped);
+  if (clamped && g_set_modal.tx_ta) {   // reflect the clamp in the field
+    char v[12]; snprintf(v, sizeof v, "%d", (int)MAX_LORA_TX_POWER);
+    lv_textarea_set_text(g_set_modal.tx_ta, v);
   }
 }
 
@@ -18988,20 +19017,26 @@ static void telemLocExactToggleCb(lv_event_t* e) {
 }
 
 // The airtime readout under the radio fields, from the saved PHY settings: the duty
-// cycle the airtime factor allows and one packet's time on air. Refreshed whenever the
-// radio is applied, so picking a preset updates it in place.
+// cycle the airtime factor allows and one packet's time on air.
+static void radioAirtimeText(char* duty, size_t duty_sz, char* toa, size_t toa_sz) {
+  NodePrefs* prefs = the_mesh.getNodePrefs();
+  if (!prefs) { duty[0] = toa[0] = '\0'; return; }
+  // MeshCore stores airtime_factor = (100 / duty) - 1, so duty = 100 / (af + 1).
+  snprintf(duty, duty_sz, "%d%%", (int)(100.0f / (prefs->airtime_factor + 1.0f) + 0.5f));
+  // No "≈" (U+2248): it is not in the UI font.
+  snprintf(toa, toa_sz, "~%lu ms / 40 B", (unsigned long)loraToaMs(prefs->sf, prefs->bw, prefs->cr, 40));
+}
+
+// Refreshed whenever the radio is applied, so picking a preset updates it in place.
 static void radioAirtimeRefresh() {
   NodePrefs* prefs = the_mesh.getNodePrefs();
   lv_obj_t* duty = g_set_modal.radio_duty_val;
   lv_obj_t* toa  = g_set_modal.radio_toa_val;
   if (!prefs || !duty || !toa || !lv_obj_is_valid(duty) || !lv_obj_is_valid(toa)) return;
-  char v[32];
-  // MeshCore stores airtime_factor = (100 / duty) - 1, so duty = 100 / (af + 1).
-  snprintf(v, sizeof v, "%d%%", (int)(100.0f / (prefs->airtime_factor + 1.0f) + 0.5f));
-  lv_label_set_text(duty, v);
-  // No "≈" (U+2248): it is not in the UI font.
-  snprintf(v, sizeof v, "~%lu ms / 40 B", (unsigned long)loraToaMs(prefs->sf, prefs->bw, prefs->cr, 40));
-  lv_label_set_text(toa, v);
+  char d[32], t[32];
+  radioAirtimeText(d, sizeof d, t, sizeof t);
+  lv_label_set_text(duty, d);
+  lv_label_set_text(toa, t);
 }
 
 // Opens the list of regions we can recognise (#271). The Radio page stays open under
@@ -77255,9 +77290,27 @@ static uint32_t s_region_scan_deadline_ms = 0;
 static uint32_t s_region_scan_stop_ms = 0;
 enum class RegionScanPhase : uint8_t { Idle, Discovering, Querying };
 static RegionScanPhase s_region_scan_phase = RegionScanPhase::Idle;
+// The scan line's text, also kept here for the desktop app, which has no label to read.
+static char s_regions_scan_text[96] = "";
+static uint32_t s_regions_gen = 0;   // bumped whenever the list may have changed
 static void openRegionsModal();   // fwd: the add/remove callbacks rebuild the page
 static void regionsRenderList();
 static void regionsRenderListAsync(void*) { regionsRenderList(); }
+
+static void regionsScanStatus(const char* text) {
+  strncpy(s_regions_scan_text, text ? text : "", sizeof s_regions_scan_text - 1);
+  s_regions_scan_text[sizeof s_regions_scan_text - 1] = '\0';
+  if (s_regions_scan_status && lv_obj_is_valid(s_regions_scan_status))
+    lv_label_set_text(s_regions_scan_status, s_regions_scan_text);
+}
+
+// The scan line while no scan runs: what the last one found, if anything.
+static void regionsScanIdleStatus() {
+  char t[96] = "";
+  if (s_region_candidates.count() > 0)
+    snprintf(t, sizeof t, "%s: %u", TR("Discovered"), (unsigned)s_region_candidates.count());
+  regionsScanStatus(t);
+}
 
 static bool regionsNameIsActive(const char* name) {
   if (!name) return false;
@@ -77299,9 +77352,9 @@ static void regionsScanFinish() {
   regionsScanDropTransientContacts();
   if (s_regions_scan_btn && lv_obj_is_valid(s_regions_scan_btn))
     lv_obj_clear_state(s_regions_scan_btn, LV_STATE_DISABLED);
-  if (s_regions_scan_status && lv_obj_is_valid(s_regions_scan_status))
-    lv_label_set_text_fmt(s_regions_scan_status, "%s: %u", TR("Discovered"),
-                          (unsigned)s_region_candidates.count());
+  char t[96];
+  snprintf(t, sizeof t, "%s: %u", TR("Discovered"), (unsigned)s_region_candidates.count());
+  regionsScanStatus(t);
   regionsRenderList();
 }
 
@@ -77357,10 +77410,10 @@ static void regionsScanTimerCb(lv_timer_t*) {
       if (timeout_ms > 10000) timeout_ms = 10000;
       s_region_scan_deadline_ms = now + timeout_ms + 1000;
       markMeshRequest();
-      if (s_regions_scan_status && lv_obj_is_valid(s_regions_scan_status))
-        lv_label_set_text_fmt(s_regions_scan_status, "%s %u/%u", TR("Scanning\xE2\x80\xA6"),
-                              (unsigned)(s_region_scan_next + 1),
-                              (unsigned)s_region_scan_count);
+      char t[96];
+      snprintf(t, sizeof t, "%s %u/%u", TR("Scanning\xE2\x80\xA6"),
+               (unsigned)(s_region_scan_next + 1), (unsigned)s_region_scan_count);
+      regionsScanStatus(t);
       return;
     }
     ++s_region_scan_next;
@@ -77369,39 +77422,49 @@ static void regionsScanTimerCb(lv_timer_t*) {
   regionsScanFinish();
 }
 
-static void regionsScanCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_CLICKED ||
-      s_region_scan_phase != RegionScanPhase::Idle) return;
+// Asks the repeaters in range which regions they carry. Does nothing while a scan runs.
+static void regionsScanStart() {
+  if (s_region_scan_phase != RegionScanPhase::Idle) return;
   if (the_mesh.getRemainingTxBudget() < 300) {
-    if (s_regions_scan_status) lv_label_set_text(s_regions_scan_status, TR("Paused"));
+    regionsScanStatus(TR("Paused"));
     return;
   }
   s_region_candidates.clear();
   regionsRenderList();
   the_mesh.discoverClear();
   if (the_mesh.uiStartDiscoverScan((uint8_t)(1u << ADV_TYPE_REPEATER)) == 0) {
-    if (s_regions_scan_status) lv_label_set_text(s_regions_scan_status, TR("Paused"));
+    regionsScanStatus(TR("Paused"));
     return;
   }
   s_region_scan_phase = RegionScanPhase::Discovering;
   s_region_scan_deadline_ms = millis() + 4000;
   s_region_scan_stop_ms = millis() + 120000;
-  if (s_regions_scan_status) lv_label_set_text(s_regions_scan_status, TR("Scanning\xE2\x80\xA6"));
+  regionsScanStatus(TR("Scanning\xE2\x80\xA6"));
   if (s_regions_scan_btn) lv_obj_add_state(s_regions_scan_btn, LV_STATE_DISABLED);
   s_regions_scan_timer = lv_timer_create(regionsScanTimerCb, 200, nullptr);
   if (!s_regions_scan_timer) {
     s_region_scan_phase = RegionScanPhase::Idle;
     if (s_regions_scan_btn) lv_obj_clear_state(s_regions_scan_btn, LV_STATE_DISABLED);
-    if (s_regions_scan_status) lv_label_set_text(s_regions_scan_status, TR("Paused"));
+    regionsScanStatus(TR("Paused"));
   }
 }
 
-static void regionsModalClose() {
+static void regionsScanCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  regionsScanStart();
+}
+
+// Ends a scan early and drops the contacts it installed.
+static void regionsScanStop() {
   if (s_regions_scan_timer) { lv_timer_del(s_regions_scan_timer); s_regions_scan_timer = nullptr; }
   if (s_region_scan_waiting) the_mesh.cancelUIPingPending();
   s_region_scan_phase = RegionScanPhase::Idle;
   s_region_scan_waiting = false;
   regionsScanDropTransientContacts();
+}
+
+static void regionsModalClose() {
+  regionsScanStop();
   if (s_regions_modal) { hideKb(); popupClose(&s_regions_modal); }
   s_regions_ta = s_regions_list = s_regions_scan_btn = s_regions_scan_status = nullptr;
   if (s_apppage_close == regionsModalClose) {
@@ -77450,6 +77513,7 @@ static void regionsCandidateAddCb(lv_event_t* e) {
 }
 
 static void regionsRenderList() {
+  ++s_regions_gen;
   if (!s_regions_list || !lv_obj_is_valid(s_regions_list)) return;
   lv_obj_clean(s_regions_list);
   RegionRegistry& reg = the_mesh.regionRegistry();
@@ -77573,11 +77637,7 @@ static void openRegionsModal() {
   { lv_obj_t* label = lv_label_create(s_regions_scan_btn); lv_label_set_text(label, TR("Scan"));
     lv_obj_set_style_text_font(label, &g_font_12, LV_PART_MAIN); lv_obj_center(label); }
   s_regions_scan_status = lv_label_create(s_regions_modal);
-  if (s_region_candidates.count() > 0)
-    lv_label_set_text_fmt(s_regions_scan_status, "%s: %u", TR("Discovered"),
-                          (unsigned)s_region_candidates.count());
-  else
-    lv_label_set_text(s_regions_scan_status, "");
+  regionsScanIdleStatus();
   lv_label_set_long_mode(s_regions_scan_status, LV_LABEL_LONG_DOT);
   lv_obj_set_width(s_regions_scan_status, sw - pad * 3 - SC(72));
   lv_obj_set_style_text_color(s_regions_scan_status, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
@@ -96049,6 +96109,7 @@ static_assert(WADA_DESK_NAV_BOTTOM == TOUCH_NAV_BOTTOM && WADA_DESK_NAV_RIGHT ==
               WADA_DESK_NAV_TOP == TOUCH_NAV_TOP && WADA_DESK_NAV_LEFT == TOUCH_NAV_LEFT,
               "the desktop's navigation bar places are the saved ones");
 uint32_t wadaDeskSetting(uint8_t which) {
+  const NodePrefs* np = the_mesh.getNodePrefs();
   switch (which) {
     case WADA_DESK_SET_THEME_MODE:       return touchPrefsGetThemeMode();
     case WADA_DESK_SET_ACCENT:           return touchPrefsGetAccentColor();
@@ -96081,6 +96142,26 @@ uint32_t wadaDeskSetting(uint8_t which) {
     case WADA_DESK_SET_TIMEZONE:         return touchPrefsGetTimezone();
     case WADA_DESK_SET_TIME_OFFSET:      return (uint32_t)(int32_t)touchPrefsGetTimeOffsetHours();
     case WADA_DESK_SET_NAV_POS:          return touchPrefsGetNavPos();
+    case WADA_DESK_SET_TELEMETRY:        return np && np->telemetry_mode_base != 0;
+    case WADA_DESK_SET_IGNORE_TINY:      return touchPrefsGetIgnoreTinyMsgs();
+    case WADA_DESK_SET_HIDE_TAK:         return touchPrefsGetHideTakTexts();
+    case WADA_DESK_SET_LOC_SHARE:        // as the page reads it: an unknown mode is Never
+      return np && np->telemetry_mode_loc <= TELEM_MODE_ALLOW_ALL ? np->telemetry_mode_loc : TELEM_MODE_DENY;
+    case WADA_DESK_SET_TELEM_LOC_EXACT:  return touchPrefsGetTelemLocExact();
+    case WADA_DESK_SET_PATH_HASH:        return np && np->path_hash_mode <= 2 ? np->path_hash_mode : 0;
+    case WADA_DESK_SET_SCOPE_DIRECT:     return touchPrefsGetScopeDirect();
+    case WADA_DESK_SET_RX_QUEUE:         return touchPrefsGetRxQueue();
+    case WADA_DESK_SET_RETRY_ECHO:       return touchPrefsGetRetryEcho();
+    case WADA_DESK_SET_SIG_PROBE:        return touchPrefsGetSigProbeEnabled();
+    case WADA_DESK_SET_SIG_MOVING:       return touchPrefsGetSigProbeMoving();
+    case WADA_DESK_SET_MULTI_ACKS:       return np && np->multi_acks;
+    case WADA_DESK_SET_CLIENT_REPEAT:    return np && np->client_repeat;
+    case WADA_DESK_SET_RX_BOOST:         return np && np->rx_boosted_gain;
+    case WADA_DESK_SET_BOOT_ADVERT:      return touchPrefsGetBootAdvert();
+    case WADA_DESK_SET_FLOOD_ADVERT:
+      return advertDdIdx(kAutoFloodHrs, (int)(sizeof kAutoFloodHrs / sizeof kAutoFloodHrs[0]), touchPrefsGetFloodAdvHrs());
+    case WADA_DESK_SET_LOCAL_ADVERT:
+      return advertDdIdx(kAutoLocalMin, (int)(sizeof kAutoLocalMin / sizeof kAutoLocalMin[0]), touchPrefsGetLocalAdvMin());
     default:                             return 0;
   }
 }
@@ -96195,6 +96276,80 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
       deskBumpTimes();
       return;
     }
+    // Settings > Radio & Mesh, as its rows save them.
+    case WADA_DESK_SET_TELEMETRY:
+      if (!g_lv.task) return;
+      g_lv.task->setTelemetryAllow(on);
+      g_lv.task->showAlert(on ? TR("Telemetry requests allowed") : TR("Telemetry requests off"), 1400);
+      return;
+    case WADA_DESK_SET_IGNORE_TINY:
+      if (!g_lv.task) return;
+      touchPrefsSetIgnoreTinyMsgs(on);
+      g_lv.task->showAlert(on ? TR("1-character messages will be ignored")
+                              : TR("1-character messages will be shown"), 1600);
+      return;
+    case WADA_DESK_SET_HIDE_TAK:
+      if (!g_lv.task) return;
+      touchPrefsSetHideTakTexts(on);
+      g_lv.task->showAlert(on ? TR("MediaMesh and TAK texts will be hidden")
+                              : TR("MediaMesh and TAK texts will be shown"), 1600);
+      return;
+    case WADA_DESK_SET_LOC_SHARE:   // sharing may turn Answer telemetry requests on too
+      if (!g_lv.task || v > TELEM_MODE_ALLOW_ALL) return;
+      g_lv.task->setLocationTelemetryMode((uint8_t)v);
+      g_lv.task->showAlert(v == TELEM_MODE_ALLOW_ALL   ? TR("Location shared with anyone who asks")
+                         : v == TELEM_MODE_ALLOW_FLAGS ? TR("Location shared with chosen contacts only")
+                                                       : TR("Location sharing off"), 1600);
+      return;
+    case WADA_DESK_SET_TELEM_LOC_EXACT:
+      touchPrefsSetTelemLocExact(on);
+      if (g_lv.task) g_lv.task->showAlert(on ? TR("Answering with your exact position")
+                                             : TR("Answering with your displaced position"), 1600);
+      return;
+    case WADA_DESK_SET_PATH_HASH: {
+      if (!g_lv.task || v > 2) return;
+      g_lv.task->setPathHashMode((uint8_t)v);   // clamps to 0..2 and saves
+      char m[40];
+      snprintf(m, sizeof m, TR("Path hash: %u byte%s"), (unsigned)(v + 1), v ? "s" : "");
+      g_lv.task->showAlert(m, 1400);
+      return;
+    }
+    case WADA_DESK_SET_SCOPE_DIRECT:
+      touchPrefsSetScopeDirect(on);
+      the_mesh.setScopeDirectFloods(on);
+      return;
+    case WADA_DESK_SET_RX_QUEUE:
+      touchPrefsSetRxQueue(on);
+      radio_driver.rxQueueEnable(on);
+      return;
+    case WADA_DESK_SET_RETRY_ECHO:
+      touchPrefsSetRetryEcho(on);
+      the_mesh.setCompanionRetryEnabled(on);
+      return;
+    case WADA_DESK_SET_SIG_PROBE:  touchPrefsSetSigProbeEnabled(on); return;
+    case WADA_DESK_SET_SIG_MOVING: touchPrefsSetSigProbeMoving(on); return;
+    // saveExperimentalCb saves the three as one: the other two as they are.
+    case WADA_DESK_SET_MULTI_ACKS:
+    case WADA_DESK_SET_CLIENT_REPEAT:
+    case WADA_DESK_SET_RX_BOOST: {
+      const NodePrefs* p = the_mesh.getNodePrefs();
+      if (!g_lv.task || !p) return;
+      uint8_t multi = p->multi_acks ? 1u : 0u, repeat = p->client_repeat ? 1u : 0u;
+      uint8_t boost = p->rx_boosted_gain ? 1u : 0u;
+      if (which == WADA_DESK_SET_MULTI_ACKS) multi = on ? 1u : 0u;
+      else if (which == WADA_DESK_SET_CLIENT_REPEAT) repeat = on ? 1u : 0u;
+      else boost = on ? 1u : 0u;
+      g_lv.task->setExperimentalFlags(multi, repeat, boost);
+      refreshStatusLabels();
+      return;
+    }
+    case WADA_DESK_SET_BOOT_ADVERT: touchPrefsSetBootAdvert(on); return;
+    case WADA_DESK_SET_FLOOD_ADVERT:
+      if (v < sizeof kAutoFloodHrs / sizeof kAutoFloodHrs[0]) touchPrefsSetFloodAdvHrs(kAutoFloodHrs[v]);
+      return;
+    case WADA_DESK_SET_LOCAL_ADVERT:
+      if (v < sizeof kAutoLocalMin / sizeof kAutoLocalMin[0]) touchPrefsSetLocalAdvMin(kAutoLocalMin[v]);
+      return;
     default: return;
   }
   wadaDeskThemeReload();
@@ -96361,6 +96516,150 @@ int wadaDeskSaveContactPurgeDays(const char* text) {
   (void)text;
   return 0;
 #endif
+}
+
+// ---- Settings > Radio & Mesh ---------------------------------------------------------
+static_assert(WADA_DESK_REGION_MAX >= TOUCH_REGION_SCOPE_MAXLEN, "the region field holds a stored region");
+static_assert(WADA_DESK_REGION_MAX >= (int)RegionDiscoveryResults::MAX_PUBLIC_NAME_BYTES + 2,
+              "a region holds a found region's name");
+void wadaDeskRadio(WadaDeskRadio& out) {
+  memset(&out, 0, sizeof out);
+  if (const NodePrefs* p = the_mesh.getNodePrefs()) {   // as buildRadioSettings fills the fields
+    snprintf(out.freq, sizeof out.freq, "%.3f", p->freq);
+    snprintf(out.bw, sizeof out.bw, "%.1f", p->bw);
+    snprintf(out.sf, sizeof out.sf, "%u", static_cast<unsigned>(p->sf));
+    snprintf(out.cr, sizeof out.cr, "%u", static_cast<unsigned>(p->cr));
+    snprintf(out.tx, sizeof out.tx, "%d", static_cast<int>(p->tx_power_dbm));
+    snprintf(out.af, sizeof out.af, "%.2f", p->airtime_factor);
+    const int match = displayedMeshRadioPreset(p);
+    out.preset = match < 0 ? 0 : match + 1;
+  }
+  char r[TOUCH_REGION_SCOPE_MAXLEN];
+  if (touchPrefsGetRegionScope(r, sizeof r) > 0 && r[0]) snprintf(out.region, sizeof out.region, "%s", r);
+  radioAirtimeText(out.duty, sizeof out.duty, out.toa, sizeof out.toa);
+#if CAP_GPS
+  out.has_gps = true;
+#endif
+  out.sig_poll_mins = touchPrefsGetSigPollMins();
+}
+int wadaDeskRadioPresets() { return (int)k_mesh_radio_preset_count; }
+const char* wadaDeskRadioPresetName(int i) {
+  return i >= 0 && i < (int)k_mesh_radio_preset_count ? k_mesh_radio_presets[i].label : "";
+}
+bool wadaDeskRadioSave(const WadaDeskRadioForm& form, bool quiet, char* tx, size_t cap) {
+  if (!g_lv.task) return false;
+  const RadioFormText f = {form.freq, form.bw, form.sf, form.cr, form.tx, form.af, form.region};
+  bool clamped = false;
+  saveRadioForm(f, quiet, quiet, &clamped);   // a field left unedited saves nothing (#570)
+  if (clamped && tx && cap) snprintf(tx, cap, "%d", (int)MAX_LORA_TX_POWER);
+  return clamped;
+}
+void wadaDeskRadioPickPreset(int pick, const char* region, WadaDeskRadio& form) {
+  if (pick <= 0) { rememberMeshRadioPreset(""); return; }   // "Custom (manual)"
+  const unsigned idx = static_cast<unsigned>(pick - 1);
+  if (idx >= k_mesh_radio_preset_count) return;
+  RadioFieldText t;
+  meshRadioPresetText(idx, t);
+  static_assert(sizeof form.freq == sizeof t.freq && sizeof form.bw == sizeof t.bw &&
+                sizeof form.sf == sizeof t.sf && sizeof form.cr == sizeof t.cr &&
+                sizeof form.tx == sizeof t.tx && sizeof form.af == sizeof t.af,
+                "the desktop's radio fields are the page's");
+  memcpy(form.freq, t.freq, sizeof t.freq);
+  memcpy(form.bw, t.bw, sizeof t.bw);
+  memcpy(form.sf, t.sf, sizeof t.sf);
+  memcpy(form.cr, t.cr, sizeof t.cr);
+  memcpy(form.tx, t.tx, sizeof t.tx);
+  memcpy(form.af, t.af, sizeof t.af);
+  rememberMeshRadioPreset(k_mesh_radio_presets[idx].label);
+  if (!g_lv.task) return;
+  const RadioFormText f = {t.freq, t.bw, t.sf, t.cr, t.tx, t.af, region};
+  saveRadioForm(f, false, false, nullptr);
+}
+int wadaDeskSaveSigPollMins(const char* text) {
+  int m = atoi(text ? text : "");
+  if (m < 1)    m = 1;
+  if (m > 1440) m = 1440;
+  if (m == (int)touchPrefsGetSigPollMins()) return m;   // nothing edited: no save, no toast (#570)
+  touchPrefsSetSigPollMins((uint16_t)m);
+  if (g_lv.task) {
+    char msg[40];
+    snprintf(msg, sizeof msg, TR("Poll every %d min"), m);
+    g_lv.task->showAlert(msg, 1100);
+  }
+  return m;
+}
+
+// Known regions (openRegionsModal): the same lists, adds and scan as the LVGL page.
+int wadaDeskRegions(WadaDeskRegion* out, int max) {
+  RegionRegistry& reg = the_mesh.regionRegistry();
+  int n = 0;
+  for (uint8_t slot = 1; slot <= REGION_SLOT_MAX && n < max; ++slot) {
+    if (!reg.isActive(slot)) continue;
+    const char* name = reg.nameForSlot(slot);
+    if (!name || !name[0]) continue;
+    out[n].id = slot;
+    snprintf(out[n].name, sizeof out[n].name, "%s", name);
+    ++n;
+  }
+  return n;
+}
+int wadaDeskRegionFinds(WadaDeskRegion* out, int max) {
+  int n = 0;
+  for (uint8_t i = 0; i < s_region_candidates.count() && n < max; ++i) {
+    const char* name = s_region_candidates.name(i);
+    if (!name || regionsNameIsActive(name)) continue;
+    out[n].id = i;
+    snprintf(out[n].name, sizeof out[n].name, "%s", name);
+    ++n;
+  }
+  return n;
+}
+bool wadaDeskRegionAdd(const char* name) {
+  if (!RegionDiscoveryResults::validPublicScope(name ? name : "", false)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Enter a region name"), 1400);
+    return false;
+  }
+  RegionRegistry& reg = the_mesh.regionRegistry();
+  if (reg.ensureRegion(name) == REGION_SLOT_NONE) {
+    if (g_lv.task) g_lv.task->showAlert(reg.isFull() ? TR("Region list is full")
+                                                     : TR("Enter a region name"), 2000);
+    return false;
+  }
+  regionsRenderList();
+  return true;
+}
+void wadaDeskRegionRemove(int slot) {
+  if (slot < 1 || slot > REGION_SLOT_MAX) return;
+  the_mesh.regionRegistry().retire((uint8_t)slot);
+  regionsRenderList();
+}
+void wadaDeskRegionAddFound(int index) {
+  if (index < 0 || index >= (int)s_region_candidates.count()) return;
+  const char* name = s_region_candidates.name((uint8_t)index);
+  if (!name) return;
+  if (the_mesh.regionRegistry().ensureRegion(name) == REGION_SLOT_NONE) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Region list is full"), 1800);
+    return;
+  }
+  regionsRenderList();
+}
+void wadaDeskRegionScan() { regionsScanStart(); }
+bool wadaDeskRegionScanStatus(char* out, size_t cap) {
+  if (out && cap) snprintf(out, cap, "%s", s_regions_scan_text);
+  return s_region_scan_phase != RegionScanPhase::Idle;
+}
+void wadaDeskRegionScanStop() {
+  regionsScanStop();
+  regionsScanIdleStatus();
+}
+uint32_t wadaDeskRegionsGen() { return s_regions_gen; }
+
+// The Advertise app's buttons (advertFloodCb, advertZeroHopCb).
+bool wadaDeskAdvertApp(bool flood) {
+  if (!g_lv.task) return false;
+  const bool ok = flood ? g_lv.task->sendAdvertFlood() : g_lv.task->sendAdvertZeroHop();
+  g_lv.task->showAlert(ok ? (flood ? TR("Flood advert sent") : TR("Zero-hop advert sent")) : TR("Advert failed"), 1000);
+  return ok;
 }
 
 void wadaDeskBackgroundImage(char* out, size_t cap) {
