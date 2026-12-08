@@ -313,6 +313,9 @@ enum : uint8_t {
 };
 uint32_t wadaDeskSetting(uint8_t which);
 void     wadaDeskSetSetting(uint8_t which, uint32_t value);
+// True when the language in use is a file the Store added, not a built-in one (so no
+// Language button is it); `name` gets its own name ("Polski"), "" while it is not loaded.
+bool     wadaDeskLanguageFile(char* name, size_t cap);
 // Settings > Theme > Background > Image: a picture file ("" for none). Only where
 // wadaDeskCanPicture() (the build has the picture decoder; the LVGL page hides it too).
 bool     wadaDeskCanPicture();

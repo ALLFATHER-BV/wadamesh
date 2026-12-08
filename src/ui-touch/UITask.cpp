@@ -95698,6 +95698,12 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
       // restart: the GTK screens rebuild their words from TR() when the gens move.
       if (v >= LANG_COUNT) return;
       touchPrefsSetLangFile("");
+#if CAP_LUA_APPS
+      // A language file's words come first in TR(): drop them too, or its language stayed
+      // until a restart. Its buffers stay allocated: words already handed out point into them.
+      i18nSetFileOverlay(nullptr, 0);
+      s_langfile_name[0] = '\0';
+#endif
       touchPrefsSetUiLang((uint8_t)v);
       i18nSetLang((uint8_t)v);
       kbApplyUiLangDefault((uint8_t)v);
@@ -95736,6 +95742,21 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
     default: return;
   }
   wadaDeskThemeReload();
+}
+
+bool wadaDeskLanguageFile(char* name, size_t cap) {
+  if (name && cap) name[0] = '\0';
+#if CAP_LUA_APPS
+  char code[12];
+  touchPrefsGetLangFile(code, sizeof code);
+  const uint8_t l = touchPrefsGetUiLang();
+  if (!code[0] || (l < LANG_COUNT && !strcmp(code, kUiLangCodes[l]))) return false;   // none, or a built-in's own
+  if (name && cap) snprintf(name, cap, "%s", s_langfile_name);
+  return true;
+#else
+  (void)cap;
+  return false;
+#endif
 }
 
 void wadaDeskDeviceSummary(char* out, size_t cap) {

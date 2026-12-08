@@ -615,6 +615,8 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   char dev[96] = "";
   wadaDeskDeviceSummary(dev, sizeof dev);
   const int lang = i18nGetLang();
+  char langFile[40] = "";
+  wadaDeskLanguageFile(langFile, sizeof langFile);
   auto value = [&](int p) -> std::string {
     switch (p) {
       case SET_DEVICE: return utf8(dev);
@@ -624,7 +626,9 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
         return tr(kSizes[std::min<uint32_t>(get(WADA_DESK_SET_TEXT_SIZE), 2)]);
       }
       case SET_SOUND: return tr(!on(WADA_DESK_SET_SOUND) ? "Off" : on(WADA_DESK_SET_DND) ? "Do Not Disturb" : "On");
-      case SET_LANGUAGE: return lang >= 0 && lang < LANG_COUNT ? kUiLangNames[lang] : "";
+      case SET_LANGUAGE:
+        if (langFile[0]) return utf8(langFile);   // a language file is in use
+        return lang >= 0 && lang < LANG_COUNT ? kUiLangNames[lang] : "";
       case SET_CLOCK: return tr(on(WADA_DESK_SET_CLOCK_12H) ? "12-hour" : "24-hour");
       default: return "";
     }
@@ -802,7 +806,9 @@ void SettingsTab::keyboard(Gtk::Box& col) {
 // ---- Language, Clock & time ----------------------------------------------------------
 void SettingsTab::language(Gtk::Box& col) {
   auto* c = cardBox(col, "Language");
-  const int cur = i18nGetLang();
+  // With a language file from the Store in use, no button is it: its base language's
+  // button (English, mostly) switches to that one too.
+  const int cur = wadaDeskLanguageFile(nullptr, 0) ? -1 : i18nGetLang();
   auto* fb = Gtk::manage(new Gtk::FlowBox());
   fb->set_selection_mode(Gtk::SELECTION_NONE);
   fb->set_homogeneous(true);
