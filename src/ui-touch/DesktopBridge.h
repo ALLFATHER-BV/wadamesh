@@ -187,8 +187,15 @@ void wadaDeskCloseThread();                      // leaves it (it was read: view
 // it is not, with the channel's name ("#tag", as the key is derived) in `name` for
 // wadaDeskJoinHashtag; -2 when there is nothing to open (an alert says why).
 int  wadaDeskHashtagThread(const char* tag, char* name, size_t cap);
-// joinHashtagChannelSubmitCb: joins it; the new channel's thread, or -1 (an alert says why).
-int  wadaDeskJoinHashtag(const char* name);
+// The Chats "Add channel" sheet (openAddChannelSheet) and its forms. A form's call returns
+// nullptr once it is done (an alert says so), else the text for the form's error line, the
+// form staying open (setAddChannelError; "" when there is nothing to say).
+// joinHashtagChannelSubmitCb. open: the form came from a hashtag link, so *thread is the new
+// channel's thread, to open in place of the alert (-1 when there is none).
+const char* wadaDeskJoinHashtag(const char* tag, bool open, int* thread);
+const char* wadaDeskCreatePrivate(const char* name, const char* secret_hex);   // createPrivateChannelSubmitCb
+const char* wadaDeskJoinPrivate(const char* name, const char* secret_hex);     // joinPrivateChannelSubmitCb
+void wadaDeskJoinPublic();                         // addChannelJoinPublicCb: alerts either way
 int  wadaDeskActiveThread();                     // -1 when none is open
 bool wadaDeskActiveIsChannel();
 bool wadaDeskActiveIsRoom();

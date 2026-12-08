@@ -137,6 +137,107 @@ protected:
   }
 };
 
+static void openChannel(int idx) {
+  if (!win()) return;
+  win()->closeConv();   // the one open now is read
+  win()->openThread(idx);
+}
+
+// A channel form as the device's (createSettingsModal): its hint, one-line fields under
+// their names, the error line, and the button that submits it. submit gets the fields' text
+// and returns nullptr when it is done, which closes the form, else what the error line says.
+namespace {
+struct FormField {
+  const char* name;
+  const char* placeholder;
+  int max;
+  std::string text;
+};
+}  // namespace
+using FormSubmit = std::function<const char*(const std::vector<std::string>&)>;
+static void channelForm(const char* title, const char* hint, const std::vector<FormField>& fields,
+                        const char* button, FormSubmit submit) {
+  if (!win()) return;
+  auto* d = new Gtk::Dialog(tr(title), *win(), true);
+  d->set_default_size(S.z(380), -1);
+  d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
+  if (Gtk::Widget* ok = d->add_button(tr(button), Gtk::RESPONSE_OK)) addClass(*ok, "accent");
+  d->set_default_response(Gtk::RESPONSE_OK);
+  Gtk::Box* box = d->get_content_area();
+  box->set_spacing(S.sc(4));
+  box->set_border_width(S.sc(12));
+  box->pack_start(*label(tr(hint), "sub", true), false, false, S.sc(4));
+  std::vector<Gtk::Entry*> entries;
+  for (const FormField& f : fields) {
+    box->pack_start(*label(tr(f.name), "sub"), false, false);
+    auto* e = Gtk::manage(new Gtk::Entry());
+    e->set_max_length(f.max);
+    e->set_placeholder_text(tr(f.placeholder));
+    e->set_text(f.text);
+    e->set_activates_default(true);
+    box->pack_start(*e, false, false);
+    entries.push_back(e);
+  }
+  auto* err = label("", "danger", true);
+  box->pack_start(*err, false, false);
+  d->signal_response().connect([d, entries, err, submit](int r) {
+    if (r == Gtk::RESPONSE_OK) {
+      std::vector<std::string> text;
+      for (Gtk::Entry* e : entries) text.push_back(e->get_text());
+      if (const char* why = submit(text)) {
+        err->set_text(why);
+        return;
+      }
+      if (win()) win()->poke();
+    }
+    d->hide();
+    Glib::signal_idle().connect_once([d] { delete d; });
+  });
+  d->show_all();
+  if (!entries.empty()) {
+    entries[0]->grab_focus();
+    entries[0]->set_position(-1);   // after the "#" it starts with, not selecting it
+  }
+}
+
+// openJoinHashtagChannelModal: from a hashtag link (open) with its channel's name, the new
+// channel then opening; from Add a channel with "#".
+static void joinHashtagForm(const std::string& tag, bool open) {
+  channelForm("Join hashtag channel", "Anyone can join. Key is derived from the hashtag (lowercase).",
+              {{"Hashtag name", "e.g. mesh", 31, tag}}, "Join", [open](const std::vector<std::string>& v) {
+                int thread = -1;
+                const char* why = wadaDeskJoinHashtag(v[0].c_str(), open, &thread);
+                if (!why && thread >= 0) later([thread] { openChannel(thread); });
+                return why;
+              });
+}
+
+// openAddChannelSheet: the ways to a new channel.
+static std::vector<MenuItem> addChannelItems() {
+  MenuItem create, joinPrivate, joinPublic, joinTag;
+  create.text = tr("Create private channel");
+  create.fn = [] {
+    channelForm("Create private channel",
+                "Share the 32-char secret so others can join. Leave the secret empty to generate a random one.",
+                {{"Channel name", "e.g. Family", 31, ""}, {"Secret (32 hex, optional)", "leave empty to generate", 32, ""}},
+                "Create", [](const std::vector<std::string>& v) { return wadaDeskCreatePrivate(v[0].c_str(), v[1].c_str()); });
+  };
+  joinPrivate.text = tr("Join private channel");
+  joinPrivate.fn = [] {
+    channelForm("Join private channel", "Enter the 32-hex secret shared by the channel creator.",
+                {{"Name", "Channel name", 30, ""}, {"Secret (32 hex chars)", "32 hex characters", 32, ""}}, "Join",
+                [](const std::vector<std::string>& v) { return wadaDeskJoinPrivate(v[0].c_str(), v[1].c_str()); });
+  };
+  joinPublic.text = tr("Join Public channel");
+  joinPublic.fn = [] {
+    wadaDeskJoinPublic();
+    if (win()) win()->poke();
+  };
+  joinTag.text = tr("Join # channel");
+  joinTag.fn = [] { joinHashtagForm("#", false); };
+  return {create, joinPrivate, joinPublic, joinTag};
+}
+
 class ChatsPage : public Page {
 public:
   void build() override {
@@ -156,6 +257,9 @@ public:
     filterChip_->signal_clicked().connect([this] { filterMenu(); });
     auto* more = iconButton(UI_ICON_ELLIPSIS, tr("More"), "hdr");
     more->signal_clicked().connect([more] {
+      MenuItem add;
+      add.text = tr("Add a channel");
+      add.sub = addChannelItems();
       MenuItem all;
       all.text = tr("Mark all as read");
       all.sensitive = wadaDeskUnreadTotal() > 0;
@@ -166,7 +270,7 @@ public:
           if (win()) win()->poke();
         });
       };
-      popupMenu(*more, {all});
+      popupMenu(*more, {add, all});
     });
     right->pack_start(*unreadChip_, false, false);
     right->pack_start(*filterChip_, false, false);
@@ -319,12 +423,6 @@ static void showOnMap(double lat, double lon) {
   });
 }
 
-static void openChannel(int idx) {
-  if (!win()) return;
-  win()->closeConv();   // the one open now is read
-  win()->openThread(idx);
-}
-
 // openHashtagChat: a joined channel's conversation; one not joined yet asks first, as the
 // device's join form, and opens after joining.
 static void openHashtag(const std::string& tag) {
@@ -334,14 +432,7 @@ static void openHashtag(const std::string& tag) {
     later([idx] { openChannel(idx); });
     return;
   }
-  if (idx != -1 || !win()) return;
-  char q[256];
-  snprintf(q, sizeof q, "%s\n\n%s\n\n%s", TR("Join hashtag channel"), name,
-           TR("Anyone can join. Key is derived from the hashtag (lowercase)."));
-  confirm(*win(), q, tr("Join"), false, [n = std::string(name)] {
-    const int i = wadaDeskJoinHashtag(n.c_str());
-    if (i >= 0) openChannel(i);
-  });
+  if (idx == -1) joinHashtagForm(name, true);
 }
 
 // One message: the day's separator and the "New" divider when they come before it,

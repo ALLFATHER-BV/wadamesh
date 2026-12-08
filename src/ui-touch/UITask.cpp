@@ -95067,21 +95067,81 @@ int wadaDeskHashtagThread(const char* tag, char* name, size_t cap) {
   if (idx < 0) { g_lv.task->showAlert(TR("Channel not found"), 1400); return -2; }
   return idx;
 }
-int wadaDeskJoinHashtag(const char* name) {
+const char* wadaDeskJoinHashtag(const char* tag, bool open, int* thread) {
+  if (thread) *thread = -1;
   char hashed[42];
   uint8_t secret[16];
-  if (!name || !g_lv.task || !deriveHashtagChannelKey(name, hashed, sizeof hashed, secret)) return -1;
+  if (!tag || !g_lv.task || !deriveHashtagChannelKey(tag, hashed, sizeof hashed, secret)) return "";
   const int slot = the_mesh.findFirstEmptyChannelSlot();
-  if (slot < 0) { g_lv.task->showAlert(TR("Channel table is full."), 1600); return -1; }
-  if (!the_mesh.uiAddOrUpdateChannel(slot, hashed, secret)) {
-    g_lv.task->showAlert(TR("Failed to save channel."), 1600);
-    return -1;
-  }
+  if (slot < 0) return TR("Channel table is full.");
+  if (!the_mesh.uiAddOrUpdateChannel(slot, hashed, secret)) return TR("Failed to save channel.");
   g_lv.task->refreshThreadsFromMesh();
   g_lv.dirty_threads = true;
-  const int idx = findChannelThreadByName(hashed);
+  const int idx = open ? findChannelThreadByName(hashed) : -1;
+  if (thread) *thread = idx;
   if (idx < 0) g_lv.task->showAlert(TR("Channel joined"), 1200);
-  return idx;
+  return nullptr;
+}
+// The form's text as the device reads its fields: the name trimmed at the end, `dflt` when
+// empty; the secret's first 32 characters that are not white space.
+static void deskChannelName(const char* in, char* name, size_t cap, const char* dflt) {
+  arabicUnshape(in ? in : "", name, cap);   // #582
+  for (int i = (int)strlen(name) - 1; i >= 0 && (name[i] == ' ' || name[i] == '\t'); --i) name[i] = '\0';
+  if (name[0] == '\0') snprintf(name, cap, "%s", dflt);
+}
+static int deskChannelHex(const char* in, char hex[33]) {
+  int hn = 0;
+  for (const char* p = in ? in : ""; *p && hn < 32; ++p) {
+    if (*p == ' ' || *p == '\t' || *p == '\n') continue;
+    hex[hn++] = *p;
+  }
+  hex[hn] = '\0';
+  return hn;
+}
+const char* wadaDeskCreatePrivate(const char* name_in, const char* secret_hex) {
+  if (!g_lv.task) return "";
+  char name[32];
+  deskChannelName(name_in, name, sizeof name, "Private");
+  char hex[33];
+  uint8_t secret[16];
+  if (deskChannelHex(secret_hex, hex) == 0) {
+    esp_fill_random(secret, sizeof secret);   // compat/: the host's CSPRNG
+  } else if (!hexToSecret16(hex, secret)) {
+    return TR("Secret must be 32 hex chars (or empty).");
+  }
+  const int slot = the_mesh.findFirstEmptyChannelSlot();
+  if (slot < 0) return TR("Channel table is full.");
+  if (!the_mesh.uiAddOrUpdateChannel(slot, name, secret)) return TR("Failed to save channel.");
+  g_lv.task->refreshThreadsFromMesh();
+  g_lv.dirty_threads = true;
+  g_lv.task->showAlert(TR("Channel created"), 1200);
+  return nullptr;
+}
+const char* wadaDeskJoinPrivate(const char* name_in, const char* secret_hex) {
+  if (!g_lv.task) return "";
+  char name[32];
+  deskChannelName(name_in, name, sizeof name, "Joined");
+  char hex[33];
+  uint8_t secret[16];
+  deskChannelHex(secret_hex, hex);
+  if (!hexToSecret16(hex, secret)) return TR("Enter exactly 32 hex characters.");
+  const int slot = the_mesh.findFirstEmptyChannelSlot();
+  if (slot < 0) return TR("Channel table is full.");
+  if (!the_mesh.uiAddOrUpdateChannel(slot, name, secret)) return TR("Failed to save channel.");
+  g_lv.task->refreshThreadsFromMesh();
+  g_lv.dirty_threads = true;
+  g_lv.task->showAlert(TR("Channel joined"), 1200);
+  return nullptr;
+}
+void wadaDeskJoinPublic() {
+  if (!g_lv.task) return;
+  if (the_mesh.uiJoinPublicChannel()) {
+    g_lv.task->refreshThreadsFromMesh();
+    g_lv.dirty_threads = true;
+    g_lv.task->showAlert(TR("Public channel ready"), 1200);
+  } else {
+    g_lv.task->showAlert(TR("Channel table is full"), 1400);
+  }
 }
 int wadaDeskActiveThread() {
   return (s_desk_open && g_lv.task && g_lv.task->hasActiveThread()) ? g_lv.task->activeThreadIdx() : -1;
