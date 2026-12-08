@@ -238,6 +238,50 @@ static std::vector<MenuItem> addChannelItems() {
   return {create, joinPrivate, joinPublic, joinTag};
 }
 
+// openShareMyContactPopup: the QR the phone app's Add Contact scans, on white so a camera
+// finds it, and the key's first bytes under it to check by eye.
+static void shareMine() {
+  if (!win()) return;
+  constexpr int frame = 4;   // lv_qrcode's white border
+  const int px = S.z(160), side = px + 2 * frame;
+  char name[64], prefix[16];
+  std::vector<uint8_t> mods(177 * 177);
+  const int n = wadaDeskShareMine(px, name, sizeof name, prefix, sizeof prefix, mods.data(), (int)mods.size());
+  std::string title = tr("Share: %s");
+  const size_t at = title.find("%s");
+  if (at != std::string::npos) title.replace(at, 2, utf8(name));
+  auto* d = new Gtk::Dialog(title, *win(), true);
+  d->add_button(tr("Close"), Gtk::RESPONSE_CLOSE);
+  Gtk::Box* box = d->get_content_area();
+  box->set_spacing(S.sc(6));
+  box->set_border_width(S.sc(12));
+  auto* qr = Gtk::manage(new Gtk::DrawingArea());
+  qr->set_size_request(side, side);
+  qr->set_halign(Gtk::ALIGN_CENTER);
+  qr->signal_draw().connect([mods, n, px, side](const Cr& cr) {
+    cr->set_source_rgb(1, 1, 1);
+    cr->rectangle(0, 0, side, side);
+    cr->fill();
+    if (n <= 0) return true;
+    const int scale = px / n, margin = frame + (px - n * scale) / 2;
+    cr->set_source_rgb(0, 0, 0);
+    for (int y = 0; y < n; ++y)
+      for (int x = 0; x < n; ++x)
+        if (mods[y * n + x]) cr->rectangle(margin + x * scale, margin + y * scale, scale, scale);
+    cr->fill();
+    return true;
+  });
+  box->pack_start(*qr, false, false);
+  auto* key = label(prefix, "sub");
+  key->set_halign(Gtk::ALIGN_CENTER);
+  box->pack_start(*key, false, false);
+  d->signal_response().connect([d](int) {
+    d->hide();
+    Glib::signal_idle().connect_once([d] { delete d; });
+  });
+  d->show_all();
+}
+
 class ChatsPage : public Page {
 public:
   void build() override {
@@ -270,7 +314,10 @@ public:
           if (win()) win()->poke();
         });
       };
-      popupMenu(*more, {add, all});
+      MenuItem share;
+      share.text = tr("Share my contact");
+      share.fn = [] { shareMine(); };
+      popupMenu(*more, {add, all, share});
     });
     right->pack_start(*unreadChip_, false, false);
     right->pack_start(*filterChip_, false, false);

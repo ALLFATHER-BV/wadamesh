@@ -217,6 +217,11 @@ void wadaDeskActiveSubtitle(char* out, size_t cap);
 void wadaDeskMarkActiveRead();
 void wadaDeskMarkRead(int idx);
 void wadaDeskMarkAllRead();
+// openShareMyContactPopup: the node's name ("node" until set), its key's first six bytes
+// in hex, and the contact-share URI's QR as lv_qrcode fits it to `px` pixels: the modules
+// a side (0 when it would not encode), `modules` holding size*size of them, 1 dark.
+int  wadaDeskShareMine(int px, char* name, size_t name_cap, char* prefix, size_t prefix_cap,
+                       uint8_t* modules, int cap);
 // The open thread's messages, oldest first: the newest `max` of them.
 int  wadaDeskMessages(WadaDeskMsg* out, int max);
 int  wadaDeskMsgCap();

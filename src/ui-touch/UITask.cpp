@@ -27738,9 +27738,8 @@ static void shareMyContactBackdropCb(lv_event_t* e) {
   closeShareMyContact();
 }
 
-static void openShareMyContactPopup() {
-  closeShareMyContact();
-
+// The contact-share URI for this node; returns the name in it ("node" until one is set).
+static const char* shareMyContactPayload(char* payload, size_t cap) {
   // Collect self identity. Fallbacks keep the popup useful even when the
   // node name hasn't been set yet (the QR will just say "node").
   const uint8_t* pub = the_mesh.getSelfPubKey();
@@ -27775,13 +27774,21 @@ static void openShareMyContactPopup() {
     }
     name_enc[o] = '\0';
   }
-  char payload[256];
   // Official MeshCore contact-share URI (matches what the phone app's "Add Contact
   // → Scan QR Code" expects): meshcore://contact/add?name=<urlenc>&public_key=<64
   // lowercase hex>&type=<1=Companion,2=Repeater,3=Room,4=Sensor>. A touch radio is
   // always a Companion. The old `meshcore://add?p=…&n=…` form parsed in nothing.
-  snprintf(payload, sizeof(payload),
+  snprintf(payload, cap,
            "meshcore://contact/add?name=%s&public_key=%s&type=1", name_enc, pub_hex);
+  return name;
+}
+
+static void openShareMyContactPopup() {
+  closeShareMyContact();
+
+  const uint8_t* pub = the_mesh.getSelfPubKey();
+  char payload[256];
+  const char* name = shareMyContactPayload(payload, sizeof payload);
 
   lv_coord_t sw = lv_disp_get_hor_res(nullptr);
   lv_coord_t sh = lv_disp_get_ver_res(nullptr);
@@ -94604,6 +94611,8 @@ bool wadaZeroPhosphor() { return s_look_more && s_look_style == TOUCH_LOOK_PHOSP
 // LVGL screens above use, so both follow every theme, look and setting alike. The
 // LVGL screens still exist, never shown: the GTK side pauses their refresh.
 
+#include "src/extra/libs/qrcode/qrcodegen.h"   // lv_qrcode's encoder, for the share QR
+
 namespace {
 struct DeskAlert { char text[96]; uint32_t ms; bool subtle; };
 constexpr int kDeskRing = 8;
@@ -95175,6 +95184,30 @@ void wadaDeskMarkAllRead() {
   if (!g_lv.task) return;
   g_lv.task->markAllThreadsRead();
   g_lv.dirty_threads = true;
+}
+int wadaDeskShareMine(int px, char* name, size_t name_cap, char* prefix, size_t prefix_cap,
+                      uint8_t* modules, int cap) {
+  char payload[256];
+  snprintf(name, name_cap, "%s", shareMyContactPayload(payload, sizeof payload));
+  const uint8_t* pub = the_mesh.getSelfPubKey();
+  snprintf(prefix, prefix_cap, "%02X%02X%02X%02X%02X%02X", pub[0], pub[1], pub[2], pub[3], pub[4], pub[5]);
+  // lv_qrcode_update: the smallest version that holds it, grown by what the pixels spare.
+  const size_t len = strlen(payload);
+  int version = qrcodegen_getMinFitVersion(qrcodegen_Ecc_MEDIUM, len);
+  if (version <= 0 || px <= 0) return 0;
+  const int scale = px / qrcodegen_version2size(version);
+  if (scale <= 0) return 0;
+  const int extend = (px % qrcodegen_version2size(version)) / (scale << 2);
+  version = version + extend > qrcodegen_VERSION_MAX ? qrcodegen_VERSION_MAX : version + extend;
+  static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
+  memcpy(tmp, payload, len);
+  if (!qrcodegen_encodeBinary(tmp, len, qr, qrcodegen_Ecc_MEDIUM, version, version, qrcodegen_Mask_AUTO, true))
+    return 0;
+  const int size = qrcodegen_getSize(qr);
+  if (size * size > cap) return 0;
+  for (int y = 0; y < size; ++y)
+    for (int x = 0; x < size; ++x) modules[y * size + x] = qrcodegen_getModule(qr, x, y) ? 1 : 0;
+  return size;
 }
 int wadaDeskMsgCap() { return g_lv.task ? g_lv.task->msgCap() : 0; }
 
