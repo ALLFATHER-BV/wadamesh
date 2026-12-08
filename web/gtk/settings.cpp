@@ -136,16 +136,24 @@ private:
   int nat_;
 };
 
+// A section's name over its card, in small capitals (styleSectionLabel). Its spaces don't
+// break: with the letter spacing, GTK 3.24 and Pango 1.56 measure a name with a space as
+// two lines high, though it shows on one, and the card sits a line too low.
+Gtk::Label* sectionLabel(Gtk::Box& col, const char* title) {
+  std::string s = upper(tr(title));
+  for (size_t i = 0; (i = s.find(' ', i)) != std::string::npos; i += 2) s.replace(i, 1, "\xc2\xa0");
+  auto* t = label(s, "section");
+  t->set_margin_start(S.z(6));
+  t->set_margin_bottom(S.z(6));
+  col.pack_start(*t, false, false);
+  return t;
+}
+
 // A card of rows under a section title (settingsSectionCard). The rows go in the box it
 // returns, pad in from the card's edge. (Not border-width: a GtkBox's own allocation
 // leaves that out, so the card would be drawn inside it.)
 Gtk::Box* cardBox(Gtk::Box& col, const char* title, int pad = -1) {
-  if (title) {
-    auto* t = label(upper(tr(title)), "section");
-    t->set_margin_start(S.z(6));
-    t->set_margin_bottom(S.z(6));
-    col.pack_start(*t, false, false);
-  }
+  if (title) sectionLabel(col, title);
   auto* frame = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
   frame->set_margin_bottom(S.z(14));
   frame->signal_draw().connect(
@@ -613,9 +621,10 @@ public:
     value_ = v;
     queue_draw();
   }
+  static int rowH(Gtk::Widget& w) { return std::max(S.sc(48), lineH(w, f14()) + S.sc(18)); }
 
 protected:
-  int heightFor(int) override { return std::max(S.sc(48), lineH(*this, f14()) + S.sc(18)); }
+  int heightFor(int) override { return rowH(*this); }
   void paint(const Cr& cr, int w, int h) override {
     if (hovered() || pressed()) {
       rrect(cr, 0, 0, w, h, S.sc(10));
@@ -657,6 +666,48 @@ private:
   std::string value_;
   uint32_t hue_;
   std::string clipped_;   // the name and value in full when they don't fit, for the tooltip
+};
+
+// The landing's groups under Device (makeSettings): two columns where there is room,
+// the first ones down the left and the rest down the right, else one column with all
+// of them in order. It turns between the two as its width crosses `two`.
+class LandingCols : public Gtk::Box {
+public:
+  LandingCols(int two, bool wide) : two_(two) {
+    for (Gtk::Box* b : {&left_, &right_}) {
+      b->set_orientation(Gtk::ORIENTATION_VERTICAL);
+      b->set_valign(Gtk::ALIGN_START);
+      pack_start(*b, true, true);
+    }
+    lay(wide);
+  }
+  Gtk::Box& left() { return left_; }
+  Gtk::Box& right() { return right_; }
+
+protected:
+  void on_size_allocate(Gtk::Allocation& a) override {
+    Gtk::Box::on_size_allocate(a);
+    // Not from inside the allocation: the next idle turns it, and lays it out again.
+    if ((a.get_width() >= two_) != wide_ && !turn_.connected())
+      turn_ = Glib::signal_idle().connect(sigc::mem_fun(*this, &LandingCols::turn));
+  }
+
+private:
+  Gtk::Box left_, right_;
+  int two_;
+  bool wide_ = true;
+  sigc::connection turn_;
+
+  void lay(bool wide) {
+    wide_ = wide;
+    set_orientation(wide ? Gtk::ORIENTATION_HORIZONTAL : Gtk::ORIENTATION_VERTICAL);
+    set_homogeneous(wide);
+    set_spacing(wide ? S.z(14) : 0);
+  }
+  bool turn() {
+    lay(get_allocated_width() >= two_);
+    return false;
+  }
 };
 
 void restoreScroll(Gtk::ScrolledWindow& sw, double want) {
@@ -764,31 +815,21 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
     }
   };
   struct Group { const char* title; std::vector<int> pages; };
-  const Group groups[] = {
-      {nullptr, {SET_DEVICE}},
+  const std::vector<Group> groups = {
       {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
       {"Connections", {SET_GPS}},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
   };
-  // Two columns when there is room, as the large-screen layout has them; one when not.
-  auto* cols = Gtk::manage(new Gtk::FlowBox());
-  cols->set_selection_mode(Gtk::SELECTION_NONE);
-  cols->set_homogeneous(true);
-  cols->set_min_children_per_line(1);
-  cols->set_max_children_per_line(2);
-  cols->set_column_spacing(S.z(14));
-  cols->set_valign(Gtk::ALIGN_START);
-  auto* left = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-  auto* right = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
-  for (Gtk::Box* b : {left, right}) {
-    b->set_size_request(S.z(300), -1);
-    b->set_valign(Gtk::ALIGN_START);
-  }
-  int n = 0;
-  for (const Group& g : groups) {
-    auto* c = cardBox(n > 2 ? *right : *left, g.title, S.z(4));
+  auto rows = [&](Gtk::Box& into, const char* title, const std::vector<int>& pages) {
+    if (title) {
+      Gtk::Label* t = sectionLabel(into, title);
+      // MORE COLORS!: the group's name in the colour of its first page.
+      if (ts.more)
+        t->set_markup("<span foreground=\"" + hex(catHue(pages[0], ts)) + "\">" + esc(t->get_text()) + "</span>");
+    }
+    auto* c = cardBox(into, nullptr, S.z(4));
     c->set_spacing(0);
-    for (int p : g.pages) {
+    for (int p : pages) {
       auto* r = Gtk::manage(new CatRow(p, value(p), catHue(p, ts)));
       r->on_click = [this, p] { later([this, p] { open(p); }); };
       c->pack_start(*r, false, false);
@@ -805,14 +846,33 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
             },
             1000);
     }
-    ++n;
+  };
+  // Device on its own across the top, as LVGL's untitled group spans both columns. Below
+  // it the groups, in two columns where there is room: the first k down the left and the
+  // rest down the right, split where the taller column is shortest.
+  rows(col, nullptr, {SET_DEVICE});
+  const int n = (int)groups.size();
+  const int over = lineH(col, f12(SEMI)) + S.z(6) + 2 * S.z(4) + S.z(14);   // a group's name and card
+  std::vector<int> h;
+  int total = 0;
+  for (const Group& g : groups) {
+    h.push_back(over + (int)g.pages.size() * CatRow::rowH(col));
+    total += h.back();
   }
-  cols->add(*left);
-  cols->add(*right);
-  for (Gtk::Widget* ch : cols->get_children()) {
-    ch->set_can_focus(false);
-    ch->set_valign(Gtk::ALIGN_START);
+  int split = n, best = total, acc = 0;
+  for (int k = 1; k < n; ++k) {
+    acc += h[(size_t)k - 1];
+    const int tallest = std::max(acc, total - acc);
+    if (tallest < best) {
+      best = tallest;
+      split = k;
+    }
   }
+  // Each column needs room for a row's name and value (LVGL's two_cols, hor >= 440).
+  const int two = 2 * S.z(340) + S.z(14), at = get_allocated_width();
+  auto* cols = Gtk::manage(new LandingCols(two, at <= 1 || at - 2 * S.z(6) >= two));
+  for (int i = 0; i < n; ++i)
+    rows(i < split ? cols->left() : cols->right(), groups[(size_t)i].title, groups[(size_t)i].pages);
   col.pack_start(*cols, false, false);
 }
 
