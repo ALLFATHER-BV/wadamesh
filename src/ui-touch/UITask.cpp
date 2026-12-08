@@ -44784,6 +44784,35 @@ static void mapOptReloadCb(lv_event_t* e) {
 #endif
 }
 
+// The credits sheet's text: the style's attribution (a licence requirement), then how
+// the tiles work. Shared with the desktop app's About / credits (DesktopBridge.h).
+static void mapCreditsText(char* out, size_t cap) {
+  // Attribution header is style-dependent (legal requirement). OpenTopoMap's map
+  // style is CC-BY-SA and must be credited; its underlying data is still OSM+SRTM.
+  const char* attrib = (s_map_style == 1)
+    ? TR("Map style \xC2\xA9 OpenTopoMap (CC-BY-SA) \xE2\x80\x94 opentopomap.org\n"
+         "Map data \xC2\xA9 OpenStreetMap contributors (ODbL) + SRTM.\n\n")
+    : TR("Map data \xC2\xA9 OpenStreetMap contributors.\n"
+         "openstreetmap.org/copyright\n"
+         "Licensed under the Open Database License (ODbL).\n\n");
+  // NOTE: the literal break after \x97 is REQUIRED — "\xC3\x97256" would parse the
+  // trailing 256 as part of the hex escape (all hex digits) and emit one garbage byte.
+  // Kept as ONE translatable block: it is continuous prose, and splitting it per
+  // paragraph would hand translators fragments that only make sense together.
+  const char* body = TR(
+    "How tiles work:\n"
+    "The map is built from 256\xC3\x97" "256 \"slippy\" tiles. Only the tiles for the "
+    "area you're viewing are fetched \xE2\x80\x94 there is no bulk pre-download.\n\n"
+    "Because this device can't do HTTPS (not enough heap after Wi-Fi starts) "
+    "and decodes JPEG far more cheaply than PNG, tiles come from the wadamesh "
+    "proxy: it fetches the upstream PNG over HTTPS with an identifying "
+    "User-Agent, re-encodes it as JPEG, and caches it. Your device then caches "
+    "each tile to its own flash, so a tile is only downloaded once.\n\n"
+    "Use Options \xE2\x86\x92 Reload tiles to re-download the tiles currently in "
+    "view if one looks corrupted.");
+  snprintf(out, cap, "%s%s", attrib, body);
+}
+
 // Map info / credits sheet — OSM attribution (policy requirement) plus a short
 // explanation of how the tile fetching/caching works.
 static void mapOptInfoCb(lv_event_t* e) {
@@ -44824,35 +44853,12 @@ static void mapOptInfoCb(lv_event_t* e) {
   lv_obj_set_pos(lbl, 0, 28);
   lv_obj_set_style_text_font(lbl, &g_font_12, LV_PART_MAIN);
   lv_obj_set_style_text_color(lbl, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
-  // Attribution header is style-dependent (legal requirement). OpenTopoMap's map
-  // style is CC-BY-SA and must be credited; its underlying data is still OSM+SRTM.
-  const char* attrib = (s_map_style == 1)
-    ? TR("Map style \xC2\xA9 OpenTopoMap (CC-BY-SA) \xE2\x80\x94 opentopomap.org\n"
-         "Map data \xC2\xA9 OpenStreetMap contributors (ODbL) + SRTM.\n\n")
-    : TR("Map data \xC2\xA9 OpenStreetMap contributors.\n"
-         "openstreetmap.org/copyright\n"
-         "Licensed under the Open Database License (ODbL).\n\n");
-  // NOTE: the literal break after \x97 is REQUIRED — "\xC3\x97256" would parse the
-  // trailing 256 as part of the hex escape (all hex digits) and emit one garbage byte.
-  // Kept as ONE translatable block: it is continuous prose, and splitting it per
-  // paragraph would hand translators fragments that only make sense together.
-  const char* body = TR(
-    "How tiles work:\n"
-    "The map is built from 256\xC3\x97" "256 \"slippy\" tiles. Only the tiles for the "
-    "area you're viewing are fetched \xE2\x80\x94 there is no bulk pre-download.\n\n"
-    "Because this device can't do HTTPS (not enough heap after Wi-Fi starts) "
-    "and decodes JPEG far more cheaply than PNG, tiles come from the wadamesh "
-    "proxy: it fetches the upstream PNG over HTTPS with an identifying "
-    "User-Agent, re-encodes it as JPEG, and caches it. Your device then caches "
-    "each tile to its own flash, so a tile is only downloaded once.\n\n"
-    "Use Options \xE2\x86\x92 Reload tiles to re-download the tiles currently in "
-    "view if one looks corrupted.");
   // Sized for the longest translation, not for English: Hungarian runs ~1.5x and
   // the Cyrillic/Greek files are two bytes per letter in UTF-8.
   static const size_t CREDITS_SZ = 2048;
   static char* credits = (char*)psAlloc(CREDITS_SZ);   // lazy-PSRAM (nothing in .bss)
   if (!credits) return;                                // OOM only: skip the credits text
-  snprintf(credits, CREDITS_SZ, "%s%s", attrib, body);
+  mapCreditsText(credits, CREDITS_SZ);
   lv_label_set_text(lbl, credits);
 }
 
@@ -95627,6 +95633,10 @@ void wadaDeskSetMapOption(uint8_t which, uint32_t v) {
 #if defined(MULTI_TRANSPORT_COMPANION)
       touchPrefsSetMapStyle(s_map_style);
 #endif
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+      memset(s_tile_fetch_dedup, 0, sizeof(s_tile_fetch_dedup));   // as mapOptTopoCb: the new style fetches anew
+      s_tile_fetch_dedup_head = 0;
+#endif
       break;
     case WADA_DESK_MAP_ZOOM_BUTTONS: s_map_zoom_buttons = on; touchPrefsSetMapZoomButtons(on); break;
     case WADA_DESK_MAP_MARKER_CAP:
@@ -95724,6 +95734,114 @@ int wadaDeskMapNodes(bool filtered, WadaDeskMapNode* out, int max, int* position
     formatAgeBadge(m.age_text, sizeof m.age_text, m.age);
   }
   return n;
+}
+// The tiles: what renderMapTiles reads and queues, for the desktop's own drawing.
+static bool deskTileInWorld(int z, int x, int y) {
+  if (z < k_map_zoom_min || z > k_map_zoom_max) return false;
+  const int32_t span = (int32_t)1 << z;
+  return x >= 0 && y >= 0 && x < span && y < span;
+}
+size_t wadaDeskMapTile(int z, int x, int y, bool fetch, uint8_t* out, size_t cap, bool* repairable) {
+  if (repairable) *repairable = false;
+  if (!out || !deskTileInWorld(z, x, y)) return 0;
+  uint8_t* data = nullptr;
+  size_t len = 0;
+  bool rep = false;
+  if (!loadTileJpeg((uint8_t)z, x, y, &data, &len, &rep) || !data) {
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+    if (fetch) queueTileForFetch((uint8_t)z, x, y);   // no-op offline; dedup'd while in flight
+#else
+    (void)fetch;
+#endif
+    return 0;
+  }
+  const size_t n = len <= cap ? len : 0;
+  if (n) memcpy(out, data, n);
+  lvglPsramFree(data);
+  if (repairable) *repairable = rep;
+  return n;
+}
+void wadaDeskMapTileBad(int z, int x, int y) {   // renderMapTiles' repairable_cache path
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  if (!deskTileInWorld(z, x, y)) return;
+  char bad_path[48];
+  snprintf(bad_path, sizeof(bad_path), "%s/%u/%ld/%ld.jpg", mapTileRoot(), (unsigned)z, (long)x, (long)y);
+  tileCacheRemove(bad_path);
+  tileFetchForget((uint8_t)z, x, y);
+  queueTileForFetch((uint8_t)z, x, y);
+#else
+  (void)z; (void)x; (void)y;
+#endif
+}
+bool wadaDeskMapTilesLanded() {   // the LVGL map takes it only while its tab shows, never here
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  if (!s_tile_fetch_dirty) return false;
+  s_tile_fetch_dirty = false;
+  return true;
+#else
+  return false;
+#endif
+}
+void wadaDeskMapTileState(WadaDeskMapTiles& out) {
+  out.pending = 0;
+  out.online = false;
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  out.pending = tileFetchPendingLoad();
+  out.online = WiFi.status() == WL_CONNECTED;   // mapTileFetchCanFill
+#endif
+  out.storage = s_tiles_fs_ready;
+}
+void wadaDeskMapPrefetch() {
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  queueZoomPackForCenter();
+#endif
+}
+int wadaDeskMapReloadTiles(int z, int x0, int y0, int x1, int y1) {   // mapReloadVisibleTiles
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  if (s_map_center_lat == 0.0 && s_map_center_lon == 0.0) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Set your location first"), 1600);
+    return 0;
+  }
+  if (x1 < x0 || y1 < y0 || x1 - x0 > 31 || y1 - y0 > 31) return 0;   // a view's worth, never an area
+  int n = 0;
+  for (int dz = -1; dz <= 1; ++dz) {
+    const int zz = z + dz;
+    if (zz < (int)k_map_zoom_min || zz > (int)k_map_zoom_max) continue;
+    // The same ground at zz: half as many tiles a side above, twice as many below.
+    const int32_t ax0 = dz < 0 ? (x0 >> 1) : dz > 0 ? x0 * 2 : x0;
+    const int32_t ay0 = dz < 0 ? (y0 >> 1) : dz > 0 ? y0 * 2 : y0;
+    const int32_t ax1 = dz < 0 ? (x1 >> 1) : dz > 0 ? x1 * 2 + 1 : x1;
+    const int32_t ay1 = dz < 0 ? (y1 >> 1) : dz > 0 ? y1 * 2 + 1 : y1;
+    for (int32_t ty = ay0; ty <= ay1; ++ty) {
+      for (int32_t tx = ax0; tx <= ax1; ++tx) {
+        if (!deskTileInWorld(zz, tx, ty)) continue;
+        char path[48];
+        snprintf(path, sizeof(path), "%s/%u/%ld/%ld.jpg", mapTileRoot(), (unsigned)zz, (long)tx, (long)ty);
+        if (s_tiles_fs_ready && tileCacheExists(path)) {
+          tileCacheRemove(path);
+          ++n;
+        }
+        tileFetchForget((uint8_t)zz, tx, ty);   // so the next miss queues it again
+      }
+    }
+  }
+  if (g_lv.task) {
+    if (WiFi.status() == WL_CONNECTED) {
+      char msg[44]; snprintf(msg, sizeof(msg), "Reloading %d tiles\xE2\x80\xA6", n);
+      g_lv.task->showAlert(msg, 1600);
+    } else {
+      g_lv.task->showAlert(TR("Tiles cleared \xE2\x80\x94 reconnect Wi-Fi to re-download"), 2400);
+    }
+  }
+  return n;
+#else
+  (void)z; (void)x0; (void)y0; (void)x1; (void)y1;
+  if (g_lv.task) g_lv.task->showAlert(TR("Tile reload needs Wi-Fi build"), 1800);
+  return 0;
+#endif
+}
+void wadaDeskMapCredits(char* out, size_t cap) {
+  if (out && cap) mapCreditsText(out, cap);
 }
 
 // ---- Settings ----------------------------------------------------------------------

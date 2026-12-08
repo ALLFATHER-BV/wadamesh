@@ -321,6 +321,27 @@ struct WadaDeskMapNode {
   char age_text[12];              // "5m", "?"
 };
 int  wadaDeskMapNodes(bool filtered, WadaDeskMapNode* out, int max, int* positioned);
+// The map's tiles: the LVGL map's own cache and downloads (renderMapTiles), in the style
+// the options pick. A tile's file (JPEG; PNG from a card's packs) into `out`: its length,
+// or 0 when storage does not have it, and then, with `fetch`, it is queued for download
+// (while online; wadaDeskMapTilesLanded() says when to look again). *repairable: it is
+// the download cache's own copy, which wadaDeskMapTileBad() may drop and fetch anew.
+constexpr size_t WADA_DESK_MAP_TILE_MAX = 256 * 1024;   // the largest file a tile can be
+size_t wadaDeskMapTile(int z, int x, int y, bool fetch, uint8_t* out, size_t cap, bool* repairable);
+void   wadaDeskMapTileBad(int z, int x, int y);   // a repairable tile that would not decode
+bool   wadaDeskMapTilesLanded();   // a download at the map's zoom landed since last asked
+struct WadaDeskMapTiles {
+  unsigned pending;   // downloads queued or under way
+  bool online;        // a missing tile can still be downloaded
+  bool storage;       // there is a tile cache at all
+};
+void wadaDeskMapTileState(WadaDeskMapTiles& out);
+void wadaDeskMapPrefetch();   // queueZoomPackForCenter: a few zooms around the view, for offline
+// Options > Reload tiles in view (mapReloadVisibleTiles): drops the cached files of the
+// tiles x0..x1, y0..y1 at zoom z, and of the zooms either side of it, so they download
+// again. Toasts how it went; returns how many files went.
+int  wadaDeskMapReloadTiles(int z, int x0, int y0, int x1, int y1);
+void wadaDeskMapCredits(char* out, size_t cap);   // Options > About / credits: the text
 
 // ---- Settings ----------------------------------------------------------------------
 // The settings the Preferences window shows, read and saved as Settings saves them.

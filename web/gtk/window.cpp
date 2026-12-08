@@ -72,9 +72,10 @@ Gtk::Box* headerRow(const std::string& title, Gtk::Box** right) {
 }
 
 // ---- The status bar ----------------------------------------------------------------
-// As the LVGL one: on Home the node's name, on Contacts, Map and Settings the unread
-// mail (a click goes to Chats), the clock in the middle (not on Home, whose card has
-// it) and the signal bars at the right. Transparent: the background shows through.
+// As the LVGL one: on Home the node's name, on the Map its tiles' credit, on Contacts
+// and Settings the unread mail (a click goes to Chats), the clock in the middle (not on
+// Home, whose card has it) and the signal bars at the right. Transparent: the
+// background shows through.
 class StatusBar : public Painted {
 public:
   StatusBar() {
@@ -99,6 +100,10 @@ protected:
         Layout l = layout(*this, utf8(nm && nm[0] ? nm : "WADAMESH"), f12(SEMI), w / 3);
         wd::draw(cr, l, pad, std::round(cy - layoutH(l) / 2.0), T.text);
       }
+    } else if (tab == TAB_MAP) {   // the attribution the tiles' licences ask for
+      const char* credit = wadaDeskMapOption(WADA_DESK_MAP_TOPO) ? "\xC2\xA9 OpenTopoMap" : "\xC2\xA9 OpenStreetMap";
+      Layout l = layout(*this, tr(credit), f12(SEMI), w / 3);
+      wd::draw(cr, l, pad, std::round(cy - layoutH(l) / 2.0), T.text);
     } else if (tab != TAB_CHATS) {
       const int n = wadaDeskUnreadTotal();
       if (n > 0) {

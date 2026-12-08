@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wadamesh-gtk (#980): the Map, drawn as UITask.cpp's map tab draws it
-// (renderMapMarkers, refreshMapInfoLabel, makeMapTab): the contacts that share a
-// position as dots over the map's ground, this node's marker, the link lines and the
-// corner read-outs, with the button column down the right. A drag pans, the wheel
-// zooms about the pointer, a click on a dot opens the contact's sheet (a picker
-// first when several sit under it). The view and the options are the LVGL map's.
+// (renderMapTiles, renderMapMarkers, refreshMapInfoLabel, makeMapTab): the map's
+// tiles from the firmware's own cache (downloaded as they are needed, while online),
+// the contacts that share a position as dots over them, this node's marker, the link
+// lines and the corner read-outs, with the button column down the right. A drag pans,
+// the wheel zooms about the pointer, a click on a dot opens the contact's sheet (a
+// picker first when several sit under it). The view and the options are the LVGL map's.
 #include "pages.h"
 
 #include <strings.h>
@@ -15,6 +16,10 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include "i18n.h"
 #include "ui_icons.h"
@@ -101,6 +106,9 @@ public:
     sortChip_ = nullptr;
     press_ = dragging_ = false;
     cursor_.clear();
+    tilePoll_.disconnect();
+    tileMore_.disconnect();
+    dropTiles();
     readOptions();
     wadaDeskMapView(v_);
 
@@ -113,6 +121,7 @@ public:
     canvas_->add_events(Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON_RELEASE_MASK | Gdk::POINTER_MOTION_MASK |
                         Gdk::SCROLL_MASK | Gdk::SMOOTH_SCROLL_MASK | Gdk::LEAVE_NOTIFY_MASK);
     canvas_->signal_draw().connect(sigc::mem_fun(*this, &MapPage::onDraw));
+    canvas_->signal_map().connect(sigc::mem_fun(*this, &MapPage::startTilePoll));
     canvas_->signal_button_press_event().connect(sigc::mem_fun(*this, &MapPage::onPress));
     canvas_->signal_button_release_event().connect(sigc::mem_fun(*this, &MapPage::onRelease));
     canvas_->signal_motion_notify_event().connect(sigc::mem_fun(*this, &MapPage::onMotion));
@@ -194,6 +203,7 @@ public:
     applyZoomControls();
     syncSlider();
     refreshNodes();
+    lookAgain();   // downloads may have landed while it was away
     if (canvas_) canvas_->queue_draw();
   }
 
@@ -282,6 +292,22 @@ private:
   Gtk::Label* popEmpty_ = nullptr;
   Gtk::Button* sortChip_ = nullptr;
   int sort_ = 1;   // 0 name, 1 distance, 2 heard: distance first, as on the device
+  // The tiles, decoded and night-inverted as they are drawn, the least lately drawn
+  // going first when there are too many
+  struct Tile {
+    Cairo::RefPtr<Cairo::Surface> s;
+    int w = 0, h = 0;
+    uint64_t used = 0;   // the frame that last drew it
+  };
+  std::unordered_map<uint64_t, Tile> tiles_;
+  std::unordered_set<uint64_t> missing_;   // not in storage when last looked for
+  std::vector<uint8_t> tileBuf_;           // a tile's file, read
+  uint64_t frame_ = 0;
+  int tileStyle_ = -1, tileNight_ = -1;    // what tiles_ was decoded for
+  int tilesMissing_ = 0;                   // in view and not in storage (s_map_last_missing)
+  gint64 missingAt_ = 0;                   // when missing_ was last emptied
+  WadaDeskMapTiles ts_{};                  // the downloads, as last drawn
+  sigc::connection tilePoll_, tileMore_;
 
   static Gtk::Button* mapButton(const char* glyph, bool isIcon, const std::string& tip) {
     auto* b = Gtk::manage(new Gtk::Button());
@@ -427,6 +453,220 @@ private:
     else      w->set_cursor();
   }
 
+  // ---- The tiles (renderMapTiles) ----
+  static uint64_t tileKey(int z, int32_t x, int32_t y) {   // x and y are under 2^19
+    return (uint64_t)z << 56 | (uint64_t)(uint32_t)x << 28 | (uint64_t)(uint32_t)y;
+  }
+
+  void dropTiles() {
+    tiles_.clear();
+    tileStyle_ = tileNight_ = -1;
+    lookAgain();
+  }
+  void lookAgain() {   // what was not in storage may be now
+    missing_.clear();
+    missingAt_ = g_get_monotonic_time();
+  }
+
+  // The tiles in view at the map's zoom, inside the world (none: x1 < x0).
+  void viewTiles(int W, int H, double cwx, double cwy, int32_t& x0, int32_t& y0, int32_t& x1, int32_t& y1) const {
+    const double ts = 256.0 * k(), ox = W / 2.0 - cwx * k(), oy = H / 2.0 - cwy * k();
+    const double last = std::ldexp(1.0, v_.zoom) - 1;
+    x0 = (int32_t)std::max(0.0, std::floor(-ox / ts));
+    y0 = (int32_t)std::max(0.0, std::floor(-oy / ts));
+    x1 = (int32_t)std::min(last, std::ceil((W - ox) / ts) - 1);
+    y1 = (int32_t)std::min(last, std::ceil((H - oy) / ts) - 1);
+  }
+
+  // A tile's file decoded, night-inverted when the map is: false when storage does not
+  // have it (and then, with `fetch`, it is on its way while online) or it is broken.
+  bool decodeTile(int z, int32_t x, int32_t y, bool fetch, Tile& out) {
+    if (tileBuf_.size() < WADA_DESK_MAP_TILE_MAX) tileBuf_.resize(WADA_DESK_MAP_TILE_MAX);
+    bool repairable = false;
+    const size_t n = wadaDeskMapTile(z, x, y, fetch, tileBuf_.data(), tileBuf_.size(), &repairable);
+    if (!n) return false;
+    Glib::RefPtr<Gdk::Pixbuf> pb;
+    auto loader = Gdk::PixbufLoader::create();
+    try {
+      loader->write(tileBuf_.data(), n);
+      loader->close();
+      pb = loader->get_pixbuf();
+    } catch (const Glib::Error&) {
+      try {
+        loader->close();   // a failed write closed it already: this only makes sure
+      } catch (const Glib::Error&) {
+      }
+    }
+    if (!pb || pb->get_width() < 1 || pb->get_height() < 1) {
+      if (repairable) wadaDeskMapTileBad(z, x, y);   // a broken download: gone, and fetched anew
+      return false;
+    }
+    out.w = pb->get_width();
+    out.h = pb->get_height();
+    // Like the window's own surface (under X11 a pixmap the server keeps): drawing it
+    // again is not sending it again.
+    if (auto gw = canvas_->get_window()) out.s = gw->create_similar_surface(Cairo::CONTENT_COLOR, out.w, out.h);
+    if (!out.s) out.s = Cairo::ImageSurface::create(Cairo::FORMAT_RGB24, out.w, out.h);
+    auto c = Cairo::Context::create(out.s);
+    c->set_operator(Cairo::OPERATOR_SOURCE);
+    Gdk::Cairo::set_source_pixbuf(c, pb, 0, 0);
+    c->paint();
+    if (opt_[WADA_DESK_MAP_NIGHT]) {   // night inverts the tiles, not the ground under them
+      cairo_set_operator(c->cobj(), CAIRO_OPERATOR_DIFFERENCE);   // cairomm-1.0 does not name it
+      c->set_source_rgb(1, 1, 1);
+      c->paint();
+    }
+    return true;
+  }
+
+  // A tile, decoded already or now; none when storage does not have it, or this frame
+  // has decoded its share already (`deferred`: the next one goes on).
+  const Tile* tile(int z, int32_t x, int32_t y, bool fetch, gint64 until, bool& deferred) {
+    const uint64_t key = tileKey(z, x, y);
+    auto it = tiles_.find(key);
+    if (it != tiles_.end()) {
+      it->second.used = frame_;
+      return &it->second;
+    }
+    if (missing_.count(key)) return nullptr;
+    if (g_get_monotonic_time() >= until) {
+      deferred = true;
+      return nullptr;
+    }
+    Tile t;
+    if (!decodeTile(z, x, y, fetch, t)) {
+      if (missing_.size() >= 4096) missing_.clear();   // a long way offline: start over
+      missing_.insert(key);
+      return nullptr;
+    }
+    t.used = frame_;
+    return &(tiles_[key] = std::move(t));
+  }
+
+  // A tile's picture, or the part of it from sx,sy, sw by sh of its pixels, over the
+  // screen box bx0,by0 to bx1,by1 snapped to whole pixels, so neighbours meet without seams.
+  static void paintTile(const Cr& cr, const Tile& t, double sx, double sy, double sw, double sh, double bx0,
+                        double by0, double bx1, double by1) {
+    const double x0 = std::round(bx0), y0 = std::round(by0), x1 = std::round(bx1), y1 = std::round(by1);
+    if (x1 <= x0 || y1 <= y0) return;
+    cr->save();
+    cr->rectangle(x0, y0, x1 - x0, y1 - y0);
+    cr->clip();
+    cr->translate(x0, y0);
+    cr->scale((x1 - x0) / sw, (y1 - y0) / sh);
+    auto pat = Cairo::SurfacePattern::create(t.s);
+    pat->set_matrix(Cairo::translation_matrix(sx, sy));
+    pat->set_extend(Cairo::EXTEND_PAD);
+    pat->set_filter(x1 - x0 == sw && y1 - y0 == sh ? Cairo::FILTER_NEAREST : Cairo::FILTER_GOOD);
+    cr->set_source(pat);
+    cr->paint();
+    cr->restore();
+  }
+
+  // The tiles under the view, the centre's first: from storage; a missing one is queued
+  // for download while online, and drawn from the nearest zoom out that has its ground
+  // while offline (mapOverzoomInto). Decoding takes a share of each frame; the rest
+  // follow in the next. With none to show, the status text says why.
+  void drawTiles(const Cr& cr, int W, int H, double cwx, double cwy) {
+    ++frame_;
+    const int style = opt_[WADA_DESK_MAP_TOPO] ? 1 : 0, night = opt_[WADA_DESK_MAP_NIGHT] ? 1 : 0;
+    if (style != tileStyle_ || night != tileNight_) {
+      dropTiles();
+      tileStyle_ = style;
+      tileNight_ = night;
+    }
+    const int z = v_.zoom;
+    int32_t x0, y0, x1, y1;
+    viewTiles(W, H, cwx, cwy, x0, y0, x1, y1);
+    struct Want {
+      int32_t x, y;
+      double d;
+    };
+    std::vector<Want> want;
+    const double ccx = cwx / 256.0, ccy = cwy / 256.0;
+    for (int32_t y = y0; y <= y1; ++y)
+      for (int32_t x = x0; x <= x1; ++x)
+        want.push_back({x, y, (x + 0.5 - ccx) * (x + 0.5 - ccx) + (y + 0.5 - ccy) * (y + 0.5 - ccy)});
+    std::sort(want.begin(), want.end(), [](const Want& a, const Want& b) { return a.d < b.d; });
+    if (want.size() > 160) want.resize(160);
+
+    const double ts = 256.0 * k(), ox = W / 2.0 - cwx * k(), oy = H / 2.0 - cwy * k();
+    const gint64 until = g_get_monotonic_time() + 25000;
+    bool any = false, deferred = false;
+    int missing = 0;
+    for (const Want& w : want) {
+      const double bx = ox + w.x * ts, by = oy + w.y * ts;
+      if (const Tile* t = tile(z, w.x, w.y, true, until, deferred)) {
+        paintTile(cr, *t, 0, 0, t->w, t->h, bx, by, bx + ts, by + ts);
+        any = true;
+        continue;
+      }
+      if (!missing_.count(tileKey(z, w.x, w.y))) continue;   // not looked for yet
+      ++missing;   // a stand-in still counts: the tile itself is not there
+      if (ts_.online) continue;   // online the map waits for the download
+      for (int d = 1; d <= 3 && z - d >= WADA_DESK_MAP_ZOOM_MIN; ++d) {
+        const Tile* a = tile(z - d, w.x >> d, w.y >> d, false, until, deferred);
+        if (!a) continue;
+        const int part = 1 << d;
+        const double sw = (double)a->w / part, sh = (double)a->h / part;
+        paintTile(cr, *a, (w.x & (part - 1)) * sw, (w.y & (part - 1)) * sh, sw, sh, bx, by, bx + ts, by + ts);
+        any = true;
+        break;
+      }
+    }
+    tilesMissing_ = missing;
+    if (deferred && !tileMore_.connected())
+      tileMore_ = Glib::signal_idle().connect(sigc::mem_fun(*this, &MapPage::moreTiles));
+    const size_t cap = std::max<size_t>(48, want.size() * 2);
+    if (tiles_.size() > cap) {   // the least lately drawn go
+      std::vector<std::pair<uint64_t, uint64_t>> old;
+      for (const auto& e : tiles_)
+        if (e.second.used != frame_) old.emplace_back(e.second.used, e.first);
+      std::sort(old.begin(), old.end());
+      const size_t drop = std::min(old.size(), tiles_.size() - cap);
+      for (size_t i = 0; i < drop; ++i) tiles_.erase(old[i].second);
+    }
+    if (ts_.storage) wadaDeskMapPrefetch();   // after the view's own, so those come first
+    if (any || deferred || want.empty()) return;
+    centreText(cr, W, H,
+               !ts_.storage ? tr("Map storage error.\nReflash the tiles partition.")
+               : ts_.online ? tr("Downloading map tiles\xe2\x80\xa6\n\nKeep Wi-Fi connected.\nTiles appear as they "
+                                 "arrive\nand are saved for offline use.")
+                            : tr("No saved map tiles here.\n\nConnect to Wi-Fi (Settings \xe2\x86\x92 Wi-Fi)\nto "
+                                 "download this area.\nSaved tiles stay available offline."));
+  }
+
+  bool moreTiles() {   // the next frame's share of the decoding
+    if (canvas_) canvas_->queue_draw();
+    return false;
+  }
+
+  void startTilePoll() {
+    if (!tilePoll_.connected())
+      tilePoll_ = Glib::signal_timeout().connect(sigc::mem_fun(*this, &MapPage::pollTiles), 300);
+  }
+  // While the map shows: a download landed, the count moved, Wi-Fi came or went.
+  bool pollTiles() {
+    if (!canvas_ || !canvas_->get_mapped()) return false;   // again when it shows (signal_map)
+    WadaDeskMapTiles st{};
+    wadaDeskMapTileState(st);
+    const gint64 now = g_get_monotonic_time();
+    bool again = wadaDeskMapTilesLanded() || st.online != ts_.online || st.storage != ts_.storage;
+    // Now and then a gap is looked for again too, as each LVGL render does: a tile the
+    // download queue had no room for is asked for again.
+    if (!again && st.online && tilesMissing_ > 0 && now - missingAt_ >= 10 * G_USEC_PER_SEC) again = true;
+    if (again) lookAgain();
+    if (again || st.pending != ts_.pending) canvas_->queue_draw();
+    return true;
+  }
+
+  void centreText(const Cr& cr, int W, int H, const std::string& text) {
+    const int lw = std::max(S.z(40), W - S.z(20));   // Pango centres each line in this
+    Layout l = layout(*canvas_, text, f12(), lw, 0);
+    l->set_alignment(Pango::ALIGN_CENTER);
+    wd::draw(cr, l, std::round((W - lw) / 2.0), std::round((H - layoutH(l)) / 2.0), T.sub);
+  }
+
   // ---- Drawing (renderMapMarkers, refreshMapInfoLabel) ----
   // A read-out in a corner: black over a pale wash, as style_corner has it.
   void cornerText(const Cr& cr, const std::string& text, bool right, bool bottom, int W, int H) {
@@ -458,17 +698,17 @@ private:
     cr->paint();
     hits_.clear();
     wanted_ = drawn_ = 0;
+    wadaDeskMapTileState(ts_);
     double sla = 0, slo = 0;
     const bool selfHas = wadaDeskSelfPosition(&sla, &slo);
 
     if (!centreSet()) {
-      Layout l = layout(*canvas_, tr("Map — set your location\nin Settings \xe2\x86\x92 Profile to\nshow the map here."),
-                        f12(), std::max(S.z(40), W - S.z(20)), 0);
-      l->set_alignment(Pango::ALIGN_CENTER);
-      wd::draw(cr, l, std::round((W - layoutW(l)) / 2.0), std::round((H - layoutH(l)) / 2.0), T.sub);
+      tilesMissing_ = 0;
+      centreText(cr, W, H, tr("Map — set your location\nin Settings \xe2\x86\x92 Profile to\nshow the map here."));
     } else {
       double cwx, cwy;
       toWorld(v_.lat, v_.lon, v_.zoom, cwx, cwy);
+      drawTiles(cr, W, H, cwx, cwy);
       auto screen = [&](double lat, double lon, double& sx, double& sy) {
         double wx, wy;
         toWorld(lat, lon, v_.zoom, wx, wy);
@@ -550,16 +790,18 @@ private:
       }
     }
 
-    // The read-outs: this node's position bottom-left, the count bottom-right, the
-    // tile under the centre top-left.
+    // The read-outs: this node's position bottom-left, the count (or how the tiles are
+    // getting on) bottom-right, the tile under the centre top-left.
     char buf[64];
     if (opt_[WADA_DESK_MAP_COORDS]) {
       if (selfHas) snprintf(buf, sizeof buf, "%.4f, %.4f", sla, slo);
       else         snprintf(buf, sizeof buf, "%s", TR("GPS unset"));
       cornerText(cr, buf, false, true, W, H);
     }
-    if (wanted_ > drawn_) snprintf(buf, sizeof buf, TR("%d of %d on map"), drawn_, positioned_);
-    else                  snprintf(buf, sizeof buf, TR("%d on map"), positioned_);
+    if (ts_.pending > 0)                       snprintf(buf, sizeof buf, "\xe2\x86\x93 %u downloading", ts_.pending);
+    else if (tilesMissing_ > 0 && !ts_.online) snprintf(buf, sizeof buf, "Wi-Fi off, gaps");
+    else if (wanted_ > drawn_)                 snprintf(buf, sizeof buf, TR("%d of %d on map"), drawn_, positioned_);
+    else                                       snprintf(buf, sizeof buf, TR("%d on map"), positioned_);
     cornerText(cr, buf, true, true, W, H);
     if (opt_[WADA_DESK_MAP_TILEXYZ] && centreSet()) {
       double cwx, cwy;
@@ -779,6 +1021,15 @@ private:
       caps.sub.push_back(it);
     }
     items.push_back(caps);
+    items.push_back(sep);
+    MenuItem reload;
+    reload.text = tr("Reload tiles in view");
+    reload.fn = [this] { reloadTiles(); };
+    items.push_back(reload);
+    MenuItem about;
+    about.text = tr("About / credits");
+    about.fn = [this] { aboutMap(); };
+    items.push_back(about);
     popupMenu(*gear_, items);
   }
 
@@ -787,6 +1038,33 @@ private:
     applyZoomControls();
     refreshNodes();
     canvas_->queue_draw();
+    if (win()) win()->barsChanged();   // the status bar credits the map's style
+  }
+
+  // mapReloadVisibleTiles: the tiles in view, and the zooms either side, downloaded anew.
+  void reloadTiles() {
+    int32_t x0 = 0, y0 = 0, x1 = -1, y1 = -1;
+    if (centreSet()) {
+      double cwx, cwy;
+      toWorld(v_.lat, v_.lon, v_.zoom, cwx, cwy);
+      viewTiles(canvas_->get_allocated_width(), canvas_->get_allocated_height(), cwx, cwy, x0, y0, x1, y1);
+    }
+    wadaDeskMapReloadTiles(v_.zoom, x0, y0, x1, y1);   // toasts how it went
+    dropTiles();
+    canvas_->queue_draw();
+  }
+
+  void aboutMap() {   // mapOptInfoCb: the attribution, and how the tiles work
+    if (!win()) return;
+    std::vector<char> text(4096);
+    wadaDeskMapCredits(text.data(), text.size());
+    auto* d = new Gtk::MessageDialog(*win(), tr("About the map"), false, Gtk::MESSAGE_OTHER, Gtk::BUTTONS_CLOSE, true);
+    d->set_secondary_text(utf8(text.data()));
+    d->signal_response().connect([d](int) {
+      d->hide();
+      Glib::signal_idle().connect_once([d] { delete d; });
+    });
+    d->show();
   }
 
   // ---- The on-map list (openMapContactsList) ----
