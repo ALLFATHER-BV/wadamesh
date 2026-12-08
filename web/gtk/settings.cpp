@@ -83,10 +83,10 @@ Gtk::Label* lockNote(bool hc) {
 // A category's colour on the landing page and in its page's title.
 uint32_t catHue(int p, const ThemeState& ts) {
   if (ts.rainbow) {
-    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15};
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1};
     return wadaDeskRainbow(at[p], 21);
   }
-  if (p == SET_REPLIES) return T.hue[HUE_MSG];
+  if (p == SET_REPLIES || p == SET_PROFILE) return T.hue[HUE_MSG];
   if (p == SET_DEVICE) return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
   return T.hue[HUE_DEVICE];
 }
@@ -496,10 +496,10 @@ void bgSwatch(const Cr& cr, Gtk::Widget& wd, int w, int h, int kind, const WadaD
 
 // ---- The landing page ---------------------------------------------------------------
 const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies", "Display",       "Theme",
-                                        "Sound",    "Keyboard", "Language",      "Clock & time"};
+                                        "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile"};
 const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
                                         UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
-                                        UI_ICON_TIMER};
+                                        UI_ICON_TIMER,    UI_ICON_USER};
 
 // A category: its tile, its name, what it is set to, a chevron (settingsLandingRow).
 class CatRow : public Painted {
@@ -609,6 +609,7 @@ private:
   void keyboard(Gtk::Box& col);
   void language(Gtk::Box& col);
   void clock(Gtk::Box& col);
+  void profile(Gtk::Box& col);
 };
 
 void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
@@ -617,9 +618,12 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   const int lang = i18nGetLang();
   char langFile[40] = "";
   wadaDeskLanguageFile(langFile, sizeof langFile);
+  WadaDeskProfile prof;
+  wadaDeskProfile(prof);
   auto value = [&](int p) -> std::string {
     switch (p) {
       case SET_DEVICE: return utf8(dev);
+      case SET_PROFILE: return utf8(prof.name);
       case SET_THEME: return themeValue(ts);
       case SET_DISPLAY: {
         static const char* const kSizes[3] = {"Normal", "Large", "Huge"};
@@ -636,7 +640,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   struct Group { const char* title; std::vector<int> pages; };
   const Group groups[] = {
       {nullptr, {SET_DEVICE}},
-      {"Mesh", {SET_REPLIES}},
+      {"Mesh", {SET_PROFILE, SET_REPLIES}},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
   };
   // Two columns when there is room, as the large-screen layout has them; one when not.
@@ -673,7 +677,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   col.pack_start(*cols, false, false);
 }
 
-// ---- Device, Quick replies -------------------------------------------------------------
+// ---- Device, Profile, Quick replies ----------------------------------------------------
 void SettingsTab::device(Gtk::Box& col) {
   char hw[640] = "", fw[192] = "";
   wadaDeskHardware(hw, sizeof hw);
@@ -702,6 +706,126 @@ void SettingsTab::device(Gtk::Box& col) {
     }
   });
   c->pack_start(*open, false, false);
+}
+
+// A text field under its name, as a form (setField).
+Gtk::Entry* fieldUnder(Gtk::Box& box, const char* title, int max) {
+  auto* col = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(4)));
+  auto* t = label(tr(title), "sub");
+  t->set_ellipsize(Pango::ELLIPSIZE_END);
+  col->pack_start(*t, false, false);
+  auto* e = Gtk::manage(new Gtk::Entry());
+  e->set_max_length(max);
+  e->set_placeholder_text(tr(title));
+  e->set_name(std::string("k:") + title);
+  col->pack_start(*e, false, false);
+  box.pack_start(*col, true, true);
+  return e;
+}
+
+void SettingsTab::profile(Gtk::Box& col) {
+  WadaDeskProfile p;
+  wadaDeskProfile(p);
+  // The name you go by on the mesh. Enter or leaving the field saves it.
+  auto* n = cardBox(col, nullptr);
+  Gtk::Entry* name = fieldUnder(*n, "Node name", 31);
+  name->set_text(utf8(p.name));
+  auto saveName = [name] {
+    // Unedited saves nothing, compared in the form the field was filled with, so a name
+    // that isn't valid UTF-8 (one cut mid-character) isn't rewritten by passing through.
+    WadaDeskProfile now;
+    wadaDeskProfile(now);
+    const std::string shown = name->get_text();
+    if (shown == utf8(now.name)) return;
+    wadaDeskSaveName(clipUtf8(shown, 31).c_str());
+    if (MainWindow* w = win()) w->poke();
+  };
+  name->signal_activate().connect(saveName);
+  name->signal_focus_out_event().connect([saveName](GdkEventFocus*) {
+    saveName();
+    return false;
+  });
+
+  // Where your adverts say you are, and whether they say it at all. The pair saves as
+  // one, from either field. (The LVGL page's "Pick on the map" waits for the map's pick.)
+  auto* a = cardBox(col, "Advert location");
+  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
+  row->set_homogeneous(true);
+  Gtk::Entry* lat = fieldUnder(*row, "Latitude", 20);
+  Gtk::Entry* lon = fieldUnder(*row, "Longitude", 20);
+  lat->set_text(p.lat);
+  lon->set_text(p.lon);
+  a->pack_start(*row, false, false);
+  auto savePos = [lat, lon](bool quiet) {
+    wadaDeskSavePosition(lat->get_text().c_str(), lon->get_text().c_str(), quiet);
+    if (MainWindow* w = win()) w->poke();
+  };
+  for (Gtk::Entry* e : {lat, lon}) {
+    e->signal_activate().connect([savePos] { savePos(false); });
+    e->signal_focus_out_event().connect([savePos](GdkEventFocus*) {
+      savePos(true);
+      return false;
+    });
+  }
+  switchRow(*a, "Share location in advert",
+            "Adverts reach every node in range, unencrypted. GPS > Location privacy can shift the position they carry.",
+            p.share_loc, true,
+            [](bool v) {
+              wadaDeskSetShareLocation(v);
+              if (MainWindow* w = win()) w->poke();
+            },
+            nullptr);
+
+  // The identity behind the name: the public key on the field's ground, copied when
+  // held (or right-clicked, the desktop's hold), and the QR that hands it over.
+  auto* id = cardBox(col, "Identity (public key)");
+  auto* box = Gtk::manage(new Gtk::EventBox());
+  box->set_visible_window(false);
+  box->signal_draw().connect(
+      [box](const Cr& cr) {
+        rrect(cr, 0, 0, box->get_allocated_width(), box->get_allocated_height(), S.sc(6));
+        color(cr, T.field);
+        cr->fill();
+        return false;
+      },
+      false);
+  auto* key = label(p.key, "glow", true);
+  key->set_line_wrap_mode(Pango::WRAP_CHAR);
+  key->set_margin_start(S.sc(6));
+  key->set_margin_end(S.sc(6));
+  key->set_margin_top(S.sc(6));
+  key->set_margin_bottom(S.sc(6));
+  box->add(*key);
+  const std::string hex = p.key;
+  auto copy = [hex] {
+    Gtk::Clipboard::get()->set_text(hex);
+    std::string t = tr("Copied %s");
+    const size_t at = t.find("%s");
+    if (at != std::string::npos) t.replace(at, 2, "pubkey");
+    if (MainWindow* w = win()) w->toast(t);
+  };
+  struct Hold { bool down = false; guint32 at = 0; };
+  auto hold = std::make_shared<Hold>();
+  box->add_events(Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON_RELEASE_MASK);
+  box->signal_button_press_event().connect([hold, copy](GdkEventButton* e) {
+    if (e->type != GDK_BUTTON_PRESS) return false;
+    if (e->button == 3 || (e->button == 1 && (e->state & GDK_CONTROL_MASK))) {
+      copy();
+      return true;
+    }
+    if (e->button != 1) return false;
+    *hold = {true, e->time};
+    return true;
+  });
+  box->signal_button_release_event().connect([hold, copy](GdkEventButton* e) {
+    if (e->button != 1 || !hold->down) return false;
+    hold->down = false;
+    if (e->time - hold->at >= 400) copy();   // LVGL's long press
+    return true;
+  });
+  id->pack_start(*box, false, false);
+  id->pack_start(*label(tr("Hold the key to copy it."), "sub", true), false, false);
+  actionRow(*id, UI_ICON_QR_CODE, tr("Share QR"), "")->signal_clicked().connect([] { later([] { shareMine(); }); });
 }
 
 void SettingsTab::replies(Gtk::Box& col) {
@@ -1188,6 +1312,7 @@ void SettingsTab::build() {
     case SET_KEYBOARD: keyboard(*body); break;
     case SET_LANGUAGE: language(*body); break;
     case SET_CLOCK: clock(*body); break;
+    case SET_PROFILE: profile(*body); break;
     default: landing(*body, ts); break;
   }
   sw_->add(*body);

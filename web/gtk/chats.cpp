@@ -240,7 +240,7 @@ static std::vector<MenuItem> addChannelItems() {
 
 // openShareMyContactPopup: the QR the phone app's Add Contact scans, on white so a camera
 // finds it, and the key's first bytes under it to check by eye.
-static void shareMine() {
+void shareMine() {
   if (!win()) return;
   constexpr int frame = 4;   // lv_qrcode's white border
   const int px = S.z(160), side = px + 2 * frame;

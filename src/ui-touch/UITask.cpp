@@ -9673,9 +9673,7 @@ static void resetSettingsModalState() {
   g_set_modal.kind = SettingsModalKind::None;
 }
 
-static bool parseFloatField(lv_obj_t* ta, float& out) {
-  if (!ta) return false;
-  const char* txt = lv_textarea_get_text(ta);
+static bool parseFloatText(const char* txt, float& out) {
   if (!txt || !txt[0]) return false;
   // Tolerate a European decimal comma ("50,8466") and any trailing whitespace —
   // strict strtof stops at the comma and rejected such coordinates as invalid.
@@ -9690,6 +9688,9 @@ static bool parseFloatField(lv_obj_t* ta, float& out) {
   if (*endptr != '\0') return false;
   out = v;
   return true;
+}
+static bool parseFloatField(lv_obj_t* ta, float& out) {
+  return ta && parseFloatText(lv_textarea_get_text(ta), out);
 }
 
 static bool parseIntField(lv_obj_t* ta, int& out) {
@@ -96235,6 +96236,51 @@ void wadaDeskFirmware(char* out, size_t cap) {
   memcpy(head, f, n);
   head[n] = '\0';
   snprintf(out, cap, head, FIRMWARE_RELEASE_TAG);
+}
+
+void wadaDeskProfile(WadaDeskProfile& out) {
+  memset(&out, 0, sizeof out);
+  if (!g_lv.task) return;
+  const char* nm = g_lv.task->getNodeNameCstr();
+  snprintf(out.name, sizeof out.name, "%s", nm ? nm : "");
+  snprintf(out.lat, sizeof out.lat, "%.6f", g_lv.task->getNodeLat());
+  snprintf(out.lon, sizeof out.lon, "%.6f", g_lv.task->getNodeLon());
+  const NodePrefs* p = the_mesh.getNodePrefs();
+  out.share_loc = p && p->advert_loc_policy;
+  const uint8_t* pk = the_mesh.getSelfPubKey();
+  for (int i = 0; i < (int)PUB_KEY_SIZE; ++i) snprintf(out.key + i * 2, 3, "%02x", pk[i]);
+}
+void wadaDeskSaveName(const char* name) {
+  if (!g_lv.task || !name) return;
+  const char* cur = g_lv.task->getNodeNameCstr();
+  if (strcmp(name, cur ? cur : "") == 0) return;   // nothing edited: no save, no toast (#570)
+  if (g_lv.task->setNodeName(name)) {
+    g_lv.task->showAlert(TR("Name saved"), 1000);
+    refreshStatusLabels();
+  } else {
+    g_lv.task->showAlert(TR("Couldn't save the name to storage"), 2200);
+  }
+}
+void wadaDeskSavePosition(const char* lat, const char* lon, bool quiet) {
+  if (!g_lv.task || !lat || !lon) return;
+  char cur_lat[24], cur_lon[24];
+  snprintf(cur_lat, sizeof cur_lat, "%.6f", g_lv.task->getNodeLat());
+  snprintf(cur_lon, sizeof cur_lon, "%.6f", g_lv.task->getNodeLon());
+  if (strcmp(lat, cur_lat) == 0 && strcmp(lon, cur_lon) == 0) return;
+  float la = 0.0f, lo = 0.0f;
+  if (!parseFloatText(lat, la) || !parseFloatText(lon, lo)) {
+    if (!quiet) g_lv.task->showAlert(TR("Invalid lat/lon"), 1200);
+    return;
+  }
+  if (g_lv.task->setPosition(static_cast<double>(la), static_cast<double>(lo))) {
+    g_lv.task->showAlert(TR("Position saved"), 1000);
+    refreshStatusLabels();
+  }
+}
+void wadaDeskSetShareLocation(bool on) {
+  if (!g_lv.task) return;
+  g_lv.task->setAdvertLocationPolicy(on ? 1u : 0u);
+  refreshStatusLabels();
 }
 
 void wadaDeskBackgroundImage(char* out, size_t cap) {

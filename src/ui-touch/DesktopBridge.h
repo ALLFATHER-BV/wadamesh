@@ -454,6 +454,15 @@ void     wadaDeskAvatarAs(const char* name, bool square, bool initials, WadaDesk
 void     wadaDeskDeviceSummary(char* out, size_t cap);
 void     wadaDeskHardware(char* out, size_t cap);
 void     wadaDeskFirmware(char* out, size_t cap);
+// Settings > Profile (buildProfileSettings): the node's name, its advert position as
+// the fields show it ("%.6f"), whether adverts carry it, and the public key in hex.
+struct WadaDeskProfile { char name[32]; char lat[24]; char lon[24]; bool share_loc; char key[65]; };
+void     wadaDeskProfile(WadaDeskProfile& out);
+// saveProfileNameCb, saveProfilePosCb and savePolicyCb, with their toasts. Unchanged
+// text saves nothing; `quiet` (a field left, not Enter) keeps "Invalid lat/lon" back.
+void     wadaDeskSaveName(const char* name);
+void     wadaDeskSavePosition(const char* lat, const char* lon, bool quiet);
+void     wadaDeskSetShareLocation(bool on);
 
 // ---- Toasts and notifications ----------------------------------------------------
 // The app's toasts ("Delivered", "New DM", errors), for the GTK side to show. Takes
