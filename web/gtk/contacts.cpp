@@ -367,6 +367,7 @@ private:
     const int n = std::max(0, wadaDeskContacts(filter_, sort_, desc_, query_.c_str(), buf_.data(), cap, &total));
     while ((int)rows_.size() > n) {
       list_->remove(*rows_.back());
+      delete rows_.back();   // remove() leaves a managed widget to us (Page::clear)
       rows_.pop_back();
     }
     while ((int)rows_.size() < n) {

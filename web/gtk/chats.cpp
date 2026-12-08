@@ -250,6 +250,7 @@ private:
     const int n = std::max(0, wadaDeskThreads(filter_, wadaDeskChatsUnreadMode(), buf_, WADA_DESK_MAX_THREADS, &empty));
     while ((int)rows_.size() > n) {
       list_->remove(*rows_.back());
+      delete rows_.back();   // remove() leaves a managed widget to us (Page::clear)
       rows_.pop_back();
     }
     while ((int)rows_.size() < n) {
@@ -851,6 +852,7 @@ private:
   void fill(int n) {
     while ((int)rows_.size() > n) {
       list_->remove(*rows_.back());
+      delete rows_.back();   // remove() leaves a managed widget to us (Page::clear)
       rows_.pop_back();
     }
     while ((int)rows_.size() < n) {

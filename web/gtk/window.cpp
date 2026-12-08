@@ -22,7 +22,12 @@ MainWindow* win() { return s_win; }
 
 // ---- What the screens share ------------------------------------------------------
 void Page::clear() {
-  for (Gtk::Widget* c : get_children()) remove(*c);   // managed: gone with their container's hold
+  // gtkmm's remove() hands even a managed widget back to the caller, so it is freed
+  // here (and everything inside it with it), or each rebuild would keep the last.
+  for (Gtk::Widget* c : get_children()) {
+    remove(*c);
+    delete c;
+  }
 }
 
 void keepScroll(Gtk::ScrolledWindow& sw) {
