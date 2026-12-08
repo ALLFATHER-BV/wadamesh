@@ -95042,6 +95042,47 @@ void wadaDeskCloseThread() {
   s_desk_open = false;
   s_desk_room = false;
 }
+int wadaDeskHashtagThread(const char* tag, char* name, size_t cap) {
+  if (name && cap) name[0] = '\0';
+  char hashed[42];
+  uint8_t secret[16];
+  if (!tag || !g_lv.task || !deriveHashtagChannelKey(tag, hashed, sizeof hashed, secret)) return -2;
+  if (name && cap) snprintf(name, cap, "%s", hashed);
+  bool joined = false;
+  char channel_name[UITask::MAX_THREAD_NAME + 1] = "";
+#ifdef MAX_GROUP_CHANNELS
+  for (int slot = 0; slot < MAX_GROUP_CHANNELS; ++slot) {
+    ChannelDetails channel;
+    if (the_mesh.getChannel(slot, channel) && memcmp(channel.channel.secret, secret, sizeof secret) == 0) {
+      joined = true;
+      snprintf(channel_name, sizeof channel_name, "%s", channel.name);
+      break;
+    }
+  }
+#endif
+  if (!joined) return -1;
+  g_lv.task->refreshThreadsFromMesh();
+  g_lv.dirty_threads = true;
+  const int idx = findChannelThreadByName(channel_name);
+  if (idx < 0) { g_lv.task->showAlert(TR("Channel not found"), 1400); return -2; }
+  return idx;
+}
+int wadaDeskJoinHashtag(const char* name) {
+  char hashed[42];
+  uint8_t secret[16];
+  if (!name || !g_lv.task || !deriveHashtagChannelKey(name, hashed, sizeof hashed, secret)) return -1;
+  const int slot = the_mesh.findFirstEmptyChannelSlot();
+  if (slot < 0) { g_lv.task->showAlert(TR("Channel table is full."), 1600); return -1; }
+  if (!the_mesh.uiAddOrUpdateChannel(slot, hashed, secret)) {
+    g_lv.task->showAlert(TR("Failed to save channel."), 1600);
+    return -1;
+  }
+  g_lv.task->refreshThreadsFromMesh();
+  g_lv.dirty_threads = true;
+  const int idx = findChannelThreadByName(hashed);
+  if (idx < 0) g_lv.task->showAlert(TR("Channel joined"), 1200);
+  return idx;
+}
 int wadaDeskActiveThread() {
   return (s_desk_open && g_lv.task && g_lv.task->hasActiveThread()) ? g_lv.task->activeThreadIdx() : -1;
 }

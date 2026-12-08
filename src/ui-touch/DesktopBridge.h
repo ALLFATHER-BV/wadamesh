@@ -183,6 +183,12 @@ struct WadaDeskMsg {
 // this moment places the "New messages" divider (wadaDeskUnreadAtOpen).
 void wadaDeskOpenThread(int idx);
 void wadaDeskCloseThread();                      // leaves it (it was read: viewing is reading)
+// A hashtag link (openHashtagChat): the thread of its channel when that is joined; -1 when
+// it is not, with the channel's name ("#tag", as the key is derived) in `name` for
+// wadaDeskJoinHashtag; -2 when there is nothing to open (an alert says why).
+int  wadaDeskHashtagThread(const char* tag, char* name, size_t cap);
+// joinHashtagChannelSubmitCb: joins it; the new channel's thread, or -1 (an alert says why).
+int  wadaDeskJoinHashtag(const char* name);
 int  wadaDeskActiveThread();                     // -1 when none is open
 bool wadaDeskActiveIsChannel();
 bool wadaDeskActiveIsRoom();

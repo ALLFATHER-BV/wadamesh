@@ -291,13 +291,13 @@ Page* makeChats() { return Gtk::manage(new ChatsPage()); }
 
 // ---- The conversation ------------------------------------------------------------------
 // The links in a message, as the device finds them (byte ranges of its text): web
-// addresses, and coordinates, which open the map on them.
+// addresses; coordinates, which open the map on them; and hashtags, their channels.
 static void findLinks(const std::string& s, std::vector<WadaDeskLink>& out) {
   out.clear();
   std::vector<WadaDeskLink> all(s.size() / 2 + 1);   // a link takes two bytes at least
   const int n = wadaDeskChatLinks(s.c_str(), all.data(), (int)all.size());
   for (int i = 0; i < n; ++i)
-    if (all[i].kind == WADA_DESK_LINK_URL || all[i].kind == WADA_DESK_LINK_COORD) out.push_back(all[i]);
+    if (all[i].kind != WADA_DESK_LINK_CONTACT) out.push_back(all[i]);
 }
 
 static void openLink(const std::string& url) {
@@ -316,6 +316,31 @@ static void showOnMap(double lat, double lon) {
   wadaDeskMapOpenAt(lat, lon);
   later([] {
     if (win()) win()->showTab(TAB_MAP);
+  });
+}
+
+static void openChannel(int idx) {
+  if (!win()) return;
+  win()->closeConv();   // the one open now is read
+  win()->openThread(idx);
+}
+
+// openHashtagChat: a joined channel's conversation; one not joined yet asks first, as the
+// device's join form, and opens after joining.
+static void openHashtag(const std::string& tag) {
+  char name[48];
+  const int idx = wadaDeskHashtagThread(tag.c_str(), name, sizeof name);
+  if (idx >= 0) {
+    later([idx] { openChannel(idx); });
+    return;
+  }
+  if (idx != -1 || !win()) return;
+  char q[256];
+  snprintf(q, sizeof q, "%s\n\n%s\n\n%s", TR("Join hashtag channel"), name,
+           TR("Anyone can join. Key is derived from the hashtag (lowercase)."));
+  confirm(*win(), q, tr("Join"), false, [n = std::string(name)] {
+    const int i = wadaDeskJoinHashtag(n.c_str());
+    if (i >= 0) openChannel(i);
   });
 }
 
@@ -590,9 +615,11 @@ private:
 
   std::string linkText(const WadaDeskLink& l) const { return utf8(m.text).substr(l.start, l.end - l.start); }
 
-  // bubbleChatLinkTapCb: a web address opens in the browser, coordinates on the map.
+  // bubbleChatLinkTapCb: a web address opens in the browser, coordinates on the map, a
+  // hashtag its channel.
   void follow(const WadaDeskLink& l) {
     if (l.kind == WADA_DESK_LINK_COORD) showOnMap(l.lat, l.lon);
+    else if (l.kind == WADA_DESK_LINK_HASHTAG) openHashtag(linkText(l));
     else openLink(linkText(l));
   }
 
@@ -618,6 +645,11 @@ private:
         map.text = tr("Show on map");
         map.fn = [lat = l.lat, lon = l.lon] { showOnMap(lat, lon); };
         items.push_back(map);
+      } else if (l.kind == WADA_DESK_LINK_HASHTAG) {
+        MenuItem channel;
+        channel.text = std::string("#  ") + tr("Channel");
+        channel.fn = [tag = linkText(l)] { openHashtag(tag); };
+        items.push_back(channel);
       } else {
         const std::string url = linkText(l);
         MenuItem open, copyLink;
