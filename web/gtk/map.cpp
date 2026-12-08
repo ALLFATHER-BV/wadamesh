@@ -349,6 +349,8 @@ private:
   std::unordered_set<uint64_t> missing_;   // not in storage when last looked for
   std::vector<uint8_t> tileBuf_;           // a tile's file, read
   uint64_t frame_ = 0;
+  gint64 decodeUs_ = 0;                    // this frame's decoding so far
+  static constexpr gint64 kDecodeUs = 25000;   // a frame's share of decoding (µs)
   int tileStyle_ = -1, tileNight_ = -1;    // what tiles_ was decoded for
   int tilesMissing_ = 0;                   // in view and not in storage (s_map_last_missing)
   gint64 missingAt_ = 0;                   // when missing_ was last emptied
@@ -575,8 +577,10 @@ private:
   }
 
   // A tile, decoded already or now; none when storage does not have it, or this frame
-  // has decoded its share already (`deferred`: the next one goes on).
-  const Tile* tile(int z, int32_t x, int32_t y, bool fetch, gint64 until, bool& deferred) {
+  // has decoded its share already (`deferred`: the next one goes on). Only decoding
+  // counts, and a frame decodes one at least: on a slow screen painting the tiles
+  // already there can take longer than the share, and the rest would never come.
+  const Tile* tile(int z, int32_t x, int32_t y, bool fetch, bool& deferred) {
     const uint64_t key = tileKey(z, x, y);
     auto it = tiles_.find(key);
     if (it != tiles_.end()) {
@@ -584,12 +588,15 @@ private:
       return &it->second;
     }
     if (missing_.count(key)) return nullptr;
-    if (g_get_monotonic_time() >= until) {
+    if (decodeUs_ >= kDecodeUs) {
       deferred = true;
       return nullptr;
     }
     Tile t;
-    if (!decodeTile(z, x, y, fetch, t)) {
+    const gint64 t0 = g_get_monotonic_time();
+    const bool ok = decodeTile(z, x, y, fetch, t);
+    decodeUs_ += g_get_monotonic_time() - t0;
+    if (!ok) {
       if (missing_.size() >= 4096) missing_.clear();   // a long way offline: start over
       missing_.insert(key);
       return nullptr;
@@ -646,12 +653,12 @@ private:
     if (want.size() > 160) want.resize(160);
 
     const double ts = 256.0 * k(), ox = W / 2.0 - cwx * k(), oy = H / 2.0 - cwy * k();
-    const gint64 until = g_get_monotonic_time() + 25000;
+    decodeUs_ = 0;
     bool any = false, deferred = false;
     int missing = 0;
     for (const Want& w : want) {
       const double bx = ox + w.x * ts, by = oy + w.y * ts;
-      if (const Tile* t = tile(z, w.x, w.y, true, until, deferred)) {
+      if (const Tile* t = tile(z, w.x, w.y, true, deferred)) {
         paintTile(cr, *t, 0, 0, t->w, t->h, bx, by, bx + ts, by + ts);
         any = true;
         continue;
@@ -660,7 +667,7 @@ private:
       ++missing;   // a stand-in still counts: the tile itself is not there
       if (ts_.online) continue;   // online the map waits for the download
       for (int d = 1; d <= 3 && z - d >= WADA_DESK_MAP_ZOOM_MIN; ++d) {
-        const Tile* a = tile(z - d, w.x >> d, w.y >> d, false, until, deferred);
+        const Tile* a = tile(z - d, w.x >> d, w.y >> d, false, deferred);
         if (!a) continue;
         const int part = 1 << d;
         const double sw = (double)a->w / part, sh = (double)a->h / part;
