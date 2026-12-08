@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <set>
 
 #include <glib/gstdio.h>
 
@@ -88,13 +89,13 @@ Gtk::Label* lockNote(bool hc) {
 // A category's colour on the landing page and in its page's title.
 uint32_t catHue(int p, const ThemeState& ts) {
   if (ts.rainbow) {
-    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7, 18, 19, 19};
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7, 18, 19, 19, 20};
     return wadaDeskRainbow(at[p], 21);
   }
   if (p == SET_REPLIES || p == SET_PROFILE || p == SET_AUTOADD) return T.hue[HUE_MSG];
   if (p == SET_RADIO || p == SET_REGIONS || p == SET_ADVERT) return T.hue[HUE_RADIO];
   if (p == SET_GPS) return T.hue[HUE_PLACE];
-  if (p == SET_DEVICE || p == SET_GENERAL || p == SET_BACKUPS || p == SET_BACKUP_PICK)
+  if (p == SET_DEVICE || p == SET_GENERAL || p == SET_BACKUPS || p == SET_BACKUP_PICK || p == SET_APPPERMS)
     return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
   return T.hue[HUE_DEVICE];
 }
@@ -141,9 +142,10 @@ private:
 
 // A section's name over its card, in small capitals (styleSectionLabel). Its spaces don't
 // break: with the letter spacing, GTK 3.24 and Pango 1.56 measure a name with a space as
-// two lines high, though it shows on one, and the card sits a line too low.
-Gtk::Label* sectionLabel(Gtk::Box& col, const char* title) {
-  std::string s = upper(tr(title));
+// two lines high, though it shows on one, and the card sits a line too low. `shown` as
+// it shows: translated, or a name that never is (an app's).
+Gtk::Label* sectionName(Gtk::Box& col, const std::string& shown) {
+  std::string s = upper(shown);
   for (size_t i = 0; (i = s.find(' ', i)) != std::string::npos; i += 2) s.replace(i, 1, "\xc2\xa0");
   auto* t = label(s, "section");
   t->set_margin_start(S.z(6));
@@ -151,6 +153,7 @@ Gtk::Label* sectionLabel(Gtk::Box& col, const char* title) {
   col.pack_start(*t, false, false);
   return t;
 }
+Gtk::Label* sectionLabel(Gtk::Box& col, const char* title) { return sectionName(col, tr(title)); }
 
 // A card of rows under a section title (settingsSectionCard). The rows go in the box it
 // returns, pad in from the card's edge. (Not border-width: a GtkBox's own allocation
@@ -609,12 +612,13 @@ void bgSwatch(const Cr& cr, Gtk::Widget& wd, int w, int h, int kind, const WadaD
 const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies", "Display",       "Theme",
                                         "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile",
                                         "Contact Management",   "Radio & Mesh",  "Known regions", "Send advert",
-                                        "GPS",      "General",  "Backups",       "Import settings"};
+                                        "GPS",      "General",  "Backups",       "Import settings",
+                                        "App permissions"};
 const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
                                         UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
                                         UI_ICON_TIMER,    UI_ICON_USER,     UI_ICON_USER_PLUS, UI_ICON_RADIO_TOWER,
                                         UI_ICON_HASH,     UI_ICON_RADIO_TOWER, UI_ICON_SATELLITE, UI_ICON_SETTINGS,
-                                        UI_ICON_HISTORY,  UI_ICON_HISTORY};
+                                        UI_ICON_HISTORY,  UI_ICON_HISTORY,  UI_ICON_SHIELD_CHECK};
 // Where a page's Back goes: Known regions and Send advert open from Radio & Mesh, Import
 // settings from Backups.
 int parentOf(int p) {
@@ -805,6 +809,8 @@ private:
   void importBackup();
   void pickBackup();
   void adoptBackup(const std::string& src);
+  void appPerms(Gtk::Box& col);
+  std::set<std::string> permsOpen_;   // App permissions: the apps opened to their switches
 };
 
 void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
@@ -839,11 +845,13 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
     }
   };
   struct Group { const char* title; std::vector<int> pages; };
+  std::vector<int> system = {SET_GENERAL, SET_BACKUPS};
+  if (wadaDeskAppPermsOnBoard()) system.push_back(SET_APPPERMS);
   const std::vector<Group> groups = {
       {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
       {"Connections", {SET_GPS}},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
-      {"System", {SET_GENERAL, SET_BACKUPS}},
+      {"System", system},
   };
   auto rows = [&](Gtk::Box& into, const char* title, const std::vector<int>& pages) {
     if (title) {
@@ -2335,6 +2343,46 @@ void SettingsTab::backupPick(Gtk::Box& col) {
   col.pack_start(*box, false, false);
 }
 
+// ---- App permissions ------------------------------------------------------------------
+// What each app may do (buildAppPermsSettings): a card per app with its summary, which
+// opens in place to the app's switches. A flip is saved there and then.
+void SettingsTab::appPerms(Gtk::Box& col) {
+  auto* intro = cardBox(col, nullptr);
+  note(*intro, tr("What each installed app is allowed to do. Anything an app sends goes out "
+                  "under your node name and cannot be told apart from a message you "
+                  "typed. Private covers direct messages and room posts, and is kept "
+                  "separate from channels on purpose. Turn one off to take it back."));
+  std::vector<WadaDeskAppPerm> apps(96);   // as many as the device lists (kAppPermMax)
+  apps.resize((size_t)std::max(0, wadaDeskAppPerms(apps.data(), (int)apps.size())));
+  if (apps.empty()) note(*intro, tr("No apps installed."));
+  for (const WadaDeskAppPerm& a : apps) {
+    const std::string id = a.id;
+    sectionName(col, utf8(a.name));
+    auto* c = cardBox(col, nullptr);
+    if (!permsOpen_.count(id)) {
+      auto* b = actionRow(*c, UI_ICON_SHIELD_CHECK, tr("Permissions"), utf8(a.summary));
+      b->set_name("k:perms:" + id);
+      b->signal_clicked().connect([this, id] {
+        later([this, id] {
+          const bool keys = focusVisible(*this);
+          permsOpen_.insert(id);
+          build();
+          if (Gtk::Widget* f = keys ? findNamed(*this, "k:perm:" + id + ":0") : nullptr) f->grab_focus();
+        });
+      });
+      continue;
+    }
+    int bit = 0;
+    for (int k = 0; const char* name = wadaDeskAppPermName(k, &bit); ++k) {
+      const int on = bit;
+      switchRow(*c, name, nullptr, (a.mask & on) != 0, true,
+                [id, on](bool v) { wadaDeskAppPermSet(id.c_str(), on, v); },
+                fmt("k:perm:%s:%d", id.c_str(), k).c_str());
+    }
+    if (!a.asked) note(*c, tr("Not asked yet"));
+  }
+}
+
 // ---- The tab --------------------------------------------------------------------------
 void SettingsTab::build() {
   double keep = 0;
@@ -2363,6 +2411,7 @@ void SettingsTab::build() {
   scanBtn_ = nullptr;
   scanStatus_ = nullptr;
   if (built_ != cur_ && (built_ == SET_REGIONS || cur_ == SET_REGIONS)) wadaDeskRegionScanStop();
+  if (cur_ != SET_APPPERMS) permsOpen_.clear();   // they open again from their summaries
   clear();
   sw_ = nullptr;
   if (cur_ == SET_LANDING) {
@@ -2414,6 +2463,7 @@ void SettingsTab::build() {
     case SET_GENERAL: general(*body); break;
     case SET_BACKUPS: backups(*body); break;
     case SET_BACKUP_PICK: backupPick(*body); break;
+    case SET_APPPERMS: appPerms(*body); break;
     default: landing(*body, ts); break;
   }
   sw_->add(*body);

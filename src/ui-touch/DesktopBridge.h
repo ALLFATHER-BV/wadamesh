@@ -564,6 +564,17 @@ void        wadaDeskBackupExport();
 void        wadaDeskBackupDelete(const char* path);
 bool        wadaDeskBackupImport(const char* path);
 void        wadaDeskFactoryReset();
+// Settings > App permissions, where this build has it (an app here can ask): every
+// installed app and every decision that outlived its app, with its name (the id once
+// it is gone, never translated), what it may do (LUA_PERM_* bits), whether it was
+// ever asked, and its row's summary ("2 allowed"). The page's switches: the i-th's
+// name (untranslated) and bit, nullptr past the last. Flipping one records the
+// decision, so the app counts as asked from then on.
+struct WadaDeskAppPerm { char id[24]; char name[32]; char summary[40]; int mask; bool asked; };
+bool        wadaDeskAppPermsOnBoard();
+int         wadaDeskAppPerms(WadaDeskAppPerm* out, int max);
+const char* wadaDeskAppPermName(int i, int* bit);
+void        wadaDeskAppPermSet(const char* id, int bit, bool on);
 
 // ---- Toasts and notifications ----------------------------------------------------
 // The app's toasts ("Delivered", "New DM", errors), for the GTK side to show. Takes

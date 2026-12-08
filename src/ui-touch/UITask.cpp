@@ -81971,20 +81971,15 @@ static void appPermsOpenCb(lv_event_t* e) {
   navMarkDirty();
 }
 
-static void buildAppPermsSettings() {
-  lv_obj_t* intro = setCard("");
-  setNote(intro, "What each installed app is allowed to do. Anything an app sends goes out "
-                 "under your node name and cannot be told apart from a message you "
-                 "typed. Private covers direct messages and room posts, and is kept "
-                 "separate from channels on purpose. Turn one off to take it back.");
-
-  // Collect ids: everything installed, plus anything already in perms.kv (an app
-  // can be removed while its decision lives on -- that decision must stay visible
-  // and revocable, or a reinstall silently inherits an old yes).
+// The page's apps, into s_appperm_ids: everything installed, plus anything already in
+// perms.kv (an app can be removed while its decision lives on -- that decision must
+// stay visible and revocable, or a reinstall silently inherits an old yes). Their
+// count, or -1 with nowhere to list them.
+static int appPermsCollect() {
   if (!s_appperm_ids) {
     void* m = heap_caps_calloc(kAppPermMax, sizeof(AppPermId), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     s_appperm_ids = (AppPermId*)(m ? m : calloc(kAppPermMax, sizeof(AppPermId)));
-    if (!s_appperm_ids) return;
+    if (!s_appperm_ids) return -1;
   }
   AppPermId* ids = s_appperm_ids;
   int n = 0;
@@ -82010,21 +82005,36 @@ static void buildAppPermsSettings() {
       f.close();
     }
   }
+  return n;
+}
+
+// The app's own name while it is installed, else its id: a decision can outlive the app.
+static const char* appPermsTitle(const char* id) {
+  for (int k = 0; k < s_lua_inst_n; ++k)
+    if (strcmp(s_lua_inst[k].id, id) == 0 && s_lua_inst[k].name[0]) return s_lua_inst[k].name;
+  return id;
+}
+
+static void buildAppPermsSettings() {
+  lv_obj_t* intro = setCard("");
+  setNote(intro, "What each installed app is allowed to do. Anything an app sends goes out "
+                 "under your node name and cannot be told apart from a message you "
+                 "typed. Private covers direct messages and room posts, and is kept "
+                 "separate from channels on purpose. Turn one off to take it back.");
+
+  const int n = appPermsCollect();
+  if (n < 0) return;
   if (n == 0) {
     setNote(intro, "No apps installed.");
     return;
   }
 
   for (int i = 0; i < n; ++i) {
-    // The app's own name while it is installed, else its id: a decision can outlive the app.
-    const char* title = ids[i];
-    for (int k = 0; k < s_lua_inst_n; ++k)
-      if (strcmp(s_lua_inst[k].id, ids[i]) == 0 && s_lua_inst[k].name[0]) { title = s_lua_inst[k].name; break; }
-    lv_obj_t* c = setCardIn(s_settings_inline_parent, title);
+    lv_obj_t* c = setCardIn(s_settings_inline_parent, appPermsTitle(s_appperm_ids[i]));
     // One summary row per app; its switches only once it is opened. Six switches for
     // each of dozens of apps is more screen objects than the small boards can hold.
     char summary[40];
-    appPermsSummary(ids[i], summary, sizeof summary);
+    appPermsSummary(s_appperm_ids[i], summary, sizeof summary);
     setActionRow(c, UI_ICON_SHIELD_CHECK, "Permissions", summary, appPermsOpenCb, (void*)(intptr_t)i);
   }
 }
@@ -96775,6 +96785,48 @@ bool wadaDeskBackupImport(const char* path) {
   return s_backup_reboot_at != 0;
 }
 void wadaDeskFactoryReset() { doFactoryReset(); }
+
+// Settings > App permissions (buildAppPermsSettings): the apps it lists, each with its
+// grants and its row's summary, the switches it opens to, and a switch's flip.
+bool wadaDeskAppPermsOnBoard() { return CAP_LUA_SDK_EXT != 0; }   // settingsCatOnBoard
+int wadaDeskAppPerms(WadaDeskAppPerm* out, int max) {
+#if CAP_LUA_SDK_EXT
+  // The installed list as the device's page has it: the boot's scan, on the worker
+  // (which a forced scan here could race), or one now if that hasn't run.
+  luaStoreScanInstalled(false);
+  const int n = appPermsCollect();
+  int k = 0;
+  for (; out && k < n && k < max; ++k) {
+    const char* id = s_appperm_ids[k];
+    WadaDeskAppPerm& a = out[k];
+    snprintf(a.id, sizeof a.id, "%s", id);
+    snprintf(a.name, sizeof a.name, "%s", appPermsTitle(id));
+    a.mask = luaHostAppPerms(id, &a.asked);
+    appPermsSummary(id, a.summary, sizeof a.summary);
+  }
+  return k;
+#else
+  (void)out; (void)max;
+  return 0;
+#endif
+}
+const char* wadaDeskAppPermName(int i, int* bit) {
+#if CAP_LUA_SDK_EXT
+  if (i < 0 || i >= (int)(sizeof k_app_perms / sizeof k_app_perms[0])) return nullptr;
+  if (bit) *bit = k_app_perms[i].bit;
+  return k_app_perms[i].label;
+#else
+  (void)i; (void)bit;
+  return nullptr;
+#endif
+}
+void wadaDeskAppPermSet(const char* id, int bit, bool on) {
+#if CAP_LUA_SDK_EXT
+  luaPermSetBit(id, bit, on);   // appPermsToggleCb: writing also records the decision
+#else
+  (void)id; (void)bit; (void)on;
+#endif
+}
 
 void wadaDeskBackgroundImage(char* out, size_t cap) {
   if (!out || !cap) return;
