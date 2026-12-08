@@ -3,7 +3,7 @@
 // hwCardSet, hwClockUpdate, hwAdvertBuild): cards four across and three down. A
 // desktop has no battery, RAM or GPS of its own, so its cards are the ones the
 // bridge fills: the clock, contacts, unread, the radio, the position, the link,
-// the version and the two adverts. And the Map tab's stand-in.
+// the version and the two adverts.
 #include "pages.h"
 
 #include <algorithm>
@@ -464,44 +464,8 @@ private:
   }
 };
 
-// v1 has no map of its own yet (#980): the tab says so, and where positions are.
-class MapPage : public Page {
-public:
-  void build() override {
-    clear();
-    auto* box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(8)));
-    box->set_halign(Gtk::ALIGN_CENTER);
-    box->set_valign(Gtk::ALIGN_CENTER);
-    auto* ic = Gtk::manage(new Gtk::Label(UI_ICON_MAP));
-    {
-      const uint32_t c = T.hue[HUE_PLACE];
-      Pango::AttrList al;
-      auto fa = Pango::Attribute::create_attr_font_desc(iconFont(S.z(48)));
-      auto ca = Pango::Attribute::create_attr_foreground(((c >> 16) & 0xFF) * 257, ((c >> 8) & 0xFF) * 257,
-                                                         (c & 0xFF) * 257);
-      al.insert(fa);
-      al.insert(ca);
-      ic->set_attributes(al);
-    }
-    auto* title = label(tr("The map is not in the desktop app yet"), "semi f16", true);
-    title->set_justify(Gtk::JUSTIFY_CENTER);
-    title->set_xalign(0.5);
-    title->set_max_width_chars(40);
-    auto* sub = label(tr("Contacts > Has location lists the nodes that share where they are."), "sub", true);
-    sub->set_justify(Gtk::JUSTIFY_CENTER);
-    sub->set_xalign(0.5);
-    sub->set_max_width_chars(40);
-    box->pack_start(*ic, false, false);
-    box->pack_start(*title, false, false);
-    box->pack_start(*sub, false, false);
-    pack_start(*box, true, true);
-    show_all();
-  }
-};
-
 }  // namespace
 
 Page* makeHome() { return Gtk::manage(new HomePage()); }
-Page* makeMap() { return Gtk::manage(new MapPage()); }
 
 }  // namespace wd

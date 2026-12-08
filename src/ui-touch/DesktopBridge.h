@@ -274,6 +274,54 @@ int  wadaDeskSignal(uint32_t* lit, uint32_t* unlit);
 // Home > Advert: to the nodes in range, or (flood) across the mesh. Its toast says how it went.
 bool wadaDeskAdvert(bool flood);
 
+// ---- Map -------------------------------------------------------------------------
+// The map's options, read and saved as the LVGL map's options card saves them
+// (Direct only lasts the session there too).
+enum : uint8_t {
+  WADA_DESK_MAP_LINKS = 0,        // Show link lines
+  WADA_DESK_MAP_COORDS,           // Show coordinates
+  WADA_DESK_MAP_TILEXYZ,          // Show tile z/x/y
+  WADA_DESK_MAP_CONTACTS,         // Show contacts
+  WADA_DESK_MAP_NAMES,            // Names at zoom 15+
+  WADA_DESK_MAP_DIRECT_ONLY,      // Direct (0-hop) only
+  WADA_DESK_MAP_FAV_ONLY,         // Favorites only
+  WADA_DESK_MAP_NIGHT,            // Night mode (invert): the tiles, inverted
+  WADA_DESK_MAP_TOPO,             // Topographic map
+  WADA_DESK_MAP_ZOOM_BUTTONS,     // Zoom: +/- buttons (else the slider)
+  WADA_DESK_MAP_MARKER_CAP,       // Max dots: 0 all, else at most that many
+  WADA_DESK_MAP_OPTIONS
+};
+constexpr int WADA_DESK_MAP_ZOOM_MIN = 3, WADA_DESK_MAP_ZOOM_MAX = 19;
+constexpr int WADA_DESK_MAP_NAMES_ZOOM = 15;   // names beside the dots from this zoom in
+constexpr int WADA_DESK_MAP_LINKS_MAX = 32;    // link lines, at most
+uint32_t wadaDeskMapOption(uint8_t which);
+void     wadaDeskSetMapOption(uint8_t which, uint32_t value);
+// Where the map looks: the LVGL map's own view, so a "Show on map" lands on either. The
+// first time it is asked for it centres on this node, as the LVGL map does when first
+// opened; 0,0 while there is nowhere to look.
+struct WadaDeskMapView { double lat, lon; int zoom; };
+void wadaDeskMapView(WadaDeskMapView& out);
+void wadaDeskSetMapView(const WadaDeskMapView& v);   // saves the zoom when it changed
+// The map on a contact, a step closer in (a contact's "Show on map"); false, with a toast,
+// when it has no position.
+bool wadaDeskMapShowContact(int mesh_idx);
+bool wadaDeskSelfPosition(double* lat, double* lon);   // false while this node has none
+// The contacts with a position, in the contacts' order: with `filtered`, only those the
+// map's options let on it (Show contacts, Direct only, Favorites only). *positioned gets
+// how many have a position at all (the map's corner count).
+struct WadaDeskMapNode {
+  int mesh_idx;
+  uint8_t type;                   // WADA_DESK_TYPE_*
+  bool fav, blocked;
+  double lat, lon;
+  double km;                      // from this node; -1 while it has no position
+  uint32_t age;                   // seconds since it was heard; 0 unknown
+  char name[WADA_DESK_SHOWN];
+  char dist[16];                  // how far, as the lists show it ("1.2 km"); "" unknown
+  char age_text[12];              // "5m", "?"
+};
+int  wadaDeskMapNodes(bool filtered, WadaDeskMapNode* out, int max, int* positioned);
+
 // ---- Settings ----------------------------------------------------------------------
 // The settings the Preferences window shows, read and saved as Settings saves them.
 // Setting one takes effect at once (the device restarts to apply a theme; this app

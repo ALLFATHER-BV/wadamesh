@@ -95588,6 +95588,144 @@ bool wadaDeskAdvert(bool flood) {
   return ok;
 }
 
+// ---- Map -------------------------------------------------------------------------
+// The LVGL map's own state (its options card's statics, saved as its callbacks save
+// them), so both maps show the same thing and keep it across restarts.
+static_assert(WADA_DESK_MAP_ZOOM_MIN == k_map_zoom_min && WADA_DESK_MAP_ZOOM_MAX == k_map_zoom_max &&
+              WADA_DESK_MAP_NAMES_ZOOM == k_map_names_min_zoom && WADA_DESK_MAP_LINKS_MAX == k_map_links_max,
+              "the desktop map's limits are the LVGL map's");
+uint32_t wadaDeskMapOption(uint8_t which) {
+  switch (which) {
+    case WADA_DESK_MAP_LINKS:        return s_map_show_links;
+    case WADA_DESK_MAP_COORDS:       return s_map_show_coords;
+    case WADA_DESK_MAP_TILEXYZ:      return s_map_show_tilexyz;
+    case WADA_DESK_MAP_CONTACTS:     return s_map_show_contacts;
+    case WADA_DESK_MAP_NAMES:        return s_map_marker_names;
+    case WADA_DESK_MAP_DIRECT_ONLY:  return s_map_direct_only;
+    case WADA_DESK_MAP_FAV_ONLY:     return s_map_fav_only;
+    case WADA_DESK_MAP_NIGHT:        return s_map_night;
+    case WADA_DESK_MAP_TOPO:         return s_map_style == 1;
+    case WADA_DESK_MAP_ZOOM_BUTTONS: return s_map_zoom_buttons;
+    case WADA_DESK_MAP_MARKER_CAP:   return touchPrefsGetMapMarkerCap();
+    default:                         return 0;
+  }
+}
+void wadaDeskSetMapOption(uint8_t which, uint32_t v) {
+  const bool on = v != 0;
+  const uint8_t b = on ? 1 : 0;
+  switch (which) {
+    case WADA_DESK_MAP_LINKS:       s_map_show_links = on;    touchPrefsSetMapShowLinks(on); break;
+    case WADA_DESK_MAP_COORDS:      s_map_show_coords = on;   touchPrefsSetMapShowCoords(on); break;
+    case WADA_DESK_MAP_TILEXYZ:     s_map_show_tilexyz = on;  touchPrefsSetMapShowTileXYZ(on); break;
+    case WADA_DESK_MAP_CONTACTS:    s_map_show_contacts = on; touchPrefsSetMapShowContacts(on); break;
+    case WADA_DESK_MAP_NAMES:       s_map_marker_names = on;  touchPrefsSetBlob("map_names", &b, 1); break;
+    case WADA_DESK_MAP_DIRECT_ONLY: s_map_direct_only = on;   break;   // the session only, as on the LVGL map
+    case WADA_DESK_MAP_FAV_ONLY:    s_map_fav_only = on;      touchPrefsSetBlob("map_fav", &b, 1); break;
+    case WADA_DESK_MAP_NIGHT:       s_map_night = on;         touchPrefsSetMapNight(on); break;
+    case WADA_DESK_MAP_TOPO:
+      s_map_style = on ? 1 : 0;
+#if defined(MULTI_TRANSPORT_COMPANION)
+      touchPrefsSetMapStyle(s_map_style);
+#endif
+      break;
+    case WADA_DESK_MAP_ZOOM_BUTTONS: s_map_zoom_buttons = on; touchPrefsSetMapZoomButtons(on); break;
+    case WADA_DESK_MAP_MARKER_CAP:
+      touchPrefsSetMapMarkerCap((uint16_t)(v > (uint32_t)(k_map_markers_max - 1) ? 0 : v));
+      break;
+    default: break;
+  }
+}
+// onMapTabActivated's first look: on this node, once it has a position.
+void wadaDeskMapView(WadaDeskMapView& out) {
+  const bool have_center = !(s_map_center_lat == 0.0 && s_map_center_lon == 0.0);
+  if ((!s_map_view_inited || !have_center) && g_lv.task) {
+    const double la = g_lv.task->getNodeLat(), lo = g_lv.task->getNodeLon();
+    if (!(la == 0.0 && lo == 0.0)) {
+      s_map_center_lat = la;
+      s_map_center_lon = lo;
+      s_map_view_inited = true;
+    }
+  }
+  out.lat = s_map_center_lat;
+  out.lon = s_map_center_lon;
+  out.zoom = s_map_zoom;
+}
+void wadaDeskSetMapView(const WadaDeskMapView& v) {
+  s_map_center_lat = v.lat;
+  s_map_center_lon = v.lon;
+  if (!(v.lat == 0.0 && v.lon == 0.0)) s_map_view_inited = true;
+  int z = v.zoom;
+  if (z < k_map_zoom_min) z = k_map_zoom_min;
+  if (z > k_map_zoom_max) z = k_map_zoom_max;
+  if (z != s_map_zoom) {
+    s_map_zoom = (uint8_t)z;
+    touchPrefsSetMapZoom(s_map_zoom);   // as mapZoomStep keeps it
+  }
+}
+bool wadaDeskMapShowContact(int mesh_idx) {   // actionSheetShowOnMapCb, without the tab switch
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Contact gone"), 1200);
+    return false;
+  }
+  if (c.gps_lat == 0 && c.gps_lon == 0) {
+    if (g_lv.task) g_lv.task->showAlert(TR("No location for this contact"), 1500);
+    return false;
+  }
+  s_map_center_lat = (double)c.gps_lat / 1.0e6;
+  s_map_center_lon = (double)c.gps_lon / 1.0e6;
+  s_map_view_inited = true;
+  if (s_map_zoom < k_map_zoom_max) s_map_zoom = (uint8_t)(s_map_zoom + 1);
+  return true;
+}
+bool wadaDeskSelfPosition(double* lat, double* lon) {
+  const double la = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
+  const double lo = g_lv.task ? g_lv.task->getNodeLon() : 0.0;
+  if (lat) *lat = la;
+  if (lon) *lon = lo;
+  return !(la == 0.0 && lo == 0.0);
+}
+// renderMapMarkers' mapHidesContact, and mapContactsFillList's distance and age.
+int wadaDeskMapNodes(bool filtered, WadaDeskMapNode* out, int max, int* positioned) {
+  if (positioned) *positioned = 0;
+  uint8_t fav_buf[TOUCH_FAVORITES_MAX * TOUCH_FAVORITE_KEY_BYTES];
+  const int fav_count = touchPrefsCopyFavorites(fav_buf);
+  uint8_t ign_buf[TOUCH_IGNORED_MAX * TOUCH_IGNORE_KEY_BYTES];
+  const int ign_count = touchPrefsCopyIgnored(ign_buf);
+  double self_lat = 0.0, self_lon = 0.0;
+  const bool self_has = wadaDeskSelfPosition(&self_lat, &self_lon);
+  uint32_t now = 0;
+  { mesh::RTCClock* rtc = the_mesh.getRTCClock(); if (rtc) now = rtc->getCurrentTime(); }
+  const uint32_t total = the_mesh.getNumContacts();
+  int n = 0;
+  for (uint32_t i = 0; i < total; ++i) {
+    ContactInfo c;
+    if (!the_mesh.getContactByIdx(i, c)) continue;
+    if (c.gps_lat == 0 && c.gps_lon == 0) continue;
+    if (positioned) ++*positioned;
+    const bool fav = touchPrefsFavoritesSnapshotContains(fav_buf, fav_count, c.id.pub_key);
+    if (filtered && (!s_map_show_contacts || (s_map_direct_only && pathHops(c.out_path_len) != 0) ||
+                     (s_map_fav_only && !fav)))
+      continue;
+    if (!out || n >= max) continue;
+    WadaDeskMapNode& m = out[n++];
+    memset(&m, 0, sizeof m);
+    m.mesh_idx = (int)i;
+    m.type = c.type;
+    m.fav = fav;
+    for (int b = 0; b < ign_count; ++b)
+      if (memcmp(&ign_buf[b * TOUCH_IGNORE_KEY_BYTES], c.id.pub_key, TOUCH_IGNORE_KEY_BYTES) == 0) { m.blocked = true; break; }
+    m.lat = (double)c.gps_lat / 1.0e6;
+    m.lon = (double)c.gps_lon / 1.0e6;
+    m.km = self_has ? contactDistanceKm(self_lat, self_lon, m.lat, m.lon) : -1.0;
+    m.age = (now > c.last_advert_timestamp && c.last_advert_timestamp != 0) ? now - c.last_advert_timestamp : 0;
+    snprintf(m.name, sizeof m.name, "%s", contactShownName(c.id.pub_key, c.name));
+    if (self_has) formatDistanceBadge(m.dist, sizeof m.dist, self_lat, self_lon, c.gps_lat, c.gps_lon);
+    formatAgeBadge(m.age_text, sizeof m.age_text, m.age);
+  }
+  return n;
+}
+
 // ---- Settings ----------------------------------------------------------------------
 static void deskBumpAll() {
   ++s_avatar_gen;

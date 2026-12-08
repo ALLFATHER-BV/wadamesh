@@ -137,6 +137,8 @@ struct MenuItem {
   int radio = -1;                // 0/1: a radio item, off/on; -1: a plain item
   bool check = false, checked = false;
   bool separator = false, sensitive = true;
+  bool markup = false;           // text is Pango markup (an icon in a lucide span)
+  std::vector<MenuItem> sub;     // a submenu, opened from this item
 };
 // A menu under `at` (or, with an event, at the pointer).
 void popupMenu(Gtk::Widget& at, const std::vector<MenuItem>& items, const GdkEvent* ev = nullptr);

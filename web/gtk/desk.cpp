@@ -207,6 +207,25 @@ static std::string buildCss() {
     c += ".card { background-color: transparent; border-color: transparent; border-width: 0; background-image: "
          "linear-gradient(to bottom, " + rgba(gtop, gop) + ", " + rgba(T.panel, gop) + " 59%, " +
          rgba(T.panel, gop) + "); }\n";
+  // The map's button column (styleButton over the map: the control, see-through) and
+  // its zoom slider (the track, the accent's bar and knob)
+  c += "button.mapbtn { background-color: " + rgba(T.control, 0.7) + "; color: " + text + "; font-size: " +
+       px(S.f16()) + "; border-radius: " + px(S.sc(9)) + "; padding: 0; min-width: " + px(S.sc(32)) +
+       "; min-height: " + px(S.sc(28)) + "; -gtk-outline-radius: " + px(S.sc(9)) + "; }\n";
+  c += "button.mapbtn:hover { background-color: " + rgba(mix(T.control, T.text, 20), 0.8) + "; }\n";
+  c += "button.mapbtn .icon { font-size: " + px(S.f16()) + "; }\n";
+  c += "button.mapbtn:active { background-color: " + rgba(T.control_pressed, 0.9) + "; }\n";
+  c += "button.mapbtn.on { background-color: " + accent + "; color: " + onacc + "; }\n";
+  c += "button.mapbtn.on:hover { background-color: mix(" + accent + ", " + onacc + ", 0.1); }\n";
+  c += "scale.mapzoom { padding: " + px(S.z(6)) + " 0; }\n";
+  c += "scale.mapzoom trough { background-image: none; background-color: " + rgba(T.track, 0.8) +
+       "; border: none; border-radius: 999px; box-shadow: none; min-height: " + px(S.z(8)) + "; }\n";
+  c += "scale.mapzoom highlight { background-image: none; background-color: " + accent +
+       "; border: none; border-radius: 999px; }\n";
+  c += "scale.mapzoom slider { background-image: none; background-color: " + accent +
+       "; border: none; border-radius: 999px; box-shadow: none; min-width: " + px(S.z(20)) + "; min-height: " +
+       px(S.z(20)) + "; margin: -" + px(S.z(6)) + "; }\n";
+  c += "scale.mapzoom slider:hover { background-color: mix(" + accent + ", " + onacc + ", 0.1); }\n";
   // Toasts
   c += ".toast { background-color: " + raised + "; border: " + edge + " solid " + edge_col +
        "; border-radius: 999px; padding: " + px(S.z(8)) + " " + px(S.z(18)) + "; margin-bottom: " +
@@ -671,8 +690,7 @@ void setChipText(Gtk::Button* chip, const char* glyph, const std::string& text) 
   if (auto* l = dynamic_cast<Gtk::Label*>(chip->get_child())) l->set_markup(chipMarkup(glyph, text));
 }
 
-void popupMenu(Gtk::Widget& at, const std::vector<MenuItem>& items, const GdkEvent* ev) {
-  auto* menu = new Gtk::Menu();
+static void fillMenu(Gtk::Menu& menu, const std::vector<MenuItem>& items) {
   for (const MenuItem& it : items) {
     Gtk::MenuItem* mi = nullptr;
     if (it.separator) {
@@ -682,16 +700,31 @@ void popupMenu(Gtk::Widget& at, const std::vector<MenuItem>& items, const GdkEve
       cm->set_draw_as_radio(it.radio >= 0);
       cm->set_active(it.radio >= 0 ? it.radio == 1 : it.checked);
       mi = cm;
+    } else if (it.markup) {
+      mi = Gtk::manage(new Gtk::MenuItem());
+      auto* l = Gtk::manage(new Gtk::Label());
+      l->set_markup(it.text);
+      l->set_xalign(0);
+      mi->add(*l);
     } else {
       mi = Gtk::manage(new Gtk::MenuItem(it.text));
     }
     mi->set_sensitive(it.sensitive);
-    if (it.fn) {
+    if (!it.sub.empty()) {
+      auto* sub = Gtk::manage(new Gtk::Menu());   // the item owns it from here
+      fillMenu(*sub, it.sub);
+      mi->set_submenu(*sub);
+    } else if (it.fn) {
       auto fn = it.fn;
       mi->signal_activate().connect([fn] { later(fn); });
     }
-    menu->append(*mi);
+    menu.append(*mi);
   }
+}
+
+void popupMenu(Gtk::Widget& at, const std::vector<MenuItem>& items, const GdkEvent* ev) {
+  auto* menu = new Gtk::Menu();
+  fillMenu(*menu, items);
   menu->show_all();
   menu->attach_to_widget(at);
   menu->signal_deactivate().connect([menu] { Glib::signal_idle().connect_once([menu] { delete menu; }); });

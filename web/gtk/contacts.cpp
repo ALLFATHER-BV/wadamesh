@@ -129,6 +129,79 @@ protected:
   }
 };
 
+// A contact's sheet, as a menu: what openContactActionSheet offers here.
+void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const GdkEvent* ev) {
+  const int idx = c.mesh_idx;
+  auto act = [idx](uint8_t a) {
+    return [idx, a] {
+      wadaDeskContactAction(idx, a);
+      if (win()) win()->poke();
+    };
+  };
+  std::vector<MenuItem> items;
+  MenuItem it;
+  if (c.type == WADA_DESK_TYPE_CHAT || c.type == WADA_DESK_TYPE_ROOM) {
+    it.text = tr("Message");
+    it.fn = [idx] {
+      if (wadaDeskOpenContactDm(idx) >= 0 && win()) win()->showConv();
+    };
+    items.push_back(it);
+  } else {
+    it.text = tr("Ping");
+    it.fn = act(WADA_DESK_ACT_PING);
+    items.push_back(it);
+  }
+  if (c.has_gps && !fromMap) {
+    it = MenuItem();
+    it.text = tr("Show on map");
+    it.fn = [idx] {
+      if (wadaDeskMapShowContact(idx) && win()) win()->showTab(TAB_MAP);
+    };
+    items.push_back(it);
+  }
+  it = MenuItem();
+  it.text = c.fav ? tr("Unfavorite") : tr("Favorite");
+  it.fn = act(WADA_DESK_ACT_FAVOURITE);
+  items.push_back(it);
+  it = MenuItem();
+  it.text = tr("Reset path");
+  it.fn = act(WADA_DESK_ACT_RESET_PATH);
+  items.push_back(it);
+  if (!fromMap) {   // the map's sheet stays compact, as on the device
+    it = MenuItem();
+    it.text = tr("Share contact");
+    it.fn = act(WADA_DESK_ACT_SHARE);
+    items.push_back(it);
+    it = MenuItem();
+    it.text = c.blocked ? tr("Unblock") : tr("Block");
+    it.fn = act(WADA_DESK_ACT_BLOCK);
+    items.push_back(it);
+  }
+  it = MenuItem();
+  it.text = tr("Copy public key");
+  it.fn = [idx] {
+    char key[2 * 32 + 8] = "";
+    if (wadaDeskContactKey(idx, key, sizeof key)) Gtk::Clipboard::get()->set_text(key);
+  };
+  items.push_back(it);
+  it = MenuItem();
+  it.separator = true;
+  items.push_back(it);
+  it = MenuItem();
+  it.text = tr("Delete");
+  it.fn = [idx, name = utf8(c.name)] {
+    if (!win()) return;
+    char q[160];
+    snprintf(q, sizeof q, "%s\n\n%s", TR("Delete this contact?"), name.c_str());
+    confirm(*win(), q, tr("Delete"), true, [idx] {
+      wadaDeskContactAction(idx, WADA_DESK_ACT_DELETE);
+      if (win()) win()->poke();
+    });
+  };
+  items.push_back(it);
+  popupMenu(at, items, ev);
+}
+
 class ContactsPage : public Page {
 public:
   void build() override {
@@ -372,8 +445,8 @@ private:
     }
     while ((int)rows_.size() < n) {
       auto* r = Gtk::manage(new ContactRow());
-      r->on_click = [this, r] { actions(*r, nullptr); };
-      r->on_menu = [this, r](GdkEventButton* e) { actions(*r, (const GdkEvent*)e); };
+      r->on_click = [r] { contactMenu(*r, r->c, false); };
+      r->on_menu = [r](GdkEventButton* e) { contactMenu(*r, r->c, false, (const GdkEvent*)e); };
       list_->pack_start(*r, false, false);
       r->show();
       rows_.push_back(r);
@@ -390,70 +463,6 @@ private:
                                                    : tr("Nothing to show"));
       empty_->show();
     }
-  }
-
-  // The contact's sheet, as a menu: what it offers here.
-  void actions(ContactRow& row, const GdkEvent* ev) {
-    const WadaDeskContact c = row.c;
-    const int idx = c.mesh_idx;
-    auto act = [idx](uint8_t a) {
-      return [idx, a] {
-        wadaDeskContactAction(idx, a);
-        if (win()) win()->poke();
-      };
-    };
-    std::vector<MenuItem> items;
-    MenuItem it;
-    if (c.type == WADA_DESK_TYPE_CHAT || c.type == WADA_DESK_TYPE_ROOM) {
-      it.text = tr("Message");
-      it.fn = [idx] {
-        if (wadaDeskOpenContactDm(idx) >= 0 && win()) win()->showConv();
-      };
-      items.push_back(it);
-    } else {
-      it.text = tr("Ping");
-      it.fn = act(WADA_DESK_ACT_PING);
-      items.push_back(it);
-    }
-    it = MenuItem();
-    it.text = c.fav ? tr("Unfavorite") : tr("Favorite");
-    it.fn = act(WADA_DESK_ACT_FAVOURITE);
-    items.push_back(it);
-    it = MenuItem();
-    it.text = tr("Reset path");
-    it.fn = act(WADA_DESK_ACT_RESET_PATH);
-    items.push_back(it);
-    it = MenuItem();
-    it.text = tr("Share contact");
-    it.fn = act(WADA_DESK_ACT_SHARE);
-    items.push_back(it);
-    it = MenuItem();
-    it.text = c.blocked ? tr("Unblock") : tr("Block");
-    it.fn = act(WADA_DESK_ACT_BLOCK);
-    items.push_back(it);
-    it = MenuItem();
-    it.text = tr("Copy public key");
-    it.fn = [idx] {
-      char key[2 * 32 + 8] = "";
-      if (wadaDeskContactKey(idx, key, sizeof key)) Gtk::Clipboard::get()->set_text(key);
-    };
-    items.push_back(it);
-    it = MenuItem();
-    it.separator = true;
-    items.push_back(it);
-    it = MenuItem();
-    it.text = tr("Delete");
-    it.fn = [idx, name = utf8(c.name)] {
-      if (!win()) return;
-      char q[160];
-      snprintf(q, sizeof q, "%s\n\n%s", TR("Delete this contact?"), name.c_str());
-      confirm(*win(), q, tr("Delete"), true, [idx] {
-        wadaDeskContactAction(idx, WADA_DESK_ACT_DELETE);
-        if (win()) win()->poke();
-      });
-    };
-    items.push_back(it);
-    popupMenu(row, items, ev);
   }
 
   // ---- Discovered ----

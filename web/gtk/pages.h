@@ -49,6 +49,11 @@ enum SettingsPage {
 };
 void openSettings(int page);   // shows the Settings tab at that page (settings.cpp)
 
+// A contact's sheet, as a menu under `at` (or, with an event, at the pointer). From the
+// map it is the map's shorter sheet, as on the device; elsewhere it adds "Show on map"
+// for a contact with a position (contacts.cpp).
+void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const GdkEvent* ev = nullptr);
+
 // The open conversation, over the whole window as on the device.
 class ConvPage : public Page {
 public:
