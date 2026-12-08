@@ -95854,6 +95854,9 @@ static void deskBumpTimes() {
   ++s_desk_gens.threads; ++s_desk_gens.timeline;
 }
 
+static_assert(WADA_DESK_NAV_BOTTOM == TOUCH_NAV_BOTTOM && WADA_DESK_NAV_RIGHT == TOUCH_NAV_RIGHT &&
+              WADA_DESK_NAV_TOP == TOUCH_NAV_TOP && WADA_DESK_NAV_LEFT == TOUCH_NAV_LEFT,
+              "the desktop's navigation bar places are the saved ones");
 uint32_t wadaDeskSetting(uint8_t which) {
   switch (which) {
     case WADA_DESK_SET_THEME_MODE:       return touchPrefsGetThemeMode();
@@ -95886,6 +95889,7 @@ uint32_t wadaDeskSetting(uint8_t which) {
     case WADA_DESK_SET_HIDE_NAME:        return touchPrefsGetHideNodeName();
     case WADA_DESK_SET_TIMEZONE:         return touchPrefsGetTimezone();
     case WADA_DESK_SET_TIME_OFFSET:      return (uint32_t)(int32_t)touchPrefsGetTimeOffsetHours();
+    case WADA_DESK_SET_NAV_POS:          return touchPrefsGetNavPos();
     default:                             return 0;
   }
 }
@@ -95929,6 +95933,14 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
     // The rest change how things read, not the palette.
     case WADA_DESK_SET_TEXT_SIZE:
       if (v > 2 || !touchPrefsSetUiScale((uint8_t)v)) {
+        if (g_lv.task) g_lv.task->showAlert(TR("Save failed"), 1200);
+        return;
+      }
+      deskBumpAll();
+      return;
+    // The desktop moves its bar at once; the LVGL screen, built round it, at its next start.
+    case WADA_DESK_SET_NAV_POS:
+      if (v > TOUCH_NAV_LEFT || !touchPrefsSetNavPos((uint8_t)v)) {
         if (g_lv.task) g_lv.task->showAlert(TR("Save failed"), 1200);
         return;
       }

@@ -32,10 +32,16 @@ public:
   virtual void shown() {}                 // it came into view
   virtual void tick() {}                  // once a second: clocks, ages
   // A screen that runs on under the bars (the Map, as applyMapChrome lays it) paints
-  // the window's background itself, over all of `frame`: true when it did. Its chrome()
-  // is then the bars' colours over it: 1 black (over light tiles), 2 off-white (over
+  // the window's background itself, over `area` of `frame` (all of it, or beside a
+  // rail; cr has its origin at the area's corner): true when it did. Its chrome() is
+  // then the bars' colours over it: 1 black (over light tiles), 2 off-white (over
   // dark ones); 0, the theme's own over the theme's background.
-  virtual bool backdrop(const Cr& cr, Gtk::Widget& frame) { (void)cr; (void)frame; return false; }
+  virtual bool backdrop(const Cr& cr, Gtk::Widget& frame, const Gdk::Rectangle& area) {
+    (void)cr;
+    (void)frame;
+    (void)area;
+    return false;
+  }
   virtual int chrome() const { return 0; }
 
 protected:
@@ -91,6 +97,7 @@ public:
   void poke();                            // something changed here: look at the generations now
   void barsChanged();                     // the status and tab bars have something new
   int chrome() const;                     // the bars' colours: the visible screen's Page::chrome()
+  int navPos() const;                     // where the tab bar sits: WADA_DESK_NAV_*
   void openThreadFromNotification(int idx);
 
 private:

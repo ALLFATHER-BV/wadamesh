@@ -378,8 +378,12 @@ enum : uint8_t {
   WADA_DESK_SET_HIDE_NAME,        // Hide device name (off the status bar)
   WADA_DESK_SET_TIMEZONE,         // a zone id; "Custom (UTC offset)" uses TIME_OFFSET
   WADA_DESK_SET_TIME_OFFSET,      // whole hours, -23..23, as (uint32_t)(int32_t)
+  WADA_DESK_SET_NAV_POS,          // where the navigation bar sits: WADA_DESK_NAV_*
   WADA_DESK_SETTINGS
 };
+// Settings > Display > Navigation bar, as saved (TOUCH_NAV_*): along the bottom or the
+// top, or down the left or right side as a rail.
+enum : uint8_t { WADA_DESK_NAV_BOTTOM = 0, WADA_DESK_NAV_RIGHT, WADA_DESK_NAV_TOP, WADA_DESK_NAV_LEFT };
 uint32_t wadaDeskSetting(uint8_t which);
 void     wadaDeskSetSetting(uint8_t which, uint32_t value);
 // True when the language in use is a file the Store added, not a built-in one (so no

@@ -71,6 +71,10 @@ Gtk::Box* headerRow(const std::string& title, Gtk::Box** right) {
   return row;
 }
 
+// The tab bar's height along the bottom or top, and a side rail's width (Settings >
+// Display > Navigation bar): TABBAR_BOTTOM_H and TABBAR_RAIL_W (CAP_LARGE_SCREEN).
+constexpr int kBarH = 46, kRailW = 56;
+
 // ---- The status bar ----------------------------------------------------------------
 // As the LVGL one: on Home the node's name, on the Map its tiles' credit, on Contacts
 // and Settings the unread mail (a click goes to Chats), the clock in the middle (not on
@@ -108,7 +112,8 @@ protected:
     } else if (tab == TAB_MAP) {   // the attribution the tiles' licences ask for
       const char* credit = wadaDeskMapOption(WADA_DESK_MAP_TOPO) ? "\xC2\xA9 OpenTopoMap" : "\xC2\xA9 OpenStreetMap";
       Layout l = layout(*this, tr(credit), f12(SEMI), w / 3);
-      wd::draw(cr, l, pad, std::round(cy - layoutH(l) / 2.0), fg);
+      const int x = pad + (over && win()->navPos() == WADA_DESK_NAV_LEFT ? S.z(kRailW) : 0);   // on the map, by a rail
+      wd::draw(cr, l, x, std::round(cy - layoutH(l) / 2.0), fg);
     } else if (tab != TAB_CHATS) {
       const int n = wadaDeskUnreadTotal();
       if (n > 0) {
@@ -158,6 +163,10 @@ static std::string tabName(int t) {
   return tr(names[t]);
 }
 
+// Where the bar sits (Settings > Display > Navigation bar): along the bottom or the top,
+// its mark on the lower edge, or as a rail down a side, its cells stacked and its mark on
+// the edge by the screens. Transparent: the background shows through, and over the map
+// the map does, in its colours, but a rail stays solid in the theme's (#592).
 class TabBar : public Painted {
 public:
   TabBar() {
@@ -165,57 +174,76 @@ public:
     set_can_focus(false);
     set_has_tooltip(true);
     on_click = [this] {
-      const int w = std::max(1, get_allocated_width());
-      const int t = std::clamp((int)(press_x_ * TAB_COUNT / w), 0, TAB_COUNT - 1);
-      if (win()) win()->showTab(t);
+      if (win()) win()->showTab(cellAt(press_x_, press_y_));
     };
-    signal_query_tooltip().connect([this](int x, int, bool, const Glib::RefPtr<Gtk::Tooltip>& tip) {
-      const int w = std::max(1, get_allocated_width());
-      const int t = std::clamp(x * TAB_COUNT / w, 0, TAB_COUNT - 1);
+    signal_query_tooltip().connect([this](int x, int y, bool, const Glib::RefPtr<Gtk::Tooltip>& tip) {
+      const int t = cellAt(x, y);
       tip->set_text(tabName(t) + "  (Ctrl+" + std::to_string(t + 1) + ")");
       return true;
     });
   }
 
+  int pos() const { return pos_; }
+  bool rail() const { return pos_ == WADA_DESK_NAV_LEFT || pos_ == WADA_DESK_NAV_RIGHT; }
+  void setPos(int pos) {
+    pos_ = pos;
+    set_hexpand(!rail());   // a rail is as wide as it asks, beside the screens
+    queue_resize();
+  }
+
 protected:
-  int heightFor(int) override { return S.z(46); }
+  int heightFor(int) override { return rail() ? 0 : S.z(kBarH); }
+  int widthWanted() override { return rail() ? S.z(kRailW) : 0; }
 
   void paint(const Cr& cr, int w, int h) override {
     const int cur = win() ? win()->tab() : TAB_HOME;
-    const int over = win() ? win()->chrome() : 0;   // the map's colours under it, as the status bar's
-    const double cell = w / (double)TAB_COUNT;
-    const double cy = std::round(h / 2.0);
+    const bool rail = this->rail();
+    const int over = win() && !rail ? win()->chrome() : 0;   // the map's colours under it, as the status bar's
+    const double cell = (rail ? h : w) / (double)TAB_COUNT;
     for (int i = 0; i < TAB_COUNT; ++i) {
-      const double cx = std::round(cell * i + cell / 2);
+      const double mid = std::round(cell * i + cell / 2);
+      const double cx = rail ? std::round(w / 2.0) : mid, cy = rail ? mid : std::round(h / 2.0);
       uint32_t ink = i == cur ? T.tab_on[i] : T.tab_off[i];
       if (over) ink = over == 2 ? (i == cur ? 0xFFFFFFu : 0xE6EAEEu) : (i == cur ? 0x000000u : 0x101010u);
       icon(cr, *this, kTabIcon[i], cx, cy, S.icon(), ink);
-      if (i == cur && i != TAB_MAP) {   // the bar under the selected tab (not on the map)
+      if (i == cur && (rail || i != TAB_MAP)) {   // the selected tab's mark (not over the map)
         const int iw = S.z(16), ih = std::max(3, S.z(3));
-        rrect(cr, cx - iw / 2.0, h - S.z(5), iw, ih, 1.5);
+        if (rail)
+          rrect(cr, pos_ == WADA_DESK_NAV_LEFT ? w - S.z(5) : S.z(2), cy - iw / 2.0, ih, iw, 1.5);
+        else
+          rrect(cr, cx - iw / 2.0, h - S.z(5), iw, ih, 1.5);
         color(cr, T.tab_on[i]);
         cr->fill();
       }
     }
-    // Chats' unread badge, at the icon's top right.
+    // Chats' unread badge: at the icon's top right; on a rail in its cell's top right
+    // corner, or when the cell is taller than the bar, as near the icon as on the bar.
     const int n = wadaDeskUnreadTotal();
     if (n > 0) {
       const std::string s = n > 99 ? "99+" : std::to_string(n);
       const int bh = S.z(16);
       const double bw = std::max<double>(bh, textW(*this, s, font(S.z(11), BOLD)) + 2 * S.z(4));
-      const double left = std::round(cell / 2) + S.z(7);
-      pill(cr, *this, s, left + bw, S.z(1) + bh / 2.0, T.high_contrast ? T.danger : T.glow,
+      const double right = rail ? w - S.z(2) : std::round(cell / 2) + S.z(7) + bw;
+      const double top = rail ? std::max(0.0, std::round(cell / 2) - S.z(kBarH) / 2) + S.z(2) : S.z(1);
+      pill(cr, *this, s, right, top + bh / 2.0, T.high_contrast ? T.danger : T.glow,
            T.high_contrast ? 0xFFFFFFu : T.on_glow);
     }
   }
 
   bool on_button_press_event(GdkEventButton* e) override {
     press_x_ = e->x;
+    press_y_ = e->y;
     return Painted::on_button_press_event(e);
   }
 
 private:
-  double press_x_ = 0;
+  int cellAt(double x, double y) const {
+    const int len = std::max(1, rail() ? get_allocated_height() : get_allocated_width());
+    return std::clamp((int)((rail() ? y : x) * TAB_COUNT / len), 0, TAB_COUNT - 1);
+  }
+
+  int pos_ = WADA_DESK_NAV_BOTTOM;
+  double press_x_ = 0, press_y_ = 0;
 };
 
 // ---- Desktop notifications ---------------------------------------------------------
@@ -242,6 +270,7 @@ struct MainWindow::Impl {
   Gtk::Overlay overlay;
   Gtk::Stack root;
   Gtk::Box mainBox{Gtk::ORIENTATION_VERTICAL};
+  Gtk::Box body{Gtk::ORIENTATION_HORIZONTAL};   // the screens, and a rail beside them
   Gtk::Stack pages;
   StatusBar status;
   TabBar tabbar;
@@ -290,26 +319,62 @@ struct MainWindow::Impl {
     bg = s;
   }
 
-  bool drawBg(const Cr& cr) {
-    cr->save();
-    const bool own = visible()->backdrop(cr, overlay);   // the map, under the bars
-    cr->restore();
-    if (own) return false;
+  // Settings > Display > Navigation bar: the tab bar under the screens, over them (under
+  // the status bar), or a rail beside them. Live, where LVGL restarts.
+  void placeNav() {
+    const int pos = (int)wadaDeskSetting(WADA_DESK_SET_NAV_POS);
+    if (tabbar.get_parent() && pos == tabbar.pos()) return;
+    if (Gtk::Container* p = tabbar.get_parent()) p->remove(tabbar);
+    tabbar.setPos(pos);
+    if (tabbar.rail()) {
+      body.pack_start(tabbar, false, false);
+      if (pos == WADA_DESK_NAV_LEFT) body.reorder_child(tabbar, 0);
+    } else {
+      mainBox.pack_start(tabbar, false, false);
+      if (pos == WADA_DESK_NAV_TOP) mainBox.reorder_child(tabbar, 1);
+    }
+    tabbar.show();
+  }
+
+  // Where the map runs on under the bars: the window, or beside a rail, which stays solid.
+  Gdk::Rectangle mapArea() {
     const int ww = overlay.get_allocated_width(), hh = overlay.get_allocated_height();
+    int x = 0, y = 0;
+    if (tabbar.rail() && tabbar.get_visible() && pages.translate_coordinates(overlay, 0, 0, x, y))
+      return Gdk::Rectangle(x, 0, pages.get_allocated_width(), hh);
+    return Gdk::Rectangle(0, 0, ww, hh);
+  }
+
+  bool drawBg(const Cr& cr) {
+    const int ww = overlay.get_allocated_width(), hh = overlay.get_allocated_height();
+    const Gdk::Rectangle a = mapArea();
+    cr->save();
+    cr->rectangle(a.get_x(), a.get_y(), a.get_width(), a.get_height());
+    cr->clip();
+    cr->translate(a.get_x(), a.get_y());
+    const bool own = visible()->backdrop(cr, overlay, a);   // the map, under the bars
+    cr->restore();
+    if (own && a.get_width() >= ww) return false;
+    cr->save();
+    if (own) {   // down the rail's side only
+      cr->set_fill_rule(Cairo::FILL_RULE_EVEN_ODD);
+      cr->rectangle(0, 0, ww, hh);
+      cr->rectangle(a.get_x(), a.get_y(), a.get_width(), a.get_height());
+      cr->clip();
+    }
     if (!bg) {
       color(cr, T.bg);
       cr->paint();
-      return false;
+    } else {
+      cr->rectangle(0, 0, ww, hh);
+      cr->clip();
+      cr->scale((double)ww / bg->get_width(), (double)hh / bg->get_height());
+      auto pat = Cairo::SurfacePattern::create(bg);
+      pat->set_filter(Cairo::FILTER_BILINEAR);
+      pat->set_extend(Cairo::EXTEND_PAD);
+      cr->set_source(pat);
+      cr->paint();
     }
-    cr->save();
-    cr->rectangle(0, 0, ww, hh);
-    cr->clip();
-    cr->scale((double)ww / bg->get_width(), (double)hh / bg->get_height());
-    auto pat = Cairo::SurfacePattern::create(bg);
-    pat->set_filter(Cairo::FILTER_BILINEAR);
-    pat->set_extend(Cairo::EXTEND_PAD);
-    cr->set_source(pat);
-    cr->paint();
     cr->restore();
     return false;
   }
@@ -344,9 +409,15 @@ struct MainWindow::Impl {
         [this] {
           auto gw = w.get_window();
           if (!w.get_mapped() || (gw && (gw->get_state() & Gdk::WINDOW_STATE_ICONIFIED))) return true;
-          if (w.chrome()) return true;   // the map covers it
+          if (w.chrome() && !tabbar.rail()) return true;   // the map covers it
           makeBg();
-          overlay.queue_draw();
+          if (!w.chrome()) {
+            overlay.queue_draw();
+            return true;
+          }
+          int x = 0, y = 0;   // but for a rail's side
+          if (tabbar.translate_coordinates(overlay, 0, 0, x, y))
+            overlay.queue_draw_area(x, 0, tabbar.get_allocated_width(), overlay.get_allocated_height());
           return true;
         },
         every);
@@ -399,6 +470,7 @@ struct MainWindow::Impl {
 
   void rebuild() {
     refresh();
+    placeNav();
     status.queue_resize();
     tabbar.queue_resize();
     for (Page* p : page) p->build();
@@ -463,8 +535,9 @@ MainWindow::MainWindow() : m_(new Impl(*this)) {
   m.mainBox.pack_start(m.status, false, false);
   m.pages.set_transition_type(Gtk::STACK_TRANSITION_TYPE_NONE);
   m.pages.set_vexpand(true);
-  m.mainBox.pack_start(m.pages, true, true);
-  m.mainBox.pack_end(m.tabbar, false, false);
+  m.body.pack_start(m.pages, true, true);
+  m.mainBox.pack_start(m.body, true, true);
+  m.placeNav();
   m.page[TAB_CHATS] = makeChats();
   m.page[TAB_CONTACTS] = makeContacts();
   m.page[TAB_HOME] = makeHome();
@@ -599,6 +672,8 @@ void MainWindow::barsChanged() {
 }
 
 int MainWindow::chrome() const { return conv_open_ ? 0 : m_->page[tab_]->chrome(); }
+
+int MainWindow::navPos() const { return m_->tabbar.pos(); }
 
 bool MainWindow::on_key_press_event(GdkEventKey* e) {
   const guint mods = e->state & gtk_accelerator_get_default_mod_mask();

@@ -746,6 +746,12 @@ void SettingsTab::display(Gtk::Box& col) {
   pickRow(*c, "Text size", "Makes every screen's text and controls bigger.",
           {{tr("Normal")}, {tr("Large")}, {tr("Huge")}}, (int)get(WADA_DESK_SET_TEXT_SIZE), true,
           [](int v) { put(WADA_DESK_SET_TEXT_SIZE, (uint32_t)v); });
+  pickRow(*c, "Navigation bar", "On the left or right it becomes a rail.",
+          {{tr("Bottom"), nullptr, WADA_DESK_NAV_BOTTOM},
+           {tr("Top"), nullptr, WADA_DESK_NAV_TOP},
+           {tr("Left"), nullptr, WADA_DESK_NAV_LEFT},
+           {tr("Right"), nullptr, WADA_DESK_NAV_RIGHT}},
+          (int)get(WADA_DESK_SET_NAV_POS), true, [](int v) { put(WADA_DESK_SET_NAV_POS, (uint32_t)v); });
   auto* u = cardBox(col, "Status bar & units");
   switchRow(*u, "Hide device name", "Keeps your node's name off the status bar.", on(WADA_DESK_SET_HIDE_NAME), true,
             setter(WADA_DESK_SET_HIDE_NAME), nullptr);

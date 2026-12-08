@@ -8,7 +8,8 @@
 // picker first when several sit under it). The view and the options are the LVGL map's.
 // As there (applyMapChrome), the map fills the window and runs on under the status and
 // tab bars, which take black or off-white over it: it is the window's background
-// (backdrop()), and the canvas between the bars only takes the pointer.
+// (backdrop()), and the canvas between the bars only takes the pointer. A side rail
+// stays solid, so there the map fills the rest.
 #include "pages.h"
 
 #include <strings.h>
@@ -239,14 +240,15 @@ public:
     }
   }
 
-  // The window's background while the map shows: the map over all of it, centred in it.
-  bool backdrop(const Cr& cr, Gtk::Widget& frame) override {
+  // The window's background while the map shows: the map over `area` of it (all of it,
+  // or beside a rail), centred in it.
+  bool backdrop(const Cr& cr, Gtk::Widget& frame, const Gdk::Rectangle& area) override {
     int x = 0, y = 0;
     if (!canvas_ || !canvas_->get_mapped() || !canvas_->translate_coordinates(frame, 0, 0, x, y)) return false;
-    fx_ = x;
-    fy_ = y;
-    fw_ = frame.get_allocated_width();
-    fh_ = frame.get_allocated_height();
+    fx_ = x - area.get_x();
+    fy_ = y - area.get_y();
+    fw_ = area.get_width();
+    fh_ = area.get_height();
     cw_ = canvas_->get_allocated_width();
     ch_ = canvas_->get_allocated_height();
     paintMap(cr);
@@ -309,9 +311,9 @@ private:
   std::vector<WadaDeskMapNode> nodes_;
   int nodeN_ = 0, positioned_ = 0, wanted_ = 0, drawn_ = 0;
   std::vector<Hit> hits_;   // the markers as last drawn: what a click or a tooltip finds
-  // Where the map was last drawn: the window (fw_ by fh_; the map's centre is its
-  // centre) and the canvas in it (from fx_,fy_, cw_ by ch_). The markers and hits_ are
-  // in the window's pixels; the canvas's events are moved into them.
+  // Where the map was last drawn: its area of the window (fw_ by fh_; the map's centre
+  // is its centre) and the canvas in it (from fx_,fy_, cw_ by ch_). The markers and
+  // hits_ are in the area's pixels; the canvas's events are moved into them.
   double fx_ = 0, fy_ = 0;
   int fw_ = 0, fh_ = 0, cw_ = 0, ch_ = 0;
   bool tilesShown_ = false;   // the last frame drew tiles (s_map_has_pack)
@@ -426,7 +428,7 @@ private:
     redraw();
   }
 
-  // The view about a point of the window (the pointer; the centre for the buttons).
+  // The view about a point of the map's area (the pointer; the centre for the buttons).
   void zoomAbout(int z, double px, double py) {
     z = std::clamp(z, WADA_DESK_MAP_ZOOM_MIN, WADA_DESK_MAP_ZOOM_MAX);
     if (z == v_.zoom) return;
@@ -744,7 +746,7 @@ private:
     wd::draw(cr, l, bx + px, by + py, 0xFFFFFF);
   }
 
-  // The whole map, over the window (W by H): backdrop()'s.
+  // The whole map, over its area (W by H): backdrop()'s.
   void paintMap(const Cr& cr) {
     const int W = fw_, H = fh_;
     color(cr, T.field);
@@ -882,7 +884,7 @@ private:
   std::vector<Hit> hitsAt(double x, double y) const {
     std::vector<Hit> out;
     const double r = S.z(16);
-    x += fx_;   // into the window's pixels, as the markers were drawn
+    x += fx_;   // into the area's pixels, as the markers were drawn
     y += fy_;
     for (const Hit& h : hits_)
       if ((h.x - x) * (h.x - x) + (h.y - y) * (h.y - y) <= r * r) out.push_back(h);
