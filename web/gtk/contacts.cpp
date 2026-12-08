@@ -135,6 +135,13 @@ public:
     clear();
     rows_.clear();
     valid_ = false;
+    // The Discovered popover belongs to the old radar button, which clear() just
+    // destroyed: it went with it, so the next open makes a new one.
+    pop_ = nullptr;
+    popList_ = nullptr;
+    popSw_ = nullptr;
+    purge_ = nullptr;
+    popEmpty_ = nullptr;
     Gtk::Box* right = nullptr;
     pack_start(*headerRow(tr("Contacts"), &right), false, false);
 
