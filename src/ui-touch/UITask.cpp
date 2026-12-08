@@ -96174,6 +96174,14 @@ uint32_t wadaDeskSetting(uint8_t which) {
         if (kGpsFuzzM[i] == touchPrefsGetGpsFuzzM()) return i;
       return 0;
 #endif
+    case WADA_DESK_SET_HIST_CAP:   // 250, the default, when the saved one is not in the list
+      for (uint32_t i = 0; i < sizeof k_hist_cap_opts / sizeof k_hist_cap_opts[0]; ++i)
+        if (k_hist_cap_opts[i] == touchPrefsGetHistPerChat()) return i;
+      return 1;
+    case WADA_DESK_SET_HIST_SYNC:   // 2, the default
+      for (uint32_t i = 0; i < sizeof k_hist_sync_opts; ++i)
+        if (k_hist_sync_opts[i] == touchPrefsGetHistSyncAfter()) return i;
+      return 2;
     default:                             return 0;
   }
 }
@@ -96376,6 +96384,15 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
                                                  : TR("Advertised position displaced"), 1400);
       return;
 #endif
+    // histCapPickCb, once its confirm said yes to No limit (the page asks first).
+    case WADA_DESK_SET_HIST_CAP:
+      if (v >= sizeof k_hist_cap_opts / sizeof k_hist_cap_opts[0]) return;
+      touchPrefsSetHistPerChat(k_hist_cap_opts[v]);
+      if (k_hist_cap_opts[v] == 0 && g_lv.task) g_lv.task->showAlert(TR("History limit off"), 1200);
+      return;
+    case WADA_DESK_SET_HIST_SYNC:   // histSyncPickCb
+      if (v < sizeof k_hist_sync_opts) touchPrefsSetHistSyncAfter(k_hist_sync_opts[v]);
+      return;
     default: return;
   }
   wadaDeskThemeReload();
@@ -96685,6 +96702,13 @@ bool wadaDeskAdvertApp(bool flood) {
   if (!g_lv.task) return false;
   const bool ok = flood ? g_lv.task->sendAdvertFlood() : g_lv.task->sendAdvertZeroHop();
   g_lv.task->showAlert(ok ? (flood ? TR("Flood advert sent") : TR("Zero-hop advert sent")) : TR("Advert failed"), 1000);
+  return ok;
+}
+// Settings > General's Send advert now (advertNowCb).
+bool wadaDeskAdvertNow() {
+  if (!g_lv.task) return false;
+  const bool ok = g_lv.task->sendAdvertNow();
+  g_lv.task->showAlert(ok ? TR("Advert sent") : TR("Advert failed"), 900);
   return ok;
 }
 

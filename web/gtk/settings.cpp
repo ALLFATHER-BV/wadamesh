@@ -86,13 +86,13 @@ Gtk::Label* lockNote(bool hc) {
 // A category's colour on the landing page and in its page's title.
 uint32_t catHue(int p, const ThemeState& ts) {
   if (ts.rainbow) {
-    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7};
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7, 18};
     return wadaDeskRainbow(at[p], 21);
   }
   if (p == SET_REPLIES || p == SET_PROFILE || p == SET_AUTOADD) return T.hue[HUE_MSG];
   if (p == SET_RADIO || p == SET_REGIONS || p == SET_ADVERT) return T.hue[HUE_RADIO];
   if (p == SET_GPS) return T.hue[HUE_PLACE];
-  if (p == SET_DEVICE) return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
+  if (p == SET_DEVICE || p == SET_GENERAL) return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
   return T.hue[HUE_DEVICE];
 }
 
@@ -242,8 +242,10 @@ void stepperRow(Gtk::Box& card, const char* title, const char* help, const char*
   card.pack_start(*row, false, false);
 }
 
-// A row that opens something: its glyph, its name, what it is now, a chevron.
-Gtk::Button* actionRow(Gtk::Box& card, const char* glyph, const std::string& name, const std::string& value) {
+// A row that opens something: its glyph, its name, what it is now, a chevron. Without
+// the chevron, a row that does its thing there and then (General's Send advert now).
+Gtk::Button* actionRow(Gtk::Box& card, const char* glyph, const std::string& name, const std::string& value,
+                       bool chevron = true) {
   auto* b = Gtk::manage(new Gtk::Button());
   addClass(*b, "act");
   b->set_size_request(-1, S.sc(38));
@@ -253,7 +255,7 @@ Gtk::Button* actionRow(Gtk::Box& card, const char* glyph, const std::string& nam
   n->set_ellipsize(Pango::ELLIPSIZE_END);
   h->pack_start(*n, true, true);
   h->pack_start(*label(value, "sub"), false, false);
-  h->pack_start(*iconLabel(UI_ICON_CHEVRON_RIGHT, "ter"), false, false);
+  if (chevron) h->pack_start(*iconLabel(UI_ICON_CHEVRON_RIGHT, "ter"), false, false);
   b->add(*h);
   card.pack_start(*b, false, false);
   return b;
@@ -458,6 +460,14 @@ void pickRow(Gtk::Box& card, const char* title, const char* help, const std::vec
   card.pack_start(*row, false, false);
 }
 
+// Lights pickRow's tile for v and no other (setChoicePick): for a pick that asks first,
+// whose tile lit on the click and must go back unless the answer is yes.
+void repick(Gtk::Widget& in, const char* title, int v) {
+  Gtk::Widget* t = findNamed(in, fmt("k:%s:%d", title, v));
+  if (auto* row = t ? dynamic_cast<Gtk::Container*>(t->get_parent()) : nullptr)
+    for (Gtk::Widget* o : row->get_children()) setClass(*o, "picked", o == t);
+}
+
 // Round colour dots, one picked (Settings > Theme > Accent and the muted tones).
 void swatchRow(Gtk::Box& card, const std::vector<uint32_t>& cols, const std::vector<std::string>& tips, int picked,
                bool enabled, std::function<void(int)> fn) {
@@ -596,11 +606,11 @@ void bgSwatch(const Cr& cr, Gtk::Widget& wd, int w, int h, int kind, const WadaD
 const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies", "Display",       "Theme",
                                         "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile",
                                         "Contact Management",   "Radio & Mesh",  "Known regions", "Send advert",
-                                        "GPS"};
+                                        "GPS",      "General"};
 const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
                                         UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
                                         UI_ICON_TIMER,    UI_ICON_USER,     UI_ICON_USER_PLUS, UI_ICON_RADIO_TOWER,
-                                        UI_ICON_HASH,     UI_ICON_RADIO_TOWER, UI_ICON_SATELLITE};
+                                        UI_ICON_HASH,     UI_ICON_RADIO_TOWER, UI_ICON_SATELLITE, UI_ICON_SETTINGS};
 // Where a page's Back goes: Known regions and Send advert open from Radio & Mesh.
 int parentOf(int p) { return p == SET_REGIONS || p == SET_ADVERT ? SET_RADIO : SET_LANDING; }
 
@@ -781,6 +791,7 @@ private:
   void pollRegions();
   void advert(Gtk::Box& col);
   void gps(Gtk::Box& col);
+  void general(Gtk::Box& col);
 };
 
 void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
@@ -819,6 +830,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
       {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
       {"Connections", {SET_GPS}},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
+      {"System", {SET_GENERAL}},
   };
   auto rows = [&](Gtk::Box& into, const char* title, const std::vector<int>& pages) {
     if (title) {
@@ -2041,6 +2053,48 @@ void SettingsTab::theme(Gtk::Box& col, const ThemeState& ts) {
   }
 }
 
+// ---- General --------------------------------------------------------------------------
+void SettingsTab::general(Gtk::Box& col) {
+  {
+    auto* c = cardBox(col, "Mesh");
+    auto* b = actionRow(*c, UI_ICON_RADIO, tr("Send advert now"), "", false);
+    b->set_name("k:advert-now");
+    b->signal_clicked().connect([] {
+      wadaDeskAdvertNow();
+      if (MainWindow* w = win()) w->poke();
+    });
+  }
+  {
+    auto* c = cardBox(col, "Chat history");
+    std::vector<Opt> caps = {{"100"}, {"250"}, {"500"}, {"1000"}, {"2000"}, {tr("No limit")}};
+    pickRow(*c, "Keep per chat",
+            "Older messages in a chat are dropped past this. A very large or unlimited history makes the chat list "
+            "slower.",
+            caps, (int)get(WADA_DESK_SET_HIST_CAP), true, [this](int v) {
+              if (v < 5) {
+                put(WADA_DESK_SET_HIST_CAP, (uint32_t)v);
+                return;
+              }
+              // Only the confirm commits: a dismissed one leaves the old limit, and its tile lit.
+              repick(*this, "Keep per chat", (int)get(WADA_DESK_SET_HIST_CAP));
+              if (MainWindow* w = win())
+                confirm(*w,
+                        tr("Turn the history limit off?\n\nA busy channel can then fill the whole message store, "
+                           "which uses more space and makes the chat list and app noticeably slower. Only do this "
+                           "if you really need the full backlog."),
+                        tr("Turn off"), false, [this] {
+                          put(WADA_DESK_SET_HIST_CAP, 5);
+                          repick(*this, "Keep per chat", 5);
+                        });
+            });
+    pickRow(*c, "Save in the foreground after",
+            "After this many failed background saves the chat is saved straight away, which can stutter the screen "
+            "for a moment. Off keeps retrying in the background.",
+            {{tr("Off")}, {"1"}, {"2"}, {"3"}, {"5"}, {"8"}}, (int)get(WADA_DESK_SET_HIST_SYNC), true,
+            [](int v) { put(WADA_DESK_SET_HIST_SYNC, (uint32_t)v); });
+  }
+}
+
 // ---- The tab --------------------------------------------------------------------------
 void SettingsTab::build() {
   double keep = 0;
@@ -2117,6 +2171,7 @@ void SettingsTab::build() {
     case SET_REGIONS: regions(*body); break;
     case SET_ADVERT: advert(*body); break;
     case SET_GPS: gps(*body); break;
+    case SET_GENERAL: general(*body); break;
     default: landing(*body, ts); break;
   }
   sw_->add(*body);

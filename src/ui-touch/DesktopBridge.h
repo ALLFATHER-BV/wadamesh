@@ -439,6 +439,8 @@ enum : uint8_t {
   WADA_DESK_SET_LOCAL_ADVERT,     // Send advert: Local every, its list's index (Off, 60, 90 min, 2, 3, 4 h)
   WADA_DESK_SET_GPS,              // Settings > GPS: the GPS switch
   WADA_DESK_SET_GPS_FUZZ,         // Location privacy: 0 Exact, 1 100 m, 2 250 m, 3 1 km
+  WADA_DESK_SET_HIST_CAP,         // Settings > General > Keep per chat: its list's index (100 .. 2000, No limit)
+  WADA_DESK_SET_HIST_SYNC,        // Save in the foreground after: its list's index (Off, 1, 2, 3, 5, 8)
   WADA_DESK_SETTINGS
 };
 // Settings > Display > Navigation bar, as saved (TOUCH_NAV_*): along the bottom or the
@@ -543,6 +545,8 @@ void        wadaDeskRegionScanStop();
 uint32_t    wadaDeskRegionsGen();   // changes whenever the lists may have
 // Settings > Radio & Mesh > Send advert: the buttons, with their toasts (not Home's).
 bool        wadaDeskAdvertApp(bool flood);
+// Settings > General > Send advert now, with its toast.
+bool        wadaDeskAdvertNow();
 // Settings > GPS: the line under the switch as it reads now (searching, a fix), the
 // landing row's state ("Searching…"), and the two texts the line can grow to (a search
 // with its hint, a fix), which its height is pinned to so the rows below stay put.

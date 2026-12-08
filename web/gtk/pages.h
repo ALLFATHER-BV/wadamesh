@@ -59,6 +59,7 @@ Page* makeSettings();
 enum SettingsPage {
   SET_LANDING = 0, SET_DEVICE, SET_REPLIES, SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD,
   SET_LANGUAGE, SET_CLOCK, SET_PROFILE, SET_AUTOADD, SET_RADIO, SET_REGIONS, SET_ADVERT, SET_GPS,
+  SET_GENERAL,
   SET_PAGES
 };
 void openSettings(int page);   // shows the Settings tab at that page (settings.cpp)
