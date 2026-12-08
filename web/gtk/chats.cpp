@@ -341,8 +341,7 @@ public:
     empty_->set_max_width_chars(36);   // centred: wrap at a reading width, not at every word
     auto* body = Gtk::manage(new Gtk::Overlay());
     body->add(*sw_);
-    body->add_overlay(*empty_);
-    body->set_overlay_pass_through(*empty_, true);
+    addPassThrough(*body, *empty_);
     pack_start(*body, true, true);
     show_all();
     syncChips();
@@ -1054,8 +1053,7 @@ public:
     hint_->set_halign(Gtk::ALIGN_START);
     hint_->set_ellipsize(Pango::ELLIPSIZE_END);
     ov->add(*tsw);
-    ov->add_overlay(*hint_);
-    ov->set_overlay_pass_through(*hint_, true);
+    addPassThrough(*ov, *hint_);
     ov->set_hexpand(true);
     field->pack_start(*ov, true, true);
     auto* emoji = iconButton(UI_ICON_SMILE, tr("Emoji"), "flat");

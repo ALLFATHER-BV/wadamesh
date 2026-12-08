@@ -279,8 +279,7 @@ public:
     empty_->set_no_show_all(true);
     auto* body = Gtk::manage(new Gtk::Overlay());
     body->add(*sw_);
-    body->add_overlay(*empty_);
-    body->set_overlay_pass_through(*empty_, true);
+    addPassThrough(*body, *empty_);
     pack_start(*body, true, true);
     show_all();
     reveal_->set_reveal_child(searchOpen_);
@@ -355,8 +354,7 @@ private:
   static Gtk::Overlay* marked(Gtk::Widget& w, Gtk::Widget& mark) {
     auto* o = Gtk::manage(new Gtk::Overlay());
     o->add(w);
-    o->add_overlay(mark);
-    o->set_overlay_pass_through(mark, true);
+    addPassThrough(*o, mark);
     return o;
   }
 

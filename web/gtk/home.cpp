@@ -321,8 +321,7 @@ public:
 
     rings_ = Gtk::manage(new Rings());
     ov->add(*grid);
-    ov->add_overlay(*rings_);
-    ov->set_overlay_pass_through(*rings_, true);
+    addPassThrough(*ov, *rings_);
     pack_start(*ov, true, true);
     show_all();
     refreshAll();

@@ -561,8 +561,7 @@ MainWindow::MainWindow() : m_(new Impl(*this)) {
   m.toastRev.set_valign(Gtk::ALIGN_END);
 
   m.overlay.add(m.root);
-  m.overlay.add_overlay(m.toastRev);
-  m.overlay.set_overlay_pass_through(m.toastRev, true);
+  addPassThrough(m.overlay, m.toastRev);
   m.overlay.signal_draw().connect(sigc::mem_fun(m, &Impl::drawBg), false);
   add(m.overlay);
 

@@ -130,6 +130,8 @@ Gtk::Button* chip(const char* glyph, const std::string& text, const std::string&
 void setChipText(Gtk::Button* chip, const char* glyph, const std::string& text);
 void addClass(Gtk::Widget& w, const char* cls);
 void setClass(Gtk::Widget& w, const char* cls, bool on);
+// Lays `child` over ov's main child, the pointer going through it to what's under it.
+void addPassThrough(Gtk::Overlay& ov, Gtk::Widget& child);
 
 struct MenuItem {
   std::string text;

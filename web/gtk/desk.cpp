@@ -641,6 +641,22 @@ void setClass(Gtk::Widget& w, const char* cls, bool on) {
   else    w.get_style_context()->remove_class(cls);
 }
 
+// GDK lets the pointer through a pass-through window only where no window inside it is, so
+// a child with windows of its own (a drawing area; a revealer, which keeps its size hidden
+// when it crossfades) would still take the clicks and the hover from what's under it: its
+// windows let them through too.
+static void passWindows(const Glib::RefPtr<Gdk::Window>& win) {
+  win->set_pass_through(true);
+  for (const auto& c : win->get_children()) passWindows(c);
+}
+void addPassThrough(Gtk::Overlay& ov, Gtk::Widget& child) {
+  child.signal_realize().connect([&child] {
+    if (child.get_has_window()) passWindows(child.get_window());
+  });
+  ov.add_overlay(child);
+  ov.set_overlay_pass_through(child, true);
+}
+
 Gtk::Label* label(const std::string& text, const char* cls, bool wrap) {
   auto* l = Gtk::manage(new Gtk::Label(text));
   l->set_xalign(0);
