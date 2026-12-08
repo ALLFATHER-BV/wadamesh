@@ -831,6 +831,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
     c->set_spacing(0);
     for (int p : pages) {
       auto* r = Gtk::manage(new CatRow(p, value(p), catHue(p, ts)));
+      r->set_name(fmt("k:cat:%d", p));
       r->on_click = [this, p] { later([this, p] { open(p); }); };
       c->pack_start(*r, false, false);
       // The GPS's state changes on its own (a fix, a search), as settingsLandingRefresh's
@@ -891,7 +892,6 @@ void SettingsTab::device(Gtk::Box& col) {
   };
   block("Hardware", utf8(hw));
   block("Firmware", utf8(fw));
-  linkSeen_ = linkKey();
   block("Connection", g_link.up ? fmt(tr("%s, over %s").c_str(), g_link.node.c_str(), tr(g_link.via.c_str()).c_str())
                                 : tr("Not connected"));
   auto* c = block("Data folder", wadaHostDataDir());
@@ -1273,9 +1273,9 @@ void SettingsTab::radio(Gtk::Box& col) {
   scope->pack_start(*label(tr("Channel-specific regions can be set in each channel's settings."), "sub", true), false,
                     false);
   rt->pack_start(*scope, false, false);
-  actionRow(*rt, UI_ICON_HASH, tr("Known regions"), "")->signal_clicked().connect([this] {
-    later([this] { open(SET_REGIONS); });
-  });
+  auto* known = actionRow(*rt, UI_ICON_HASH, tr("Known regions"), "");
+  known->set_name(fmt("k:cat:%d", SET_REGIONS));
+  known->signal_clicked().connect([this] { later([this] { open(SET_REGIONS); }); });
   switchRow(*rt, "Scope direct msgs to region",
             "Turn on only if your repeater re-floods just one region. Otherwise it can block logins and direct "
             "messages across regions.",
@@ -1314,9 +1314,9 @@ void SettingsTab::radio(Gtk::Box& col) {
 
   // Adverts live in the Advertise app: surfaced here so Radio & Mesh leads to them.
   auto* aa = cardBox(col, "Auto advert");
-  actionRow(*aa, UI_ICON_RADIO_TOWER, tr("Open Advertise app"), "")->signal_clicked().connect([this] {
-    later([this] { open(SET_ADVERT); });
-  });
+  auto* adv = actionRow(*aa, UI_ICON_RADIO_TOWER, tr("Open Advertise app"), "");
+  adv->set_name(fmt("k:cat:%d", SET_ADVERT));
+  adv->signal_clicked().connect([this] { later([this] { open(SET_ADVERT); }); });
   aa->pack_start(*label(tr("Send an advert now, or set how often you re-advertise."), "sub", true), false, false);
 
   auto* ex = cardBox(col, "Experimental");
@@ -2058,6 +2058,9 @@ void SettingsTab::build() {
     Gtk::Widget* f = top->get_focus();
     if (f && built_ == cur_ && focusVisible(*this) && f->is_ancestor(*this)) focus = f->get_name();
   }
+  // Back from a page the keyboard opened: on the row that opened it.
+  if (built_ >= 0 && built_ != cur_ && cur_ == parentOf(built_) && focusVisible(*this))
+    focus = fmt("k:cat:%d", built_);
   // Known regions' scan runs while the page is open, as the LVGL page's does: opening
   // it and leaving it both stop one. Rebuilding it in place lets it run on.
   regionsPoll_.disconnect();
@@ -2095,6 +2098,9 @@ void SettingsTab::build() {
   body->set_margin_end(S.z(6));
   body->set_margin_top(S.z(2));
   body->set_margin_bottom(S.z(10));
+  // The landing's Device row and the Device page show the link: update() rebuilds them when
+  // it changes, and only then.
+  linkSeen_ = linkKey();
   const ThemeState ts;
   switch (cur_) {
     case SET_DEVICE: device(*body); break;
