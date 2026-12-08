@@ -86,11 +86,12 @@ Gtk::Label* lockNote(bool hc) {
 // A category's colour on the landing page and in its page's title.
 uint32_t catHue(int p, const ThemeState& ts) {
   if (ts.rainbow) {
-    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2};
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7};
     return wadaDeskRainbow(at[p], 21);
   }
   if (p == SET_REPLIES || p == SET_PROFILE || p == SET_AUTOADD) return T.hue[HUE_MSG];
   if (p == SET_RADIO || p == SET_REGIONS || p == SET_ADVERT) return T.hue[HUE_RADIO];
+  if (p == SET_GPS) return T.hue[HUE_PLACE];
   if (p == SET_DEVICE) return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
   return T.hue[HUE_DEVICE];
 }
@@ -586,11 +587,12 @@ void bgSwatch(const Cr& cr, Gtk::Widget& wd, int w, int h, int kind, const WadaD
 // ---- The landing page ---------------------------------------------------------------
 const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies", "Display",       "Theme",
                                         "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile",
-                                        "Contact Management",   "Radio & Mesh",  "Known regions", "Send advert"};
+                                        "Contact Management",   "Radio & Mesh",  "Known regions", "Send advert",
+                                        "GPS"};
 const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
                                         UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
                                         UI_ICON_TIMER,    UI_ICON_USER,     UI_ICON_USER_PLUS, UI_ICON_RADIO_TOWER,
-                                        UI_ICON_HASH,     UI_ICON_RADIO_TOWER};
+                                        UI_ICON_HASH,     UI_ICON_RADIO_TOWER, UI_ICON_SATELLITE};
 // Where a page's Back goes: Known regions and Send advert open from Radio & Mesh.
 int parentOf(int p) { return p == SET_REGIONS || p == SET_ADVERT ? SET_RADIO : SET_LANDING; }
 
@@ -605,6 +607,11 @@ public:
       tip->set_text(clipped_);
       return true;
     });
+  }
+  void setValue(const std::string& v) {
+    if (v == value_) return;
+    value_ = v;
+    queue_draw();
   }
 
 protected:
@@ -666,7 +673,10 @@ void restoreScroll(Gtk::ScrolledWindow& sw, double want) {
 
 class SettingsTab : public Page {
 public:
-  ~SettingsTab() override { regionsPoll_.disconnect(); }
+  ~SettingsTab() override {
+    regionsPoll_.disconnect();
+    gpsPoll_.disconnect();
+  }
   void build() override;
   bool back() override {
     if (cur_ == SET_LANDING) return false;
@@ -700,6 +710,7 @@ private:
   Gtk::Label* scanStatus_ = nullptr;
   uint32_t regionsGen_ = 0;
   sigc::connection regionsPoll_;
+  sigc::connection gpsPoll_;   // the GPS page's line, or the landing's GPS row, kept up with the GPS
 
   static std::string linkKey() { return std::string(g_link.up ? "1" : "0") + g_link.node + "|" + g_link.via; }
   void landing(Gtk::Box& col, const ThemeState& ts);
@@ -718,6 +729,7 @@ private:
   void fillRegions();
   void pollRegions();
   void advert(Gtk::Box& col);
+  void gps(Gtk::Box& col);
 };
 
 void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
@@ -730,11 +742,14 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   wadaDeskProfile(prof);
   WadaDeskRadio radio;
   wadaDeskRadio(radio);
+  WadaDeskGps gps;
+  wadaDeskGps(gps);
   auto value = [&](int p) -> std::string {
     switch (p) {
       case SET_DEVICE: return utf8(dev);
       case SET_PROFILE: return utf8(prof.name);
       case SET_RADIO: return std::string(radio.freq) + " MHz";
+      case SET_GPS: return utf8(gps.state);
       case SET_THEME: return themeValue(ts);
       case SET_DISPLAY: {
         static const char* const kSizes[3] = {"Normal", "Large", "Huge"};
@@ -752,6 +767,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   const Group groups[] = {
       {nullptr, {SET_DEVICE}},
       {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
+      {"Connections", {SET_GPS}},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
   };
   // Two columns when there is room, as the large-screen layout has them; one when not.
@@ -770,12 +786,24 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   }
   int n = 0;
   for (const Group& g : groups) {
-    auto* c = cardBox(n > 1 ? *right : *left, g.title, S.z(4));
+    auto* c = cardBox(n > 2 ? *right : *left, g.title, S.z(4));
     c->set_spacing(0);
     for (int p : g.pages) {
       auto* r = Gtk::manage(new CatRow(p, value(p), catHue(p, ts)));
       r->on_click = [this, p] { later([this, p] { open(p); }); };
       c->pack_start(*r, false, false);
+      // The GPS's state changes on its own (a fix, a search), as settingsLandingRefresh's
+      // live rows do.
+      if (p == SET_GPS)
+        gpsPoll_ = Glib::signal_timeout().connect(
+            [r] {
+              if (!r->get_mapped()) return true;
+              WadaDeskGps now;
+              wadaDeskGps(now);
+              r->setValue(utf8(now.state));
+              return true;
+            },
+            1000);
     }
     ++n;
   }
@@ -1487,6 +1515,78 @@ void SettingsTab::replies(Gtk::Box& col) {
   }
 }
 
+// ---- GPS ------------------------------------------------------------------------------
+// The line under the GPS switch (buildGpsPage's gps_status): what the GPS is doing, in
+// the small font. Its height is the tallest text it can hold, so a fix arriving never
+// moves the rows below; a click on it flips the switch, as a tap on the LVGL line does.
+class GpsLine : public Painted {
+public:
+  explicit GpsLine(const WadaDeskGps& g) : g_(g) {
+    setClickable(true);
+    set_can_focus(false);   // the switch above it is the Tab stop
+  }
+  void set(const WadaDeskGps& g) {
+    if (!strcmp(g.line, g_.line) && !strcmp(g.probe_search, g_.probe_search)) return;
+    g_ = g;
+    const int w = get_allocated_width();
+    if (w > 1 && heightFor(w) != get_allocated_height()) queue_resize();
+    queue_draw();
+  }
+
+protected:
+  int heightFor(int w) override {
+    int h = 0;
+    for (const char* s : {g_.probe_search, g_.probe_fix, g_.line})
+      h = std::max(h, layoutH(layout(*this, utf8(s), f12(), std::max(1, w - 2), 0)));
+    return h;
+  }
+  void paint(const Cr& cr, int w, int) override {
+    wd::draw(cr, layout(*this, utf8(g_.line), f12(), std::max(1, w - 2), 0), 2, 0, T.sub);
+  }
+
+private:
+  WadaDeskGps g_;
+};
+
+// A computer has no receiver of its own (a position comes from WADA_GPS; the Cap's is
+// #984), so of buildGpsPage there are the switch, its line and Location privacy.
+void SettingsTab::gps(Gtk::Box& col) {
+  WadaDeskGps g;
+  wadaDeskGps(g);
+  auto* line = Gtk::manage(new GpsLine(g));
+  auto refresh = [line] {
+    WadaDeskGps now;
+    wadaDeskGps(now);
+    line->set(now);
+  };
+  auto* c = cardBox(col, nullptr);
+  Gtk::Switch* sw = switchRow(*c, "GPS", nullptr, on(WADA_DESK_SET_GPS), true,
+                              [refresh](bool v) {
+                                if (v != on(WADA_DESK_SET_GPS)) put(WADA_DESK_SET_GPS, v ? 1 : 0);
+                                refresh();
+                              },
+                              nullptr);
+  line->on_click = [sw] { sw->set_active(!sw->get_active()); };
+  c->pack_start(*line, false, false);
+  // Re-texted every second while the page is open (refreshSettingsSectionSubtitles),
+  // and the switch kept with the GPS should something else turn it on or off.
+  gpsPoll_ = Glib::signal_timeout().connect(
+      [sw, line, refresh] {
+        if (!line->get_mapped()) return true;
+        refresh();
+        const bool o = on(WADA_DESK_SET_GPS);
+        if (sw->get_active() != o) sw->set_active(o);
+        return true;
+      },
+      1000);
+
+  auto* p = cardBox(col, "Privacy");
+  pickRow(*p, "Location privacy",
+          "Others see your advertised position shifted by up to this much; your own map keeps the real fix.",
+          {{tr("Exact")}, {"100 m"}, {"250 m"}, {"1 km"}}, (int)get(WADA_DESK_SET_GPS_FUZZ), true,
+          [](int v) { put(WADA_DESK_SET_GPS_FUZZ, (uint32_t)v); });
+}
+
 // ---- Display, Sound, Keyboard ---------------------------------------------------------
 void SettingsTab::display(Gtk::Box& col) {
   auto* c = cardBox(col, "Layout");
@@ -1901,6 +2001,7 @@ void SettingsTab::build() {
   // Known regions' scan runs while the page is open, as the LVGL page's does: opening
   // it and leaving it both stop one. Rebuilding it in place lets it run on.
   regionsPoll_.disconnect();
+  gpsPoll_.disconnect();
   regionList_ = nullptr;
   scanBtn_ = nullptr;
   scanStatus_ = nullptr;
@@ -1949,6 +2050,7 @@ void SettingsTab::build() {
     case SET_RADIO: radio(*body); break;
     case SET_REGIONS: regions(*body); break;
     case SET_ADVERT: advert(*body); break;
+    case SET_GPS: gps(*body); break;
     default: landing(*body, ts); break;
   }
   sw_->add(*body);

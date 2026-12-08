@@ -5249,6 +5249,19 @@ static bool     s_gps_hw_on   = true;    // what the receiver was last told (tru
 static uint32_t s_gps_wake_at = 0;       // while resting: millis() of the next check (0: not resting)
 static uint32_t s_lua_gps_seen_ms = 0;   // millis() a Lua app last read the GPS (0: never)
 
+// What to do while there is no fix yet: wait for the receiver to see the sky (the
+// Cardputer Zero's Cap has one too), allow the browser's prompt, or, on a computer
+// with no receiver, set the advert position by hand.
+static const char* gpsSearchHint() {
+#if CAP_GPS_RECEIVER || defined(WADA_ZERO)
+  return TR("No position yet. A cold start needs a clear view of the sky and can take several minutes.");
+#elif defined(__EMSCRIPTEN__)
+  return TR("No position yet. Allow this page to use your location when the browser asks.");
+#else
+  return TR("No GPS module on this device. You can still set your advert position by hand in Profile.");
+#endif
+}
+
 // compact = the top-bar dropdown, which must stay ONE line (it shares this string with the GPS
 // settings page, and a two-line version pushed the whole dropdown taller). The settings page asks
 // for the full text, where there is room to explain what is happening.
@@ -5297,13 +5310,7 @@ static const char* gpsStatusStr(bool compact = false) {
         n += snprintf(s + n, sizeof s - n, "\n%s", TR("No data from the receiver"));
     }
 #endif
-    if (!compact && n < (int)sizeof s)
-      snprintf(s + n, sizeof s - n, "\n%s",
-#if CAP_GPS_RECEIVER
-               TR("No position yet. A cold start needs a clear view of the sky and can take several minutes."));
-#else
-               TR("No position yet. Allow this page to use your location when the browser asks."));
-#endif
+    if (!compact && n < (int)sizeof s) snprintf(s + n, sizeof s - n, "\n%s", gpsSearchHint());
     return s;
   }
   s_gps_acq_since = 0;
@@ -21566,15 +21573,13 @@ static void buildGpsPage() {
       char probe[320];
       lv_coord_t worst_h = 0;
       lv_point_t sz;
-      snprintf(probe, sizeof probe, "%s 00m00s\n%s", TR("GPS: searching"),
-               TR("No position yet. A cold start needs a clear view of the sky and can take several minutes."));
+      snprintf(probe, sizeof probe, "%s 00m00s\n%s", TR("GPS: searching"), gpsSearchHint());
       lv_txt_get_size(&sz, probe, &g_font_12, 0, 0, s_settings_content_w - 2, LV_TEXT_FLAG_NONE);
       worst_h = sz.y;
 #if CAP_GPS_BAUD_FIND
       // While searching these boards also say whether the receiver is talking (#778).
       for (const char* line : {TR("Receiver is talking at"), TR("No data from the receiver")}) {
-        snprintf(probe, sizeof probe, "%s 00m00s\n%s 115200\n%s", TR("GPS: searching"), line,
-                 TR("No position yet. A cold start needs a clear view of the sky and can take several minutes."));
+        snprintf(probe, sizeof probe, "%s 00m00s\n%s 115200\n%s", TR("GPS: searching"), line, gpsSearchHint());
         lv_txt_get_size(&sz, probe, &g_font_12, 0, 0, s_settings_content_w - 2, LV_TEXT_FLAG_NONE);
         if (sz.y > worst_h) worst_h = sz.y;
       }
@@ -96162,6 +96167,13 @@ uint32_t wadaDeskSetting(uint8_t which) {
       return advertDdIdx(kAutoFloodHrs, (int)(sizeof kAutoFloodHrs / sizeof kAutoFloodHrs[0]), touchPrefsGetFloodAdvHrs());
     case WADA_DESK_SET_LOCAL_ADVERT:
       return advertDdIdx(kAutoLocalMin, (int)(sizeof kAutoLocalMin / sizeof kAutoLocalMin[0]), touchPrefsGetLocalAdvMin());
+    case WADA_DESK_SET_GPS:              return g_lv.task && g_lv.task->getGPSState();
+#if defined(ESP32)
+    case WADA_DESK_SET_GPS_FUZZ:
+      for (uint32_t i = 0; i < 4; ++i)
+        if (kGpsFuzzM[i] == touchPrefsGetGpsFuzzM()) return i;
+      return 0;
+#endif
     default:                             return 0;
   }
 }
@@ -96350,6 +96362,20 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
     case WADA_DESK_SET_LOCAL_ADVERT:
       if (v < sizeof kAutoLocalMin / sizeof kAutoLocalMin[0]) touchPrefsSetLocalAdvMin(kAutoLocalMin[v]);
       return;
+    case WADA_DESK_SET_GPS:   // toggleGpsCb
+      if (!g_lv.task || on == g_lv.task->getGPSState()) return;
+      g_lv.task->toggleGPS();
+      g_lv.task->showAlert(g_lv.task->getGPSState() ? TR("GPS on") : TR("GPS off"), 900);
+      refreshStatusLabels();
+      return;
+#if defined(ESP32)
+    case WADA_DESK_SET_GPS_FUZZ:   // gpsFuzzPickCb
+      if (v >= 4 || kGpsFuzzM[v] == touchPrefsGetGpsFuzzM()) return;
+      touchPrefsSetGpsFuzzM(kGpsFuzzM[v]);
+      if (g_lv.task) g_lv.task->showAlert(v == 0 ? TR("Advertising your exact position")
+                                                 : TR("Advertised position displaced"), 1400);
+      return;
+#endif
     default: return;
   }
   wadaDeskThemeReload();
@@ -96660,6 +96686,19 @@ bool wadaDeskAdvertApp(bool flood) {
   const bool ok = flood ? g_lv.task->sendAdvertFlood() : g_lv.task->sendAdvertZeroHop();
   g_lv.task->showAlert(ok ? (flood ? TR("Flood advert sent") : TR("Zero-hop advert sent")) : TR("Advert failed"), 1000);
   return ok;
+}
+
+// Settings > GPS (buildGpsPage): the status line as the page re-texts it, the landing's
+// state as fixed navigation's tile words it, and the page's two height probes.
+void wadaDeskGps(WadaDeskGps& out) {
+  snprintf(out.line, sizeof out.line, "%s", gpsStatusStr());
+  out.state[0] = '\0';
+#if CAP_FIXED_NAVIGATION
+  fixedSettingsCatValue(CAT_GPS, out.state, sizeof out.state, false);
+#endif
+  snprintf(out.probe_search, sizeof out.probe_search, "%s 00m00s\n%s", TR("GPS: searching"), gpsSearchHint());
+  snprintf(out.probe_fix, sizeof out.probe_fix, "%s \xc2\xb7 00 sats \xc2\xb7 0000 m\n00.00000, 000.00000",
+           TR("GPS: fix"));
 }
 
 void wadaDeskBackgroundImage(char* out, size_t cap) {

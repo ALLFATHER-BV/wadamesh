@@ -58,7 +58,8 @@ Page* makeSettings();
 // Known regions and Send advert open from Radio & Mesh, and go back to it.
 enum SettingsPage {
   SET_LANDING = 0, SET_DEVICE, SET_REPLIES, SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD,
-  SET_LANGUAGE, SET_CLOCK, SET_PROFILE, SET_AUTOADD, SET_RADIO, SET_REGIONS, SET_ADVERT, SET_PAGES
+  SET_LANGUAGE, SET_CLOCK, SET_PROFILE, SET_AUTOADD, SET_RADIO, SET_REGIONS, SET_ADVERT, SET_GPS,
+  SET_PAGES
 };
 void openSettings(int page);   // shows the Settings tab at that page (settings.cpp)
 void shareMine();              // the Share my contact dialog (chats.cpp); Profile's Share QR too
