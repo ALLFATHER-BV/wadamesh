@@ -73,6 +73,7 @@ extern void (*g_wada_restart_hook)();    // compat/src/arduino_host.cpp: ESP.res
 namespace {
 
 constexpr const char* kLcdDataDir = "/var/lib/wadamesh-zero";   // the Cardputer Zero's copies
+constexpr const char* kIconFile = "/usr/share/APPLaunch/share/images/wadamesh.png";   // the launcher's, from the package
 constexpr const char* kPauseFile = "/run/wadamesh-zero/pause";  // wadamesh-zero-run waits while it is there
 constexpr int kNotOpened = 75;   // EX_TEMPFAIL: another copy has WADAMESH
 
@@ -600,6 +601,11 @@ int main(int argc, char** argv) {
   g_set_prgname("wadamesh");
   auto app = Gtk::Application::create("io.github.ALLFATHER_BV.wadamesh", Gio::APPLICATION_NON_UNIQUE);
   s_app = app.get();
+  // The windows' icon, for an X11 taskbar (Wayland's comes from the menu entry): the
+  // launcher's WADAMESH icon, or the menu entry's.
+  app->signal_startup().connect([] {
+    if (!gtk_window_set_default_icon_from_file(kIconFile, nullptr)) gtk_window_set_default_icon_name("network-wireless");
+  });
   for (int sig : {SIGINT, SIGTERM, SIGHUP}) g_unix_signal_add(sig, onSignal, GINT_TO_POINTER(sig));
   g_unix_signal_add(SIGUSR1, onRaise, nullptr);
 

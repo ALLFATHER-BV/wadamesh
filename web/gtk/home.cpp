@@ -179,12 +179,15 @@ private:
     wd::draw(cr, layout(*this, f.b, df, pw), 0, y0 + th, T.sub);
   }
 
-  // hwAdvertBuild: laid out like the app shortcut tiles.
+  // hwAdvertBuild: laid out like the app shortcut tiles. This Home always has both
+  // adverts, so the caption that tells them apart ("nearby", "flood") takes room from
+  // the chip rather than giving way to it.
   void tileFace(const Cr& cr, int pw, int ph) {
     const Face& f = face_;
     const Font lf = f12();
     const int labH = lineH(*this, lf);
-    const int chip = std::clamp(std::min(ph - labH - S.sc(4), pw - S.sc(8)), S.sc(20), S.sc(40));
+    int chip = std::clamp(std::min(ph - labH - S.sc(4), pw - S.sc(8)), S.sc(20), S.sc(40));
+    if (!f.b.empty()) chip = std::max(S.sc(20), std::min(chip, ph - 2 * labH - S.sc(6)));
     const bool cap = !f.b.empty() && ph >= chip + 2 * labH + S.sc(6);
     const int y0 = std::max(0, (ph - chip - labH - S.sc(4) - (cap ? labH : 0)) / 2);
     const double cx = std::round((pw - chip) / 2.0), rr = chip * 28 / 100.0;
