@@ -10,6 +10,10 @@
 //                 [--rotate 0|180] [--no-grab]
 //   $WADA_DATA_DIR  the virtual flash (default ./wadamesh-data)
 //
+// One WADAMESH at a time: the desktop app (wadamesh-gtk) shares the settings and the
+// radio. While it is open the boot service's copy waits for it to close, the launcher's
+// says so on the LCD and goes back, and one started by hand exits with status 75.
+//
 // Keys (evdev keycodes -> the Pager's keyboard + knob, see sim_pager/SimPager.cpp):
 //   F X Z C (fn + them while typing)  up / down / left / right, 2D like the T-Deck trackball
 //   OK / Enter         select (in a text field: Enter sends)   Fn+Enter  select always
@@ -25,6 +29,7 @@
 #include "WebPlatform.h"
 #include "BackendSelect.h"
 #include "wada_host.h"
+#include "instance_lock.h"
 #include "lvgl.h"
 #include "miniz.h"
 #include "zero_help.h"
@@ -796,6 +801,104 @@ void pumpKeys() {
 }
 std::string ctlScreenshot() { return saveScreenshot(); }
 
+// ---- one WADAMESH at a time (#980) ----------------------------------------------------
+// The desktop app (wadamesh-gtk, on the HDMI screen or a remote desktop) and the copies
+// here share one settings folder and one radio link. Whoever runs holds the instance
+// lock (instance_lock.h); the desktop app takes it over from the boot service's copy.
+int s_lock = -1;
+constexpr int kNotOpened = 75;   // EX_TEMPFAIL, as wadamesh-gtk's
+
+// Which copy this is, by what started it: the boot service ("service"), the launcher
+// icon ("launcher") or a terminal ("lcd").
+std::string instanceKind() {
+  const std::string parent = wadaProcProg((long)getppid());
+  if (parent == "wadamesh-zero-run") return "service";
+  if (parent == "wadamesh-launch") return "launcher";
+  return "lcd";
+}
+
+// A desktop copy on the same radio that doesn't hold the lock (one with a data folder of
+// its own, or the SDL2 wadamesh-desktop): its pid, or 0.
+long desktopOnLink(const std::string& link) {
+  DIR* dp = link.empty() ? nullptr : opendir("/proc");
+  if (!dp) return 0;
+  long found = 0;
+  while (dirent* de = found ? nullptr : readdir(dp)) {
+    char* end = nullptr;
+    const long pid = strtol(de->d_name, &end, 10);
+    if (!end || *end || pid <= 0 || pid == (long)getpid()) continue;
+    const std::vector<std::string> a = wadaProcArgv(pid);
+    const std::string prog = wadaProcProg(a);
+    if ((prog == "wadamesh-gtk" || prog == "wadamesh-desktop") && wadaLinkOf(a) == link) found = pid;
+  }
+  closedir(dp);
+  return found;
+}
+
+// Why the launcher's copy doesn't open, on the LCD in the boot log's terminal for a few
+// seconds; then the launcher's own screen comes back.
+void desktopNotice(const std::string& fb_path, int rotate) {
+  if (!fbOpen(fb_path.c_str(), rotate)) return;
+  fbBuildMaps();
+  ttyGraphics(true);
+  bootAdd(1, "WADAMESH is open on the desktop");
+  bootAdd(3, "close it there, then open it here again");
+  s_boot_shown = s_boot.size();
+  s_ov = OV_BOOT;
+  for (int i = 0; i < 40 && !s_quit; ++i) {
+    bootDraw();
+    fbPresent(false);
+    usleep(100 * 1000);
+  }
+  memset(s_fb.mem, 0, s_fb.len);
+  ttyGraphics(false);
+}
+
+// Takes WADAMESH for this copy: -1 to go on, else the exit status. The boot service's
+// copy waits until nobody else has it; the launcher's waits up to 10 s for the boot
+// service's to save and close.
+int claimInstance(const std::string& link, const std::string& fb_path, int rotate) {
+  const std::string dir = wadaHostDataDir(), kind = instanceKind();
+  bool said = false;
+  for (int tries = 0;; ++tries) {
+    WadaInstanceHolder h{};
+    long desk = desktopOnLink(link);
+    if (!desk) {
+      s_lock = wadaInstanceLock(dir.c_str(), kind.c_str(), &h);
+      if (s_lock == -2) fprintf(stderr, "[zero] no instance lock in %s: running unguarded\n", dir.c_str());
+      if (s_lock != -1) {
+        if (!said) return -1;
+        // After a wait the boot service's copy gives it two more seconds before it takes the
+        // screen and the radio: Open Here on another desktop closes one desktop copy to open
+        // the next, and that one closes this copy first.
+        for (int i = kind == "service" ? 20 : 0; i > 0 && !s_quit; --i) usleep(100 * 1000);
+        if (s_quit) return 0;
+        fprintf(stderr, "[zero] free again: opening here\n");
+        return -1;
+      }
+      if (!strcmp(h.kind, "desktop")) desk = h.pid;
+    }
+    const bool service = !desk && !strcmp(h.kind, "service");
+    const char* who = desk ? "the desktop app" : service ? "the boot service's copy"
+                    : !strcmp(h.kind, "launcher") ? "the launcher's copy" : "another copy";
+    const long pid = desk ? desk : h.pid;
+    if (kind == "service" || (kind == "launcher" && service && tries < 100)) {
+      if (!said) fprintf(stderr, "[zero] %s has WADAMESH (pid %ld): waiting for it to close\n", who, pid);
+      said = true;
+      for (int i = kind == "service" ? 10 : 1; i > 0 && !s_quit; --i) usleep(100 * 1000);   // the service: 1 s
+      if (s_quit) return 0;
+      continue;
+    }
+    fprintf(stderr, "[zero] %s has WADAMESH (pid %ld): not opening here%s\n", who, pid,
+            service ? " (stop the wadamesh-zero service first)" : "");
+    if (desk && kind == "launcher") {
+      desktopNotice(fb_path, rotate);
+      return 0;
+    }
+    return kNotOpened;
+  }
+}
+
 // ESP.restart() (a new theme, a factory reset, Power > Restart): come back as a fresh
 // process in place, the way the device reboots, instead of just exiting.
 char** s_argv = nullptr;
@@ -808,6 +911,7 @@ void zeroRestart() {
   if (s_fb.mem) { munmap(s_fb.mem, s_fb.len); s_fb.mem = nullptr; }
   if (s_fb.fd >= 0) close(s_fb.fd);
   if (s_tty >= 0) close(s_tty);
+  wadaInstanceLockKeepOnExec(s_lock);   // held across: no other copy slips in
   fflush(stdout); fflush(stderr);
   execv("/proc/self/exe", s_argv);
   fprintf(stderr, "[zero] respawn failed: %s\n", strerror(errno));
@@ -861,6 +965,7 @@ int main(int argc, char** argv) {
   signal(SIGPIPE, SIG_IGN);
 
   s_src_w = sw; s_src_h = sh;   // the region of the canvas the Pager layout uses
+  if (const int rc = claimInstance(wadaLinkKey(choice.kind, choice.arg), fb_path, rotate); rc >= 0) return rc;
 
   if (!fbOpen(fb_path.c_str(), rotate)) return 1;
   fbBuildMaps();

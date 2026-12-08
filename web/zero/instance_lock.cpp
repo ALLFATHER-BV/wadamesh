@@ -4,6 +4,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +13,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include <fstream>
 #include <string>
 
 namespace {
@@ -132,4 +134,73 @@ void wadaInstanceLockKeepOnExec(int fd) {
   char b[16];
   snprintf(b, sizeof b, "%d", fd);
   setenv("WADA_LOCK_FD", b, 1);
+}
+
+std::vector<std::string> wadaProcArgv(long pid) {
+  std::vector<std::string> a;
+#if defined(__linux__)
+  std::ifstream f("/proc/" + std::to_string(pid) + "/cmdline", std::ios::binary);
+  for (std::string s; std::getline(f, s, '\0');) a.push_back(s);
+#else
+  (void)pid;
+#endif
+  return a;
+}
+
+std::string wadaProcProg(const std::vector<std::string>& a) {
+  auto base = [](const std::string& p) {
+    const size_t s = p.rfind('/');
+    return s == std::string::npos ? p : p.substr(s + 1);
+  };
+  if (a.empty()) return {};
+  const std::string b = base(a[0]);
+  if (b != "sh" && b != "dash" && b != "bash") return b;
+  for (size_t i = 1; i < a.size(); ++i) {
+    if (a[i].empty() || a[i][0] == '-') continue;
+    const std::string s = base(a[i]);
+    return s.substr(0, s.find(' '));
+  }
+  return b;
+}
+
+std::string wadaProcProg(long pid) { return wadaProcProg(wadaProcArgv(pid)); }
+
+long wadaProcParent(long pid) {
+#if defined(__linux__)
+  std::ifstream f("/proc/" + std::to_string(pid) + "/stat");
+  std::string s;
+  std::getline(f, s);
+  const size_t r = s.rfind(')');   // after the name, which may hold anything
+  char state = 0;
+  long ppid = 0;
+  if (r == std::string::npos || sscanf(s.c_str() + r + 1, " %c %ld", &state, &ppid) != 2) return 0;
+  return ppid;
+#else
+  (void)pid;
+  return 0;
+#endif
+}
+
+std::string wadaRealPath(const std::string& p) {
+  char r[PATH_MAX];
+  return realpath(p.c_str(), r) ? r : p;
+}
+
+std::string wadaLinkKey(const std::string& kind, const std::string& arg) {
+  if (kind == "tcp") return "tcp " + (arg.find(':') == std::string::npos ? arg + ":5000" : arg);
+  if (kind == "serial") return "serial " + wadaRealPath(arg);
+  return "";
+}
+
+std::string wadaLinkOf(const std::vector<std::string>& a) {
+  std::string link;   // the last one named, as the programs read their options
+  for (size_t i = 1; i < a.size(); ++i) {
+    if ((a[i] == "--tcp" || a[i] == "--serial") && i + 1 < a.size()) {
+      link = wadaLinkKey(a[i].substr(2), a[i + 1]);
+      ++i;
+    } else if (a[i] == "--demo") {
+      link.clear();
+    }
+  }
+  return link;
 }

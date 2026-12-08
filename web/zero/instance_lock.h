@@ -14,6 +14,8 @@
 #pragma once
 
 #include <stdint.h>
+#include <string>
+#include <vector>
 
 struct WadaInstanceHolder {
   char kind[16];   // "" when it could not be read
@@ -32,3 +34,23 @@ int  wadaInstanceLockWait(const char* data_dir, const char* kind, uint32_t timeo
 bool wadaInstanceHeld(const char* data_dir, WadaInstanceHolder* holder);
 // Before an execv of the program itself (a restart): the lock stays held across it.
 void wadaInstanceLockKeepOnExec(int fd);
+
+// Copies that don't hold the lock (the SDL2 wadamesh-desktop, a copy with a data folder
+// of its own on the same radio) show up in the process table. Linux only: elsewhere
+// these find nothing.
+// A process's command line; empty once it's gone (a zombie has none).
+std::vector<std::string> wadaProcArgv(long pid);
+// What a command line runs: its program, or the script a shell runs
+// ("/bin/sh /usr/bin/wadamesh-launch" runs "wadamesh-launch").
+std::string wadaProcProg(const std::vector<std::string>& argv);
+std::string wadaProcProg(long pid);
+// A process's parent; 0 when unknown.
+long wadaProcParent(long pid);
+
+// realpath(), or the path as given when it can't be resolved.
+std::string wadaRealPath(const std::string& path);
+// A node, to compare: "tcp HOST:PORT" or "serial PATH"; "" for the demo mesh. kind and
+// arg as after --tcp / --serial ("tcp", "127.0.0.1:5000").
+std::string wadaLinkKey(const std::string& kind, const std::string& arg);
+// The node a WADAMESH command line names (the last --tcp / --serial), as wadaLinkKey().
+std::string wadaLinkOf(const std::vector<std::string>& argv);

@@ -318,7 +318,7 @@ bool pauseService(const std::vector<long>& pids, std::string& why) {
 // Another desktop copy of WADAMESH.
 struct Peer {
   long pid = 0;
-  std::string prog, display, dataDir, link;   // display: displayKey(); link: linkKey()
+  std::string prog, display, dataDir, link;   // display: displayKey(); link: wadaLinkKey()
   bool raisable = false;   // a wadamesh-gtk that comes to the front on SIGUSR1
   long launcher = 0;       // the script that started it (wadamesh-hdmi), which tidies up after it
 };
@@ -338,27 +338,6 @@ std::string ownEnv(const char* k) {
   const char* v = getenv(k);
   return v ? v : "";
 }
-#endif
-
-std::string canonical(const std::string& p) {
-  char r[PATH_MAX];
-  return realpath(p.c_str(), r) ? r : p;
-}
-
-// A node, to compare: "tcp HOST:PORT" or "serial PATH"; "" for the demo mesh.
-std::string linkKey(const std::string& kind, const std::string& arg) {
-  if (kind == "tcp") return "tcp " + (arg.find(':') == std::string::npos ? arg + ":5000" : arg);
-  if (kind == "serial") return "serial " + canonical(arg);
-  return "";
-}
-
-#if defined(__linux__)
-std::vector<std::string> argvOf(long pid) {
-  std::vector<std::string> a;
-  std::ifstream f("/proc/" + std::to_string(pid) + "/cmdline", std::ios::binary);
-  for (std::string s; std::getline(f, s, '\0');) a.push_back(s);
-  return a;
-}
 
 std::map<std::string, std::string> envOf(long pid) {
   std::map<std::string, std::string> e;
@@ -368,37 +347,7 @@ std::map<std::string, std::string> envOf(long pid) {
   return e;
 }
 
-std::string base(const std::string& p) {
-  const size_t s = p.rfind('/');
-  return s == std::string::npos ? p : p.substr(s + 1);
-}
-
-// What a process runs: the program, or the script a shell runs ("sh wadamesh-launch").
-std::string progFrom(const std::vector<std::string>& a) {
-  if (a.empty()) return {};
-  const std::string b = base(a[0]);
-  if (b != "sh" && b != "dash" && b != "bash") return b;
-  for (size_t i = 1; i < a.size(); ++i) {
-    if (a[i].empty() || a[i][0] == '-') continue;
-    std::string s = base(a[i]);
-    return s.substr(0, s.find(' '));
-  }
-  return b;
-}
-std::string progOf(long pid) { return progFrom(argvOf(pid)); }
-
-long parentOf(long pid) {
-  std::ifstream f("/proc/" + std::to_string(pid) + "/stat");
-  std::string s;
-  std::getline(f, s);
-  const size_t r = s.rfind(')');
-  char state = 0;
-  long ppid = 0;
-  if (r == std::string::npos || sscanf(s.c_str() + r + 1, " %c %ld", &state, &ppid) != 2) return 0;
-  return ppid;
-}
-
-bool alive(long pid) { return !argvOf(pid).empty(); }   // a zombie has no command line
+bool alive(long pid) { return !wadaProcArgv(pid).empty(); }   // a zombie has no command line
 
 // Whether a process has a handler for sig (SigCgt in /proc).
 bool catches(long pid, int sig) {
@@ -442,17 +391,16 @@ std::string displayKey(const Env& env, bool sdl) {
 Peer peerOf(long pid) {
   Peer p;
   p.pid = pid;
-  const std::vector<std::string> a = argvOf(pid);
+  const std::vector<std::string> a = wadaProcArgv(pid);
   const std::map<std::string, std::string> e = envOf(pid);
   const Env env = [&e](const char* k) {
     const auto it = e.find(k);
     return it == e.end() ? std::string() : it->second;
   };
-  p.prog = progFrom(a);
+  p.prog = wadaProcProg(a);
   const bool sdl = p.prog == "wadamesh-desktop";
   p.display = displayKey(env, sdl);
-  for (size_t i = 1; i + 1 < a.size() && p.link.empty(); ++i)
-    if (a[i] == "--tcp" || a[i] == "--serial") p.link = linkKey(a[i].substr(2), a[i + 1]);
+  p.link = wadaLinkOf(a);
   // The data folder: main()'s default here, the SDL2 app's own (relative to where it runs).
   std::string d = env("WADA_DATA_DIR");
   if (d.empty() && sdl) d = "wadamesh-data";
@@ -460,10 +408,10 @@ Peer peerOf(long pid) {
     const std::string x = env("XDG_DATA_HOME");
     d = (!x.empty() && x[0] == '/' ? x : env("HOME") + "/.local/share") + "/wadamesh";
   }
-  p.dataDir = canonical(d[0] == '/' ? d : "/proc/" + std::to_string(pid) + "/cwd/" + d);
+  p.dataDir = wadaRealPath(d[0] == '/' ? d : "/proc/" + std::to_string(pid) + "/cwd/" + d);
   p.raisable = p.prog == "wadamesh-gtk" && catches(pid, SIGUSR1);
-  const long parent = parentOf(pid);
-  if (progOf(parent).compare(0, 9, "wadamesh-") == 0) p.launcher = parent;
+  const long parent = wadaProcParent(pid);
+  if (wadaProcProg(parent).compare(0, 9, "wadamesh-") == 0) p.launcher = parent;
   return p;
 }
 #else
@@ -517,13 +465,13 @@ Survey survey(const std::string& dir, bool shared, const std::string& link) {
     char* end = nullptr;
     const long pid = strtol(de->d_name, &end, 10);
     if (!end || *end || pid <= 0 || pid == self) continue;
-    const std::string prog = progOf(pid);
+    const std::string prog = wadaProcProg(pid);
     if (prog == "wadamesh-launch") {
       s.lcd = true;
     } else if (prog == "wadamesh-zero-run") {
       s.serviceLoop = true;
     } else if (prog == "wadamesh-zero") {
-      if (progOf(parentOf(pid)) == "wadamesh-zero-run") s.service.push_back(pid);
+      if (wadaProcProg(wadaProcParent(pid)) == "wadamesh-zero-run") s.service.push_back(pid);
       else s.lcd = true;   // the launcher's copy, or one started by hand
     } else if (prog == "wadamesh-gtk" || prog == "wadamesh-desktop") {
       Peer p = peerOf(pid);
@@ -644,8 +592,8 @@ int main(int argc, char** argv) {
   addFonts();
   printf("[gtk] WADAMESH (GTK): %s%s, data in %s\n", choice.kind == "demo" ? "the demo mesh" : (choice.kind + " " + choice.arg).c_str(),
          choice.read_only ? ", read-only" : "", dataDir.c_str());
-  const std::string dirKey = canonical(dataDir), link = linkKey(choice.kind, choice.arg), here = ownDisplay();
-  const bool shared = !link.empty() || dirKey == canonical(kLcdDataDir);
+  const std::string dirKey = wadaRealPath(dataDir), link = wadaLinkKey(choice.kind, choice.arg), here = ownDisplay();
+  const bool shared = !link.empty() || dirKey == wadaRealPath(kLcdDataDir);
 
   // NON_UNIQUE: survey() and claim() keep WADAMESH to one copy, the LCD ones included.
   Glib::set_application_name("WADAMESH");
