@@ -82,7 +82,7 @@ static void m9OnKeyboardFound(uint8_t addr) {
   if (addr == 0x6D) {
     gps.setEnActive(true);
     gps.setPostEnableHook(m9GpsWakePulse);
-    if (gps.isEnabled()) m9GpsWakePulse();   // GPS was already powered before the keyboard was found
+    if (gps.isActive()) m9GpsWakePulse();   // GPS was already powered before the keyboard was found
     Serial.println("M9 GPS: enable pin active HIGH (keyboard at 0x6D)");
   } else {
     Serial.printf("M9 GPS: enable pin active level unchanged (keyboard at 0x%02X)\n", addr);

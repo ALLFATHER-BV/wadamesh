@@ -65,7 +65,9 @@ bad = []
 for a in apps:
     base = os.path.join(apps_dir, a["id"], a["ver"])
     for f in (a["id"] + ".lua", a["id"] + ".json"):
-        if not os.path.isfile(os.path.join(base, f)):
+        # Exact case: macOS finds Weather/1.0/Weather.lua for id "weather", the server does not.
+        here = os.listdir(base) if os.path.isdir(base) else []
+        if f not in here or a["id"] not in os.listdir(apps_dir):
             bad.append(f'{a["id"]} v{a["ver"]}: {f}')
 if bad:
     sys.exit("ABORT: apps.json points at files that do not exist: " + ", ".join(bad))

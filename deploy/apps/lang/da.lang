@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: da
-# ver: 36
+# ver: 37
 # name: Dansk
 # base: en
 # translators: chmadkk (GitHub)
@@ -478,7 +478,7 @@ Lock wallpaper set	Låsebaggrund sat
 Lock when screen off	Lås når skærmen slukkes
 Locking…	Låser…
 Locks when screen off\n(hold Backspace to unlock)	Låser når skærmen slukkes\n(hold Backspace for at låse op)
-Locks when screen off\n(double-press d-pad center to unlock)	Låser når skærmen slukkes\n(dobbelttryk midt på d-pad for at låse op)
+Locks when screen off\n(double-press OK to unlock)	Låser når skærmen slukkes\n(dobbelttryk på OK for at låse op)
 Locks when screen off\n(hold the trackball to unlock)	Låser når skærmen slukkes\n(hold trackballen for at låse op)
 Locks when screen off\n(press Volume Down to unlock)	Låser når skærmen slukkes\n(tryk Lydstyrke ned for at låse op)
 Locks when screen off\n(press the button to unlock)	Låser når skærmen slukkes\n(tryk på knappen for at låse op)
@@ -987,7 +987,7 @@ e.g. mesh	fx mesh
 from	fra
 h  to	t  til
 hold Backspace to unlock	hold Backspace for at låse op
-double-press d-pad center to unlock	dobbelttryk midt på d-pad for at låse op
+double-press OK to unlock	dobbelttryk på OK for at låse op
 hold the trackball to unlock	hold trackballen for at låse op
 press the button to unlock	tryk på knappen for at låse op
 press the BOOT button to unlock	tryk på BOOT-knappen for at låse op
@@ -2597,3 +2597,279 @@ Searching…	Søger…
 Position found	Position fundet
 Scrolling	Rullende
 Fixed	Fast
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Mellem disse tidspunkter hver dag kommer beskeder uden lyd, vibration eller tændt skærm.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Forstyr ikke, indtil du slår det fra. Forstyr ikke-knappen i kontrolpanelet gør det samme.
+press the top BOOT button to unlock	tryk på den øverste BOOT-knap for at låse op
+Powering off… press the top BOOT button to wake	Slukker… tryk på den øverste BOOT-knap for at vække
+Lights the keyboard when a message arrives.	Tænder tastaturet, når en besked kommer.
+  +%d new	  +%d nye
+%.0f deg	%.0f grader
+%d adverts, %d routes	%d adverts, %d ruter
+%d adverts, %s ago	%d adverts, for %s siden
+%d allowed	%d tilladt
+%d bytes	%d bytes
+%d contacts: %s	%d kontakter: %s
+%d entry repeaters	%d indgangs-repeatere
+%d floods, %d of %d min	%d floods, %d af %d min
+%d floods, avg %.1f hops, %d min	%d floods, gns. %.1f hop, %d min
+%d floods, last %d min	%d floods, seneste %d min
+%d frames	%d frames
+%d frames, %d of %d min	%d frames, %d af %d min
+%d frames, avg %dB, %s air	%d frames, gns. %dB, %s sendetid
+%d frames, last %d min	%d frames, seneste %d min
+%d heard, %d in paths	%d hørt, %d i stier
+%d hops	%d hop
+%d messages, %d of %d min	%d beskeder, %d af %d min
+%d messages, %d routes	%d beskeder, %d ruter
+%d messages, %d senders	%d beskeder, %d afsendere
+%d messages, %s ago	%d beskeder, for %s siden
+%d messages, last %d min	%d beskeder, seneste %d min
+%d ms	%d ms
+%d nodes, %d changed route	%d noder, %d skiftede rute
+%d nodes, %d new	%d noder, %d nye
+%d nodes, reading contacts	%d noder, læser kontakter
+%d nodes, up to %d hops	%d noder, op til %d hop
+%d packets	%d pakker
+%d packets in %d of 60 min	%d pakker i %d af 60 min
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d pakker i %d af 60 min. Linje: SF%d-grænse, %.1f dB
+%d pairs, %d frames, %d min	%d par, %d frames, %d min
+%d pairs, %d frames, %d of %d min	%d par, %d frames, %d af %d min
+%d paths	%d stier
+%d paths, heard here %d	%d stier, hørt her %d
+%d relayed floods, %d of %d min	%d videresendte floods, %d af %d min
+%d relayed floods, last %d min	%d videresendte floods, seneste %d min
+%d repeaters %s	%d repeatere: %s
+%d repeaters heard	%d repeatere hørt
+%d repeaters, %d links	%d repeatere, %d forbindelser
+%d senders	%d afsendere
+%d senders, %d messages	%d afsendere, %d beskeder
+%d sent	%d sendt
+%d sent, next in %d s	%d sendt, næste om %d s
+%d sentences	%d sætninger
+%d shared, %d of 256 free	%d delte, %d af 256 ledige
+%d used	%d brugt
+%d used, %d in view	%d brugt, %d synlige
+%d+ hops	%d+ hop
+%d, via %s	%d, via %s
+%s  (%d known)	%s  (%d kendte)
+%s before the set was read	%s før sættet blev læst
+%s, %d hops	%s, %d hop
+%s: %d adverts, %d changes	%s: %d adverts, %d skift
+%s: %d echoes from %d repeaters	%s: %d ekkoer fra %d repeatere
+%s: %d echoes, %d repeaters	%s: %d ekkoer, %d repeatere
+%s: %d of %d	%s: %d af %d
+%s: %d paths	%s: %d stier
+%s: no repeat heard	%s: ingen gentagelse hørt
+(%d contacts)	(%d kontakter)
+(%d known)	(%d kendte)
+(heard directly)	(hørt direkte)
+(not a contact)	(ikke en kontakt)
+(others)	(andre)
+(room)	(rum)
+(routed, sender unknown)	(routet, ukendt afsender)
+, %d min	, %d min
+, %d of %d min	, %d af %d min
+, %d s left	, %d s tilbage
+, estimated	, estimeret
+, next in %d s	, næste om %d s
+, noise %.0f dBm	, støj %.0f dBm
+0 hops	0 hop
+0, heard directly	0, hørt direkte
+1 hop	1 hop
+2D fix	2D-fix
+3D fix	3D-fix
+4 bytes	4 bytes
+60 min ago	60 min siden
+Adv	Adv
+Ago	Siden
+Air	Sendetid
+Allow hardware access when asked	Tillad hardwareadgang, når der spørges
+Allow the request, then press Send	Tillad anmodningen, og tryk så Send
+Allow the request, then press Start	Tillad anmodningen, og tryk så Start
+Alt	Højde
+An advert's name is not available to apps; a node shows its name once it is a contact.	Et adverts navn er ikke tilgængeligt for apps; en node viser sit navn, når den er en kontakt.
+Answered a discovery probe.	Svarede på en opdagelses-probe.
+Answered a discovery probe; it heard this radio at %.1f dB.	Svarede på en opdagelses-probe; den hørte denne radio ved %.1f dB.
+Apart with %d-byte hashes	Adskilt med %d-byte hashes
+Avg heard here %.1f, there %.1f dB	Gns. hørt her %.1f, der %.1f dB
+Az	Az
+Bars	Søjler
+Busy %.1f%%, %d of %d min	Optaget %.1f%%, %d af %d min
+Busy %.1f%%, last %d min	Optaget %.1f%%, seneste %d min
+Bytes	Bytes
+Channel text	Kanaltekst
+Chg	Skift
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Tal siden appen blev åbnet. En byte deles af alle noder, hvis nøgle starter med den.
+Course	Kurs
+DOP	DOP
+Denied: see Settings > App permissions	Afvist: se Opsætning > App-tilladelser
+Direct, region code	Direkte, regionskode
+Done: %d of %d answered	Færdig: %d af %d svarede
+El	El
+Every	Interval
+Failed: 5 min %s, hour %s, worst %s	Fejl: 5 min %s, time %s, værst %s
+Farthest	Længst væk
+Finished: %d traces	Færdig: %d spor
+First heard	Først hørt
+First repeater	Første repeater
+Fix	Fix
+Flood, region code	Flood, regionskode
+Frame	Frame
+From %s, to %s. One byte of each key; several nodes can share one.	Fra %s, til %s. Én byte af hver nøgle; flere noder kan dele én.
+From > to	Fra > til
+Hardware permission denied: fix only	Hardwareadgang afvist: kun fix
+Hash %s matches %d contacts: %s	Hash %s matcher %d kontakter: %s
+Hash %s: %d nodes	Hash %s: %d noder
+Hash and names	Hash og navne
+Heard directly	Hørt direkte
+Heard here	Hørt her
+Heard there	Hørt der
+Here	Her
+In contacts	I kontakter
+Key	Nøgle
+Kinds	Typer
+Last	Sidst
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Seneste %.1f  gns. %.1f  min %.1f  maks %.1f dB
+Last %.1f dB, none in the last hour	Seneste %.1f dB, ingen i den sidste time
+Last heard	Sidst hørt
+Last seen	Sidst set
+Lat	Bredde
+List	Liste
+Listening for repeats...	Lytter efter gentagelser...
+Listening. Frames appear as they arrive.	Lytter. Frames vises, når de ankommer.
+Listening. Nodes appear as their adverts arrive.	Lytter. Noder vises, når deres adverts ankommer.
+Listening. Pairs appear as addressed frames arrive.	Lytter. Par vises, når adresserede frames ankommer.
+Listening. Repeaters and links appear as flooded packets arrive.	Lytter. Repeatere og forbindelser vises, når floodede pakker ankommer.
+Listening. Repeaters appear as flooded packets arrive.	Lytter. Repeatere vises, når floodede pakker ankommer.
+Listening. Repeaters appear as relayed floods arrive.	Lytter. Repeatere vises, når videresendte floods ankommer.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Lytter. Repeatere vises, når videresendte pakker ankommer. Vælg en for dens graf.
+Listening. Transmitters appear as packets arrive.	Lytter. Sendere vises, når pakker ankommer.
+Lon	Længde
+Lost %d of %d (%d%%)	Mistet %d af %d (%d%%)
+Min	Min
+Msgs	Besk.
+Names at zoom 15+	Navne ved zoom 15+
+Neighbour	Nabo
+No addressed frame in this window.	Ingen adresseret frame i dette vindue.
+No advert heard yet	Intet advert hørt endnu
+No advert heard yet.	Intet advert hørt endnu.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Ingen kanalbesked endnu. Hvis der ikke kommer nogen, så slå Læs kanalbeskeder til for denne app i Opsætning > App-tilladelser.
+No channel on this device	Ingen kanal på denne enhed
+No data: GPS off or resting	Ingen data: GPS slukket eller i hvile
+No fix	Intet fix
+No floods yet, %d min	Ingen floods endnu, %d min
+No frame of this kind in the log.	Ingen frame af denne type i loggen.
+No frame, last %d min	Ingen frame, seneste %d min
+No message on this channel since the app opened.	Ingen besked på denne kanal, siden appen blev åbnet.
+No neighbour yet: it was only seen alone in a path.	Ingen nabo endnu: den er kun set alene i en sti.
+No path with this repeater is kept any more.	Ingen sti med denne repeater gemmes længere.
+No raw GPS data on this board: fix only	Ingen rå GPS-data på dette board: kun fix
+No repeater	Ingen repeater
+No repeater contact %s. Press Set for another set.	Ingen repeater-kontakt %s. Tryk Sæt for et andet sæt.
+No repeater in between: these adverts were heard straight from the node.	Ingen repeater imellem: disse adverts blev hørt direkte fra noden.
+No repeater in between: these messages were heard straight from the sender.	Ingen repeater imellem: disse beskeder blev hørt direkte fra afsenderen.
+No repeater in your contacts starts with %s.	Ingen repeater i dine kontakter starter med %s.
+No repeater in your contacts.	Ingen repeater i dine kontakter.
+No repeater or room in your contacts.	Ingen repeater eller rum i dine kontakter.
+No repeater was heard repeating the message.	Ingen repeater blev hørt gentage beskeden.
+No room for the sky on this screen	Ingen plads til himlen på denne skærm
+No two repeaters or rooms in your contacts share a first byte.	Ingen to repeatere eller rum i dine kontakter deler første byte.
+Node	Node
+Nodes	Noder
+None allowed	Ingen tilladt
+Not a repeater: it cannot be traced	Ikke en repeater: kan ikke spores
+Not sent: 	Ikke sendt: 
+Other	Andet
+Pair	Par
+Path, sender's side first	Sti, afsenderens side først
+Path: %s	Sti: %s
+Path: none, the sender was heard directly.	Sti: ingen, afsenderen blev hørt direkte.
+Paths	Stier
+Permissions	Tilladelser
+Pick a repeater to trace	Vælg en repeater at spore
+Pkts	Pakker
+Press Send to post one test message to the channel. Everyone on it sees the message.	Tryk Send for at poste én testbesked i kanalen. Alle på kanalen ser beskeden.
+Press Start to trace	Tryk Start for at spore
+Quiet %s: GPS resting?	Stille %s: GPS i hvile?
+Raw	Rå
+Reading contacts...	Læser kontakter...
+Reading contacts... %d	Læser kontakter... %d
+Repeaters, node's side first	Repeatere, nodens side først
+Repeaters, sender's side first	Repeatere, afsenderens side først
+Round trip	Rundtur
+Round trip avg %d, best %d, worst %d ms	Rundtur gns. %d, bedst %d, værst %d ms
+Route, newest first	Rute, nyeste først
+Routed direct	Routet direkte
+Routes	Ruter
+SNR average	SNR gennemsnit
+SNR best	SNR bedst
+SNR per hop	SNR pr. hop
+Sats	Sat.
+Seen	Set
+Seen in	Set i
+Seen in paths as %s.	Set i stier som %s.
+Sender	Afsender
+Senders	Afsendere
+Share	Andel
+Since	Siden
+Sky	Himmel
+Some share all 4 bytes	Nogle deler alle 4 bytes
+Sort: SNR	Sortering: SNR
+Sort: last heard	Sortering: sidst hørt
+Sort: packets	Sortering: pakker
+Speed	Fart
+Stopped after %d of %d	Stoppet efter %d af %d
+Stopped after %d traces	Stoppet efter %d spor
+Text message	Tekstbesked
+The firmware on this board does not pass messages to apps.	Firmwaren på dette board giver ikke beskeder videre til apps.
+The radio settings are not available, so airtime cannot be worked out.	Radioindstillingerne er ikke tilgængelige, så sendetiden kan ikke beregnes.
+The radio stayed busy; stopped	Radioen forblev optaget; stoppet
+There	Der
+This contact is gone	Denne kontakt er væk
+This firmware cannot send from apps	Denne firmware kan ikke sende fra apps
+This firmware cannot trace from apps	Denne firmware kan ikke spore fra apps
+This firmware does not report repeater paths. Update it to use this app.	Denne firmware rapporterer ikke repeater-stier. Opdater den for at bruge denne app.
+Time	Tid
+To	Til
+To %s: Send posts one message	Til %s: Send poster én besked
+Too many sends: wait %d s	For mange afsendelser: vent %d s
+Trace %d sent...	Spor %d sendt...
+Traced	Sporet
+Tracing %d of %d	Sporer %d af %d
+Transmitter	Sender
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Slå 'Skriv i kanaler som mig' til for denne app i Opsætning > App-tilladelser.
+Turn on Send discovery probes for this app in Settings > App permissions.	Slå Send opdagelses-prober til for denne app i Opsætning > App-tilladelser.
+Type	Type
+Unique as	Unik som
+View	Visning
+Wait a few seconds, then press Send	Vent et par sekunder, og tryk så Send
+Window	Vindue
+added since	tilføjet siden
+bars: failed, line: noise	søjler: fejl, linje: støj
+busy	optaget
+checking	tjekker
+every 20 s	hver 20. s
+every 5 min	hvert 5. min
+every minute	hvert minut
+favourites	favoritter
+gone	væk
+good %d, damaged %d, lost %d	gode %d, beskadigede %d, mistede %d
+heard here	hørt her
+heard in the last day	hørt det sidste døgn
+heard in the last hour	hørt den sidste time
+heard there	hørt der
+ms	ms
+never	aldrig
+new %s ago	ny for %s siden
+no	nej
+no reply	intet svar
+none	ingen
+not a contact	ikke en kontakt
+not rep.	ikke rep.
+not traced yet	ikke sporet endnu
+reading contacts	læser kontakter
+red: lost	rød: mistet
+s	s
+this radio	denne radio
+waiting for the answer	venter på svaret
+yes	ja

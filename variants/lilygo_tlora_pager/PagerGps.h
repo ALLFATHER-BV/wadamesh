@@ -64,12 +64,14 @@ public:
   }
 
   void loop() override {
+    // The core calls loop() while the GPS is off too: only a started GPS gets its rail back.
+    if (!claimed()) { WadaNmeaLocationProvider::loop(); return; }
     if (!board.gpsPowerIsOn()) { railUp(); scheduleAid(); }   // begin() found the expander busy: try again
     if (_aid_at && (int32_t)(millis() - _aid_at) >= 0) { _aid_at = 0; sendAiding(); }
     WadaNmeaLocationProvider::loop();
   }
 
-  bool isEnabled() override { return board.gpsPowerIsOn(); }
+  bool isActive() override { return board.gpsPowerIsOn(); }
 
   // Rail off. Idempotent and cheap: the UI calls it on every pass while GPS is off. A busy
   // or missing expander leaves everything as it was.

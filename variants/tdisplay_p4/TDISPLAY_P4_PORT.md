@@ -18,6 +18,10 @@ flashes over the right-side USB (USB-Serial-JTAG). LoRa region = EU 868.
   integrated TDDI touch (0x68)
 - **C6** esp-hosted over SDIO_2 (CLK18/CMD19/D0-3=14-17); **SD** SD_MMC on SDIO_1 slot 0 (43/44/39-42)
 - **GPS** L76K UART: ESP RX=22 / TX=23. **RTC** PCF8563, **gauge** BQ27220 on I2C_1
+- **IMU** (V1) TDK ICM-20948 @0x68, or on some units QMI8658 @0x6A, on IIC_2 (SDA=20/SCL=21, the
+  `P4_I2C1_AUDIO` route of Wire1, shared with the ES8311 codec and AW86224 haptic); INT on XL9535
+  IO7 (unused, polled instead). Never probe 0x68 on I2C_1: that is the HI8561 touch. Axis mapping
+  to the panel is not yet measured (see Auto-rotate below).
 
 ## Scaffold state (DONE)
 - `tdisplay_p4/` created; `esp-idf`,`esp-idf-tools` + components `meshcore/ardlibs/lvgl/esp_hosted`
@@ -170,3 +174,25 @@ AMOLED/SX1262 build is never reused. **Select the LCD at build time:** `WADA_P4_
   chart on the left, sized to the measured tab height and clear of a right-hand column of Advert /
   Terminal / Apps / Control (6-px gaps, each 22–46 px tall). The info card is portrait-only; its
   eight rows do not fit the 284-px-tall landscape screen.
+
+## Accelerometer auto-rotate (#968, needs on-device verify)
+- **Driver** `P4Imu.{h,cpp}`: probes ICM-20948 (WHO_AM_I 0xEA) then QMI8658 (0x05) on Wire1's
+  20/21 route, accelerometer only (±2 g, gyro and magnetometer off). Every transaction goes through
+  `p4I2c1Acquire(P4_I2C1_AUDIO, 8 ms)`; a busy bus skips the sample instead of blocking the UI.
+  Probed once, 5 s after boot; asleep whenever auto-rotate is off or suspended.
+- **Setting** Settings > Display > Layout > **Auto-rotate** (Off / Flip only / Full), raw pref
+  `auto_rot` (in backup/restore), default Off, shown only when an IMU answered. Picking an
+  Orientation by hand turns it off.
+- **Behaviour** (`p4AutoRotateTick`, UITask, 5 Hz): low-pass filter, skip samples more than 0.25 g
+  off 1 g (moving) or lying flat (|out-of-screen| > 0.75 g); keep the current orientation until
+  60° from its centre, accept a new one within 30°, held 0.6 s (half turn) / 1.5 s (aspect change),
+  never within 1 s of a touch. A half turn is applied live (`p4ApplyUiRotationLive`: LVGL rotation,
+  `s_lvgl_base_rot`, touch point map and swipe axes), not saved. In Full, portrait ↔ landscape shows
+  a 5 s cancellable restart countdown; Cancel snoozes until the device is back in its aspect for 2 s.
+  At boot the saved orientation's other half turn is used if the device is already held that way.
+- **Suspended** with the screen off or locked, in remote mode, while the on-screen keyboard is up
+  (its ROT key owns rotation) and while the keyboard expansion is attached.
+- **To verify:** which IMU production V1 units carry, and the sensor → panel axis mapping. Build with
+  `-DP4_IMU_DEBUG=1` to log the raw vector each second, hold the device in all four orientations,
+  then set `P4_IMU_SWAP_XY` / `P4_IMU_FLIP_X` / `P4_IMU_FLIP_Y` (UITask) so upright portrait reads
+  panel up ≈ +1 g and the right edge on top reads right ≈ +1 g. Check on both panel SKUs.

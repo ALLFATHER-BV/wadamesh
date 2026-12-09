@@ -7,6 +7,7 @@
 #include <TDeckBoard.h>
 #include <helpers/AutoDiscoverRTCClock.h>
 #include "../../src/helpers/ClockFloorRTC.h"   // monotonic send-timestamp floor (issue #89)
+#include "../../src/helpers/HardwareRtcClock.h"
 #include <helpers/SensorManager.h>
 #ifdef DISPLAY_CLASS
   #include <helpers/ui/ST7789LCDDisplay.h>
@@ -19,6 +20,7 @@ extern TDeckBoard board;
 extern WRAPPER_CLASS radio_driver;
 extern RADIO_CLASS radio;   // raw SX1262 — driven directly by the Spectrum analyzer sweep
 extern ClockFloorRTC rtc_clock;
+extern HardwareRtcClock hw_rtc;   // an aftermarket DS3231, if one is fitted (#378)
 extern EnvironmentSensorManager sensors;
 
 #ifdef DISPLAY_CLASS
@@ -32,4 +34,6 @@ extern EnvironmentSensorManager sensors;
 SPIClass* tdeckSharedSPI();
 
 bool radio_init();
+// Re-probes the DS3231 once the touch driver has the shared I2C bus up (#378).
+void tdeckRtcLateProbe();
 mesh::LocalIdentity radio_new_identity();

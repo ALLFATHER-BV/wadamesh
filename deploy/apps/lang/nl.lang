@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: nl
-# ver: 36
+# ver: 37
 # name: Nederlands
 # base: nl
 Connect to Wi-Fi to download the emoji pack.	Maak verbinding met wifi om het emoji-pakket te downloaden.
@@ -489,7 +489,7 @@ Lock wallpaper set	Vergrendelachtergrond ingesteld
 Lock when screen off	Vergrendelen bij scherm uit
 Locking…	Vergrendelen…
 Locks when screen off\n(hold Backspace to unlock)	Vergrendelt bij scherm uit\n(houd Backspace vast om te ontgrendelen)
-Locks when screen off\n(double-press d-pad center to unlock)	Vergrendelt bij scherm uit\n(druk tweemaal op het midden van de d-pad om te ontgrendelen)
+Locks when screen off\n(double-press OK to unlock)	Vergrendelt bij scherm uit\n(druk tweemaal op OK om te ontgrendelen)
 Locks when screen off\n(hold the trackball to unlock)	Vergrendelt bij scherm uit\n(houd de trackball vast om te ontgrendelen)
 Locks when screen off\n(press Volume Down to unlock)	Vergrendelt bij scherm uit\n(druk op Volume Omlaag om te ontgrendelen)
 Locks when screen off\n(press the button to unlock)	Vergrendelt bij scherm uit\n(druk op de knop om te ontgrendelen)
@@ -999,7 +999,7 @@ e.g. mesh	bijv. mesh
 from	van
 h  to	u  tot
 hold Backspace to unlock	houd Backspace vast om te ontgrendelen
-double-press d-pad center to unlock	druk tweemaal op het midden van de d-pad om te ontgrendelen
+double-press OK to unlock	druk tweemaal op OK om te ontgrendelen
 hold the trackball to unlock	houd de trackball vast om te ontgrendelen
 press the button to unlock	druk op de knop om te ontgrendelen
 press the BOOT button to unlock	druk op de BOOT-knop om te ontgrendelen
@@ -2350,7 +2350,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Nu stil
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2556,3 +2556,282 @@ Searching…	Zoeken…
 Position found	Positie gevonden
 Scrolling	Scrollend
 Fixed	Vast
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Elke dag tussen deze tijden komen berichten binnen zonder geluid, trilling of oplichtend scherm.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Niet storen tot je het uitzet. De DND-tegel in het bedieningspaneel doet hetzelfde.
+press the top BOOT button to unlock	druk op de bovenste BOOT-knop om te ontgrendelen
+Powering off… press the top BOOT button to wake	Uitschakelen… druk op de bovenste BOOT-knop om te wekken
+Lights the keyboard when a message arrives.	Verlicht het toetsenbord wanneer er een bericht binnenkomt.
+
+# Radio diagnostic apps, app permissions, map names
+  +%d new	  +%d nieuw
+%.0f deg	%.0f graden
+%d adverts, %d routes	%d adverts, %d routes
+%d adverts, %s ago	%d adverts, %s geleden
+%d allowed	%d toegestaan
+%d bytes	%d bytes
+%d contacts: %s	%d contacten: %s
+%d entry repeaters	%d toegangsrepeaters
+%d floods, %d of %d min	%d floods, %d van %d min
+%d floods, avg %.1f hops, %d min	%d floods, gem. %.1f hops, %d min
+%d floods, last %d min	%d floods, laatste %d min
+%d frames	%d frames
+%d frames, %d of %d min	%d frames, %d van %d min
+%d frames, avg %dB, %s air	%d frames, gem. %dB, %s airtime
+%d frames, last %d min	%d frames, laatste %d min
+%d heard, %d in paths	%d gehoord, %d in paden
+%d hops	%d hops
+%d messages, %d of %d min	%d berichten, %d van %d min
+%d messages, %d routes	%d berichten, %d routes
+%d messages, %d senders	%d berichten, %d afzenders
+%d messages, %s ago	%d berichten, %s geleden
+%d messages, last %d min	%d berichten, laatste %d min
+%d ms	%d ms
+%d nodes, %d changed route	%d nodes, %d andere route
+%d nodes, %d new	%d nodes, %d nieuw
+%d nodes, reading contacts	%d nodes, contacten lezen
+%d nodes, up to %d hops	%d nodes, tot %d hops
+%d packets	%d pakketten
+%d packets in %d of 60 min	%d pakketten in %d van 60 min
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d pakketten in %d van 60 min. Lijn: SF%d-drempel, %.1f dB
+%d pairs, %d frames, %d min	%d paren, %d frames, %d min
+%d pairs, %d frames, %d of %d min	%d paren, %d frames, %d van %d min
+%d paths	%d paden
+%d paths, heard here %d	%d paden, hier gehoord %d
+%d relayed floods, %d of %d min	%d doorgestuurde floods, %d van %d min
+%d relayed floods, last %d min	%d doorgestuurde floods, laatste %d min
+%d repeaters %s	%d repeaters %s
+%d repeaters heard	%d repeaters gehoord
+%d repeaters, %d links	%d repeaters, %d verbindingen
+%d senders	%d afzenders
+%d senders, %d messages	%d afzenders, %d berichten
+%d sent	%d verzonden
+%d sent, next in %d s	%d verzonden, volgende over %d s
+%d sentences	%d zinnen
+%d shared, %d of 256 free	%d gedeeld, %d van 256 vrij
+%d used	%d gebruikt
+%d used, %d in view	%d gebruikt, %d zichtbaar
+%d+ hops	%d+ hops
+%d, via %s	%d, via %s
+%s  (%d known)	%s  (%d bekend)
+%s before the set was read	%s voor het lezen van de set
+%s, %d hops	%s, %d hops
+%s: %d adverts, %d changes	%s: %d adverts, %d wijzigingen
+%s: %d echoes from %d repeaters	%s: %d echo's van %d repeaters
+%s: %d echoes, %d repeaters	%s: %d echo's, %d repeaters
+%s: %d of %d	%s: %d van %d
+%s: %d paths	%s: %d paden
+%s: no repeat heard	%s: geen herhaling gehoord
+(%d contacts)	(%d contacten)
+(%d known)	(%d bekend)
+(heard directly)	(direct gehoord)
+(not a contact)	(geen contact)
+(others)	(overige)
+(room)	(room)
+(routed, sender unknown)	(gerouteerd, afzender onbekend)
+, %d min	, %d min
+, %d of %d min	, %d van %d min
+, %d s left	, nog %d s
+, estimated	, geschat
+, next in %d s	, volgende over %d s
+, noise %.0f dBm	, ruis %.0f dBm
+0 hops	0 hops
+0, heard directly	0, direct gehoord
+1 hop	1 hop
+2D fix	2D-fix
+3D fix	3D-fix
+4 bytes	4 bytes
+60 min ago	60 min geleden
+Adv	Adv
+Ago	Geleden
+Air	Airtime
+Allow hardware access when asked	Sta hardwaretoegang toe als erom gevraagd wordt
+Allow the request, then press Send	Sta het verzoek toe en druk dan op Verzenden
+Allow the request, then press Start	Sta het verzoek toe en druk dan op Start
+Alt	Hoogte
+An advert's name is not available to apps; a node shows its name once it is a contact.	De naam in een advert is niet beschikbaar voor apps; een node toont zijn naam zodra hij een contact is.
+Answered a discovery probe.	Antwoordde op een discovery-probe.
+Answered a discovery probe; it heard this radio at %.1f dB.	Antwoordde op een discovery-probe; hoorde deze radio op %.1f dB.
+Apart with %d-byte hashes	Uniek met %d-byte hashes
+Avg heard here %.1f, there %.1f dB	Gem. hier gehoord %.1f, daar %.1f dB
+Az	Az
+Bars	Balken
+Busy %.1f%%, %d of %d min	Bezet %.1f%%, %d van %d min
+Busy %.1f%%, last %d min	Bezet %.1f%%, laatste %d min
+Bytes	Bytes
+Channel text	Kanaaltekst
+Chg	Wijz.
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Tellingen sinds de app geopend is. Een byte wordt gedeeld door elke node waarvan de sleutel ermee begint.
+Course	Koers
+DOP	DOP
+Data	Data
+Denied: see Settings > App permissions	Geweigerd: zie Instellingen > App permissions
+Direct, region code	Direct, regiocode
+Done: %d of %d answered	Klaar: %d van %d antwoordden
+El	El
+Every	Interval
+Failed: 5 min %s, hour %s, worst %s	Mislukt: 5 min %s, uur %s, ergste %s
+Farthest	Verste
+Finished: %d traces	Klaar: %d traces
+First heard	Eerst gehoord
+First repeater	Eerste repeater
+Fix	Fix
+Flood, region code	Flood, regiocode
+Frame	Frame
+From %s, to %s. One byte of each key; several nodes can share one.	Van %s, naar %s. Eén byte van elke sleutel; meerdere nodes kunnen er een delen.
+From > to	Van > naar
+Hardware permission denied: fix only	Hardwaretoegang geweigerd: alleen fix
+Hash %s matches %d contacts: %s	Hash %s past bij %d contacten: %s
+Hash %s: %d nodes	Hash %s: %d nodes
+Hash and names	Hash en namen
+Heard directly	Direct gehoord
+Heard here	Hier gehoord
+Heard there	Daar gehoord
+Here	Hier
+In contacts	In contacten
+Key	Sleutel
+Kinds	Soorten
+Last	Laatste
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Laatste %.1f  gem. %.1f  min %.1f  max %.1f dB
+Last %.1f dB, none in the last hour	Laatste %.1f dB, niets in het laatste uur
+Last heard	Laatst gehoord
+Last seen	Laatst gezien
+Lat	Lat
+List	Lijst
+Listening for repeats...	Luisteren naar herhalingen...
+Listening. Frames appear as they arrive.	Luisteren. Frames verschijnen zodra ze binnenkomen.
+Listening. Nodes appear as their adverts arrive.	Luisteren. Nodes verschijnen zodra hun adverts binnenkomen.
+Listening. Pairs appear as addressed frames arrive.	Luisteren. Paren verschijnen zodra geadresseerde frames binnenkomen.
+Listening. Repeaters and links appear as flooded packets arrive.	Luisteren. Repeaters en verbindingen verschijnen zodra flood-pakketten binnenkomen.
+Listening. Repeaters appear as flooded packets arrive.	Luisteren. Repeaters verschijnen zodra flood-pakketten binnenkomen.
+Listening. Repeaters appear as relayed floods arrive.	Luisteren. Repeaters verschijnen zodra doorgestuurde floods binnenkomen.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Luisteren. Repeaters verschijnen zodra doorgestuurde pakketten binnenkomen. Kies er een voor de grafiek.
+Listening. Transmitters appear as packets arrive.	Luisteren. Zenders verschijnen zodra pakketten binnenkomen.
+Lon	Lon
+Lost %d of %d (%d%%)	Verloren %d van %d (%d%%)
+Min	Min
+Msgs	Ber.
+Names at zoom 15+	Namen bij zoom 15+
+Neighbour	Buur
+No addressed frame in this window.	Geen geadresseerd frame in dit venster.
+No advert heard yet	Nog geen advert gehoord
+No advert heard yet.	Nog geen advert gehoord.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Nog geen kanaalbericht. Verschijnt er niets, zet dan Read channel messages aan voor deze app in Instellingen > App permissions.
+No channel on this device	Geen kanaal op dit apparaat
+No data: GPS off or resting	Geen data: GPS uit of in rust
+No fix	Geen fix
+No floods yet, %d min	Nog geen floods, %d min
+No frame of this kind in the log.	Geen frame van deze soort in het logboek.
+No frame, last %d min	Geen frame, laatste %d min
+No message on this channel since the app opened.	Geen bericht op dit kanaal sinds de app geopend is.
+No neighbour yet: it was only seen alone in a path.	Nog geen buur: alleen gezien als enige in een pad.
+No path with this repeater is kept any more.	Er wordt geen pad met deze repeater meer bewaard.
+No raw GPS data on this board: fix only	Geen ruwe GPS-data op dit bord: alleen fix
+No repeater	Geen repeater
+No repeater contact %s. Press Set for another set.	Geen repeatercontact %s. Druk op Instellen voor een andere set.
+No repeater in between: these adverts were heard straight from the node.	Geen repeater ertussen: deze adverts kwamen rechtstreeks van de node.
+No repeater in between: these messages were heard straight from the sender.	Geen repeater ertussen: deze berichten kwamen rechtstreeks van de afzender.
+No repeater in your contacts starts with %s.	Geen repeater in je contacten begint met %s.
+No repeater in your contacts.	Geen repeater in je contacten.
+No repeater or room in your contacts.	Geen repeater of room in je contacten.
+No repeater was heard repeating the message.	Geen repeater gehoord die het bericht herhaalde.
+No room for the sky on this screen	Geen ruimte voor de hemel op dit scherm
+No two repeaters or rooms in your contacts share a first byte.	Geen twee repeaters of rooms in je contacten delen een eerste byte.
+Node	Node
+Nodes	Nodes
+None allowed	Niets toegestaan
+Not a repeater: it cannot be traced	Geen repeater: kan niet getraceerd worden
+Not sent: 	Niet verzonden: 
+Other	Overig
+Pair	Paar
+Path, sender's side first	Pad, afzenderkant eerst
+Path: %s	Pad: %s
+Path: none, the sender was heard directly.	Pad: geen, de afzender werd direct gehoord.
+Paths	Paden
+Permissions	Toestemmingen
+Pick a repeater to trace	Kies een repeater om te traceren
+Pkts	Pakk.
+Press Send to post one test message to the channel. Everyone on it sees the message.	Druk op Verzenden om één testbericht in het kanaal te plaatsen. Iedereen in het kanaal ziet het.
+Press Start to trace	Druk op Start om te traceren
+Quiet %s: GPS resting?	Stil %s: GPS in rust?
+Raw	Ruw
+Reading contacts...	Contacten lezen...
+Reading contacts... %d	Contacten lezen... %d
+Repeaters, node's side first	Repeaters, nodekant eerst
+Repeaters, sender's side first	Repeaters, afzenderkant eerst
+Round trip	Retourtijd
+Round trip avg %d, best %d, worst %d ms	Retourtijd gem. %d, beste %d, slechtste %d ms
+Route, newest first	Route, nieuwste eerst
+Routed direct	Direct gerouteerd
+Routes	Routes
+SNR average	SNR gemiddeld
+SNR best	SNR beste
+SNR per hop	SNR per hop
+Sats	Sats
+Seen	Gezien
+Seen in	Gezien in
+Seen in paths as %s.	Gezien in paden als %s.
+Sender	Afzender
+Senders	Afzenders
+Share	Aandeel
+Since	Sinds
+Sky	Hemel
+Some share all 4 bytes	Sommige delen alle 4 bytes
+Sort: SNR	Sorteer: SNR
+Sort: last heard	Sorteer: laatst gehoord
+Sort: packets	Sorteer: pakketten
+Speed	Snelheid
+Stopped after %d of %d	Gestopt na %d van %d
+Stopped after %d traces	Gestopt na %d traces
+Text message	Tekstbericht
+The firmware on this board does not pass messages to apps.	De firmware op dit bord geeft geen berichten door aan apps.
+The radio settings are not available, so airtime cannot be worked out.	De radio-instellingen zijn niet beschikbaar, dus de airtime kan niet berekend worden.
+The radio stayed busy; stopped	De radio bleef bezet; gestopt
+There	Daar
+This contact is gone	Dit contact is weg
+This firmware cannot send from apps	Deze firmware kan niet verzenden vanuit apps
+This firmware cannot trace from apps	Deze firmware kan niet traceren vanuit apps
+This firmware does not report repeater paths. Update it to use this app.	Deze firmware meldt geen repeaterpaden. Werk hem bij om deze app te gebruiken.
+Time	Tijd
+To	Naar
+To %s: Send posts one message	Naar %s: Verzenden plaatst één bericht
+Too many sends: wait %d s	Te vaak verzonden: wacht %d s
+Trace %d sent...	Trace %d verzonden...
+Traced	Getraceerd
+Tracing %d of %d	Traceren %d van %d
+Transmitter	Zender
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Zet 'Post to channels as me' aan voor deze app in Instellingen > App permissions.
+Turn on Send discovery probes for this app in Settings > App permissions.	Zet Send discovery probes aan voor deze app in Instellingen > App permissions.
+Type	Type
+Unique as	Uniek als
+View	Weergave
+Wait a few seconds, then press Send	Wacht een paar seconden en druk dan op Verzenden
+Window	Venster
+added since	sindsdien toegevoegd
+bars: failed, line: noise	balken: mislukt, lijn: ruis
+busy	bezet
+checking	controleren
+every 20 s	elke 20 s
+every 5 min	elke 5 min
+every minute	elke minuut
+favourites	in favorieten
+gone	weg
+good %d, damaged %d, lost %d	goed %d, beschadigd %d, verloren %d
+heard here	hier gehoord
+heard in the last day	gehoord in de laatste 24 uur
+heard in the last hour	gehoord in het laatste uur
+heard there	daar gehoord
+ms	ms
+never	nooit
+new %s ago	nieuw %s geleden
+no	nee
+no reply	geen antwoord
+none	geen
+not a contact	geen contact
+not rep.	geen rep.
+not traced yet	nog niet getraceerd
+reading contacts	contacten lezen
+red: lost	rood: verloren
+s	s
+this radio	deze radio
+waiting for the answer	wachten op antwoord
+yes	ja

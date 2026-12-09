@@ -8,7 +8,7 @@
 // on XL9555 line 2, which the provider's GPIO code cannot drive, so this
 // subclass hands the base provider -1 for both enable and reset (it then
 // touches no GPIO) and switches the expander line itself around the base
-// calls. begin()/stop()/isEnabled() are virtual on the core LocationProvider,
+// calls. begin()/stop()/isActive() are virtual on the core LocationProvider,
 // and EnvironmentSensorManager only ever calls them through that interface,
 // so GPS on/off in the UI powers the module on and off exactly as on the Pro.
 #pragma once
@@ -37,5 +37,5 @@ public:
     board.gpsPowerOff();
   }
 
-  bool isEnabled() override { return board.gpsPowerIsOn(); }
+  bool isActive() override { return board.gpsPowerIsOn(); }
 };

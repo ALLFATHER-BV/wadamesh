@@ -1,0 +1,14 @@
+#!/bin/sh
+# What the boot service runs: WADAMESH on the LCD. HDMI desktop mode and the launcher icon
+# take the radio link over by leaving a pause file in the service's runtime folder and
+# stopping the LCD program; this waits and starts it again once the file is gone. All of
+# it runs as the service's user, so no sudo rule is needed.
+BIN=$(dirname "$(readlink -f "$0")")
+PAUSE=/run/wadamesh-zero/pause
+"$BIN/wadamesh-hdmi" --menu >/dev/null 2>&1
+while :; do
+  while [ -e "$PAUSE" ]; do sleep 1; done
+  "$BIN/wadamesh-zero" "$@"
+  rc=$?
+  [ -e "$PAUSE" ] || exit "$rc"
+done

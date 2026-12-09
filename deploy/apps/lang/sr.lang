@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: sr
-# ver: 36
+# ver: 37
 # name: Српски
 # base: sr
 Connect to Wi-Fi to download the emoji pack.	Повежите се на Wi-Fi да бисте преузели пакет емоџија.
@@ -489,7 +489,7 @@ Lock wallpaper set	Позадина закључавања постављена
 Lock when screen off	Закључај кад је екран искључен
 Locking…	Закључавање…
 Locks when screen off\n(hold Backspace to unlock)	Закључава се кад се екран угаси\n(држи Backspace за откључавање)
-Locks when screen off\n(double-press d-pad center to unlock)	Закључава се кад је екран искључен\n(притисните средину d-pad-а два пута за откључавање)
+Locks when screen off\n(double-press OK to unlock)	Закључава се кад је екран искључен\n(притисните OK два пута за откључавање)
 Locks when screen off\n(hold the trackball to unlock)	Закључава се кад је екран искључен\n(држите трекбол да откључате)
 Locks when screen off\n(press Volume Down to unlock)	Закључава се кад је екран искључен\n(притисните Јачина доле да откључате)
 Locks when screen off\n(press the button to unlock)	Закључава се кад је екран искључен\n(притисните дугме да откључате)
@@ -1002,7 +1002,7 @@ e.g. mesh	нпр. mesh
 from	од
 h  to	ч  до
 hold Backspace to unlock	држи Backspace за откључавање
-double-press d-pad center to unlock	притисните средину d-pad-а два пута за откључавање
+double-press OK to unlock	притисните OK два пута за откључавање
 hold the trackball to unlock	држите куглицу да откључате
 press the button to unlock	притисните дугме да откључате
 press the BOOT button to unlock	притисните дугме BOOT да откључате
@@ -2352,7 +2352,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Тишина сада
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2558,3 +2558,280 @@ Searching…	Тражење…
 Position found	Положај пронађен
 Scrolling	Померање
 Fixed	Фиксно
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Сваког дана између ових времена поруке стижу без звука, вибрације и паљења екрана.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Не узнемиравај док то не искључиш. Плочица DND на контролној табли ради исто.
+press the top BOOT button to unlock	притисните горње дугме BOOT да откључате
+Powering off… press the top BOOT button to wake	Искључивање… притисните горње дугме BOOT за буђење
+Lights the keyboard when a message arrives.	Осветљава тастатуру када стигне порука.
+  +%d new	  +%d нових
+%.0f deg	%.0f°
+%d adverts, %d routes	Огласа: %d, рута: %d
+%d adverts, %s ago	Огласа: %d, пре %s
+%d allowed	Дозвољено: %d
+%d bytes	%d бајтова
+%d contacts: %s	Контаката %d: %s
+%d entry repeaters	Улазних репетитора: %d
+%d floods, %d of %d min	Флудова: %d, %d од %d мин
+%d floods, avg %.1f hops, %d min	Флудова: %d, прос. скокова %.1f, %d мин
+%d floods, last %d min	Флудова: %d, последњих %d мин
+%d frames	Оквира: %d
+%d frames, %d of %d min	Оквира: %d, %d од %d мин
+%d frames, avg %dB, %s air	Оквира: %d, прос. %d B, етер %s
+%d frames, last %d min	Оквира: %d, последњих %d мин
+%d heard, %d in paths	Чуто: %d, у путањама: %d
+%d hops	%d скок.
+%d messages, %d of %d min	Порука: %d, %d од %d мин
+%d messages, %d routes	Порука: %d, рута: %d
+%d messages, %d senders	Порука: %d, пошиљалаца: %d
+%d messages, %s ago	Порука: %d, пре %s
+%d messages, last %d min	Порука: %d, последњих %d мин
+%d ms	%d мс
+%d nodes, %d changed route	Чворова: %d, променило руту: %d
+%d nodes, %d new	Чворова: %d, нових: %d
+%d nodes, reading contacts	Чворова: %d, читање контаката
+%d nodes, up to %d hops	Чворова: %d, до %d скок.
+%d packets	Пакета: %d
+%d packets in %d of 60 min	Пакета: %d у %d од 60 мин
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	Пакета: %d у %d од 60 мин. Линија: праг SF%d, %.1f dB
+%d pairs, %d frames, %d min	Парова: %d, оквира: %d, %d мин
+%d pairs, %d frames, %d of %d min	Парова: %d, оквира: %d, %d од %d мин
+%d paths	Путања: %d
+%d paths, heard here %d	Путања: %d, чуто овде: %d
+%d relayed floods, %d of %d min	Прослеђених флудова: %d, %d од %d мин
+%d relayed floods, last %d min	Прослеђених флудова: %d, последњих %d мин
+%d repeaters %s	Репетитора: %d, %s
+%d repeaters heard	Чуто репетитора: %d
+%d repeaters, %d links	Репетитора: %d, веза: %d
+%d senders	Пошиљалаца: %d
+%d senders, %d messages	Пошиљалаца: %d, порука: %d
+%d sent	Послато: %d
+%d sent, next in %d s	Послато: %d, следеће за %d с
+%d sentences	Реченица: %d
+%d shared, %d of 256 free	Дељених: %d, слободно %d од 256
+%d used	Кор.: %d
+%d used, %d in view	Кор.: %d, видљиво: %d
+%d+ hops	%d+ скок.
+%d, via %s	%d, преко %s
+%s  (%d known)	%s  (познатих: %d)
+%s before the set was read	%s пре читања скупа
+%s, %d hops	%s, %d скок.
+%s: %d adverts, %d changes	%s: огласа %d, промена %d
+%s: %d echoes from %d repeaters	%s: одјека %d од репетитора: %d
+%s: %d echoes, %d repeaters	%s: одјека %d, репетитора %d
+%s: %d of %d	%s: %d од %d
+%s: %d paths	%s: путања %d
+%s: no repeat heard	%s: понављање није чуто
+(%d contacts)	(контаката: %d)
+(%d known)	(познатих: %d)
+(heard directly)	(чут директно)
+(not a contact)	(није контакт)
+(others)	(остали)
+(room)	(соба)
+(routed, sender unknown)	(рутирано, пошиљалац непознат)
+, %d min	, %d мин
+, %d of %d min	, %d од %d мин
+, %d s left	, преостало %d с
+, estimated	, процењено
+, next in %d s	, следеће за %d с
+, noise %.0f dBm	, шум %.0f dBm
+0 hops	0 скокова
+0, heard directly	0, чут директно
+1 hop	1 скок
+2D fix	2D фикс
+3D fix	3D фикс
+4 bytes	4 бајта
+60 min ago	пре 60 мин
+Adv	Огл
+Ago	Пре
+Air	Етер
+Allow hardware access when asked	Дозволи приступ хардверу кад буде затражен
+Allow the request, then press Send	Дозволи захтев, па притисни «Пошаљи»
+Allow the request, then press Start	Дозволи захтев, па притисни «Start»
+Alt	Вис.
+An advert's name is not available to apps; a node shows its name once it is a contact.	Име из огласа није доступно апликацијама; чвор приказује име кад постане контакт.
+Answered a discovery probe.	Одговорио на упит откривања.
+Answered a discovery probe; it heard this radio at %.1f dB.	Одговорио на упит откривања; чуо је овај радио са %.1f dB.
+Apart with %d-byte hashes	Различити уз хешеве од %d бајта
+Avg heard here %.1f, there %.1f dB	Прос. чуто овде %.1f, тамо %.1f dB
+Az	Аз
+Bars	Стубићи
+Busy %.1f%%, %d of %d min	Заузето %.1f%%, %d од %d мин
+Busy %.1f%%, last %d min	Заузето %.1f%%, последњих %d мин
+Bytes	Бајта
+Channel text	Текст канала
+Chg	Пром
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Бројање тече од отварања апликације. Бајт деле сви чворови чији кључ почиње њиме.
+Course	Курс
+DOP	DOP
+Data	Подаци
+Denied: see Settings > App permissions	Одбијено: види Подешавања > App permissions
+Direct, region code	Директно, код региона
+Done: %d of %d answered	Готово: одговорило %d од %d
+El	Елев
+Every	Интервал
+Failed: 5 min %s, hour %s, worst %s	Неуспешно: 5 мин %s, сат %s, најгоре %s
+Farthest	Најдаљи
+Finished: %d traces	Завршено праћења: %d
+First heard	Први пут чут
+First repeater	Први репетитор
+Fix	Фикс
+Flood, region code	Флуд, код региона
+Frame	Оквир
+From %s, to %s. One byte of each key; several nodes can share one.	Од %s, ка %s. Један бајт сваког кључа; више чворова може да га дели.
+From > to	Од > ка
+Hardware permission denied: fix only	Приступ хардверу одбијен: само фикс
+Hash %s matches %d contacts: %s	Хеш %s одговара контактима (%d): %s
+Hash %s: %d nodes	Хеш %s: чворова %d
+Hash and names	Хеш и имена
+Heard directly	Чут директно
+Heard here	Чуто овде
+Heard there	Чуто тамо
+Here	Овде
+In contacts	У контактима
+Key	Кључ
+Kinds	Врсте
+Last	Посл.
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Посл. %.1f  прос. %.1f  мин %.1f  макс %.1f dB
+Last %.1f dB, none in the last hour	Посл. %.1f dB, ништа у последњем сату
+Last heard	Последњи пут чут
+Last seen	Последњи пут виђен
+Lat	Шир.
+List	Листа
+Listening for repeats...	Ослушкујем понављања...
+Listening. Frames appear as they arrive.	Ослушкујем. Оквири се појављују како стижу.
+Listening. Nodes appear as their adverts arrive.	Ослушкујем. Чворови се појављују како стижу њихови огласи.
+Listening. Pairs appear as addressed frames arrive.	Ослушкујем. Парови се појављују како стижу адресирани оквири.
+Listening. Repeaters and links appear as flooded packets arrive.	Ослушкујем. Репетитори и везе се појављују како стижу флуд пакети.
+Listening. Repeaters appear as flooded packets arrive.	Ослушкујем. Репетитори се појављују како стижу флуд пакети.
+Listening. Repeaters appear as relayed floods arrive.	Ослушкујем. Репетитори се појављују како стижу прослеђени флудови.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Ослушкујем. Репетитори се појављују како стижу прослеђени пакети. Изабери један за графикон.
+Listening. Transmitters appear as packets arrive.	Ослушкујем. Предајници се појављују како стижу пакети.
+Lon	Дуж.
+Lost %d of %d (%d%%)	Изгубљено %d од %d (%d%%)
+Min	Мин
+Msgs	Пор.
+Names at zoom 15+	Имена на зуму 15+
+Neighbour	Сусед
+No addressed frame in this window.	Нема адресираних оквира у овом прозору.
+No advert heard yet	Још није чут ниједан оглас
+No advert heard yet.	Још није чут ниједан оглас.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Још нема порука канала. Ако се не појаве, укључи Read channel messages за ову апликацију у Подешавања > App permissions.
+No channel on this device	Нема канала на овом уређају
+No data: GPS off or resting	Нема података: GPS искључен или мирује
+No fix	Нема фикса
+No floods yet, %d min	Још нема флудова, %d мин
+No frame of this kind in the log.	Нема оквира ове врсте у дневнику.
+No frame, last %d min	Нема оквира, последњих %d мин
+No message on this channel since the app opened.	Нема порука на овом каналу од отварања апликације.
+No neighbour yet: it was only seen alone in a path.	Још нема суседа: у путањи је виђен само сам.
+No path with this repeater is kept any more.	Више се не чува ниједна путања са овим репетитором.
+No raw GPS data on this board: fix only	Нема сирових GPS података на овој плочи: само фикс
+No repeater	Без репетитора
+No repeater contact %s. Press Set for another set.	Нема контаката репетитора: %s. Притисни «Постави» за други скуп.
+No repeater in between: these adverts were heard straight from the node.	Без репетитора између: ови огласи су чути директно од чвора.
+No repeater in between: these messages were heard straight from the sender.	Без репетитора између: ове поруке су чуте директно од пошиљаоца.
+No repeater in your contacts starts with %s.	Ниједан репетитор у контактима не почиње са %s.
+No repeater in your contacts.	Нема репетитора у контактима.
+No repeater or room in your contacts.	Нема репетитора ни соба у контактима.
+No repeater was heard repeating the message.	Ниједан репетитор није чут да понавља поруку.
+No room for the sky on this screen	Нема места за небо на овом екрану
+No two repeaters or rooms in your contacts share a first byte.	Никоја два репетитора или собе у контактима немају исти први бајт.
+Node	Чвор
+Nodes	Чворови
+None allowed	Ништа није дозвољено
+Not a repeater: it cannot be traced	Није репетитор: не може се пратити
+Not sent: 	Није послато: 
+Other	Остало
+Pair	Пар
+Path, sender's side first	Путања, прво страна пошиљаоца
+Path: %s	Путања: %s
+Path: none, the sender was heard directly.	Путања: нема, пошиљалац је чут директно.
+Paths	Путање
+Permissions	Дозволе
+Pick a repeater to trace	Изабери репетитор за праћење
+Pkts	Пак.
+Press Send to post one test message to the channel. Everyone on it sees the message.	Притисни «Пошаљи» да објавиш једну пробну поруку на канал. Сви на њему виде поруку.
+Press Start to trace	Притисни «Start» за праћење
+Quiet %s: GPS resting?	Тишина %s: GPS мирује?
+Raw	Сирово
+Reading contacts...	Читање контаката...
+Reading contacts... %d	Читање контаката... %d
+Repeaters, node's side first	Репетитори, прво страна чвора
+Repeaters, sender's side first	Репетитори, прво страна пошиљаоца
+Round trip	Повратно време
+Round trip avg %d, best %d, worst %d ms	Повратно прос. %d, најбоље %d, најгоре %d мс
+Route, newest first	Рута, прво најновије
+Routed direct	Директна рута
+Routes	Руте
+SNR average	SNR просек
+SNR best	SNR најбољи
+SNR per hop	SNR по скоку
+Sats	Сат.
+Seen	Виђено
+Seen in	У путањама
+Seen in paths as %s.	Виђен у путањама као %s.
+Sender	Пошиљалац
+Senders	Пошиљ.
+Share	Удео
+Since	Прошло
+Sky	Небо
+Some share all 4 bytes	Неки деле сва 4 бајта
+Sort: SNR	Сорт.: SNR
+Sort: last heard	Сорт.: последње чути
+Sort: packets	Сорт.: пакети
+Speed	Брзина
+Stopped after %d of %d	Заустављено после %d од %d
+Stopped after %d traces	Заустављено после праћења: %d
+Text message	Текстуална порука
+The firmware on this board does not pass messages to apps.	Фирмвер ове плоче не прослеђује поруке апликацијама.
+The radio settings are not available, so airtime cannot be worked out.	Подешавања радија нису доступна, па се време у етеру не може израчунати.
+The radio stayed busy; stopped	Радио је остао заузет; заустављено
+There	Тамо
+This contact is gone	Овај контакт више не постоји
+This firmware cannot send from apps	Овај фирмвер не може да шаље из апликација
+This firmware cannot trace from apps	Овај фирмвер не може да прати из апликација
+This firmware does not report repeater paths. Update it to use this app.	Овај фирмвер не пријављује путање репетитора. Ажурирај га да би користио ову апликацију.
+Time	Време
+To	Ка
+To %s: Send posts one message	На %s: «Пошаљи» објављује једну поруку
+Too many sends: wait %d s	Превише слања: сачекај %d с
+Trace %d sent...	Праћење %d послато...
+Traced	Праћено
+Tracing %d of %d	Праћење %d од %d
+Transmitter	Предајник
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Укључи 'Post to channels as me' за ову апликацију у Подешавања > App permissions.
+Turn on Send discovery probes for this app in Settings > App permissions.	Укључи Send discovery probes за ову апликацију у Подешавања > App permissions.
+Type	Тип
+Unique as	Јединствен као
+View	Приказ
+Wait a few seconds, then press Send	Сачекај неколико секунди, па притисни «Пошаљи»
+Window	Прозор
+added since	додат накнадно
+bars: failed, line: noise	стубићи: неуспешно, линија: шум
+busy	заузет
+checking	провера
+every 20 s	сваких 20 с
+every 5 min	сваких 5 мин
+every minute	сваког минута
+favourites	омиљени
+gone	нестао
+good %d, damaged %d, lost %d	исправних %d, оштећених %d, изгубљених %d
+heard here	чуто овде
+heard in the last day	чути у последњем дану
+heard in the last hour	чути у последњем сату
+heard there	чуто тамо
+ms	мс
+never	никад
+new %s ago	ново пре %s
+no	не
+no reply	без одговора
+none	нема
+not a contact	није контакт
+not rep.	није реп.
+not traced yet	још није праћено
+reading contacts	читање контаката
+red: lost	црвено: изгубљено
+s	с
+this radio	овај радио
+waiting for the answer	чекање одговора
+yes	да

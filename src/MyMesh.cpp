@@ -699,7 +699,7 @@ bool MyMesh::handleMeshcomodCommand(const char* text, int text_len) {
     // itself (#383). A frozen clock and a live one print the same digits, so the
     // digits alone were never a diagnosis.
     n += snprintf(r + n, sizeof r - n, "\nsource: %s", rtc_clock.sourceName());
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(LILYGO_TDECK)
     snprintf(r + n, sizeof r - n, "\nrtc: %s %s%s", hw_rtc.chipName(),
              HardwareRtcClock::statusName(hw_rtc.status()),
              hw_rtc.writeConfirmed() ? " (write verified)" : "");
@@ -1261,6 +1261,7 @@ void MyMesh::updateContactFromFrame(ContactInfo &contact, uint32_t& last_mod, co
   memcpy(contact.out_path, &frame[i], MAX_PATH_SIZE);
   i += MAX_PATH_SIZE;
   memcpy(contact.name, &frame[i], 32);
+  contact.name[sizeof(contact.name) - 1] = 0;   // the app is not trusted to NUL-terminate (#953)
   i += 32;
   memcpy(&contact.last_advert_timestamp, &frame[i], 4);
   i += 4;
@@ -1680,6 +1681,31 @@ void MyMesh::advanceHistoryClientsAfterV3Broadcast(uint32_t seq) {
       history_clients[i].last_delivered_seq = seq;
       markSyncCursorsDirty();
     }
+  }
+}
+
+// A received message, channel post or channel datagram, as it arrives. Stock companion
+// firmware only queues it and sends the PUSH_CODE_MSG_WAITING tickle; the frame itself
+// reaches the app as the reply to CMD_SYNC_NEXT_MESSAGE, and stock apps read every
+// 0x10/0x11/0x1B as "one item taken, ask for the next". Writing it live to those apps as
+// well left it in their queue, so they got it a second time on the sync the tickle starts
+// (#975, KiekR). So only apps that asked for live pushes (mccli / meshcomod clients) get it
+// now, and their history cursor moves past it; every other app takes it from the queue.
+void MyMesh::pushLiveToLiveClients(const uint8_t frame[], int len, uint32_t hist_seq) {
+  MultiTransportCompanionInterface* mt = MultiTransportCompanionInterface::instance();
+  if (mt && (const void*)mt == (const void*)_serial) {
+    auto wants_live = [](const char* client_id, void* ctx) {
+      return static_cast<const MyMesh*>(ctx)->shouldAdvanceClientAfterV3Broadcast(client_id);
+    };
+    if (mt->writeFrameToClients(frame, len, wants_live, this) && hist_seq != 0 &&
+        _serial->companionUnsolicitedPushesBroadcastToAll()) {
+      advanceHistoryClientsAfterV3Broadcast(hist_seq);
+    }
+    return;
+  }
+  if (_serial->writeFrameToAll(frame, len) == (size_t)len && hist_seq != 0 &&
+      _serial->companionUnsolicitedPushesBroadcastToAll()) {
+    advanceHistoryClientsAfterV3Broadcast(hist_seq);
   }
 }
 
@@ -2847,7 +2873,7 @@ bool MyMesh::uiImportBackup(Stream& in, uint8_t sections,
       if (!ps["longitude"].isNull()) { sensors.node_lon = ps["longitude"].as<double>(); prefs_dirty = true; }
     }
   }
-  if (prefs_dirty && !savePrefs() && out_saved) *out_saved = false;
+  if (prefs_dirty && !savePrefsOk() && out_saved) *out_saved = false;
 
   int nch = 0;
   if (sections & 0x08) {  // channels (overwrite from slot 0)
@@ -3009,7 +3035,7 @@ void MyMesh::onContactOverwrite(const uint8_t* pub_key) {
     // actually hitting the wall can say so instead of silently leaking flash.
     if (_orphaned_blobs < 0xFFFF) _orphaned_blobs++;
   }
-  if (_serial->isConnected()) {
+  if (_serial && _serial->isConnected()) {
     out_frame[0] = PUSH_CODE_CONTACT_DELETED;
     memcpy(&out_frame[1], pub_key, PUB_KEY_SIZE);
     _serial->writeFrameToAll(out_frame, 1 + PUB_KEY_SIZE);
@@ -3017,7 +3043,7 @@ void MyMesh::onContactOverwrite(const uint8_t* pub_key) {
 }
 
 void MyMesh::onContactsFull() {
-  if (_serial->isConnected()) {
+  if (_serial && _serial->isConnected()) {
     out_frame[0] = PUSH_CODE_CONTACTS_FULL;
     _serial->writeFrameToAll(out_frame, 1);
   }
@@ -3324,10 +3350,7 @@ void MyMesh::queueMessage(const ContactInfo &from, uint8_t txt_type, mesh::Packe
   uint32_t hist_seq = addToHistoryRing(out_frame, i);
 
   if (_serial->isConnected()) {
-    if (_serial->writeFrameToAll(out_frame, i) == (size_t)i && hist_seq != 0 &&
-        _serial->companionUnsolicitedPushesBroadcastToAll()) {
-      advanceHistoryClientsAfterV3Broadcast(hist_seq);
-    }
+    pushLiveToLiveClients(out_frame, i, hist_seq);
     uint8_t frame[1];
     frame[0] = PUSH_CODE_MSG_WAITING; // send push 'tickle'
     _serial->writeFrameToAll(frame, 1);
@@ -3565,10 +3588,7 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
   i += tlen;
   uint32_t hist_seq = addToHistoryRing(out_frame, i);
   if (_serial->isConnected()) {
-    if (_serial->writeFrameToAll(out_frame, i) == (size_t)i && hist_seq != 0 &&
-        _serial->companionUnsolicitedPushesBroadcastToAll()) {
-      advanceHistoryClientsAfterV3Broadcast(hist_seq);
-    }
+    pushLiveToLiveClients(out_frame, i, hist_seq);
     uint8_t frame[1];
     frame[0] = PUSH_CODE_MSG_WAITING; // send push 'tickle'
     _serial->writeFrameToAll(frame, 1);
@@ -3642,10 +3662,7 @@ void MyMesh::onChannelDataRecv(const mesh::GroupChannel &channel, mesh::Packet *
   // queued there would never reach any client.
   uint32_t hist_seq = addToHistoryRing(out_frame, i);
   if (_serial->isConnected()) {
-    if (_serial->writeFrameToAll(out_frame, i) == (size_t)i && hist_seq != 0 &&
-        _serial->companionUnsolicitedPushesBroadcastToAll()) {
-      advanceHistoryClientsAfterV3Broadcast(hist_seq);
-    }
+    pushLiveToLiveClients(out_frame, i, hist_seq);
     uint8_t frame[1];
     frame[0] = PUSH_CODE_MSG_WAITING; // send push 'tickle'
     _serial->writeFrameToAll(frame, 1);
@@ -4684,7 +4701,7 @@ void MyMesh::handleCmdFrame(size_t len) {
                         : ERR_CODE_UNSUPPORTED_CMD); // unknown recipient, or unsupported TXT_TYPE_*
     }
     }
-  } else if (cmd_frame[0] == CMD_SEND_CHANNEL_TXT_MSG) { // send GroupChannel msg
+  } else if (cmd_frame[0] == CMD_SEND_CHANNEL_TXT_MSG && len >= 7) { // send GroupChannel msg; shorter frames would make len - i negative (#953)
     int i = 1;
     uint8_t txt_type = cmd_frame[i++]; // should be TXT_TYPE_PLAIN
     uint8_t channel_idx = cmd_frame[i++];

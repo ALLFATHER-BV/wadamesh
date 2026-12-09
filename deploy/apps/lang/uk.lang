@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: uk
-# ver: 36
+# ver: 37
 # name: Українська
 # base: uk
 Connect to Wi-Fi to download the emoji pack.	Під’єднайтеся до Wi-Fi, щоб завантажити пакет емодзі.
@@ -489,7 +489,7 @@ Lock wallpaper set	Шпалери блокування встановлено
 Lock when screen off	Блокувати при вимк. екрані
 Locking…	Блокування…
 Locks when screen off\n(hold Backspace to unlock)	Блокується при вимкненні екрана\n(утримуйте Backspace для розблокування)
-Locks when screen off\n(double-press d-pad center to unlock)	Блокується при вимк. екрані\n(двічі натисніть центр d-pad для розблокування)
+Locks when screen off\n(double-press OK to unlock)	Блокується при вимк. екрані\n(двічі натисніть OK для розблокування)
 Locks when screen off\n(hold the trackball to unlock)	Блокується при вимк. екрані\n(утримуйте трекбол для розблокування)
 Locks when screen off\n(press Volume Down to unlock)	Блокується при вимк. екрані\n(натисніть Гучність вниз для розблокування)
 Locks when screen off\n(press the button to unlock)	Блокується при вимк. екрані\n(натисніть кнопку для розблокування)
@@ -1002,7 +1002,7 @@ e.g. mesh	напр. mesh
 from	від
 h  to	год  до
 hold Backspace to unlock	утримуйте Backspace для розблокування
-double-press d-pad center to unlock	двічі натисніть центр d-pad для розблокування
+double-press OK to unlock	двічі натисніть OK для розблокування
 hold the trackball to unlock	утримуйте трекбол для розблокування
 press the button to unlock	натисніть кнопку для розблокування
 press the BOOT button to unlock	натисніть кнопку BOOT для розблокування
@@ -2352,7 +2352,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Тиша зараз
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2558,3 +2558,280 @@ Searching…	Пошук…
 Position found	Позицію знайдено
 Scrolling	Прокручування
 Fixed	Фіксована
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Щодня в ці години повідомлення надходять без звуку, вібрації та ввімкнення екрана.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Не турбувати, доки ви не вимкнете. Плитка DND на панелі керування робить те саме.
+press the top BOOT button to unlock	натисніть верхню кнопку BOOT для розблокування
+Powering off… press the top BOOT button to wake	Вимкнення… натисніть верхню кнопку BOOT для пробудження
+Lights the keyboard when a message arrives.	Підсвічує клавіатуру, коли надходить повідомлення.
+  +%d new	  +%d нових
+%.0f deg	%.0f°
+%d adverts, %d routes	Оголошень: %d, маршрутів: %d
+%d adverts, %s ago	Оголошень: %d, %s тому
+%d allowed	Дозволено: %d
+%d bytes	%d байт
+%d contacts: %s	Контактів %d: %s
+%d entry repeaters	Вхідних ретрансляторів: %d
+%d floods, %d of %d min	Флудів: %d, %d з %d хв
+%d floods, avg %.1f hops, %d min	Флудів: %d, сер. хопів %.1f, %d хв
+%d floods, last %d min	Флудів: %d, останні %d хв
+%d frames	Кадрів: %d
+%d frames, %d of %d min	Кадрів: %d, %d з %d хв
+%d frames, avg %dB, %s air	Кадрів: %d, сер. %d Б, ефір %s
+%d frames, last %d min	Кадрів: %d, останні %d хв
+%d heard, %d in paths	Чути: %d, у шляхах: %d
+%d hops	%d хоп.
+%d messages, %d of %d min	Повідомлень: %d, %d з %d хв
+%d messages, %d routes	Повідомлень: %d, маршрутів: %d
+%d messages, %d senders	Повідомлень: %d, відправників: %d
+%d messages, %s ago	Повідомлень: %d, %s тому
+%d messages, last %d min	Повідомлень: %d, останні %d хв
+%d ms	%d мс
+%d nodes, %d changed route	Вузлів: %d, змінили маршрут: %d
+%d nodes, %d new	Вузлів: %d, нових: %d
+%d nodes, reading contacts	Вузлів: %d, читання контактів
+%d nodes, up to %d hops	Вузлів: %d, до %d хоп.
+%d packets	Пакетів: %d
+%d packets in %d of 60 min	Пакетів: %d за %d з 60 хв
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	Пакетів: %d за %d з 60 хв. Лінія: поріг SF%d, %.1f dB
+%d pairs, %d frames, %d min	Пар: %d, кадрів: %d, %d хв
+%d pairs, %d frames, %d of %d min	Пар: %d, кадрів: %d, %d з %d хв
+%d paths	Шляхів: %d
+%d paths, heard here %d	Шляхів: %d, чути тут: %d
+%d relayed floods, %d of %d min	Ретрансл. флудів: %d, %d з %d хв
+%d relayed floods, last %d min	Ретрансл. флудів: %d, останні %d хв
+%d repeaters %s	Ретрансляторів: %d, %s
+%d repeaters heard	Чути ретрансляторів: %d
+%d repeaters, %d links	Ретрансляторів: %d, зв'язків: %d
+%d senders	Відправників: %d
+%d senders, %d messages	Відправників: %d, повідомлень: %d
+%d sent	Надіслано: %d
+%d sent, next in %d s	Надіслано: %d, наступне через %d с
+%d sentences	Речень: %d
+%d shared, %d of 256 free	Спільних: %d, вільно %d з 256
+%d used	Вик.: %d
+%d used, %d in view	Вик.: %d, видно: %d
+%d+ hops	%d+ хоп.
+%d, via %s	%d, через %s
+%s  (%d known)	%s  (відомо: %d)
+%s before the set was read	%s до читання набору
+%s, %d hops	%s, %d хоп.
+%s: %d adverts, %d changes	%s: оголошень %d, змін %d
+%s: %d echoes from %d repeaters	%s: відлунь %d від ретрансляторів: %d
+%s: %d echoes, %d repeaters	%s: відлунь %d, ретрансляторів %d
+%s: %d of %d	%s: %d з %d
+%s: %d paths	%s: шляхів %d
+%s: no repeat heard	%s: повтору не чути
+(%d contacts)	(контактів: %d)
+(%d known)	(відомо: %d)
+(heard directly)	(чути напряму)
+(not a contact)	(не контакт)
+(others)	(інші)
+(room)	(кімната)
+(routed, sender unknown)	(за маршрутом, відправник невідомий)
+, %d min	, %d хв
+, %d of %d min	, %d з %d хв
+, %d s left	, лишилось %d с
+, estimated	, розрахунковий
+, next in %d s	, наступне через %d с
+, noise %.0f dBm	, шум %.0f dBm
+0 hops	0 хопів
+0, heard directly	0, чути напряму
+1 hop	1 хоп
+2D fix	2D-фікс
+3D fix	3D-фікс
+4 bytes	4 байти
+60 min ago	60 хв тому
+Adv	Огол
+Ago	Тому
+Air	Ефір
+Allow hardware access when asked	Дозвольте доступ до обладнання на запит
+Allow the request, then press Send	Дозвольте запит, потім натисніть «Надіслати»
+Allow the request, then press Start	Дозвольте запит, потім натисніть «Start»
+Alt	Вис.
+An advert's name is not available to apps; a node shows its name once it is a contact.	Ім'я з оголошення недоступне застосункам; вузол покаже ім'я, коли стане контактом.
+Answered a discovery probe.	Відповів на запит виявлення.
+Answered a discovery probe; it heard this radio at %.1f dB.	Відповів на запит виявлення; чув це радіо з %.1f dB.
+Apart with %d-byte hashes	Різні при хешах %d байт
+Avg heard here %.1f, there %.1f dB	Сер. чути тут %.1f, там %.1f dB
+Az	Аз
+Bars	Стовпці
+Busy %.1f%%, %d of %d min	Зайнято %.1f%%, %d з %d хв
+Busy %.1f%%, last %d min	Зайнято %.1f%%, останні %d хв
+Bytes	Байт
+Channel text	Текст каналу
+Chg	Змін
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Лічба йде від відкриття застосунку. Байт спільний для всіх вузлів, чий ключ із нього починається.
+Course	Курс
+DOP	DOP
+Data	Дані
+Denied: see Settings > App permissions	Відмовлено: див. Налаштування > App permissions
+Direct, region code	Напряму, код регіону
+Done: %d of %d answered	Готово: відповіли %d з %d
+El	Підн
+Every	Інтервал
+Failed: 5 min %s, hour %s, worst %s	Збоїв: 5 хв %s, година %s, найгірше %s
+Farthest	Найдальший
+Finished: %d traces	Завершено трасувань: %d
+First heard	Уперше чути
+First repeater	Перший ретранслятор
+Fix	Фікс
+Flood, region code	Флуд, код регіону
+Frame	Кадр
+From %s, to %s. One byte of each key; several nodes can share one.	Від %s, до %s. Один байт кожного ключа; він може бути спільним для кількох вузлів.
+From > to	Від > до
+Hardware permission denied: fix only	Доступ до обладнання заборонено: лише фікс
+Hash %s matches %d contacts: %s	Хеш %s збігається з контактами (%d): %s
+Hash %s: %d nodes	Хеш %s: вузлів %d
+Hash and names	Хеш та імена
+Heard directly	Чути напряму
+Heard here	Чути тут
+Heard there	Чути там
+Here	Тут
+In contacts	У контактах
+Key	Ключ
+Kinds	Типи
+Last	Ост.
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Ост. %.1f  сер. %.1f  мін %.1f  макс %.1f dB
+Last %.1f dB, none in the last hour	Ост. %.1f dB, за останню годину немає
+Last heard	Востаннє чути
+Last seen	Востаннє видно
+Lat	Шир.
+List	Список
+Listening for repeats...	Слухаю повтори...
+Listening. Frames appear as they arrive.	Слухаю. Кадри з'являються в міру надходження.
+Listening. Nodes appear as their adverts arrive.	Слухаю. Вузли з'являються в міру надходження їхніх оголошень.
+Listening. Pairs appear as addressed frames arrive.	Слухаю. Пари з'являються в міру надходження адресних кадрів.
+Listening. Repeaters and links appear as flooded packets arrive.	Слухаю. Ретранслятори та зв'язки з'являються в міру надходження флуд-пакетів.
+Listening. Repeaters appear as flooded packets arrive.	Слухаю. Ретранслятори з'являються в міру надходження флуд-пакетів.
+Listening. Repeaters appear as relayed floods arrive.	Слухаю. Ретранслятори з'являються в міру надходження ретрансльованих флудів.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Слухаю. Ретранслятори з'являються в міру надходження ретрансльованих пакетів. Виберіть один для графіка.
+Listening. Transmitters appear as packets arrive.	Слухаю. Передавачі з'являються в міру надходження пакетів.
+Lon	Довг.
+Lost %d of %d (%d%%)	Втрачено %d з %d (%d%%)
+Min	Мін
+Msgs	Пов.
+Names at zoom 15+	Імена при масштабі 15+
+Neighbour	Сусід
+No addressed frame in this window.	У цьому вікні немає адресних кадрів.
+No advert heard yet	Оголошень ще не чути
+No advert heard yet.	Оголошень ще не чути.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Повідомлень каналу ще немає. Якщо вони не з'являються, увімкніть Read channel messages для цього застосунку в Налаштування > App permissions.
+No channel on this device	На пристрої немає каналів
+No data: GPS off or resting	Немає даних: GPS вимкнено або в спокої
+No fix	Немає фіксу
+No floods yet, %d min	Флудів ще немає, %d хв
+No frame of this kind in the log.	У журналі немає кадрів цього типу.
+No frame, last %d min	Немає кадрів, останні %d хв
+No message on this channel since the app opened.	Від відкриття застосунку в цьому каналі немає повідомлень.
+No neighbour yet: it was only seen alone in a path.	Сусідів ще немає: у шляху він траплявся лише сам.
+No path with this repeater is kept any more.	Шляхів із цим ретранслятором більше не збережено.
+No raw GPS data on this board: fix only	На цій платі немає сирих даних GPS: лише фікс
+No repeater	Без ретранслятора
+No repeater contact %s. Press Set for another set.	Немає контактів-ретрансляторів: %s. Натисніть «Задати» для іншого набору.
+No repeater in between: these adverts were heard straight from the node.	Без ретрансляторів: ці оголошення почуто прямо від вузла.
+No repeater in between: these messages were heard straight from the sender.	Без ретрансляторів: ці повідомлення почуто прямо від відправника.
+No repeater in your contacts starts with %s.	Жоден ретранслятор у контактах не починається з %s.
+No repeater in your contacts.	У контактах немає ретрансляторів.
+No repeater or room in your contacts.	У контактах немає ретрансляторів і кімнат.
+No repeater was heard repeating the message.	Жоден ретранслятор не повторив повідомлення.
+No room for the sky on this screen	Для неба немає місця на цьому екрані
+No two repeaters or rooms in your contacts share a first byte.	Жодні два ретранслятори чи кімнати в контактах не мають спільного першого байта.
+Node	Вузол
+Nodes	Вузли
+None allowed	Нічого не дозволено
+Not a repeater: it cannot be traced	Не ретранслятор: трасування неможливе
+Not sent: 	Не надіслано: 
+Other	Інше
+Pair	Пара
+Path, sender's side first	Шлях, спершу бік відправника
+Path: %s	Шлях: %s
+Path: none, the sender was heard directly.	Шлях: немає, відправника почуто напряму.
+Paths	Шляхи
+Permissions	Дозволи
+Pick a repeater to trace	Виберіть ретранслятор для трасування
+Pkts	Пак.
+Press Send to post one test message to the channel. Everyone on it sees the message.	Натисніть «Надіслати», щоб надіслати в канал одне тестове повідомлення. Його побачать усі в каналі.
+Press Start to trace	Натисніть «Start» для трасування
+Quiet %s: GPS resting?	Тиша %s: GPS у спокої?
+Raw	Сирі
+Reading contacts...	Читання контактів...
+Reading contacts... %d	Читання контактів... %d
+Repeaters, node's side first	Ретранслятори, спершу бік вузла
+Repeaters, sender's side first	Ретранслятори, спершу бік відправника
+Round trip	Туди й назад
+Round trip avg %d, best %d, worst %d ms	Туди й назад сер. %d, найкр. %d, найгір. %d мс
+Route, newest first	Маршрут, спершу нові
+Routed direct	Прямий маршрут
+Routes	Маршр.
+SNR average	SNR середній
+SNR best	SNR найкращий
+SNR per hop	SNR по хопах
+Sats	Супутн.
+Seen	Видно
+Seen in	У шляхах
+Seen in paths as %s.	У шляхах як %s.
+Sender	Відправник
+Senders	Відпр.
+Share	Частка
+Since	Минуло
+Sky	Небо
+Some share all 4 bytes	У деяких збігаються всі 4 байти
+Sort: SNR	Сорт.: SNR
+Sort: last heard	Сорт.: останні
+Sort: packets	Сорт.: пакети
+Speed	Швидкість
+Stopped after %d of %d	Зупинено після %d з %d
+Stopped after %d traces	Зупинено після трасувань: %d
+Text message	Текстове повідомлення
+The firmware on this board does not pass messages to apps.	Прошивка цієї плати не передає повідомлення застосункам.
+The radio settings are not available, so airtime cannot be worked out.	Налаштування радіо недоступні, тож ефірний час не обчислити.
+The radio stayed busy; stopped	Радіо було зайняте; зупинено
+There	Там
+This contact is gone	Цього контакту більше немає
+This firmware cannot send from apps	Ця прошивка не може надсилати із застосунків
+This firmware cannot trace from apps	Ця прошивка не може трасувати із застосунків
+This firmware does not report repeater paths. Update it to use this app.	Ця прошивка не повідомляє шляхи ретрансляторів. Оновіть її, щоб користуватися цим застосунком.
+Time	Час
+To	До
+To %s: Send posts one message	До %s: «Надіслати» шле одне повідомлення
+Too many sends: wait %d s	Забагато надсилань: зачекайте %d с
+Trace %d sent...	Трасування %d надіслано...
+Traced	Трасовано
+Tracing %d of %d	Трасування %d з %d
+Transmitter	Передавач
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Увімкніть 'Post to channels as me' для цього застосунку в Налаштування > App permissions.
+Turn on Send discovery probes for this app in Settings > App permissions.	Увімкніть Send discovery probes для цього застосунку в Налаштування > App permissions.
+Type	Тип
+Unique as	Унікальний як
+View	Вигляд
+Wait a few seconds, then press Send	Зачекайте кілька секунд, потім натисніть «Надіслати»
+Window	Вікно
+added since	додано пізніше
+bars: failed, line: noise	стовпці: збої, лінія: шум
+busy	зайнято
+checking	перевірка
+every 20 s	кожні 20 с
+every 5 min	кожні 5 хв
+every minute	щохвилини
+favourites	обрані
+gone	видалено
+good %d, damaged %d, lost %d	цілих %d, пошкоджених %d, втрачено %d
+heard here	чути тут
+heard in the last day	чути за останню добу
+heard in the last hour	чути за останню годину
+heard there	чути там
+ms	мс
+never	ніколи
+new %s ago	нові %s тому
+no	ні
+no reply	немає відповіді
+none	немає
+not a contact	не контакт
+not rep.	не рет.
+not traced yet	ще не трасовано
+reading contacts	читання контактів
+red: lost	червоний: втрачено
+s	с
+this radio	це радіо
+waiting for the answer	очікування відповіді
+yes	так

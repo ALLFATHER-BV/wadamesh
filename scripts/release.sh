@@ -105,7 +105,7 @@ if [ "$MODE" = "beta" ]; then
   # beta_60 shipped with a stale in-tree default and About read "v1.16.0-touch".
   CORE_VER="$(grep -oE 'meshcomod\.git#core-v[0-9.]+' platformio.ini | head -1 | sed 's/.*#core-//')"
   [ -n "$CORE_VER" ] || { echo "ERROR: no core-v* pin found in platformio.ini"; exit 1; }
-  # The meshcomod release that core IS (core-v1.18.0 = meshcomod v1.18.0.1): its own
+  # The meshcomod release that core IS (core-v1.19.0 = meshcomod v1.19.0): its own
   # companion version string, from the pinned core the last build pulled. About shows
   # "on meshcomod <this>". Falls back to the pin when the core is not fetched yet.
   MC_HDR=".pio/libdeps/LilyGo_TDeck_companion_radio_touch/MeshCore/examples/companion_radio/MyMesh.h"
@@ -155,12 +155,23 @@ if [ "$MODE" = "beta" ]; then
   #     wadamesh-zero.tar.gz archive scripts/build/zero-release.sh built and checked
   #     for $TAG into out/zero_$TAG. Not web-flashable, so no manifest; the site links
   #     the archive in the feed. The GitHub release attaches it with the bins.
+  #     The .deb (wadamesh_<N>_arm64.deb, also what goes to the CardputerZero app
+  #     store) keeps its versioned name in the archive and is wadamesh_arm64.deb in
+  #     the feed, so the site's link does not change from one beta to the next.
   ZERO_OUT="$ROOT/out/zero_$TAG"
   if [ -f "$ZERO_OUT/wadamesh-zero.tar.gz" ]; then
     for f in wadamesh-zero.tar.gz wadamesh-zero.tar.gz.sha256; do
       cp "$ZERO_OUT/$f" "$ARCH/$TAG/"
       cp "$ZERO_OUT/$f" "$FEED/"
     done
+    ZDEB="wadamesh_${TAG#beta_}_arm64.deb"
+    if [ -f "$ZERO_OUT/$ZDEB" ]; then
+      cp "$ZERO_OUT/$ZDEB" "$ZERO_OUT/$ZDEB.sha256" "$ARCH/$TAG/"
+      cp "$ZERO_OUT/$ZDEB" "$FEED/wadamesh_arm64.deb"
+      (cd "$FEED" && shasum -a 256 wadamesh_arm64.deb > wadamesh_arm64.deb.sha256)
+    else
+      echo "note: no $ZDEB in ${ZERO_OUT#$ROOT/} - the Cardputer Zero ships without its .deb"
+    fi
     echo "injected the Cardputer Zero archive from ${ZERO_OUT#$ROOT/}"
   else
     echo "note: no ${ZERO_OUT#$ROOT/} - the Cardputer Zero is not in this beta"

@@ -108,9 +108,9 @@ keys). The controller resolves shift/symbol layers itself:
 | up                   | 0xB5 | home         | 0x82 |
 | down                 | 0xB6 | sub_message  | 0x83 |
 | right                | 0xB7 | sub_map      | 0x84 |
-| d-pad centre / enter | 0x0D | map          | 0x85 |
+| enter                | 0x0D | map          | 0x85 |
 | del (backspace)      | 0x08 | hw_back      | 0x86 |
-| triangle             | 0x88 | ctrl         | 0x90 |
+| d-pad centre         | 0x88 | ctrl         | 0x90 |
 
 Backspace (0x08) and Enter (0x0D) happen to match the values
 `UITask.cpp::handleHwKey()` already special-cases for the T-Deck, so typing,
@@ -167,9 +167,9 @@ focused — see "Deferred" below.
     `handleHwKey()` (parallel to the T-Deck's WASDZ-letter block) maps the M9's
     _fixed_ hardware d-pad/function-key bytes straight to those same primitives
     instead of going through the programmable letter table. UP/DOWN/LEFT/RIGHT
-    move focus or pan the tab bar, the d-pad centre/Enter selects, the dedicated
-    HW-back key backs out, and HOME/MAP/MESSAGE jump to those tabs. The triangle
-    key and CTRL were bound later (see below).
+    move focus or pan the tab bar, Enter selects, the dedicated
+    HW-back key backs out, and HOME/MAP/MESSAGE jump to those tabs. The d-pad
+    centre and CTRL were bound later (see below).
 - **Keypad nav corrected for cases the initial patch missed**: the wizard was
   unreachable by d-pad at all (handleHwKey()'s touch-only setup-root swallow ran
   before M9's key handling); Enter on a focused button after leaving a field via
@@ -268,14 +268,14 @@ compile-verified; on-device validation still wanted for the UX items):
   focus mirror), and `closeSettingsModal()` gained the idiomatic
   `navDetachBeforeTreeMutation()`/`navMarkDirty()` pair.
 - **Lua apps get the d-pad**: arrows → `luaAppSteer` (swipe events, T-Deck
-  trackball parity), d-pad centre → synthetic centre tap (`luaAppPress`, new)
+  trackball parity), Enter → synthetic centre tap (`luaAppPress`, new)
   + `ev.key=="enter"` (sendKey now maps `'\r'`). Snake and other store apps
   are playable, including "tap to retry".
 - **New key bindings**: GPS_LONG 0x87 → `toggleGPS()` + alert (matches the CC
   chip; NB if hardware shows the latched slot also emitting the 0x84 tap
   first, the Advert page will open too — needs on-device check); CTRL 0x90 →
   Control Center. 0x89 deliberately left unbound (documented in M9Keyboard.h).
-  The triangle key (0x88) was bound later: the focused item's hold action (#609).
+  The d-pad centre (0x88) was bound later: the focused item's hold action (#609).
 - **Keyboard backlight wired**: `m9KeyboardSetBacklight()` (controller reg
   0x02) is now driven from the drain-loop tick — off/on/auto via the CC
   "Keyboard" chip, write-on-change only. The old drain comment claiming "no
@@ -1023,10 +1023,10 @@ These are left intentionally unset/unwired rather than guessed:
    `ESP_WAKEUP` (GPIO12, from the keyboard MCU — RTC-capable): edge vs. level,
    polarity, pulse width. Once known, a real graceful Power-off can return via
    ext0/ext1 on GPIO12.
-7. **KEY_LED (GPIO46) unwired; triangle key and CTRL now bound.**
+7. **KEY_LED (GPIO46) unwired; d-pad centre and CTRL now bound.**
    CTRL (0x90) opens the Control Center (2026-08-19 pass; the controller
    latches a single key so CTRL can never chord). GPS_LONG (0x87) toggles GPS.
-   The triangle key (0x88) does the focused item's hold action (#609); 0x89 is
+   The d-pad centre (0x88) does the focused item's hold action (#609); 0x89 is
    deliberately unbound — see M9Keyboard.h. KEY_LED
    still has no driver.
 8. **Battery reading — largely addressed (2026-08-19 pass), one hardware
@@ -1089,7 +1089,7 @@ These are left intentionally unset/unwired rather than guessed:
     - Snake d-pad: FIXED. On M9 Snake is the store Lua app (native SnakeGame
       is compiled out under CAP_LUA_APPS) and it only listens for swipe/tap
       events no M9 path generated; the d-pad now feeds `luaAppSteer` (swipes)
-      and the d-pad centre sends a synthetic tap + `ev.key=="enter"`, so
+      and Enter sends a synthetic tap + `ev.key=="enter"`, so
       start/steer/retry all work — for every store app, not just Snake.
     - Map panning: FIXED (second on-device round). Pressing the dedicated Map
       key while ALREADY on the Map tab toggles pan mode — arrows pan via
@@ -1098,7 +1098,7 @@ These are left intentionally unset/unwired rather than guessed:
       Map key re-press is discoverable and was a no-op before.)
 
     **Resolved this pass:**
-    - Lock-screen unlock: double-pressing the d-pad center within 700 ms now
+    - Lock-screen unlock: double-pressing OK (Enter) within 700 ms now
       unlocks; the first press reveals the lock screen and any other key
       cancels the sequence, so directional navigation is unchanged. The
       controller's `M9_KEY_ENTER_LONG` remains a compatibility fallback.

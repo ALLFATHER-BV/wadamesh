@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: bg
-# ver: 36
+# ver: 37
 # name: Български
 # base: bg
 Connect to Wi-Fi to download the emoji pack.	Свържете се с Wi-Fi, за да изтеглите пакета с емоджита.
@@ -489,7 +489,7 @@ Lock wallpaper set	Тапетът за заключване е зададен
 Lock when screen off	Заключване при изключен екран
 Locking…	Заключване…
 Locks when screen off\n(hold Backspace to unlock)	Заключва се при изгасен екран\n(задръж Backspace за отключване)
-Locks when screen off\n(double-press d-pad center to unlock)	Заключва се при изключен екран\n(натиснете два пъти центъра на d-pad за отключване)
+Locks when screen off\n(double-press OK to unlock)	Заключва се при изключен екран\n(натиснете два пъти OK за отключване)
 Locks when screen off\n(hold the trackball to unlock)	Заключва се при изключен екран\n(задръжте тракбола за отключване)
 Locks when screen off\n(press Volume Down to unlock)	Заключва се при изключен екран\n(натиснете Сила надолу за отключване)
 Locks when screen off\n(press the button to unlock)	Заключва се при изключен екран\n(натиснете бутона за отключване)
@@ -1002,7 +1002,7 @@ e.g. mesh	напр. mesh
 from	от
 h  to	ч  до
 hold Backspace to unlock	задръж Backspace за отключване
-double-press d-pad center to unlock	натиснете два пъти центъра на d-pad за отключване
+double-press OK to unlock	натиснете два пъти OK за отключване
 hold the trackball to unlock	задръжте топчето за отключване
 press the button to unlock	натиснете бутона за отключване
 press the BOOT button to unlock	натиснете бутона BOOT за отключване
@@ -2352,7 +2352,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Тихо сега
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2558,3 +2558,280 @@ Searching…	Търсене…
 Position found	Позицията е намерена
 Scrolling	Превъртане
 Fixed	Фиксирано
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Между тези часове всеки ден съобщенията пристигат без звук, вибрация или светнал екран.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	„Не безпокой“ до изключване. Бутонът DND в контролния панел прави същото.
+press the top BOOT button to unlock	натиснете горния бутон BOOT за отключване
+Powering off… press the top BOOT button to wake	Изключване… натиснете горния бутон BOOT за събуждане
+Lights the keyboard when a message arrives.	Осветява клавиатурата, когато пристигне съобщение.
+  +%d new	  +%d нови
+%.0f deg	%.0f град.
+%d adverts, %d routes	%d обяви, %d маршрута
+%d adverts, %s ago	%d обяви, преди %s
+%d allowed	%d разрешени
+%d bytes	%d байта
+%d contacts: %s	%d контакта: %s
+%d entry repeaters	%d входни ретранслатора
+%d floods, %d of %d min	%d флуда, %d от %d мин
+%d floods, avg %.1f hops, %d min	%d флуда, ср. %.1f скока, %d мин
+%d floods, last %d min	%d флуда, последни %d мин
+%d frames	%d кадъра
+%d frames, %d of %d min	%d кадъра, %d от %d мин
+%d frames, avg %dB, %s air	%d кадъра, ср. %dB, %s ефир
+%d frames, last %d min	%d кадъра, последни %d мин
+%d heard, %d in paths	%d чути, %d в пътища
+%d hops	%d скока
+%d messages, %d of %d min	%d съобщения, %d от %d мин
+%d messages, %d routes	%d съобщения, %d маршрута
+%d messages, %d senders	%d съобщения, %d податели
+%d messages, %s ago	%d съобщения, преди %s
+%d messages, last %d min	%d съобщения, последни %d мин
+%d ms	%d ms
+%d nodes, %d changed route	%d възела, %d с нов маршрут
+%d nodes, %d new	%d възела, %d нови
+%d nodes, reading contacts	%d възела, чета контактите
+%d nodes, up to %d hops	%d възела, до %d скока
+%d packets	%d пакета
+%d packets in %d of 60 min	%d пакета за %d от 60 мин
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d пакета за %d от 60 мин. Линия: праг SF%d, %.1f dB
+%d pairs, %d frames, %d min	%d двойки, %d кадъра, %d мин
+%d pairs, %d frames, %d of %d min	%d двойки, %d кадъра, %d от %d мин
+%d paths	%d пътя
+%d paths, heard here %d	%d пътя, чути тук %d
+%d relayed floods, %d of %d min	%d препратени флуда, %d от %d мин
+%d relayed floods, last %d min	%d препратени флуда, последни %d мин
+%d repeaters %s	%d ретранслатора: %s
+%d repeaters heard	%d чути ретранслатора
+%d repeaters, %d links	%d ретранслатора, %d връзки
+%d senders	%d податели
+%d senders, %d messages	%d податели, %d съобщения
+%d sent	%d изпратени
+%d sent, next in %d s	%d изпратени, следващ след %d s
+%d sentences	%d изречения
+%d shared, %d of 256 free	%d споделени, %d от 256 свободни
+%d used	%d ползвани
+%d used, %d in view	%d ползвани, %d видими
+%d+ hops	%d+ скока
+%d, via %s	%d, през %s
+%s  (%d known)	%s  (%d известни)
+%s before the set was read	%s преди прочитане на набора
+%s, %d hops	%s, %d скока
+%s: %d adverts, %d changes	%s: %d обяви, %d промени
+%s: %d echoes from %d repeaters	%s: %d ехота от %d ретранслатора
+%s: %d echoes, %d repeaters	%s: %d ехота, %d ретранслатора
+%s: %d of %d	%s: %d от %d
+%s: %d paths	%s: %d пътя
+%s: no repeat heard	%s: не е чуто повторение
+(%d contacts)	(%d контакта)
+(%d known)	(%d известни)
+(heard directly)	(чут директно)
+(not a contact)	(не е контакт)
+(others)	(други)
+(room)	(стая)
+(routed, sender unknown)	(маршрутизирано, неизвестен подател)
+, %d min	, %d мин
+, %d of %d min	, %d от %d мин
+, %d s left	, остават %d s
+, estimated	, приблизително
+, next in %d s	, следващ след %d s
+, noise %.0f dBm	, шум %.0f dBm
+0 hops	0 скока
+0, heard directly	0, чут директно
+1 hop	1 скок
+2D fix	2D fix
+3D fix	3D fix
+4 bytes	4 байта
+60 min ago	преди 60 мин
+Adv	Обяв.
+Ago	Преди
+Air	Ефир
+Allow hardware access when asked	Разрешете хардуерен достъп при запитване
+Allow the request, then press Send	Разрешете заявката, после натиснете Изпрати
+Allow the request, then press Start	Разрешете заявката, после натиснете Start
+Alt	Височ.
+An advert's name is not available to apps; a node shows its name once it is a contact.	Името от обявата не е достъпно за приложения; възелът показва името си, щом стане контакт.
+Answered a discovery probe.	Отговори на сонда за откриване.
+Answered a discovery probe; it heard this radio at %.1f dB.	Отговори на сонда за откриване; чу това радио при %.1f dB.
+Apart with %d-byte hashes	Различими с %d-байтови хешове
+Avg heard here %.1f, there %.1f dB	Ср. чуто тук %.1f, там %.1f dB
+Az	Аз
+Bars	Стълбове
+Busy %.1f%%, %d of %d min	Заето %.1f%%, %d от %d мин
+Busy %.1f%%, last %d min	Заето %.1f%%, последни %d мин
+Bytes	Байтове
+Channel text	Текст в канал
+Chg	Пром.
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Броят е от отварянето на приложението. Един байт се споделя от всички възли, чийто ключ започва с него.
+Course	Курс
+DOP	DOP
+Data	Данни
+Denied: see Settings > App permissions	Отказано: вижте Настройки > App permissions
+Direct, region code	Директно, код на регион
+Done: %d of %d answered	Готово: отговориха %d от %d
+El	Ел
+Every	Интервал
+Failed: 5 min %s, hour %s, worst %s	Грешки: 5 мин %s, час %s, най-лошо %s
+Farthest	Най-далечен
+Finished: %d traces	Готово: %d проследявания
+First heard	Първо чут
+First repeater	Първи ретранслатор
+Fix	Fix
+Flood, region code	Флуд, код на регион
+Frame	Кадър
+From %s, to %s. One byte of each key; several nodes can share one.	От %s, до %s. Един байт от всеки ключ; няколко възела може да го споделят.
+From > to	От > до
+Hardware permission denied: fix only	Хардуерен достъп отказан: само fix
+Hash %s matches %d contacts: %s	Хеш %s съвпада с %d контакта: %s
+Hash %s: %d nodes	Хеш %s: %d възела
+Hash and names	Хеш и имена
+Heard directly	Чут директно
+Heard here	Чут тук
+Heard there	Чут там
+Here	Тук
+In contacts	В контактите
+Key	Ключ
+Kinds	Видове
+Last	Посл.
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Посл. %.1f  ср. %.1f  мин %.1f  макс %.1f dB
+Last %.1f dB, none in the last hour	Посл. %.1f dB, нищо за последния час
+Last heard	Последно чут
+Last seen	Последно видян
+Lat	Шир.
+List	Списък
+Listening for repeats...	Слушам за повторения...
+Listening. Frames appear as they arrive.	Слушам. Кадрите се появяват, щом пристигнат.
+Listening. Nodes appear as their adverts arrive.	Слушам. Възлите се появяват, щом пристигнат обявите им.
+Listening. Pairs appear as addressed frames arrive.	Слушам. Двойките се появяват, щом пристигнат адресирани кадри.
+Listening. Repeaters and links appear as flooded packets arrive.	Слушам. Ретранслаторите и връзките се появяват, щом пристигнат флуд пакети.
+Listening. Repeaters appear as flooded packets arrive.	Слушам. Ретранслаторите се появяват, щом пристигнат флуд пакети.
+Listening. Repeaters appear as relayed floods arrive.	Слушам. Ретранслаторите се появяват, щом пристигнат препратени флудове.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Слушам. Ретранслаторите се появяват, щом пристигнат препратени пакети. Изберете един за графиката му.
+Listening. Transmitters appear as packets arrive.	Слушам. Предавателите се появяват, щом пристигнат пакети.
+Lon	Дълж.
+Lost %d of %d (%d%%)	Загубени %d от %d (%d%%)
+Min	Мин
+Msgs	Съобщ.
+Names at zoom 15+	Имена при мащаб 15+
+Neighbour	Съсед
+No addressed frame in this window.	Няма адресиран кадър в този прозорец.
+No advert heard yet	Още няма чута обява
+No advert heard yet.	Още няма чута обява.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Още няма съобщение в канала. Ако не се появят, включете Read channel messages за това приложение в Настройки > App permissions.
+No channel on this device	Няма канал на това устройство
+No data: GPS off or resting	Няма данни: GPS е изключен или в покой
+No fix	Няма fix
+No floods yet, %d min	Още няма флудове, %d мин
+No frame of this kind in the log.	Няма кадър от този вид в дневника.
+No frame, last %d min	Няма кадър, последни %d мин
+No message on this channel since the app opened.	Няма съобщение в този канал от отварянето на приложението.
+No neighbour yet: it was only seen alone in a path.	Още няма съсед: видян е само сам в път.
+No path with this repeater is kept any more.	Вече не се пази път с този ретранслатор.
+No raw GPS data on this board: fix only	Няма сурови GPS данни на тази платка: само fix
+No repeater	Няма ретранслатор
+No repeater contact %s. Press Set for another set.	Няма контакт ретранслатор %s. Натиснете Задай за друг набор.
+No repeater in between: these adverts were heard straight from the node.	Няма ретранслатор между тях: тези обяви са чути направо от възела.
+No repeater in between: these messages were heard straight from the sender.	Няма ретранслатор между тях: тези съобщения са чути направо от подателя.
+No repeater in your contacts starts with %s.	Няма ретранслатор в контактите ви, започващ с %s.
+No repeater in your contacts.	Няма ретранслатор в контактите ви.
+No repeater or room in your contacts.	Няма ретранслатор или стая в контактите ви.
+No repeater was heard repeating the message.	Не е чут ретранслатор да повтаря съобщението.
+No room for the sky on this screen	Няма място за небето на този екран
+No two repeaters or rooms in your contacts share a first byte.	Няма два ретранслатора или стаи в контактите ви с общ първи байт.
+Node	Възел
+Nodes	Възли
+None allowed	Нищо не е разрешено
+Not a repeater: it cannot be traced	Не е ретранслатор: не може да се проследи
+Not sent: 	Не е изпратено: 
+Other	Други
+Pair	Двойка
+Path, sender's side first	Път, първо страната на подателя
+Path: %s	Път: %s
+Path: none, the sender was heard directly.	Път: няма, подателят е чут директно.
+Paths	Пътища
+Permissions	Разрешения
+Pick a repeater to trace	Изберете ретранслатор за проследяване
+Pkts	Пакети
+Press Send to post one test message to the channel. Everyone on it sees the message.	Натиснете Изпрати, за да пуснете едно тестово съобщение в канала. Всички в него ще го видят.
+Press Start to trace	Натиснете Start за проследяване
+Quiet %s: GPS resting?	Тихо %s: GPS в покой?
+Raw	Сурови
+Reading contacts...	Чета контактите...
+Reading contacts... %d	Чета контактите... %d
+Repeaters, node's side first	Ретранслатори, първо страната на възела
+Repeaters, sender's side first	Ретранслатори, първо страната на подателя
+Round trip	Двупосочно време
+Round trip avg %d, best %d, worst %d ms	Двупосочно ср. %d, най-добро %d, най-лошо %d ms
+Route, newest first	Маршрут, най-новите първо
+Routed direct	Директно маршрутизирани
+Routes	Маршрути
+SNR average	SNR средно
+SNR best	SNR най-добро
+SNR per hop	SNR за скок
+Sats	Сат.
+Seen	Видян
+Seen in	Видян в
+Seen in paths as %s.	Видян в пътища като %s.
+Sender	Подател
+Senders	Податели
+Share	Дял
+Since	От
+Sky	Небе
+Some share all 4 bytes	Някои споделят всички 4 байта
+Sort: SNR	Сортиране: SNR
+Sort: last heard	Сортиране: последно чут
+Sort: packets	Сортиране: пакети
+Speed	Скорост
+Stopped after %d of %d	Спряно след %d от %d
+Stopped after %d traces	Спряно след %d проследявания
+Text message	Текстово съобщение
+The firmware on this board does not pass messages to apps.	Фърмуерът на тази платка не предава съобщения на приложенията.
+The radio settings are not available, so airtime cannot be worked out.	Настройките на радиото не са налични, затова времето в ефир не може да се изчисли.
+The radio stayed busy; stopped	Радиото остана заето; спряно
+There	Там
+This contact is gone	Този контакт вече го няма
+This firmware cannot send from apps	Този фърмуер не може да изпраща от приложения
+This firmware cannot trace from apps	Този фърмуер не може да проследява от приложения
+This firmware does not report repeater paths. Update it to use this app.	Този фърмуер не съобщава пътища през ретранслатори. Обновете го, за да ползвате това приложение.
+Time	Час
+To	До
+To %s: Send posts one message	До %s: Изпрати пуска едно съобщение
+Too many sends: wait %d s	Твърде много изпращания: изчакайте %d s
+Trace %d sent...	Проследяване %d изпратено...
+Traced	Проследен
+Tracing %d of %d	Проследяване %d от %d
+Transmitter	Предавател
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Включете 'Post to channels as me' за това приложение в Настройки > App permissions.
+Turn on Send discovery probes for this app in Settings > App permissions.	Включете Send discovery probes за това приложение в Настройки > App permissions.
+Type	Тип
+Unique as	Уникален като
+View	Изглед
+Wait a few seconds, then press Send	Изчакайте няколко секунди, после натиснете Изпрати
+Window	Прозорец
+added since	добавен оттогава
+bars: failed, line: noise	стълбове: грешки, линия: шум
+busy	заето
+checking	проверка
+every 20 s	на всеки 20 s
+every 5 min	на всеки 5 мин
+every minute	всяка минута
+favourites	любими
+gone	няма го
+good %d, damaged %d, lost %d	добри %d, повредени %d, загубени %d
+heard here	чут тук
+heard in the last day	чути през последния ден
+heard in the last hour	чути през последния час
+heard there	чут там
+ms	ms
+never	никога
+new %s ago	нови преди %s
+no	не
+no reply	без отговор
+none	няма
+not a contact	не е контакт
+not rep.	не е рет.
+not traced yet	още не е проследен
+reading contacts	чета контактите
+red: lost	червено: загубени
+s	s
+this radio	това радио
+waiting for the answer	чакам отговора
+yes	да

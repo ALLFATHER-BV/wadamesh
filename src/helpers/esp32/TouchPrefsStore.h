@@ -719,6 +719,10 @@ void     touchPrefsSetFaceDownQuiet(bool on);
 bool     touchPrefsGetPickupWake();          // lifting it off a table lights the screen (default off)
 void     touchPrefsSetPickupWake(bool on);
 #endif
+#if defined(HAS_TDISPLAY_P4)
+uint8_t  touchPrefsGetAutoRotate();          // accelerometer auto-rotate: 0 off, 1 flip only, 2 full (default 0)
+void     touchPrefsSetAutoRotate(uint8_t mode);
+#endif
 bool    touchPrefsGetGlanceEnabled();          // master "at a glance" feature toggle (default true)
 void    touchPrefsSetGlanceEnabled(bool on);
 

@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: cs
-# ver: 36
+# ver: 37
 # name: Čeština
 # base: cs
 Connect to Wi-Fi to download the emoji pack.	Připojte se k Wi-Fi a stáhněte balíček emoji.
@@ -487,7 +487,7 @@ Lock wallpaper set	Tapeta zamykací obrazovky nastavena
 Lock when screen off	Zamknout při vypnutí obrazovky
 Locking…	Zamykání…
 Locks when screen off\n(hold Backspace to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí podržte Backspace)
-Locks when screen off\n(double-press d-pad center to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí dvakrát stiskněte střed D-padu)
+Locks when screen off\n(double-press OK to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí dvakrát stiskněte OK)
 Locks when screen off\n(hold the trackball to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí podržte trackball)
 Locks when screen off\n(press Volume Down to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí stiskněte snížení hlasitosti)
 Locks when screen off\n(press the button to unlock)	Zamkne se při vypnutí obrazovky\n(pro odemknutí stiskněte tlačítko)
@@ -996,7 +996,7 @@ e.g. mesh	např. mesh
 from	od
 h  to	h  až
 hold Backspace to unlock	podržením Backspace odemknete
-double-press d-pad center to unlock	dvojitým stiskem středu D-padu odemknete
+double-press OK to unlock	dvojitým stiskem OK odemknete
 hold the trackball to unlock	podržením trackballu odemknete
 press the button to unlock	stisknutím tlačítka odemknete
 press the BOOT button to unlock	stisknutím tlačítka BOOT odemknete
@@ -2368,7 +2368,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Ticho teď
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2573,3 +2573,279 @@ Searching…	Hledání…
 Position found	Poloha nalezena
 Scrolling	Posouvání
 Fixed	Pevné
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Každý den mezi těmito časy přicházejí zprávy bez zvuku, vibrace i rozsvícení obrazovky.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Nerušit, dokud to nevypnete. Totéž dělá dlaždice Nerušit v ovládacím panelu.
+press the top BOOT button to unlock	stisknutím horního tlačítka BOOT odemknete
+Powering off… press the top BOOT button to wake	Vypínání… probudíte stisknutím horního tlačítka BOOT
+Lights the keyboard when a message arrives.	Rozsvítí klávesnici, když přijde zpráva.
+  +%d new	  +%d nových
+%.0f deg	%.0f st.
+%d adverts, %d routes	%d advertů, %d tras
+%d adverts, %s ago	%d advertů, před %s
+%d allowed	%d povoleno
+%d bytes	%d bajtů
+%d contacts: %s	%d kontaktů: %s
+%d entry repeaters	%d vstupních opakovačů
+%d floods, %d of %d min	%d floodů, %d z %d min
+%d floods, avg %.1f hops, %d min	%d floodů, prům. %.1f skoků, %d min
+%d floods, last %d min	%d floodů, posl. %d min
+%d frames	%d rámců
+%d frames, %d of %d min	%d rámců, %d z %d min
+%d frames, avg %dB, %s air	%d rámců, prům. %dB, %s vysílání
+%d frames, last %d min	%d rámců, posl. %d min
+%d heard, %d in paths	%d slyšeno, %d v cestách
+%d hops	%d skoků
+%d messages, %d of %d min	%d zpráv, %d z %d min
+%d messages, %d routes	%d zpráv, %d tras
+%d messages, %d senders	%d zpráv, %d odesílatelů
+%d messages, %s ago	%d zpráv, před %s
+%d messages, last %d min	%d zpráv, posl. %d min
+%d ms	%d ms
+%d nodes, %d changed route	%d uzlů, %d změnilo trasu
+%d nodes, %d new	%d uzlů, %d nových
+%d nodes, reading contacts	%d uzlů, čtu kontakty
+%d nodes, up to %d hops	%d uzlů, až %d skoků
+%d packets	%d paketů
+%d packets in %d of 60 min	%d paketů za %d z 60 min
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d paketů za %d z 60 min. Čára: mez SF%d, %.1f dB
+%d pairs, %d frames, %d min	%d párů, %d rámců, %d min
+%d pairs, %d frames, %d of %d min	%d párů, %d rámců, %d z %d min
+%d paths	%d cest
+%d paths, heard here %d	%d cest, slyšeno zde %d
+%d relayed floods, %d of %d min	%d předaných floodů, %d z %d min
+%d relayed floods, last %d min	%d předaných floodů, posl. %d min
+%d repeaters %s	%d opakovačů: %s
+%d repeaters heard	%d slyšených opakovačů
+%d repeaters, %d links	%d opakovačů, %d spojení
+%d senders	%d odesílatelů
+%d senders, %d messages	%d odesílatelů, %d zpráv
+%d sent	%d odesláno
+%d sent, next in %d s	%d odesláno, další za %d s
+%d sentences	%d vět
+%d shared, %d of 256 free	%d sdílených, %d z 256 volných
+%d used	%d použito
+%d used, %d in view	%d použito, %d viditelných
+%d+ hops	%d+ skoků
+%d, via %s	%d, přes %s
+%s  (%d known)	%s  (%d známých)
+%s before the set was read	%s před načtením sady
+%s, %d hops	%s, %d skoků
+%s: %d adverts, %d changes	%s: %d advertů, %d změn
+%s: %d echoes from %d repeaters	%s: %d ozvěn od %d opakovačů
+%s: %d echoes, %d repeaters	%s: %d ozvěn, %d opakovačů
+%s: %d of %d	%s: %d z %d
+%s: %d paths	%s: %d cest
+%s: no repeat heard	%s: žádné opakování neslyšeno
+(%d contacts)	(%d kontaktů)
+(%d known)	(%d známých)
+(heard directly)	(slyšeno přímo)
+(not a contact)	(není kontakt)
+(others)	(ostatní)
+(room)	(místnost)
+(routed, sender unknown)	(směrováno, odesílatel neznámý)
+, %d min	, %d min
+, %d of %d min	, %d z %d min
+, %d s left	, zbývá %d s
+, estimated	, odhad
+, next in %d s	, další za %d s
+, noise %.0f dBm	, šum %.0f dBm
+0 hops	0 skoků
+0, heard directly	0, slyšeno přímo
+1 hop	1 skok
+2D fix	2D fix
+3D fix	3D fix
+4 bytes	4 bajty
+60 min ago	před 60 min
+Adv	Adv
+Ago	Před
+Air	Vysíl.
+Allow hardware access when asked	Po vyžádání povolte přístup k hardwaru
+Allow the request, then press Send	Povolte žádost a klepněte na Odeslat
+Allow the request, then press Start	Povolte žádost a klepněte na Spustit
+Alt	Výška
+An advert's name is not available to apps; a node shows its name once it is a contact.	Jméno z advertu není aplikacím dostupné; uzel ukáže své jméno, až bude kontaktem.
+Answered a discovery probe.	Odpověděl na dotaz na objevení.
+Answered a discovery probe; it heard this radio at %.1f dB.	Odpověděl na dotaz na objevení; slyšel toto rádio s %.1f dB.
+Apart with %d-byte hashes	Rozlišitelné s %d-bajtovými hashi
+Avg heard here %.1f, there %.1f dB	Prům. slyšeno zde %.1f, tam %.1f dB
+Az	Az
+Bars	Sloupce
+Busy %.1f%%, %d of %d min	Obsazeno %.1f%%, %d z %d min
+Busy %.1f%%, last %d min	Obsazeno %.1f%%, posl. %d min
+Bytes	Bajty
+Channel text	Text kanálu
+Chg	Změn
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Počty od otevření aplikace. Bajt sdílí každý uzel, jehož klíč jím začíná.
+Course	Kurz
+DOP	DOP
+Data	Data
+Denied: see Settings > App permissions	Zamítnuto: viz Nastavení > Oprávnění aplikací
+Direct, region code	Přímo, kód regionu
+Done: %d of %d answered	Hotovo: odpovědělo %d z %d
+El	El
+Every	Interval
+Failed: 5 min %s, hour %s, worst %s	Chyby: 5 min %s, hodina %s, nejhorší %s
+Farthest	Nejdál
+Finished: %d traces	Hotovo: %d trasování
+First heard	Poprvé slyšen
+First repeater	První opakovač
+Fix	Fix
+Flood, region code	Flood, kód regionu
+Frame	Rámec
+From %s, to %s. One byte of each key; several nodes can share one.	Od %s, pro %s. Jeden bajt každého klíče; může ho sdílet více uzlů.
+From > to	Od > pro
+Hardware permission denied: fix only	Přístup k hardwaru zamítnut: jen fix
+Hash %s matches %d contacts: %s	Hash %s odpovídá %d kontaktům: %s
+Hash %s: %d nodes	Hash %s: %d uzlů
+Hash and names	Hash a jména
+Heard directly	Slyšen přímo
+Heard here	Slyšeno zde
+Heard there	Slyšeno tam
+Here	Zde
+In contacts	V kontaktech
+Key	Klíč
+Kinds	Druhy
+Last	Posl.
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Posl. %.1f  prům. %.1f  min %.1f  max %.1f dB
+Last %.1f dB, none in the last hour	Posl. %.1f dB, za poslední hodinu nic
+Last heard	Naposledy slyšen
+Last seen	Naposledy viděn
+Lat	Šířka
+List	Seznam
+Listening for repeats...	Poslouchám opakování...
+Listening. Frames appear as they arrive.	Poslouchám. Rámce se zobrazí, jak dorazí.
+Listening. Nodes appear as their adverts arrive.	Poslouchám. Uzly se zobrazí, jak dorazí jejich adverty.
+Listening. Pairs appear as addressed frames arrive.	Poslouchám. Páry se zobrazí, jak dorazí adresované rámce.
+Listening. Repeaters and links appear as flooded packets arrive.	Poslouchám. Opakovače a spojení se zobrazí, jak dorazí floodované pakety.
+Listening. Repeaters appear as flooded packets arrive.	Poslouchám. Opakovače se zobrazí, jak dorazí floodované pakety.
+Listening. Repeaters appear as relayed floods arrive.	Poslouchám. Opakovače se zobrazí, jak dorazí předané floody.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Poslouchám. Opakovače se zobrazí, jak dorazí předané pakety. Vyberte jeden pro jeho graf.
+Listening. Transmitters appear as packets arrive.	Poslouchám. Vysílače se zobrazí, jak dorazí pakety.
+Lon	Délka
+Lost %d of %d (%d%%)	Ztraceno %d z %d (%d%%)
+Min	Min
+Msgs	Zpr.
+Names at zoom 15+	Jména od zoomu 15
+Neighbour	Soused
+No addressed frame in this window.	V tomto okně žádný adresovaný rámec.
+No advert heard yet	Zatím žádný advert
+No advert heard yet.	Zatím žádný advert.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Zatím žádná zpráva kanálu. Pokud se žádné neobjeví, zapněte pro tuto aplikaci Číst zprávy kanálu v Nastavení > Oprávnění aplikací.
+No channel on this device	Na tomto zařízení není žádný kanál
+No data: GPS off or resting	Žádná data: GPS vypnuto nebo odpočívá
+No fix	Bez fixu
+No floods yet, %d min	Zatím žádné floody, %d min
+No frame of this kind in the log.	V záznamu není rámec tohoto druhu.
+No frame, last %d min	Žádný rámec, posl. %d min
+No message on this channel since the app opened.	Od otevření aplikace žádná zpráva na tomto kanálu.
+No neighbour yet: it was only seen alone in a path.	Zatím žádný soused: byl viděn jen sám v cestě.
+No path with this repeater is kept any more.	Žádná cesta s tímto opakovačem už není uložena.
+No raw GPS data on this board: fix only	Na této desce nejsou surová data GPS: jen fix
+No repeater	Žádný opakovač
+No repeater contact %s. Press Set for another set.	Žádný kontakt opakovače %s. Klepněte na Nastavit pro jinou sadu.
+No repeater in between: these adverts were heard straight from the node.	Žádný opakovač mezi: tyto adverty přišly přímo od uzlu.
+No repeater in between: these messages were heard straight from the sender.	Žádný opakovač mezi: tyto zprávy přišly přímo od odesílatele.
+No repeater in your contacts starts with %s.	Žádný opakovač ve vašich kontaktech nezačíná na %s.
+No repeater in your contacts.	Ve vašich kontaktech není žádný opakovač.
+No repeater or room in your contacts.	Ve vašich kontaktech není žádný opakovač ani místnost.
+No repeater was heard repeating the message.	Žádný opakovač nebyl slyšet opakovat zprávu.
+No room for the sky on this screen	Na této obrazovce není místo pro oblohu
+No two repeaters or rooms in your contacts share a first byte.	Žádné dva opakovače ani místnosti ve vašich kontaktech nesdílejí první bajt.
+Node	Uzel
+Nodes	Uzly
+None allowed	Nic nepovoleno
+Not a repeater: it cannot be traced	Není opakovač: nelze sledovat
+Not sent: 	Neodesláno: 
+Other	Ostatní
+Pair	Pár
+Path, sender's side first	Cesta, od odesílatele
+Path: %s	Cesta: %s
+Path: none, the sender was heard directly.	Cesta: žádná, odesílatel byl slyšen přímo.
+Paths	Cesty
+Permissions	Oprávnění
+Pick a repeater to trace	Vyberte opakovač ke sledování
+Pkts	Pakety
+Press Send to post one test message to the channel. Everyone on it sees the message.	Klepnutím na Odeslat pošlete do kanálu jednu testovací zprávu. Uvidí ji všichni v kanálu.
+Press Start to trace	Klepněte na Spustit pro sledování
+Quiet %s: GPS resting?	Ticho %s: GPS odpočívá?
+Raw	Surová
+Reading contacts...	Čtu kontakty...
+Reading contacts... %d	Čtu kontakty... %d
+Repeaters, node's side first	Opakovače, od uzlu
+Repeaters, sender's side first	Opakovače, od odesílatele
+Round trip	Doba odezvy
+Round trip avg %d, best %d, worst %d ms	Odezva prům. %d, nejlepší %d, nejhorší %d ms
+Route, newest first	Trasa, nejnovější první
+Routed direct	Směrováno přímo
+Routes	Trasy
+SNR average	SNR průměr
+SNR best	SNR nejlepší
+SNR per hop	SNR na skok
+Sats	Sat.
+Seen	Viděno
+Seen in	Viděn v
+Seen in paths as %s.	Viděn v cestách jako %s.
+Sender	Odesílatel
+Senders	Odesílatelé
+Share	Podíl
+Since	Od
+Sky	Obloha
+Some share all 4 bytes	Některé sdílejí všechny 4 bajty
+Sort: SNR	Řazení: SNR
+Sort: last heard	Řazení: naposledy slyšen
+Sort: packets	Řazení: pakety
+Speed	Rychlost
+Stopped after %d of %d	Zastaveno po %d z %d
+Stopped after %d traces	Zastaveno po %d trasováních
+Text message	Textová zpráva
+The firmware on this board does not pass messages to apps.	Firmware na této desce nepředává zprávy aplikacím.
+The radio settings are not available, so airtime cannot be worked out.	Nastavení rádia není dostupné, takže dobu vysílání nelze spočítat.
+The radio stayed busy; stopped	Rádio zůstalo obsazené; zastaveno
+There	Tam
+This contact is gone	Tento kontakt zmizel
+This firmware cannot send from apps	Tento firmware neumí odesílat z aplikací
+This firmware cannot trace from apps	Tento firmware neumí sledovat z aplikací
+This firmware does not report repeater paths. Update it to use this app.	Tento firmware nehlásí cesty opakovačů. Pro použití této aplikace ho aktualizujte.
+Time	Čas
+To	Pro
+To %s: Send posts one message	Do %s: Odeslat pošle jednu zprávu
+Too many sends: wait %d s	Příliš mnoho odeslání: počkejte %d s
+Trace %d sent...	Trasování %d odesláno...
+Traced	Sledováno
+Tracing %d of %d	Sleduji %d z %d
+Transmitter	Vysílač
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Zapněte pro tuto aplikaci 'Odesílat do kanálů jako já' v Nastavení > Oprávnění aplikací.
+Turn on Send discovery probes for this app in Settings > App permissions.	Zapněte pro tuto aplikaci Odeslat dotazy na objevení uzlů v Nastavení > Oprávnění aplikací.
+Unique as	Unikátní jako
+View	Pohled
+Wait a few seconds, then press Send	Počkejte pár sekund a klepněte na Odeslat
+Window	Okno
+added since	přidán mezitím
+bars: failed, line: noise	sloupce: chyby, čára: šum
+busy	obsazeno
+checking	ověřuji
+every 20 s	každých 20 s
+every 5 min	každých 5 min
+every minute	každou minutu
+favourites	oblíbené
+gone	zmizel
+good %d, damaged %d, lost %d	dobré %d, poškozené %d, ztracené %d
+heard here	slyšeno zde
+heard in the last day	slyšené za poslední den
+heard in the last hour	slyšené za poslední hodinu
+heard there	slyšeno tam
+ms	ms
+never	nikdy
+new %s ago	nová před %s
+no	ne
+no reply	bez odpovědi
+none	žádná
+not a contact	není kontakt
+not rep.	není opak.
+not traced yet	zatím nesledováno
+reading contacts	čtu kontakty
+red: lost	červená: ztraceno
+s	s
+this radio	toto rádio
+waiting for the answer	čekám na odpověď
+yes	ano

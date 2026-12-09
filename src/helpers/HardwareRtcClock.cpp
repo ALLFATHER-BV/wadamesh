@@ -201,7 +201,9 @@ bool HardwareRtcClock::writeHardware(uint32_t epoch) {
   if (!hwRtcEncodeTime(epoch, r)) return false;
   if (_chip == Chip::DS3231) {
     const uint8_t date = r[3], dow = r[4];   // back to the chip's own field order
-    r[3] = dow; r[4] = date;
+    // The DS3231 counts the weekday 1-7 and calls anything else illogical
+    // (undefined operation). The encoder's Sunday is 0; make it 7.
+    r[3] = dow ? dow : 7; r[4] = date;
     if (!writeRegs(timeBase(), r, 7)) return false;
     // Clearing OSF is what makes the chip trustworthy again, and only an
     // accepted external sync gets to do it -- the same contract as clearing
@@ -217,7 +219,7 @@ bool HardwareRtcClock::writeHardware(uint32_t epoch) {
   return writeRegs(timeBase(), r, 7);
 }
 
-bool HardwareRtcClock::begin(TwoWire& wire, Chip chip) {
+bool HardwareRtcClock::begin(TwoWire& wire, Chip chip, bool adopt) {
   _wire   = &wire;
   _chip   = chip;
   _present = false;
@@ -260,9 +262,13 @@ bool HardwareRtcClock::begin(TwoWire& wire, Chip chip) {
     return false;
   }
 
+  _status = Status::Ok;
+  if (!adopt) {
+    Serial.printf("[rtc] %s present, time valid; kept the current clock\n", chipName());
+    return false;
+  }
   // The one boot-time copy that makes powered-off retention real.
   _sw.setCurrentTime(epoch);
-  _status = Status::Ok;
   Serial.printf("[rtc] %s retained time adopted: %lu\n", chipName(), (unsigned long)epoch);
   return true;
 }

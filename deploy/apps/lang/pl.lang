@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: pl
-# ver: 36
+# ver: 37
 # name: Polski
 # base: pl
 Connect to Wi-Fi to download the emoji pack.	Połącz się z Wi-Fi, aby pobrać pakiet emoji.
@@ -487,7 +487,7 @@ Lock wallpaper set	Zablokuj zestaw tapet
 Lock when screen off	Blokada przy wyłączonym ekranie
 Locking…	Blokowanie…
 Locks when screen off\n(hold Backspace to unlock)	Blokuje się po wyłączeniu ekranu\n (przytrzymaj Backspace, aby odblokować)
-Locks when screen off\n(double-press d-pad center to unlock)	Blokuje się przy wyłączonym ekranie\n (aby odblokować, naciśnij dwukrotnie środek pada kierunkowego)
+Locks when screen off\n(double-press OK to unlock)	Blokuje się przy wyłączonym ekranie\n (aby odblokować, naciśnij dwukrotnie OK)
 Locks when screen off\n(hold the trackball to unlock)	Blokuje się po wyłączeniu ekranu\n (przytrzymaj trackball, aby odblokować)
 Locks when screen off\n(press Volume Down to unlock)	Blokuje się po wyłączeniu ekranu\n (naciśnij przycisk zmniejszania głośności, aby odblokować)
 Locks when screen off\n(press the button to unlock)	Blokuje się po wyłączeniu ekranu\n (naciśnij przycisk, aby odblokować)
@@ -996,7 +996,7 @@ e.g. mesh	np. siatka
 from	z
 h  to	h do
 hold Backspace to unlock	przytrzymaj Backspace, aby odblokować
-double-press d-pad center to unlock	naciśnij dwukrotnie środek pada kierunkowego, aby odblokować
+double-press OK to unlock	naciśnij dwukrotnie OK, aby odblokować
 hold the trackball to unlock	przytrzymaj trackball, aby odblokować
 press the button to unlock	naciśnij przycisk, aby odblokować
 press the BOOT button to unlock	naciśnij przycisk BOOT, aby odblokować
@@ -2365,7 +2365,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Cisza teraz
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2570,3 +2570,281 @@ Searching…	Szukam…
 Position found	Pozycja znaleziona
 Scrolling	Przewijanie
 Fixed	Stała
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Codziennie w tych godzinach wiadomości przychodzą bez dźwięku, wibracji i włączania ekranu.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Nie przeszkadzać, dopóki tego nie wyłączysz. Kafelek Nie przeszkadzać w panelu sterowania robi to samo.
+press the top BOOT button to unlock	naciśnij górny przycisk BOOT, aby odblokować
+Powering off… press the top BOOT button to wake	Wyłączanie… naciśnij górny przycisk BOOT, aby obudzić
+Lights the keyboard when a message arrives.	Podświetla klawiaturę po nadejściu wiadomości.
+
+# Radio diagnostic apps, app permissions, map names
+  +%d new	  +%d nowych
+%.0f deg	%.0f stopni
+%d adverts, %d routes	%d anonsów, %d tras
+%d adverts, %s ago	%d anonsów, %s temu
+%d allowed	Dozwolone: %d
+%d bytes	%d bajtów
+%d contacts: %s	%d kontaktów: %s
+%d entry repeaters	%d przekaźników wejściowych
+%d floods, %d of %d min	%d rozgłoszeń, %d z %d min
+%d floods, avg %.1f hops, %d min	%d rozgłoszeń, śr. przeskoków %.1f, %d min
+%d floods, last %d min	%d rozgłoszeń, ostatnie %d min
+%d frames	%d ramek
+%d frames, %d of %d min	%d ramek, %d z %d min
+%d frames, avg %dB, %s air	%d ramek, śr. %dB, %s w eterze
+%d frames, last %d min	%d ramek, ostatnie %d min
+%d heard, %d in paths	%d słyszanych, %d w trasach
+%d hops	%d przeskoków
+%d messages, %d of %d min	%d wiadomości, %d z %d min
+%d messages, %d routes	%d wiadomości, %d tras
+%d messages, %d senders	%d wiadomości, %d nadawców
+%d messages, %s ago	%d wiadomości, %s temu
+%d messages, last %d min	%d wiadomości, ostatnie %d min
+%d ms	%d ms
+%d nodes, %d changed route	%d węzłów, %d ze zmianą trasy
+%d nodes, %d new	%d węzłów, %d nowych
+%d nodes, reading contacts	%d węzłów, odczyt kontaktów
+%d nodes, up to %d hops	%d węzłów, do %d przeskoków
+%d packets	%d pakietów
+%d packets in %d of 60 min	%d pakietów w %d z 60 min
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d pakietów w %d z 60 min. Linia: próg SF%d, %.1f dB
+%d pairs, %d frames, %d min	%d par, %d ramek, %d min
+%d pairs, %d frames, %d of %d min	%d par, %d ramek, %d z %d min
+%d paths	%d tras
+%d paths, heard here %d	%d tras, słyszane tu %d
+%d relayed floods, %d of %d min	%d przekazanych rozgłoszeń, %d z %d min
+%d relayed floods, last %d min	%d przekazanych rozgłoszeń, ostatnie %d min
+%d repeaters %s	%d przekaźników: %s
+%d repeaters heard	Słyszane przekaźniki: %d
+%d repeaters, %d links	%d przekaźników, %d połączeń
+%d senders	%d nadawców
+%d senders, %d messages	%d nadawców, %d wiadomości
+%d sent	Wysłano %d
+%d sent, next in %d s	Wysłano %d, następny za %d s
+%d sentences	%d zdań
+%d shared, %d of 256 free	%d wspólnych, %d z 256 wolnych
+%d used	%d używanych
+%d used, %d in view	%d używanych, %d widocznych
+%d+ hops	%d+ przeskoków
+%d, via %s	%d, przez %s
+%s  (%d known)	%s  (znanych: %d)
+%s before the set was read	%s przed odczytem zestawu
+%s, %d hops	%s, %d przeskoków
+%s: %d adverts, %d changes	%s: %d anonsów, %d zmian
+%s: %d echoes from %d repeaters	%s: %d ech od %d przekaźników
+%s: %d echoes, %d repeaters	%s: %d ech, %d przekaźników
+%s: %d of %d	%s: %d z %d
+%s: %d paths	%s: %d tras
+%s: no repeat heard	%s: nie słychać powtórzenia
+(%d contacts)	(%d kontaktów)
+(%d known)	(znanych: %d)
+(heard directly)	(słyszany bezpośrednio)
+(not a contact)	(nie jest kontaktem)
+(others)	(inne)
+(room)	(pokój)
+(routed, sender unknown)	(trasowany, nadawca nieznany)
+, %d min	, %d min
+, %d of %d min	, %d z %d min
+, %d s left	, zostało %d s
+, estimated	, szacunkowo
+, next in %d s	, następny za %d s
+, noise %.0f dBm	, szum %.0f dBm
+0 hops	0 przeskoków
+0, heard directly	0, słyszany bezpośrednio
+1 hop	1 przeskok
+2D fix	Pozycja 2D
+3D fix	Pozycja 3D
+4 bytes	4 bajty
+60 min ago	60 min temu
+Adv	Anons
+Ago	Temu
+Air	Eter
+Allow hardware access when asked	Zezwól na dostęp do sprzętu, gdy pojawi się prośba
+Allow the request, then press Send	Zezwól na żądanie, potem naciśnij Wyślij
+Allow the request, then press Start	Zezwól na żądanie, potem naciśnij Rozpocznij
+Alt	Wys.
+An advert's name is not available to apps; a node shows its name once it is a contact.	Nazwa z anonsu nie jest dostępna dla aplikacji; węzeł pokazuje nazwę, gdy jest kontaktem.
+Answered a discovery probe.	Odpowiedział na sondę wykrywającą.
+Answered a discovery probe; it heard this radio at %.1f dB.	Odpowiedział na sondę wykrywającą; słyszał to radio z %.1f dB.
+Apart with %d-byte hashes	Rozróżnialne przy hashach %d-bajtowych
+Avg heard here %.1f, there %.1f dB	Śr. słyszane tu %.1f, tam %.1f dB
+Az	Az
+Bars	Słupki
+Busy %.1f%%, %d of %d min	Zajęty %.1f%%, %d z %d min
+Busy %.1f%%, last %d min	Zajęty %.1f%%, ostatnie %d min
+Bytes	Bajty
+Channel text	Tekst kanału
+Chg	Zm.
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Liczniki od otwarcia aplikacji. Bajt jest wspólny dla każdego węzła, którego klucz od niego się zaczyna.
+Course	Kurs
+DOP	DOP
+Data	Dane
+Denied: see Settings > App permissions	Odmowa: zobacz Ustawienia > Uprawnienia aplikacji
+Direct, region code	Bezpośrednio, kod regionu
+Done: %d of %d answered	Gotowe: odpowiedziało %d z %d
+El	El
+Every	Odstęp
+Failed: 5 min %s, hour %s, worst %s	Błędne: 5 min %s, godzina %s, najgorzej %s
+Farthest	Najdalszy
+Finished: %d traces	Zakończono: %d śledzeń
+First heard	Pierwszy odbiór
+First repeater	Pierwszy przekaźnik
+Fix	Pozycja
+Flood, region code	Rozgłaszanie, kod regionu
+Frame	Ramka
+From %s, to %s. One byte of each key; several nodes can share one.	Od %s, do %s. Jeden bajt każdego klucza; kilka węzłów może go dzielić.
+From > to	Od > do
+Hardware permission denied: fix only	Brak zgody na sprzęt: tylko pozycja
+Hash %s matches %d contacts: %s	Hash %s pasuje do %d kontaktów: %s
+Hash %s: %d nodes	Hash %s: %d węzłów
+Hash and names	Hash i nazwy
+Heard directly	Słyszany bezpośrednio
+Heard here	Słyszany tu
+Heard there	Słyszany tam
+Here	Tu
+In contacts	W kontaktach
+Key	Klucz
+Kinds	Rodzaje
+Last	Ostatni
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Ostatni %.1f  śr. %.1f  min %.1f  maks %.1f dB
+Last %.1f dB, none in the last hour	Ostatni %.1f dB, brak w ostatniej godzinie
+Last heard	Ostatni odbiór
+Last seen	Ostatnio widziany
+Lat	Szer.
+List	Lista
+Listening for repeats...	Nasłuchuję powtórzeń...
+Listening. Frames appear as they arrive.	Nasłuch. Ramki pojawiają się w miarę odbioru.
+Listening. Nodes appear as their adverts arrive.	Nasłuch. Węzły pojawiają się, gdy dotrą ich anonse.
+Listening. Pairs appear as addressed frames arrive.	Nasłuch. Pary pojawiają się, gdy dotrą zaadresowane ramki.
+Listening. Repeaters and links appear as flooded packets arrive.	Nasłuch. Przekaźniki i połączenia pojawiają się, gdy dotrą rozgłaszane pakiety.
+Listening. Repeaters appear as flooded packets arrive.	Nasłuch. Przekaźniki pojawiają się, gdy dotrą rozgłaszane pakiety.
+Listening. Repeaters appear as relayed floods arrive.	Nasłuch. Przekaźniki pojawiają się, gdy dotrą przekazane rozgłoszenia.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Nasłuch. Przekaźniki pojawiają się, gdy dotrą przekazane pakiety. Wybierz jeden, by zobaczyć wykres.
+Listening. Transmitters appear as packets arrive.	Nasłuch. Nadajniki pojawiają się, gdy dotrą pakiety.
+Lon	Dług.
+Lost %d of %d (%d%%)	Utracono %d z %d (%d%%)
+Min	Min
+Msgs	Wiad.
+Names at zoom 15+	Nazwy przy zoomie 15+
+Neighbour	Sąsiad
+No addressed frame in this window.	Brak zaadresowanej ramki w tym oknie.
+No advert heard yet	Nie odebrano jeszcze anonsu
+No advert heard yet.	Nie odebrano jeszcze anonsu.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Brak jeszcze wiadomości kanału. Jeśli żadne się nie pojawią, włącz Czytaj wiadomości kanału dla tej aplikacji w Ustawienia > Uprawnienia aplikacji.
+No channel on this device	Brak kanału na tym urządzeniu
+No data: GPS off or resting	Brak danych: GPS wyłączony lub odpoczywa
+No fix	Brak pozycji
+No floods yet, %d min	Brak rozgłoszeń, %d min
+No frame of this kind in the log.	Brak ramki tego rodzaju w dzienniku.
+No frame, last %d min	Brak ramek, ostatnie %d min
+No message on this channel since the app opened.	Brak wiadomości na tym kanale od otwarcia aplikacji.
+No neighbour yet: it was only seen alone in a path.	Brak jeszcze sąsiada: widziany tylko sam w trasie.
+No path with this repeater is kept any more.	Nie jest już przechowywana żadna trasa z tym przekaźnikiem.
+No raw GPS data on this board: fix only	Brak surowych danych GPS na tej płytce: tylko pozycja
+No repeater	Bez przekaźnika
+No repeater contact %s. Press Set for another set.	Brak kontaktu przekaźnika: %s. Naciśnij Zestaw, by wybrać inny.
+No repeater in between: these adverts were heard straight from the node.	Brak przekaźnika pośredniego: te anonse odebrano wprost od węzła.
+No repeater in between: these messages were heard straight from the sender.	Brak przekaźnika pośredniego: te wiadomości odebrano wprost od nadawcy.
+No repeater in your contacts starts with %s.	Żaden przekaźnik w kontaktach nie zaczyna się od %s.
+No repeater in your contacts.	Brak przekaźnika w kontaktach.
+No repeater or room in your contacts.	Brak przekaźnika ani pokoju w kontaktach.
+No repeater was heard repeating the message.	Nie usłyszano, by jakiś przekaźnik powtórzył wiadomość.
+No room for the sky on this screen	Brak miejsca na niebo na tym ekranie
+No two repeaters or rooms in your contacts share a first byte.	Żadne dwa przekaźniki ani pokoje w kontaktach nie mają wspólnego pierwszego bajtu.
+Node	Węzeł
+Nodes	Węzły
+None allowed	Brak zgód
+Not a repeater: it cannot be traced	To nie przekaźnik: nie można go śledzić
+Not sent: 	Nie wysłano: 
+Other	Inne
+Pair	Para
+Path, sender's side first	Trasa, od strony nadawcy
+Path: %s	Trasa: %s
+Path: none, the sender was heard directly.	Trasa: brak, nadawcę słychać bezpośrednio.
+Paths	Trasy
+Permissions	Uprawnienia
+Pick a repeater to trace	Wybierz przekaźnik do śledzenia
+Pkts	Pak.
+Press Send to post one test message to the channel. Everyone on it sees the message.	Naciśnij Wyślij, aby opublikować jedną wiadomość testową na kanale. Zobaczą ją wszyscy na kanale.
+Press Start to trace	Naciśnij Rozpocznij, aby śledzić
+Quiet %s: GPS resting?	Cisza %s: GPS odpoczywa?
+Raw	Surowe
+Reading contacts...	Odczyt kontaktów...
+Reading contacts... %d	Odczyt kontaktów... %d
+Repeaters, node's side first	Przekaźniki, od strony węzła
+Repeaters, sender's side first	Przekaźniki, od strony nadawcy
+Round trip	Czas w obie strony
+Round trip avg %d, best %d, worst %d ms	W obie strony śr. %d, najlepiej %d, najgorzej %d ms
+Route, newest first	Trasa, najnowsze najpierw
+Routed direct	Trasowane bezpośrednio
+Routes	Trasy
+SNR average	SNR średni
+SNR best	SNR najlepszy
+SNR per hop	SNR na przeskok
+Sats	Sat.
+Seen	Razy
+Seen in	Widziany w
+Seen in paths as %s.	Widziany w trasach jako %s.
+Sender	Nadawca
+Senders	Nadawcy
+Share	Udział
+Since	Od
+Sky	Niebo
+Some share all 4 bytes	Niektóre mają wspólne wszystkie 4 bajty
+Sort: SNR	Sortuj: SNR
+Sort: last heard	Sortuj: ostatni odbiór
+Sort: packets	Sortuj: pakiety
+Speed	Prędkość
+Stopped after %d of %d	Zatrzymano po %d z %d
+Stopped after %d traces	Zatrzymano po %d śledzeniach
+Text message	Wiadomość tekstowa
+The firmware on this board does not pass messages to apps.	Firmware tej płytki nie przekazuje wiadomości aplikacjom.
+The radio settings are not available, so airtime cannot be worked out.	Ustawienia radia są niedostępne, więc nie da się obliczyć czasu zajęcia kanału.
+The radio stayed busy; stopped	Radio pozostało zajęte; zatrzymano
+There	Tam
+This contact is gone	Tego kontaktu już nie ma
+This firmware cannot send from apps	Ten firmware nie może wysyłać z aplikacji
+This firmware cannot trace from apps	Ten firmware nie może śledzić z aplikacji
+This firmware does not report repeater paths. Update it to use this app.	Ten firmware nie podaje tras przekaźników. Zaktualizuj go, aby użyć tej aplikacji.
+Time	Czas
+To	Do
+To %s: Send posts one message	Do %s: Wyślij publikuje jedną wiadomość
+Too many sends: wait %d s	Za dużo wysyłek: czekaj %d s
+Trace %d sent...	Wysłano śledzenie %d...
+Traced	Śledzono
+Tracing %d of %d	Śledzenie %d z %d
+Transmitter	Nadajnik
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Włącz 'Publikuj na kanałach jako ja' dla tej aplikacji w Ustawienia > Uprawnienia aplikacji.
+Turn on Send discovery probes for this app in Settings > App permissions.	Włącz Wyślij sondy wykrywające dla tej aplikacji w Ustawienia > Uprawnienia aplikacji.
+Unique as	Unikalny jako
+View	Widok
+Wait a few seconds, then press Send	Odczekaj kilka sekund, potem naciśnij Wyślij
+Window	Okno
+added since	dodany później
+bars: failed, line: noise	słupki: błędne, linia: szum
+busy	zajęty
+checking	sprawdzam
+every 20 s	co 20 s
+every 5 min	co 5 min
+every minute	co minutę
+favourites	ulubione
+gone	brak
+good %d, damaged %d, lost %d	dobre %d, uszkodzone %d, utracone %d
+heard here	słyszane tu
+heard in the last day	słyszane w ostatniej dobie
+heard in the last hour	słyszane w ostatniej godzinie
+heard there	słyszane tam
+ms	ms
+never	nigdy
+new %s ago	nowe %s temu
+no	nie
+no reply	brak odpowiedzi
+none	brak
+not a contact	nie jest kontaktem
+not rep.	nie przek.
+not traced yet	jeszcze nie śledzono
+reading contacts	odczyt kontaktów
+red: lost	czerwone: utracone
+s	s
+this radio	to radio
+waiting for the answer	czekam na odpowiedź
+yes	tak

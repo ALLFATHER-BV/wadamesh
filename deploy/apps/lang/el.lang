@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: el
-# ver: 36
+# ver: 37
 # name: Ελληνικά
 # base: el
 Connect to Wi-Fi to download the emoji pack.	Συνδεθείτε σε Wi-Fi για λήψη του πακέτου emoji.
@@ -489,7 +489,7 @@ Lock wallpaper set	Ορίστηκε ταπετσαρία κλειδώματος
 Lock when screen off	Κλείδωμα με κλειστή οθόνη
 Locking…	Κλείδωμα…
 Locks when screen off\n(hold Backspace to unlock)	Κλειδώνει με σβηστή οθόνη\n(κρατήστε Backspace για ξεκλείδωμα)
-Locks when screen off\n(double-press d-pad center to unlock)	Κλειδώνει με κλειστή οθόνη\n(πατήστε δύο φορές το κέντρο του d-pad για ξεκλείδωμα)
+Locks when screen off\n(double-press OK to unlock)	Κλειδώνει με κλειστή οθόνη\n(πατήστε δύο φορές το OK για ξεκλείδωμα)
 Locks when screen off\n(hold the trackball to unlock)	Κλειδώνει με κλειστή οθόνη\n(κρατήστε το trackball για ξεκλείδωμα)
 Locks when screen off\n(press Volume Down to unlock)	Κλειδώνει με κλειστή οθόνη\n(πατήστε Μείωση έντασης για ξεκλείδωμα)
 Locks when screen off\n(press the button to unlock)	Κλειδώνει με κλειστή οθόνη\n(πατήστε το κουμπί για ξεκλείδωμα)
@@ -1002,7 +1002,7 @@ e.g. mesh	π.χ. mesh
 from	από
 h  to	ώ  έως
 hold Backspace to unlock	κρατήστε Backspace για ξεκλείδωμα
-double-press d-pad center to unlock	πατήστε δύο φορές το κέντρο του d-pad για ξεκλείδωμα
+double-press OK to unlock	πατήστε δύο φορές το OK για ξεκλείδωμα
 hold the trackball to unlock	κρατήστε το trackball για ξεκλείδωμα
 press the button to unlock	πατήστε το κουμπί για ξεκλείδωμα
 press the BOOT button to unlock	πατήστε το κουμπί BOOT για ξεκλείδωμα
@@ -2352,7 +2352,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Ησυχία τώρα
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2558,3 +2558,280 @@ Searching…	Αναζήτηση…
 Position found	Η θέση βρέθηκε
 Scrolling	Κύλιση
 Fixed	Σταθερή
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Κάθε μέρα ανάμεσα σε αυτές τις ώρες, τα μηνύματα φτάνουν χωρίς ήχο, δόνηση ή αναμμένη οθόνη.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Μην ενοχλείτε μέχρι να το απενεργοποιήσετε. Το πλακίδιο DND στον πίνακα ελέγχου κάνει το ίδιο.
+press the top BOOT button to unlock	πατήστε το επάνω κουμπί BOOT για ξεκλείδωμα
+Powering off… press the top BOOT button to wake	Απενεργοποίηση… πατήστε το επάνω κουμπί BOOT για αφύπνιση
+Lights the keyboard when a message arrives.	Ανάβει το πληκτρολόγιο όταν φτάνει μήνυμα.
+  +%d new	  +%d νέα
+%.0f deg	%.0f μοίρες
+%d adverts, %d routes	%d adverts, %d διαδρομές
+%d adverts, %s ago	%d adverts, πριν %s
+%d allowed	%d επιτρέπονται
+%d bytes	%d bytes
+%d contacts: %s	%d επαφές: %s
+%d entry repeaters	%d αναμεταδότες εισόδου
+%d floods, %d of %d min	%d floods, %d από %d λεπ.
+%d floods, avg %.1f hops, %d min	%d floods, μ.ό. %.1f άλματα, %d λεπ.
+%d floods, last %d min	%d floods, τελευταία %d λεπ.
+%d frames	%d πλαίσια
+%d frames, %d of %d min	%d πλαίσια, %d από %d λεπ.
+%d frames, avg %dB, %s air	%d πλαίσια, μ.ό. %dB, %s εκπομπή
+%d frames, last %d min	%d πλαίσια, τελευταία %d λεπ.
+%d heard, %d in paths	%d ακούστηκαν, %d σε διαδρομές
+%d hops	%d άλματα
+%d messages, %d of %d min	%d μηνύματα, %d από %d λεπ.
+%d messages, %d routes	%d μηνύματα, %d διαδρομές
+%d messages, %d senders	%d μηνύματα, %d αποστολείς
+%d messages, %s ago	%d μηνύματα, πριν %s
+%d messages, last %d min	%d μηνύματα, τελευταία %d λεπ.
+%d ms	%d ms
+%d nodes, %d changed route	%d κόμβοι, %d άλλαξαν διαδρομή
+%d nodes, %d new	%d κόμβοι, %d νέοι
+%d nodes, reading contacts	%d κόμβοι, ανάγνωση επαφών
+%d nodes, up to %d hops	%d κόμβοι, έως %d άλματα
+%d packets	%d πακέτα
+%d packets in %d of 60 min	%d πακέτα σε %d από 60 λεπ.
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d πακέτα σε %d από 60 λεπ. Γραμμή: όριο SF%d, %.1f dB
+%d pairs, %d frames, %d min	%d ζεύγη, %d πλαίσια, %d λεπ.
+%d pairs, %d frames, %d of %d min	%d ζεύγη, %d πλαίσια, %d από %d λεπ.
+%d paths	%d διαδρομές
+%d paths, heard here %d	%d διαδρομές, ακούστηκαν εδώ %d
+%d relayed floods, %d of %d min	%d αναμεταδομένα floods, %d από %d λεπ.
+%d relayed floods, last %d min	%d αναμεταδομένα floods, τελευταία %d λεπ.
+%d repeaters %s	%d αναμεταδότες %s
+%d repeaters heard	%d αναμεταδότες ακούστηκαν
+%d repeaters, %d links	%d αναμεταδότες, %d σύνδεσμοι
+%d senders	%d αποστολείς
+%d senders, %d messages	%d αποστολείς, %d μηνύματα
+%d sent	%d στάλθηκαν
+%d sent, next in %d s	%d στάλθηκαν, επόμενο σε %d δ
+%d sentences	%d προτάσεις
+%d shared, %d of 256 free	%d κοινά, %d από 256 ελεύθερα
+%d used	%d σε χρήση
+%d used, %d in view	%d σε χρήση, %d ορατοί
+%d+ hops	%d+ άλματα
+%d, via %s	%d, μέσω %s
+%s  (%d known)	%s  (%d γνωστοί)
+%s before the set was read	%s πριν διαβαστεί το σύνολο
+%s, %d hops	%s, %d άλματα
+%s: %d adverts, %d changes	%s: %d adverts, %d αλλαγές
+%s: %d echoes from %d repeaters	%s: %d ηχώ από %d αναμεταδότες
+%s: %d echoes, %d repeaters	%s: %d ηχώ, %d αναμεταδότες
+%s: %d of %d	%s: %d από %d
+%s: %d paths	%s: %d διαδρομές
+%s: no repeat heard	%s: δεν ακούστηκε επανάληψη
+(%d contacts)	(%d επαφές)
+(%d known)	(%d γνωστοί)
+(heard directly)	(ακούστηκε απευθείας)
+(not a contact)	(δεν είναι επαφή)
+(others)	(άλλοι)
+(room)	(δωμάτιο)
+(routed, sender unknown)	(δρομολογημένο, άγνωστος αποστολέας)
+, %d min	, %d λεπ.
+, %d of %d min	, %d από %d λεπ.
+, %d s left	, απομένουν %d δ
+, estimated	, εκτίμηση
+, next in %d s	, επόμενο σε %d δ
+, noise %.0f dBm	, θόρυβος %.0f dBm
+0 hops	0 άλματα
+0, heard directly	0, ακούστηκε απευθείας
+1 hop	1 άλμα
+2D fix	Στίγμα 2D
+3D fix	Στίγμα 3D
+4 bytes	4 bytes
+60 min ago	πριν 60 λεπ.
+Adv	Adv
+Ago	Πριν
+Air	Εκπ.
+Allow hardware access when asked	Επιτρέψτε την πρόσβαση στο υλικό όταν ζητηθεί
+Allow the request, then press Send	Επιτρέψτε το αίτημα και πατήστε Αποστολή
+Allow the request, then press Start	Επιτρέψτε το αίτημα και πατήστε Start
+Alt	Υψόμ.
+An advert's name is not available to apps; a node shows its name once it is a contact.	Το όνομα ενός advert δεν είναι διαθέσιμο στις εφαρμογές· ένας κόμβος δείχνει το όνομά του όταν γίνει επαφή.
+Answered a discovery probe.	Απάντησε σε αίτημα εντοπισμού.
+Answered a discovery probe; it heard this radio at %.1f dB.	Απάντησε σε αίτημα εντοπισμού· άκουσε αυτό το ραδιό στα %.1f dB.
+Apart with %d-byte hashes	Διακρίνονται με hash %d byte
+Avg heard here %.1f, there %.1f dB	Μ.ό. εδώ %.1f, εκεί %.1f dB
+Az	Αζ
+Bars	Μπάρες
+Busy %.1f%%, %d of %d min	Κατειλημμένο %.1f%%, %d από %d λεπ.
+Busy %.1f%%, last %d min	Κατειλημμένο %.1f%%, τελευταία %d λεπ.
+Bytes	Bytes
+Channel text	Κείμενο καναλιού
+Chg	Αλλ.
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Οι μετρήσεις ισχύουν από το άνοιγμα της εφαρμογής. Ένα byte το μοιράζονται όλοι οι κόμβοι που το κλειδί τους ξεκινά με αυτό.
+Course	Πορεία
+DOP	DOP
+Data	Δεδομένα
+Denied: see Settings > App permissions	Απορρίφθηκε: δείτε Ρυθμίσεις > App permissions
+Direct, region code	Direct, κωδικός περιοχής
+Done: %d of %d answered	Τέλος: απάντησαν %d από %d
+El	Ύψ
+Every	Κάθε
+Failed: 5 min %s, hour %s, worst %s	Αποτυχίες: 5 λεπ. %s, ώρα %s, χειρότερο %s
+Farthest	Πιο μακρινός
+Finished: %d traces	Τέλος: %d ιχνηλατήσεις
+First heard	Πρώτη λήψη
+First repeater	Πρώτος αναμεταδότης
+Fix	Στίγμα
+Flood, region code	Flood, κωδικός περιοχής
+Frame	Πλαίσιο
+From %s, to %s. One byte of each key; several nodes can share one.	Από %s, προς %s. Ένα byte από κάθε κλειδί· πολλοί κόμβοι μπορεί να το μοιράζονται.
+From > to	Από > προς
+Hardware permission denied: fix only	Άρνηση πρόσβασης στο υλικό: μόνο στίγμα
+Hash %s matches %d contacts: %s	Το hash %s ταιριάζει σε %d επαφές: %s
+Hash %s: %d nodes	Hash %s: %d κόμβοι
+Hash and names	Hash και ονόματα
+Heard directly	Ακούστηκε απευθείας
+Heard here	Ακούστηκε εδώ
+Heard there	Ακούστηκε εκεί
+Here	Εδώ
+In contacts	Στις επαφές
+Key	Κλειδί
+Kinds	Είδη
+Last	Τελ.
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Τελ. %.1f  μ.ό. %.1f  ελάχ. %.1f  μέγ. %.1f dB
+Last %.1f dB, none in the last hour	Τελ. %.1f dB, κανένα την τελευταία ώρα
+Last heard	Τελευταία λήψη
+Last seen	Τελευταία εμφάνιση
+Lat	Πλ.
+List	Λίστα
+Listening for repeats...	Αναμονή για επαναλήψεις...
+Listening. Frames appear as they arrive.	Ακρόαση. Τα πλαίσια εμφανίζονται καθώς φτάνουν.
+Listening. Nodes appear as their adverts arrive.	Ακρόαση. Οι κόμβοι εμφανίζονται καθώς φτάνουν τα adverts τους.
+Listening. Pairs appear as addressed frames arrive.	Ακρόαση. Τα ζεύγη εμφανίζονται καθώς φτάνουν πλαίσια με διεύθυνση.
+Listening. Repeaters and links appear as flooded packets arrive.	Ακρόαση. Αναμεταδότες και σύνδεσμοι εμφανίζονται καθώς φτάνουν πακέτα flood.
+Listening. Repeaters appear as flooded packets arrive.	Ακρόαση. Οι αναμεταδότες εμφανίζονται καθώς φτάνουν πακέτα flood.
+Listening. Repeaters appear as relayed floods arrive.	Ακρόαση. Οι αναμεταδότες εμφανίζονται καθώς φτάνουν αναμεταδομένα floods.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Ακρόαση. Οι αναμεταδότες εμφανίζονται καθώς φτάνουν αναμεταδομένα πακέτα. Επιλέξτε έναν για το γράφημά του.
+Listening. Transmitters appear as packets arrive.	Ακρόαση. Οι πομποί εμφανίζονται καθώς φτάνουν πακέτα.
+Lon	Μήκ.
+Lost %d of %d (%d%%)	Χάθηκαν %d από %d (%d%%)
+Min	Ελάχ.
+Msgs	Μην.
+Names at zoom 15+	Ονόματα σε ζουμ 15+
+Neighbour	Γείτονας
+No addressed frame in this window.	Κανένα πλαίσιο με διεύθυνση σε αυτό το παράθυρο.
+No advert heard yet	Δεν ακούστηκε ακόμη advert
+No advert heard yet.	Δεν ακούστηκε ακόμη advert.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Κανένα μήνυμα καναλιού ακόμη. Αν δεν εμφανιστεί κανένα, ενεργοποιήστε το Read channel messages για αυτή την εφαρμογή στις Ρυθμίσεις > App permissions.
+No channel on this device	Κανένα κανάλι σε αυτή τη συσκευή
+No data: GPS off or resting	Χωρίς δεδομένα: GPS ανενεργό ή σε ανάπαυση
+No fix	Χωρίς στίγμα
+No floods yet, %d min	Κανένα flood ακόμη, %d λεπ.
+No frame of this kind in the log.	Κανένα πλαίσιο αυτού του είδους στο αρχείο καταγραφής.
+No frame, last %d min	Κανένα πλαίσιο, τελευταία %d λεπ.
+No message on this channel since the app opened.	Κανένα μήνυμα σε αυτό το κανάλι από το άνοιγμα της εφαρμογής.
+No neighbour yet: it was only seen alone in a path.	Κανένας γείτονας ακόμη: εμφανίστηκε μόνο μόνος του σε διαδρομή.
+No path with this repeater is kept any more.	Δεν διατηρείται πλέον καμία διαδρομή με αυτόν τον αναμεταδότη.
+No raw GPS data on this board: fix only	Χωρίς ακατέργαστα δεδομένα GPS σε αυτή την πλακέτα: μόνο στίγμα
+No repeater	Χωρίς αναμεταδότη
+No repeater contact %s. Press Set for another set.	Καμία επαφή αναμεταδότη %s. Πατήστε Ορισμός για άλλο σύνολο.
+No repeater in between: these adverts were heard straight from the node.	Χωρίς ενδιάμεσο αναμεταδότη: αυτά τα adverts ακούστηκαν απευθείας από τον κόμβο.
+No repeater in between: these messages were heard straight from the sender.	Χωρίς ενδιάμεσο αναμεταδότη: αυτά τα μηνύματα ακούστηκαν απευθείας από τον αποστολέα.
+No repeater in your contacts starts with %s.	Κανένας αναμεταδότης στις επαφές σας δεν ξεκινά με %s.
+No repeater in your contacts.	Κανένας αναμεταδότης στις επαφές σας.
+No repeater or room in your contacts.	Κανένας αναμεταδότης ή δωμάτιο στις επαφές σας.
+No repeater was heard repeating the message.	Δεν ακούστηκε κανένας αναμεταδότης να επαναλαμβάνει το μήνυμα.
+No room for the sky on this screen	Δεν χωράει ο ουρανός σε αυτή την οθόνη
+No two repeaters or rooms in your contacts share a first byte.	Δεν υπάρχουν δύο αναμεταδότες ή δωμάτια στις επαφές σας με κοινό πρώτο byte.
+Node	Κόμβος
+Nodes	Κόμβοι
+None allowed	Κανένα δεν επιτρέπεται
+Not a repeater: it cannot be traced	Δεν είναι αναμεταδότης: δεν ιχνηλατείται
+Not sent: 	Δεν στάλθηκε: 
+Other	Άλλο
+Pair	Ζεύγος
+Path, sender's side first	Διαδρομή, πρώτα η πλευρά του αποστολέα
+Path: %s	Διαδρομή: %s
+Path: none, the sender was heard directly.	Διαδρομή: καμία, ο αποστολέας ακούστηκε απευθείας.
+Paths	Διαδρομές
+Permissions	Δικαιώματα
+Pick a repeater to trace	Επιλέξτε αναμεταδότη για ιχνηλάτηση
+Pkts	Πακ.
+Press Send to post one test message to the channel. Everyone on it sees the message.	Πατήστε Αποστολή για να δημοσιεύσετε ένα δοκιμαστικό μήνυμα στο κανάλι. Όλοι στο κανάλι βλέπουν το μήνυμα.
+Press Start to trace	Πατήστε Start για ιχνηλάτηση
+Quiet %s: GPS resting?	Σιωπή %s: ξεκουράζεται το GPS;
+Raw	Ακατέργαστα
+Reading contacts...	Ανάγνωση επαφών...
+Reading contacts... %d	Ανάγνωση επαφών... %d
+Repeaters, node's side first	Αναμεταδότες, πρώτα η πλευρά του κόμβου
+Repeaters, sender's side first	Αναμεταδότες, πρώτα η πλευρά του αποστολέα
+Round trip	Μετ' επιστροφής
+Round trip avg %d, best %d, worst %d ms	Μετ' επιστροφής μ.ό. %d, καλύτερο %d, χειρότερο %d ms
+Route, newest first	Διαδρομή, νεότερη πρώτα
+Routed direct	Απευθείας δρομολόγηση
+Routes	Διαδρ.
+SNR average	Μέσο SNR
+SNR best	Καλύτερο SNR
+SNR per hop	SNR ανά άλμα
+Sats	Δορυφ.
+Seen	Φορές
+Seen in	Εμφάνιση σε
+Seen in paths as %s.	Εμφανίστηκε σε διαδρομές ως %s.
+Sender	Αποστολέας
+Senders	Αποστολείς
+Share	Μερίδιο
+Since	Από
+Sky	Ουρανός
+Some share all 4 bytes	Κάποιοι μοιράζονται και τα 4 bytes
+Sort: SNR	Ταξ.: SNR
+Sort: last heard	Ταξ.: τελευταία λήψη
+Sort: packets	Ταξ.: πακέτα
+Speed	Ταχύτητα
+Stopped after %d of %d	Διακοπή μετά από %d από %d
+Stopped after %d traces	Διακοπή μετά από %d ιχνηλατήσεις
+Text message	Μήνυμα κειμένου
+The firmware on this board does not pass messages to apps.	Το firmware αυτής της πλακέτας δεν δίνει μηνύματα στις εφαρμογές.
+The radio settings are not available, so airtime cannot be worked out.	Οι ρυθμίσεις του ραδιό δεν είναι διαθέσιμες, οπότε ο χρόνος εκπομπής δεν μπορεί να υπολογιστεί.
+The radio stayed busy; stopped	Το ραδιό έμεινε κατειλημμένο· διακοπή
+There	Εκεί
+This contact is gone	Αυτή η επαφή δεν υπάρχει πια
+This firmware cannot send from apps	Αυτό το firmware δεν μπορεί να στείλει από εφαρμογές
+This firmware cannot trace from apps	Αυτό το firmware δεν μπορεί να ιχνηλατήσει από εφαρμογές
+This firmware does not report repeater paths. Update it to use this app.	Αυτό το firmware δεν αναφέρει διαδρομές αναμεταδοτών. Ενημερώστε το για να χρησιμοποιήσετε αυτή την εφαρμογή.
+Time	Ώρα
+To	Προς
+To %s: Send posts one message	Προς %s: η Αποστολή δημοσιεύει ένα μήνυμα
+Too many sends: wait %d s	Πάρα πολλές αποστολές: περιμένετε %d δ
+Trace %d sent...	Ιχνηλάτηση %d στάλθηκε...
+Traced	Ιχνηλατήθηκε
+Tracing %d of %d	Ιχνηλάτηση %d από %d
+Transmitter	Πομπός
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Ενεργοποιήστε το 'Post to channels as me' για αυτή την εφαρμογή στις Ρυθμίσεις > App permissions.
+Turn on Send discovery probes for this app in Settings > App permissions.	Ενεργοποιήστε το Send discovery probes για αυτή την εφαρμογή στις Ρυθμίσεις > App permissions.
+Type	Τύπος
+Unique as	Μοναδικό ως
+View	Προβολή
+Wait a few seconds, then press Send	Περιμένετε λίγα δευτερόλεπτα και πατήστε Αποστολή
+Window	Παράθυρο
+added since	προστέθηκε μετά
+bars: failed, line: noise	μπάρες: αποτυχίες, γραμμή: θόρυβος
+busy	κατειλημμένο
+checking	έλεγχος
+every 20 s	κάθε 20 δ
+every 5 min	κάθε 5 λεπ.
+every minute	κάθε λεπτό
+favourites	αγαπημένα
+gone	χάθηκε
+good %d, damaged %d, lost %d	καλά %d, κατεστραμμένα %d, χαμένα %d
+heard here	ακούστηκε εδώ
+heard in the last day	ακούστηκαν το τελευταίο 24ωρο
+heard in the last hour	ακούστηκαν την τελευταία ώρα
+heard there	ακούστηκε εκεί
+ms	ms
+never	ποτέ
+new %s ago	νέο πριν %s
+no	όχι
+no reply	καμία απάντηση
+none	κανένα
+not a contact	δεν είναι επαφή
+not rep.	όχι αναμ.
+not traced yet	δεν ιχνηλατήθηκε ακόμη
+reading contacts	ανάγνωση επαφών
+red: lost	κόκκινο: χαμένα
+s	δ
+this radio	αυτό το ραδιό
+waiting for the answer	αναμονή απάντησης
+yes	ναι

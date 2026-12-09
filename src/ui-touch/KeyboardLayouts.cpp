@@ -1084,7 +1084,8 @@ bool keyboardLayoutsIsLangKey(uint16_t btn) {
  * grow as much as the screen allows; the cursor keys and the language key join
  * the top row. Rebuilding at apply time keeps this shape identical across all
  * 15 layouts without duplicating the tables, and the other boards keep theirs.
- * The SPECIAL map (numbers/symbols layer, reached from "1#") is untouched.
+ * The SPECIAL map (numbers/symbols layer, reached from "1#") is kb_p4_special,
+ * which carries the "-", "_" and ":" dropped from the letter rows.
  */
 static void kbP4Remap(const char* const* src, const char** dst,
                       lv_btnmatrix_ctrl_t* ctrl_out, uint16_t* lang_btn) {
@@ -1108,8 +1109,8 @@ static void kbP4Remap(const char* const* src, const char** dst,
             strcmp(k, LV_SYMBOL_KEYBOARD) == 0 || strcmp(k, LV_SYMBOL_LEFT) == 0 ||
             strcmp(k, LV_SYMBOL_RIGHT) == 0 || strcmp(k, LV_SYMBOL_OK) == 0 ||
             strcmp(k, " ") == 0) continue;
-        // Punctuation that has a home on the symbols page anyway: dropping it
-        // from the letters page widens every letter and frees the slot the
+        // Punctuation that lives on the symbols page (kb_p4_special): dropping
+        // it from the letters page widens every letter and frees the slot the
         // language key now uses.
         if (strcmp(k, "_") == 0 || strcmp(k, "-") == 0 || strcmp(k, ":") == 0) continue;
         if (row < 3 && counts[row] < 16) letter_rows[row][counts[row]++] = k;
@@ -1155,6 +1156,37 @@ static void kbP4Remap(const char* const* src, const char** dst,
     put(LV_SYMBOL_OK, LV_KEYBOARD_CTRL_BTN_FLAGS | 4);
     dst[o] = nullptr;
 }
+
+// Symbols page ("1#"). LVGL's default SPECIAL map has no "-", "_" or ":", and
+// kbP4Remap drops those from the letters page, so they get their own row here
+// alongside the other ASCII punctuation the default map lacks.
+static const char* const kb_p4_special[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
+    "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+    "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
+    "-", "_", ":", "~", "|", "^", "`", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""
+};
+
+static const lv_btnmatrix_ctrl_t kb_p4_special_ctrl[] = {
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    LV_BTNMATRIX_CTRL_CHECKED | 2,
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1),
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, LV_BTNMATRIX_CTRL_CHECKED | 2, 6,
+    LV_BTNMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BTN_FLAGS | 2
+};
+// One control word per key: the map also holds 4 row breaks and its terminator.
+static_assert(sizeof(kb_p4_special) / sizeof(kb_p4_special[0]) ==
+              sizeof(kb_p4_special_ctrl) / sizeof(kb_p4_special_ctrl[0]) + 5,
+              "P4 symbols page: map and control map out of step");
 
 #endif  // HAS_TDISPLAY_P4
 
@@ -1202,6 +1234,7 @@ void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id) {
   kbP4Remap(lo.upper_map, s_live_upper, s_live_upper_ctrl, &s_lang_btn);
   lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_LOWER, const_cast<const char**>(s_live_lower), s_live_lower_ctrl);
   lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_UPPER, const_cast<const char**>(s_live_upper), s_live_upper_ctrl);
+  lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_SPECIAL, const_cast<const char**>(kb_p4_special), kb_p4_special_ctrl);
 #else
   if (keyboardLayoutsAnySecondary()) {
     kbCopyMapWithLang(lo.lower_map, s_live_lower, &lower_lang_btn);

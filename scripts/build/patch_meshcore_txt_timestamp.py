@@ -35,7 +35,7 @@ REQUIRED_SEND_LINES = (
 def patch_source(source):
     if any(source.count(line) != 1 for line in REQUIRED_SEND_LINES):
         raise RuntimeError(
-            "BaseChatMesh direct-message timestamp path does not match core-v1.17.4 "
+            "BaseChatMesh direct-message timestamp path does not match the pinned core (written for core-v1.17.4, still in core-v1.19.0) "
             "(MeshCore version drift?)"
         )
     old_count = source.count(OLD)
@@ -45,7 +45,7 @@ def patch_source(source):
         return source, False
     if old_count != 1 or new_count != 0 or marker_count != 0:
         raise RuntimeError(
-            "BaseChatMesh timestamp initialization does not match core-v1.17.4 "
+            "BaseChatMesh timestamp initialization does not match the pinned core (written for core-v1.17.4, still in core-v1.19.0) "
             "(MeshCore version drift?)"
         )
     patched = source.replace(OLD, NEW, 1)

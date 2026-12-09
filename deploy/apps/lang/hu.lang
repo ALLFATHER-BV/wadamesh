@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: hu
-# ver: 36
+# ver: 37
 # name: Magyar
 # base: hu
 Connect to Wi-Fi to download the emoji pack.	Csatlakozz a Wi-Fi-hálózathoz az emoji-csomag letöltéséhez.
@@ -494,7 +494,7 @@ Lock wallpaper set	Zárolt háttérkép beállítása
 Lock when screen off	Zárolás kikapcsolt képernyő esetén
 Locking…	Zárva…
 Locks when screen off\n(hold Backspace to unlock)	Zárol képernyőkikapcsoláskor\n(feloldás: Backspace nyomva tartása)
-Locks when screen off\n(double-press d-pad center to unlock)	Kikapcsolt képernyő esetén zárol\n(a feloldáshoz nyomja meg kétszer a d-pad közepét)
+Locks when screen off\n(double-press OK to unlock)	Kikapcsolt képernyő esetén zárol\n(a feloldáshoz nyomja meg kétszer az OK gombot)
 Locks when screen off\n(hold the trackball to unlock)	Kikapcsolt képernyő esetén zárol\n(a feloldáshoz tartsa lenyomva a görgetőgolyót)
 Locks when screen off\n(press Volume Down to unlock)	Kikapcsolt képernyő esetén zárol\n(a feloldáshoz nyomja meg a Hangerő csökkentése gombot)
 Locks when screen off\n(press the button to unlock)	Lezár, ha a képernyő ki van kapcsolva\n(a feloldáshoz nyomja meg a gombot)
@@ -1021,7 +1021,7 @@ e.g. mesh	pl. mesh
 from	from
 h  to	ó  →
 hold Backspace to unlock	feloldás: tartsd nyomva a Backspace-t
-double-press d-pad center to unlock	a feloldáshoz nyomja meg kétszer a d-pad közepét
+double-press OK to unlock	a feloldáshoz nyomja meg kétszer az OK gombot
 hold the trackball to unlock	tartsa lenyomva a trackballt a feloldáshoz
 press the button to unlock	a feloldáshoz nyomja meg a gombot
 press the BOOT button to unlock	a feloldáshoz nyomja meg a BOOT gombot
@@ -2362,7 +2362,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Csend most
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2567,3 +2567,279 @@ Searching…	Keresés…
 Position found	Pozíció megtalálva
 Scrolling	Görgetés
 Fixed	Rögzített
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Minden nap ezek között az időpontok között az üzenetek hang, rezgés és a képernyő bekapcsolása nélkül érkeznek.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Ne zavarj, amíg ki nem kapcsolod. A vezérlőpult DND csempéje ugyanezt teszi.
+press the top BOOT button to unlock	a feloldáshoz nyomja meg a felső BOOT gombot
+Powering off… press the top BOOT button to wake	Kikapcsolás… a felső BOOT gombbal ébresztheted fel
+Lights the keyboard when a message arrives.	Megvilágítja a billentyűzetet, amikor üzenet érkezik.
+  +%d new	  +%d új
+%.0f deg	%.0f fok
+%d adverts, %d routes	%d advert, %d útvonal
+%d adverts, %s ago	%d advert, %s ezelőtt
+%d allowed	%d engedélyezve
+%d bytes	%d bájt
+%d contacts: %s	%d névjegy: %s
+%d entry repeaters	%d belépő ismétlő
+%d floods, %d of %d min	%d flood, %d / %d perc
+%d floods, avg %.1f hops, %d min	%d flood, átl. %.1f ugrás, %d perc
+%d floods, last %d min	%d flood, utolsó %d perc
+%d frames	%d keret
+%d frames, %d of %d min	%d keret, %d / %d perc
+%d frames, avg %dB, %s air	%d keret, átl. %dB, %s adásidő
+%d frames, last %d min	%d keret, utolsó %d perc
+%d heard, %d in paths	%d hallott, %d útvonalakban
+%d hops	%d ugrás
+%d messages, %d of %d min	%d üzenet, %d / %d perc
+%d messages, %d routes	%d üzenet, %d útvonal
+%d messages, %d senders	%d üzenet, %d feladó
+%d messages, %s ago	%d üzenet, %s ezelőtt
+%d messages, last %d min	%d üzenet, utolsó %d perc
+%d ms	%d ms
+%d nodes, %d changed route	%d node, %d útvonalat váltott
+%d nodes, %d new	%d node, %d új
+%d nodes, reading contacts	%d node, névjegyek olvasása
+%d nodes, up to %d hops	%d node, legfeljebb %d ugrás
+%d packets	%d csomag
+%d packets in %d of 60 min	%d csomag, %d / 60 perc
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d csomag, %d / 60 perc. Vonal: SF%d küszöb, %.1f dB
+%d pairs, %d frames, %d min	%d pár, %d keret, %d perc
+%d pairs, %d frames, %d of %d min	%d pár, %d keret, %d / %d perc
+%d paths	%d útvonal
+%d paths, heard here %d	%d útvonal, itt hallva %d
+%d relayed floods, %d of %d min	%d továbbított flood, %d / %d perc
+%d relayed floods, last %d min	%d továbbított flood, utolsó %d perc
+%d repeaters %s	%d ismétlő, %s
+%d repeaters heard	%d hallott ismétlő
+%d repeaters, %d links	%d ismétlő, %d kapcsolat
+%d senders	%d feladó
+%d senders, %d messages	%d feladó, %d üzenet
+%d sent	%d elküldve
+%d sent, next in %d s	%d elküldve, következő %d mp múlva
+%d sentences	%d mondat
+%d shared, %d of 256 free	%d közös, %d / 256 szabad
+%d used	%d használt
+%d used, %d in view	%d használt, %d látható
+%d+ hops	%d+ ugrás
+%d, via %s	%d, ezen át: %s
+%s  (%d known)	%s  (%d ismert)
+%s before the set was read	%s a csoport beolvasása előtt
+%s, %d hops	%s, %d ugrás
+%s: %d adverts, %d changes	%s: %d advert, %d változás
+%s: %d echoes from %d repeaters	%s: %d visszhang %d ismétlőtől
+%s: %d echoes, %d repeaters	%s: %d visszhang, %d ismétlő
+%s: %d of %d	%s: %d / %d
+%s: %d paths	%s: %d útvonal
+%s: no repeat heard	%s: nem hallatszott ismétlés
+(%d contacts)	(%d névjegy)
+(%d known)	(%d ismert)
+(heard directly)	(közvetlenül hallva)
+(not a contact)	(nem névjegy)
+(others)	(többiek)
+(room)	(szoba)
+(routed, sender unknown)	(irányított, ismeretlen feladó)
+, %d min	, %d perc
+, %d of %d min	, %d / %d perc
+, %d s left	, még %d mp
+, estimated	, becsült
+, next in %d s	, következő %d mp múlva
+, noise %.0f dBm	, zaj %.0f dBm
+0 hops	0 ugrás
+0, heard directly	0, közvetlenül hallva
+1 hop	1 ugrás
+2D fix	2D fix
+3D fix	3D fix
+4 bytes	4 bájt
+60 min ago	60 perce
+Adv	Adv
+Ago	Ideje
+Air	Adás
+Allow hardware access when asked	Engedélyezd a hardverhozzáférést, ha kéri
+Allow the request, then press Send	Engedélyezd a kérést, majd nyomd meg a Küldés gombot
+Allow the request, then press Start	Engedélyezd a kérést, majd nyomd meg a Start gombot
+Alt	Mag.
+An advert's name is not available to apps; a node shows its name once it is a contact.	Az advert neve nem érhető el az appok számára; a node akkor mutatja a nevét, ha névjegy lesz.
+Answered a discovery probe.	Válaszolt egy discovery probe-ra.
+Answered a discovery probe; it heard this radio at %.1f dB.	Válaszolt egy discovery probe-ra; ezt a rádiót %.1f dB-lel hallotta.
+Apart with %d-byte hashes	%d bájtos hash-sel különböznek
+Avg heard here %.1f, there %.1f dB	Átl. itt %.1f, ott %.1f dB
+Az	Az
+Bars	Oszlopok
+Busy %.1f%%, %d of %d min	Foglalt %.1f%%, %d / %d perc
+Busy %.1f%%, last %d min	Foglalt %.1f%%, utolsó %d perc
+Bytes	Bájt
+Channel text	Csatornaszöveg
+Chg	Vált.
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	A számlálás az app megnyitása óta tart. Egy bájton minden node osztozik, amelynek kulcsa ezzel kezdődik.
+Course	Irány
+DOP	DOP
+Data	Adat
+Denied: see Settings > App permissions	Megtagadva: lásd Beállítások > Appengedélyek
+Direct, region code	Direct, régiókód
+Done: %d of %d answered	Kész: %d / %d válaszolt
+El	Em.
+Every	Időköz
+Failed: 5 min %s, hour %s, worst %s	Hibás: 5 perc %s, óra %s, legrosszabb %s
+Farthest	Legtávolabbi
+Finished: %d traces	Kész: %d nyomkövetés
+First heard	Először hallva
+First repeater	Első ismétlő
+Fix	Fix
+Flood, region code	Flood, régiókód
+Frame	Keret
+From %s, to %s. One byte of each key; several nodes can share one.	Innen: %s, ide: %s. Minden kulcs egy bájtja; több node is osztozhat rajta.
+From > to	Innen > ide
+Hardware permission denied: fix only	Hardverengedély megtagadva: csak fix
+Hash %s matches %d contacts: %s	A %s hash %d névjegyre illik: %s
+Hash %s: %d nodes	Hash %s: %d node
+Hash and names	Hash és nevek
+Heard directly	Közvetlenül hallva
+Heard here	Itt hallva
+Heard there	Ott hallva
+Here	Itt
+In contacts	Névjegyekben
+Key	Kulcs
+Kinds	Fajták
+Last	Utolsó
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Utolsó %.1f  átl. %.1f  min %.1f  max %.1f dB
+Last %.1f dB, none in the last hour	Utolsó %.1f dB, az utolsó órában egy sem
+Last heard	Utoljára hallva
+Last seen	Utoljára látva
+Lat	Szél.
+List	Lista
+Listening for repeats...	Ismétlésekre figyel...
+Listening. Frames appear as they arrive.	Figyelés. A keretek érkezéskor jelennek meg.
+Listening. Nodes appear as their adverts arrive.	Figyelés. A node-ok az advertjeik érkezésekor jelennek meg.
+Listening. Pairs appear as addressed frames arrive.	Figyelés. A párok a címzett keretek érkezésekor jelennek meg.
+Listening. Repeaters and links appear as flooded packets arrive.	Figyelés. Az ismétlők és kapcsolatok a flood csomagok érkezésekor jelennek meg.
+Listening. Repeaters appear as flooded packets arrive.	Figyelés. Az ismétlők a flood csomagok érkezésekor jelennek meg.
+Listening. Repeaters appear as relayed floods arrive.	Figyelés. Az ismétlők a továbbított floodok érkezésekor jelennek meg.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Figyelés. Az ismétlők a továbbított csomagok érkezésekor jelennek meg. Válassz egyet a grafikonjához.
+Listening. Transmitters appear as packets arrive.	Figyelés. Az adók a csomagok érkezésekor jelennek meg.
+Lon	Hossz.
+Lost %d of %d (%d%%)	Elveszett %d / %d (%d%%)
+Min	Min
+Msgs	Üz.
+Names at zoom 15+	Nevek 15+ nagyításnál
+Neighbour	Szomszéd
+No addressed frame in this window.	Nincs címzett keret ebben az időablakban.
+No advert heard yet	Még nem hallatszott advert
+No advert heard yet.	Még nem hallatszott advert.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Még nincs csatornaüzenet. Ha nem jelenik meg egy sem, kapcsold be a Csatornaüzenetek olvasása engedélyt ennek az appnak a Beállítások > Appengedélyek alatt.
+No channel on this device	Nincs csatorna ezen az eszközön
+No data: GPS off or resting	Nincs adat: a GPS ki van kapcsolva vagy pihen
+No fix	Nincs fix
+No floods yet, %d min	Még nincs flood, %d perc
+No frame of this kind in the log.	Nincs ilyen típusú keret a naplóban.
+No frame, last %d min	Nincs keret, utolsó %d perc
+No message on this channel since the app opened.	Az app megnyitása óta nem jött üzenet ezen a csatornán.
+No neighbour yet: it was only seen alone in a path.	Még nincs szomszéd: csak egyedül látszott egy útvonalban.
+No path with this repeater is kept any more.	Már nincs megőrzött útvonal ezzel az ismétlővel.
+No raw GPS data on this board: fix only	Nincs nyers GPS-adat ezen az eszközön: csak fix
+No repeater	Nincs ismétlő
+No repeater contact %s. Press Set for another set.	Nincs ismétlő névjegy (%s). Másik csoporthoz nyomd meg a Beállít gombot.
+No repeater in between: these adverts were heard straight from the node.	Nincs köztes ismétlő: ezek az advertek közvetlenül a node-tól érkeztek.
+No repeater in between: these messages were heard straight from the sender.	Nincs köztes ismétlő: ezek az üzenetek közvetlenül a feladótól érkeztek.
+No repeater in your contacts starts with %s.	Egyik ismétlő névjegyed sem kezdődik ezzel: %s.
+No repeater in your contacts.	Nincs ismétlő a névjegyeid között.
+No repeater or room in your contacts.	Nincs ismétlő vagy szoba a névjegyeid között.
+No repeater was heard repeating the message.	Nem hallatszott ismétlő, amely továbbította volna az üzenetet.
+No room for the sky on this screen	Az égbolt nem fér el ezen a kijelzőn
+No two repeaters or rooms in your contacts share a first byte.	A névjegyeid között nincs két ismétlő vagy szoba közös első bájttal.
+Node	Node
+Nodes	Node-ok
+None allowed	Nincs engedélyezve
+Not a repeater: it cannot be traced	Nem ismétlő: nem követhető nyomon
+Not sent: 	Nem ment el: 
+Other	Egyéb
+Pair	Pár
+Path, sender's side first	Útvonal, a feladó felől
+Path: %s	Útvonal: %s
+Path: none, the sender was heard directly.	Útvonal: nincs, a feladó közvetlenül hallatszott.
+Paths	Útvonalak
+Permissions	Engedélyek
+Pick a repeater to trace	Válassz ismétlőt a nyomkövetéshez
+Pkts	Csom.
+Press Send to post one test message to the channel. Everyone on it sees the message.	Nyomd meg a Küldés gombot egy tesztüzenet küldéséhez a csatornára. A csatornán mindenki látja az üzenetet.
+Press Start to trace	Nyomd meg a Start gombot a nyomkövetéshez
+Quiet %s: GPS resting?	%s óta csend: pihen a GPS?
+Raw	Nyers
+Reading contacts...	Névjegyek olvasása...
+Reading contacts... %d	Névjegyek olvasása... %d
+Repeaters, node's side first	Ismétlők, a node felől
+Repeaters, sender's side first	Ismétlők, a feladó felől
+Round trip	Oda-vissza
+Round trip avg %d, best %d, worst %d ms	Oda-vissza átl. %d, legjobb %d, legrosszabb %d ms
+Route, newest first	Útvonal, legújabb elöl
+Routed direct	Közvetlenül irányítva
+Routes	Útv.
+SNR average	Átlagos SNR
+SNR best	Legjobb SNR
+SNR per hop	SNR ugrásonként
+Sats	Műh.
+Seen	Látva
+Seen in	Előfordul
+Seen in paths as %s.	Útvonalakban így látszott: %s.
+Sender	Feladó
+Senders	Feladók
+Share	Arány
+Since	Óta
+Sky	Égbolt
+Some share all 4 bytes	Némelyik mind a 4 bájtban egyezik
+Sort: SNR	Rendezés: SNR
+Sort: last heard	Rendezés: utoljára hallva
+Sort: packets	Rendezés: csomagok
+Speed	Sebesség
+Stopped after %d of %d	Leállítva %d / %d után
+Stopped after %d traces	Leállítva %d nyomkövetés után
+Text message	Szöveges üzenet
+The firmware on this board does not pass messages to apps.	Ennek az eszköznek a firmware-e nem adja át az üzeneteket az appoknak.
+The radio settings are not available, so airtime cannot be worked out.	A rádióbeállítások nem érhetők el, így az adásidő nem számolható ki.
+The radio stayed busy; stopped	A rádió foglalt maradt; leállítva
+There	Ott
+This contact is gone	Ez a névjegy már nincs meg
+This firmware cannot send from apps	Ez a firmware nem tud appokból küldeni
+This firmware cannot trace from apps	Ez a firmware nem tud appokból nyomkövetni
+This firmware does not report repeater paths. Update it to use this app.	Ez a firmware nem jelenti az ismétlők útvonalait. Frissítsd az app használatához.
+Time	Idő
+To	Felé
+To %s: Send posts one message	%s: a Küldés egy üzenetet küld
+Too many sends: wait %d s	Túl sok küldés: várj %d mp-et
+Trace %d sent...	%d. nyomkövetés elküldve...
+Traced	Nyomkövetve
+Tracing %d of %d	Nyomkövetés %d / %d
+Transmitter	Adó
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Kapcsold be az 'Üzenetek küldése a csatornákra a nevemben' engedélyt ennek az appnak a Beállítások > Appengedélyek alatt.
+Turn on Send discovery probes for this app in Settings > App permissions.	Kapcsold be a Discovery probe-ok küldése engedélyt ennek az appnak a Beállítások > Appengedélyek alatt.
+Unique as	Egyedi így
+View	Nézet
+Wait a few seconds, then press Send	Várj néhány másodpercet, majd nyomd meg a Küldés gombot
+Window	Időablak
+added since	azóta hozzáadva
+bars: failed, line: noise	oszlop: hibás, vonal: zaj
+busy	foglalt
+checking	ellenőrzés
+every 20 s	20 mp-enként
+every 5 min	5 percenként
+every minute	percenként
+favourites	kedvencek
+gone	eltűnt
+good %d, damaged %d, lost %d	jó %d, sérült %d, elveszett %d
+heard here	itt hallva
+heard in the last day	az utolsó napban hallott
+heard in the last hour	az utolsó órában hallott
+heard there	ott hallva
+ms	ms
+never	soha
+new %s ago	új, %s ezelőtt
+no	nem
+no reply	nincs válasz
+none	nincs
+not a contact	nem névjegy
+not rep.	nem ism.
+not traced yet	még nincs nyomkövetve
+reading contacts	névjegyek olvasása
+red: lost	piros: elveszett
+s	mp
+this radio	ez a rádió
+waiting for the answer	várakozás a válaszra
+yes	igen

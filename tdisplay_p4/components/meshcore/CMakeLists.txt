@@ -41,6 +41,7 @@ file(GLOB_RECURSE CORE_SRCS "${CMAKE_CURRENT_LIST_DIR}/${CORE}/*.cpp")
 list(FILTER CORE_SRCS EXCLUDE REGEX "/helpers/sensors/RAK12035_SoilMoisture\\.cpp$")
 list(FILTER CORE_SRCS EXCLUDE REGEX "/helpers/ethernet/")   # 1.17: RAK13800/CH390 ethernet ifaces need libs we don't vendor
 list(FILTER CORE_SRCS EXCLUDE REGEX "/helpers/CommonRadioPrefs\\.cpp$")   # 1.18: includes <target.h> + radio_driver (S3 board globals); the companion CLI is in MyMesh
+list(FILTER CORE_SRCS EXCLUDE REGEX "/helpers/ui/(companion-[a-z]+|server)/")   # 1.19: upstream's stock companion/server UIs include <target.h>; ours is ui-touch
 list(FILTER CORE_SRCS EXCLUDE REGEX "(NRF52Board|TBeamBoard)\\.cpp$")   # keep ESP32Board (base TDisplayP4Board extends); drop nRF52 + TBeam
 list(FILTER CORE_SRCS EXCLUDE REGEX "/helpers/ui/.*(Display|OLED|TFT|Epaper|EInk|GxEPD|U8g2|SH1106|SSD1306|ST77|ILI9|Adafruit).*\\.cpp$")
 list(FILTER CORE_SRCS EXCLUDE REGEX "(LvglPsramAlloc|TouchDiagTrace)\\.cpp$")

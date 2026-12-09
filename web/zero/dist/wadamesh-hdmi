@@ -8,16 +8,40 @@
 #   wadamesh-hdmi --watch    at login: open WADAMESH whenever an HDMI screen is plugged in,
 #                            close it when it's unplugged. Closing it by hand keeps it closed
 #                            until the screen is plugged in again.
+#   wadamesh-hdmi --autostart on|off   run --watch at login (experimental)
+#   wadamesh-hdmi --menu     put WADAMESH in this user's desktop menu (.deb install; the
+#                            LCD version and the launcher icon do it at each start)
 #   WADA_FULLSCREEN=1 wadamesh-hdmi   fill the screen (needs more graphics memory than the
 #                                     Zero has by default: dtoverlay=vc4-kms-v3d,cma-128)
+BIN=$(dirname "$(readlink -f "$0")")
+SHARE=/usr/share/wadamesh   # the .deb's copy of the desktop menu entry
 case "$1" in
   --start) setsid -f "$0" >/dev/null 2>&1 </dev/null; echo "WADAMESH is opening on the HDMI screen."; exit 0 ;;
   --stop)
-    if pkill -TERM -f /usr/local/bin/wadamesh-desktop; then echo "WADAMESH closed; the LCD version is coming back."
+    if pkill -TERM -f "$BIN/wadamesh-desktop"; then echo "WADAMESH closed; the LCD version is coming back."
     else echo "WADAMESH isn't open on HDMI."; fi
     exit 0 ;;
+  --menu)
+    # A package may not install into /usr/share/applications, so the .deb's entry is
+    # copied per user. The tarball's install.sh puts its own there: leave that one alone.
+    [ -f "$SHARE/wadamesh.desktop" ] && [ ! -f /usr/share/applications/wadamesh.desktop ] || exit 0
+    d="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    cmp -s "$SHARE/wadamesh.desktop" "$d/wadamesh.desktop" ||
+      { mkdir -p "$d" && cp "$SHARE/wadamesh.desktop" "$d/wadamesh.desktop"; }
+    exit 0 ;;
+  --autostart)
+    f="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/wadamesh.desktop"
+    case "$2" in
+      on)
+        mkdir -p "$(dirname "$f")" &&
+          printf '[Desktop Entry]\nType=Application\nName=WADAMESH (HDMI)\nExec=%s/wadamesh-hdmi --watch\nTerminal=false\nX-GNOME-Autostart-enabled=true\n' "$BIN" > "$f" &&
+          echo "WADAMESH will open on the HDMI screen at login." ;;
+      off) rm -f "$f"; echo "WADAMESH no longer opens at login." ;;
+      *) echo "usage: wadamesh-hdmi --autostart on|off" >&2; exit 2 ;;
+    esac
+    exit 0 ;;
   --status)
-    if pid=$(pgrep -f /usr/local/bin/wadamesh-desktop); then
+    if pid=$(pgrep -f "$BIN/wadamesh-desktop"); then
       echo "open (pid $pid), $(grep -a -m1 'using display' "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/wadamesh-hdmi.log" 2>/dev/null)"
     else echo "not open"; fi
     exit 0 ;;
@@ -68,11 +92,15 @@ run_app() {   # one copy at a time, whoever starts it
     fi
   fi
   echo "wadamesh-hdmi: opening on DISPLAY=${DISPLAY:-none} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-none} (log: $LOG)" >&2
-  sudo -n systemctl stop wadamesh-zero 2>/dev/null
+  # Pause the LCD version (both would share the one radio link). The boot service's
+  # wadamesh-zero-run waits while the pause file is there; no sudo needed.
+  paused=0
+  [ -d /run/wadamesh-zero ] && touch /run/wadamesh-zero/pause 2>/dev/null && paused=1
+  pkill -u "$(id -u)" -f "^$BIN/wadamesh-zero( |\$)"
   sleep 1
   WADA_DATA_DIR=/var/lib/wadamesh-zero WADA_FULLSCREEN="${WADA_FULLSCREEN:-0}" \
-    /usr/local/bin/wadamesh-desktop --tcp 127.0.0.1:5000 >"$LOG" 2>&1
-  sudo -n systemctl start wadamesh-zero 2>/dev/null
+    "$BIN/wadamesh-desktop" --tcp 127.0.0.1:5000 >"$LOG" 2>&1
+  [ "$paused" = 1 ] && rm -f /run/wadamesh-zero/pause
   exec 9>&-
 }
 
@@ -97,7 +125,7 @@ while :; do
       # wait until it's closed or the screen goes away
       while kill -0 "$app" 2>/dev/null; do
         if ! hdmi_on; then
-          pkill -TERM -f /usr/local/bin/wadamesh-desktop
+          pkill -TERM -f "$BIN/wadamesh-desktop"
           wait "$app" 2>/dev/null
           break
         fi

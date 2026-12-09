@@ -1,0 +1,33 @@
+{
+  "package_name": "wadamesh",
+  "app_name": "WADAMESH",
+  "bin_name": "wadamesh-launch",
+  "description": "MeshCore chat, channels, contacts and map for the Cardputer Zero",
+  "store": {
+    "summary": "MeshCore off-grid LoRa chat: channels, contacts and map on the Cap LoRa-1262",
+    "description": "WADAMESH is a MeshCore client for the Cardputer Zero's own screen and keyboard. Chat in channels and direct messages, browse contacts and repeaters, see nodes on the map, and use themes, a HUD and bot hooks. It talks to the MeshCore companion that drives the Cap LoRa-1262 radio on the same device. Starts from the launcher; boot mode (owns the LCD from power-on) is one command: sudo systemctl enable --now wadamesh-zero@$USER. Also includes wadamesh-cli for SSH and an experimental HDMI desktop mode. Guide: https://github.com/ALLFATHER-BV/wadamesh/blob/main/CARDPUTER_ZERO.md",
+    "categories": ["Radio & Comms"],
+    "screenshots": [
+      "store/screenshots/home-regular.png",
+      "store/screenshots/chat-regular.png",
+      "store/screenshots/chats-phosphor.png",
+      "store/screenshots/contacts-phosphor.png",
+      "store/screenshots/home-city.png",
+      "store/screenshots/settings.png"
+    ],
+    "icon": "store/icon.png",
+    "license": "GPL-3.0-or-later",
+    "source_repo": "https://github.com/ALLFATHER-BV/wadamesh",
+    "author": { "github": "ALLFATHER-BV", "display_name": "ALLFATHER BV" },
+    "share_code": "WADA",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": true,
+      "background_service": true,
+      "external_display": true
+    }
+  }
+}

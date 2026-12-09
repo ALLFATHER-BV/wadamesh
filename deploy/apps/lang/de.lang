@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: de
-# ver: 36
+# ver: 37
 # name: Deutsch
 # base: de
 Connect to Wi-Fi to download the emoji pack.	Verbinde dich mit WLAN, um das Emoji-Paket herunterzuladen.
@@ -489,7 +489,7 @@ Lock wallpaper set	Sperr-Hintergrund gesetzt
 Lock when screen off	Sperren bei Bildschirm aus
 Locking…	Sperren…
 Locks when screen off\n(hold Backspace to unlock)	Sperrt bei Bildschirm aus\n(Backspace halten zum Entsperren)
-Locks when screen off\n(double-press d-pad center to unlock)	Sperrt bei Bildschirm aus\n(D-Pad-Mitte zweimal drücken zum Entsperren)
+Locks when screen off\n(double-press OK to unlock)	Sperrt bei Bildschirm aus\n(OK zweimal drücken zum Entsperren)
 Locks when screen off\n(hold the trackball to unlock)	Sperrt bei Bildschirm aus\n(Trackball halten zum Entsperren)
 Locks when screen off\n(press Volume Down to unlock)	Sperrt bei Bildschirm aus\n(Lautstärke leiser drücken zum Entsperren)
 Locks when screen off\n(press the button to unlock)	Sperrt bei Bildschirm aus\n(Taste drücken zum Entsperren)
@@ -998,7 +998,7 @@ e.g. mesh	z. B. mesh
 from	von
 h  to	h  bis
 hold Backspace to unlock	Backspace halten zum Entsperren
-double-press d-pad center to unlock	D-Pad-Mitte zweimal drücken zum Entsperren
+double-press OK to unlock	OK zweimal drücken zum Entsperren
 hold the trackball to unlock	Trackball halten zum Entsperren
 press the button to unlock	Taste drücken zum Entsperren
 press the BOOT button to unlock	BOOT-Taste drücken zum Entsperren
@@ -2558,3 +2558,280 @@ Searching…	Suche…
 Position found	Position gefunden
 Scrolling	Scrollen
 Fixed	Fest
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Zwischen diesen Zeiten kommen Nachrichten jeden Tag ohne Ton, Vibration oder eingeschalteten Bildschirm an.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Nicht stören, bis du es ausschaltest. Die DND-Kachel im Kontrollzentrum macht dasselbe.
+press the top BOOT button to unlock	obere BOOT-Taste drücken zum Entsperren
+Powering off… press the top BOOT button to wake	Wird ausgeschaltet… obere BOOT-Taste drücken zum Aufwecken
+Lights the keyboard when a message arrives.	Beleuchtet die Tastatur, wenn eine Nachricht eintrifft.
+  +%d new	  +%d neu
+%.0f deg	%.0f Grad
+%d adverts, %d routes	%d Adverts, %d Routen
+%d adverts, %s ago	%d Adverts, vor %s
+%d allowed	%d erlaubt
+%d bytes	%d Bytes
+%d contacts: %s	%d Kontakte: %s
+%d entry repeaters	%d Eingangs-Repeater
+%d floods, %d of %d min	%d Floods, %d von %d Min
+%d floods, avg %.1f hops, %d min	%d Floods, mittl. %.1f Hops, %d Min
+%d floods, last %d min	%d Floods, letzte %d Min
+%d frames	%d Frames
+%d frames, %d of %d min	%d Frames, %d von %d Min
+%d frames, avg %dB, %s air	%d Frames, mittl. %dB, %s Sendezeit
+%d frames, last %d min	%d Frames, letzte %d Min
+%d heard, %d in paths	%d gehört, %d in Pfaden
+%d hops	%d Hops
+%d messages, %d of %d min	%d Nachrichten, %d von %d Min
+%d messages, %d routes	%d Nachrichten, %d Routen
+%d messages, %d senders	%d Nachrichten, %d Absender
+%d messages, %s ago	%d Nachrichten, vor %s
+%d messages, last %d min	%d Nachrichten, letzte %d Min
+%d ms	%d ms
+%d nodes, %d changed route	%d Knoten, %d mit neuer Route
+%d nodes, %d new	%d Knoten, %d neu
+%d nodes, reading contacts	%d Knoten, lese Kontakte
+%d nodes, up to %d hops	%d Knoten, bis %d Hops
+%d packets	%d Pakete
+%d packets in %d of 60 min	%d Pakete in %d von 60 Min
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d Pakete in %d von 60 Min. Linie: SF%d-Grenze, %.1f dB
+%d pairs, %d frames, %d min	%d Paare, %d Frames, %d Min
+%d pairs, %d frames, %d of %d min	%d Paare, %d Frames, %d von %d Min
+%d paths	%d Pfade
+%d paths, heard here %d	%d Pfade, hier gehört %d
+%d relayed floods, %d of %d min	%d weitergeleitete Floods, %d von %d Min
+%d relayed floods, last %d min	%d weitergeleitete Floods, letzte %d Min
+%d repeaters %s	%d Repeater: %s
+%d repeaters heard	%d Repeater gehört
+%d repeaters, %d links	%d Repeater, %d Verbindungen
+%d senders	%d Absender
+%d senders, %d messages	%d Absender, %d Nachrichten
+%d sent	%d gesendet
+%d sent, next in %d s	%d gesendet, nächster in %d s
+%d sentences	%d Sätze
+%d shared, %d of 256 free	%d geteilt, %d von 256 frei
+%d used	%d genutzt
+%d used, %d in view	%d genutzt, %d sichtbar
+%d+ hops	%d+ Hops
+%d, via %s	%d, über %s
+%s  (%d known)	%s  (%d bekannt)
+%s before the set was read	%s vor dem Einlesen der Auswahl
+%s, %d hops	%s, %d Hops
+%s: %d adverts, %d changes	%s: %d Adverts, %d Wechsel
+%s: %d echoes from %d repeaters	%s: %d Echos von %d Repeatern
+%s: %d echoes, %d repeaters	%s: %d Echos, %d Repeater
+%s: %d of %d	%s: %d von %d
+%s: %d paths	%s: %d Pfade
+%s: no repeat heard	%s: keine Wiederholung gehört
+(%d contacts)	(%d Kontakte)
+(%d known)	(%d bekannt)
+(heard directly)	(direkt gehört)
+(not a contact)	(kein Kontakt)
+(others)	(andere)
+(room)	(Raum)
+(routed, sender unknown)	(geroutet, Absender unbekannt)
+, %d min	, %d Min
+, %d of %d min	, %d von %d Min
+, %d s left	, noch %d s
+, estimated	, geschätzt
+, next in %d s	, nächster in %d s
+, noise %.0f dBm	, Rauschen %.0f dBm
+0 hops	0 Hops
+0, heard directly	0, direkt gehört
+1 hop	1 Hop
+2D fix	2D-Fix
+3D fix	3D-Fix
+4 bytes	4 Bytes
+60 min ago	vor 60 Min
+Adv	Adv
+Ago	Vor
+Air	Sendez.
+Allow hardware access when asked	Hardwarezugriff bei Nachfrage erlauben
+Allow the request, then press Send	Anfrage erlauben, dann Senden tippen
+Allow the request, then press Start	Anfrage erlauben, dann Start tippen
+Alt	Höhe
+An advert's name is not available to apps; a node shows its name once it is a contact.	Der Name eines Adverts ist für Apps nicht verfügbar; ein Knoten zeigt seinen Namen, sobald er ein Kontakt ist.
+Answered a discovery probe.	Hat auf eine Discovery-Anfrage geantwortet.
+Answered a discovery probe; it heard this radio at %.1f dB.	Hat auf eine Discovery-Anfrage geantwortet; hörte dieses Funkgerät mit %.1f dB.
+Apart with %d-byte hashes	Unterscheidbar mit %d-Byte-Hashes
+Avg heard here %.1f, there %.1f dB	Mittel hier gehört %.1f, dort %.1f dB
+Az	Az
+Bars	Balken
+Busy %.1f%%, %d of %d min	Belegt %.1f%%, %d von %d Min
+Busy %.1f%%, last %d min	Belegt %.1f%%, letzte %d Min
+Bytes	Bytes
+Channel text	Kanaltext
+Chg	Wechs.
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Zählung seit dem Öffnen der App. Ein Byte teilen sich alle Knoten, deren Schlüssel damit beginnt.
+Course	Kurs
+DOP	DOP
+Data	Daten
+Denied: see Settings > App permissions	Abgelehnt: siehe Einstellungen > App permissions
+Direct, region code	Direkt, Regionscode
+Done: %d of %d answered	Fertig: %d von %d antworteten
+El	El
+Every	Intervall
+Failed: 5 min %s, hour %s, worst %s	Fehler: 5 Min %s, Stunde %s, max. %s
+Farthest	Am weitesten
+Finished: %d traces	Fertig: %d Traces
+First heard	Zuerst gehört
+First repeater	Erster Repeater
+Fix	Fix
+Flood, region code	Flood, Regionscode
+Frame	Frame
+From %s, to %s. One byte of each key; several nodes can share one.	Von %s, an %s. Ein Byte je Schlüssel; mehrere Knoten können es teilen.
+From > to	Von > an
+Hardware permission denied: fix only	Hardwarezugriff abgelehnt: nur Fix
+Hash %s matches %d contacts: %s	Hash %s passt zu %d Kontakten: %s
+Hash %s: %d nodes	Hash %s: %d Knoten
+Hash and names	Hash und Namen
+Heard directly	Direkt gehört
+Heard here	Hier gehört
+Heard there	Dort gehört
+Here	Hier
+In contacts	In Kontakten
+Key	Schlüssel
+Kinds	Arten
+Last	Letzter
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Zuletzt %.1f  mittl. %.1f  min %.1f  max %.1f dB
+Last %.1f dB, none in the last hour	Zuletzt %.1f dB, keins in der letzten Stunde
+Last heard	Zuletzt gehört
+Last seen	Zuletzt gesehen
+Lat	Breite
+List	Liste
+Listening for repeats...	Warte auf Wiederholungen...
+Listening. Frames appear as they arrive.	Höre zu. Frames erscheinen beim Empfang.
+Listening. Nodes appear as their adverts arrive.	Höre zu. Knoten erscheinen, wenn ihre Adverts ankommen.
+Listening. Pairs appear as addressed frames arrive.	Höre zu. Paare erscheinen, wenn adressierte Frames ankommen.
+Listening. Repeaters and links appear as flooded packets arrive.	Höre zu. Repeater und Verbindungen erscheinen, wenn geflutete Pakete ankommen.
+Listening. Repeaters appear as flooded packets arrive.	Höre zu. Repeater erscheinen, wenn geflutete Pakete ankommen.
+Listening. Repeaters appear as relayed floods arrive.	Höre zu. Repeater erscheinen, wenn weitergeleitete Floods ankommen.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Höre zu. Repeater erscheinen, wenn weitergeleitete Pakete ankommen. Wähle einen für sein Diagramm.
+Listening. Transmitters appear as packets arrive.	Höre zu. Sender erscheinen, wenn Pakete ankommen.
+Lon	Länge
+Lost %d of %d (%d%%)	Verloren %d von %d (%d%%)
+Min	Min
+Msgs	Nachr.
+Names at zoom 15+	Namen ab Zoom 15
+Neighbour	Nachbar
+No addressed frame in this window.	Kein adressierter Frame in diesem Zeitfenster.
+No advert heard yet	Noch kein Advert gehört
+No advert heard yet.	Noch kein Advert gehört.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Noch keine Kanalnachricht. Wenn keine erscheinen, schalte Read channel messages für diese App unter Einstellungen > App permissions ein.
+No channel on this device	Kein Kanal auf diesem Gerät
+No data: GPS off or resting	Keine Daten: GPS aus oder ruht
+No fix	Kein Fix
+No floods yet, %d min	Noch keine Floods, %d Min
+No frame of this kind in the log.	Kein Frame dieser Art im Protokoll.
+No frame, last %d min	Kein Frame, letzte %d Min
+No message on this channel since the app opened.	Keine Nachricht auf diesem Kanal seit dem Öffnen der App.
+No neighbour yet: it was only seen alone in a path.	Noch kein Nachbar: er wurde nur allein in einem Pfad gesehen.
+No path with this repeater is kept any more.	Kein Pfad mit diesem Repeater ist mehr gespeichert.
+No raw GPS data on this board: fix only	Keine GPS-Rohdaten auf diesem Board: nur Fix
+No repeater	Kein Repeater
+No repeater contact %s. Press Set for another set.	Kein Repeater-Kontakt %s. Tippe Setzen für eine andere Auswahl.
+No repeater in between: these adverts were heard straight from the node.	Kein Repeater dazwischen: diese Adverts kamen direkt vom Knoten.
+No repeater in between: these messages were heard straight from the sender.	Kein Repeater dazwischen: diese Nachrichten kamen direkt vom Absender.
+No repeater in your contacts starts with %s.	Kein Repeater in deinen Kontakten beginnt mit %s.
+No repeater in your contacts.	Kein Repeater in deinen Kontakten.
+No repeater or room in your contacts.	Kein Repeater oder Raum in deinen Kontakten.
+No repeater was heard repeating the message.	Kein Repeater wurde beim Wiederholen der Nachricht gehört.
+No room for the sky on this screen	Kein Platz für den Himmel auf diesem Bildschirm
+No two repeaters or rooms in your contacts share a first byte.	Keine zwei Repeater oder Räume in deinen Kontakten teilen ein erstes Byte.
+Node	Knoten
+Nodes	Knoten
+None allowed	Keine erlaubt
+Not a repeater: it cannot be traced	Kein Repeater: kann nicht verfolgt werden
+Not sent: 	Nicht gesendet: 
+Other	Andere
+Pair	Paar
+Path, sender's side first	Pfad, Absenderseite zuerst
+Path: %s	Pfad: %s
+Path: none, the sender was heard directly.	Pfad: keiner, der Absender wurde direkt gehört.
+Paths	Pfade
+Permissions	Berechtigungen
+Pick a repeater to trace	Wähle einen Repeater zum Verfolgen
+Pkts	Pakete
+Press Send to post one test message to the channel. Everyone on it sees the message.	Tippe Senden, um eine Testnachricht in den Kanal zu posten. Alle im Kanal sehen sie.
+Press Start to trace	Tippe Start zum Verfolgen
+Quiet %s: GPS resting?	Still seit %s: GPS ruht?
+Raw	Roh
+Reading contacts...	Lese Kontakte...
+Reading contacts... %d	Lese Kontakte... %d
+Repeaters, node's side first	Repeater, Knotenseite zuerst
+Repeaters, sender's side first	Repeater, Absenderseite zuerst
+Round trip	Umlaufzeit
+Round trip avg %d, best %d, worst %d ms	Umlauf mittl. %d, min %d, max %d ms
+Route, newest first	Route, neueste zuerst
+Routed direct	Direkt geroutet
+Routes	Routen
+SNR average	SNR Mittel
+SNR best	SNR bester
+SNR per hop	SNR pro Hop
+Sats	Sats
+Seen	Gesehen
+Seen in	Gesehen in
+Seen in paths as %s.	In Pfaden gesehen als %s.
+Sender	Absender
+Senders	Absender
+Share	Anteil
+Since	Seit
+Sky	Himmel
+Some share all 4 bytes	Manche teilen alle 4 Bytes
+Sort: SNR	Sortierung: SNR
+Sort: last heard	Sortierung: zuletzt gehört
+Sort: packets	Sortierung: Pakete
+Speed	Tempo
+Stopped after %d of %d	Gestoppt nach %d von %d
+Stopped after %d traces	Gestoppt nach %d Traces
+Text message	Textnachricht
+The firmware on this board does not pass messages to apps.	Die Firmware dieses Boards gibt keine Nachrichten an Apps weiter.
+The radio settings are not available, so airtime cannot be worked out.	Die Funkeinstellungen sind nicht verfügbar, daher lässt sich die Sendezeit nicht berechnen.
+The radio stayed busy; stopped	Funk blieb belegt; gestoppt
+There	Dort
+This contact is gone	Dieser Kontakt ist weg
+This firmware cannot send from apps	Diese Firmware kann nicht aus Apps senden
+This firmware cannot trace from apps	Diese Firmware kann nicht aus Apps verfolgen
+This firmware does not report repeater paths. Update it to use this app.	Diese Firmware meldet keine Repeater-Pfade. Aktualisiere sie, um diese App zu nutzen.
+Time	Zeit
+To	An
+To %s: Send posts one message	An %s: Senden postet eine Nachricht
+Too many sends: wait %d s	Zu viele Sendungen: warte %d s
+Trace %d sent...	Trace %d gesendet...
+Traced	Verfolgt
+Tracing %d of %d	Verfolge %d von %d
+Transmitter	Sender
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Schalte 'Post to channels as me' für diese App unter Einstellungen > App permissions ein.
+Turn on Send discovery probes for this app in Settings > App permissions.	Schalte Send discovery probes für diese App unter Einstellungen > App permissions ein.
+Type	Typ
+Unique as	Eindeutig als
+View	Ansicht
+Wait a few seconds, then press Send	Warte ein paar Sekunden, dann Senden tippen
+Window	Fenster
+added since	seitdem hinzugefügt
+bars: failed, line: noise	Balken: Fehler, Linie: Rauschen
+busy	belegt
+checking	prüfe
+every 20 s	alle 20 s
+every 5 min	alle 5 Min
+every minute	jede Minute
+favourites	Favoriten
+gone	weg
+good %d, damaged %d, lost %d	gut %d, beschädigt %d, verloren %d
+heard here	hier gehört
+heard in the last day	am letzten Tag gehört
+heard in the last hour	in der letzten Stunde gehört
+heard there	dort gehört
+ms	ms
+never	nie
+new %s ago	neu vor %s
+no	nein
+no reply	keine Antwort
+none	keine
+not a contact	kein Kontakt
+not rep.	kein Rep.
+not traced yet	noch nicht verfolgt
+reading contacts	lese Kontakte
+red: lost	rot: verloren
+s	s
+this radio	dieses Funkgerät
+waiting for the answer	warte auf Antwort
+yes	ja

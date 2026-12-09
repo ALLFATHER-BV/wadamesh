@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: es
-# ver: 36
+# ver: 37
 # name: Español
 # base: es
 Connect to Wi-Fi to download the emoji pack.	Conéctate a Wi-Fi para descargar el paquete de emojis.
@@ -489,7 +489,7 @@ Lock wallpaper set	Fondo de bloqueo establecido
 Lock when screen off	Bloquear con pantalla apagada
 Locking…	Bloqueando…
 Locks when screen off\n(hold Backspace to unlock)	Se bloquea con la pantalla apagada\n(mantén Retroceso para desbloquear)
-Locks when screen off\n(double-press d-pad center to unlock)	Se bloquea con pantalla apagada\n(pulsa dos veces el centro del d-pad para desbloquear)
+Locks when screen off\n(double-press OK to unlock)	Se bloquea con pantalla apagada\n(pulsa dos veces OK para desbloquear)
 Locks when screen off\n(hold the trackball to unlock)	Se bloquea con pantalla apagada\n(mantén el trackball para desbloquear)
 Locks when screen off\n(press Volume Down to unlock)	Se bloquea con pantalla apagada\n(pulsa Bajar volumen para desbloquear)
 Locks when screen off\n(press the button to unlock)	Se bloquea con pantalla apagada\n(pulsa el botón para desbloquear)
@@ -1002,7 +1002,7 @@ e.g. mesh	p. ej. mesh
 from	de
 h  to	h  a
 hold Backspace to unlock	mantén Retroceso para desbloquear
-double-press d-pad center to unlock	pulsa dos veces el centro del d-pad para desbloquear
+double-press OK to unlock	pulsa dos veces OK para desbloquear
 hold the trackball to unlock	mantén el trackball para desbloquear
 press the button to unlock	pulsa el botón para desbloquear
 press the BOOT button to unlock	pulsa el botón BOOT para desbloquear
@@ -2352,7 +2352,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Silencio ahora
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2558,3 +2558,280 @@ Searching…	Buscando…
 Position found	Posición encontrada
 Scrolling	Desplazamiento
 Fixed	Fija
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Cada día entre estas horas, los mensajes llegan sin sonido, vibración ni pantalla encendida.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	No molestar hasta que lo desactives. El botón DND del panel de control hace lo mismo.
+press the top BOOT button to unlock	pulsa el botón BOOT de arriba para desbloquear
+Powering off… press the top BOOT button to wake	Apagando… pulsa el botón BOOT de arriba para despertar
+Lights the keyboard when a message arrives.	Ilumina el teclado cuando llega un mensaje.
+  +%d new	  +%d nuevos
+%.0f deg	%.0f grados
+%d adverts, %d routes	%d anuncios, %d rutas
+%d adverts, %s ago	%d anuncios, hace %s
+%d allowed	%d permitidos
+%d bytes	%d bytes
+%d contacts: %s	%d contactos: %s
+%d entry repeaters	%d repetidores de entrada
+%d floods, %d of %d min	%d difusiones, %d de %d min
+%d floods, avg %.1f hops, %d min	%d difusiones, media %.1f saltos, %d min
+%d floods, last %d min	%d difusiones, últimos %d min
+%d frames	%d tramas
+%d frames, %d of %d min	%d tramas, %d de %d min
+%d frames, avg %dB, %s air	%d tramas, media %dB, %s en aire
+%d frames, last %d min	%d tramas, últimos %d min
+%d heard, %d in paths	%d oídos, %d en caminos
+%d hops	%d saltos
+%d messages, %d of %d min	%d mensajes, %d de %d min
+%d messages, %d routes	%d mensajes, %d rutas
+%d messages, %d senders	%d mensajes, %d remitentes
+%d messages, %s ago	%d mensajes, hace %s
+%d messages, last %d min	%d mensajes, últimos %d min
+%d ms	%d ms
+%d nodes, %d changed route	%d nodos, %d cambiaron de ruta
+%d nodes, %d new	%d nodos, %d nuevos
+%d nodes, reading contacts	%d nodos, leyendo contactos
+%d nodes, up to %d hops	%d nodos, hasta %d saltos
+%d packets	%d paquetes
+%d packets in %d of 60 min	%d paquetes en %d de 60 min
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d paquetes en %d de 60 min. Línea: umbral SF%d, %.1f dB
+%d pairs, %d frames, %d min	%d pares, %d tramas, %d min
+%d pairs, %d frames, %d of %d min	%d pares, %d tramas, %d de %d min
+%d paths	%d caminos
+%d paths, heard here %d	%d caminos, oídos aquí %d
+%d relayed floods, %d of %d min	%d difusiones retransmitidas, %d de %d min
+%d relayed floods, last %d min	%d difusiones retransmitidas, últimos %d min
+%d repeaters %s	%d repetidores %s
+%d repeaters heard	%d repetidores oídos
+%d repeaters, %d links	%d repetidores, %d enlaces
+%d senders	%d remitentes
+%d senders, %d messages	%d remitentes, %d mensajes
+%d sent	%d enviados
+%d sent, next in %d s	%d enviados, siguiente en %d s
+%d sentences	%d sentencias
+%d shared, %d of 256 free	%d compartidos, %d de 256 libres
+%d used	%d en uso
+%d used, %d in view	%d en uso, %d visibles
+%d+ hops	%d+ saltos
+%d, via %s	%d, vía %s
+%s  (%d known)	%s  (%d conocidos)
+%s before the set was read	%s antes de leer el grupo
+%s, %d hops	%s, %d saltos
+%s: %d adverts, %d changes	%s: %d anuncios, %d cambios
+%s: %d echoes from %d repeaters	%s: %d ecos de %d repetidores
+%s: %d echoes, %d repeaters	%s: %d ecos, %d repetidores
+%s: %d of %d	%s: %d de %d
+%s: %d paths	%s: %d caminos
+%s: no repeat heard	%s: no se oyó repetición
+(%d contacts)	(%d contactos)
+(%d known)	(%d conocidos)
+(heard directly)	(oído directamente)
+(not a contact)	(no es contacto)
+(others)	(otros)
+(room)	(sala)
+(routed, sender unknown)	(enrutado, remitente desconocido)
+, %d min	, %d min
+, %d of %d min	, %d de %d min
+, %d s left	, quedan %d s
+, estimated	, estimado
+, next in %d s	, siguiente en %d s
+, noise %.0f dBm	, ruido %.0f dBm
+0 hops	0 saltos
+0, heard directly	0, oído directamente
+1 hop	1 salto
+2D fix	Fijación 2D
+3D fix	Fijación 3D
+4 bytes	4 bytes
+60 min ago	hace 60 min
+Adv	Anun.
+Ago	Hace
+Air	Aire
+Allow hardware access when asked	Permite el acceso al hardware cuando se pida
+Allow the request, then press Send	Permite la solicitud y pulsa Enviar
+Allow the request, then press Start	Permite la solicitud y pulsa Start
+Alt	Alt.
+An advert's name is not available to apps; a node shows its name once it is a contact.	El nombre de un anuncio no está disponible para las apps; un nodo muestra su nombre cuando es un contacto.
+Answered a discovery probe.	Respondió a una sonda de descubrimiento.
+Answered a discovery probe; it heard this radio at %.1f dB.	Respondió a una sonda de descubrimiento; oyó esta radio a %.1f dB.
+Apart with %d-byte hashes	Distintos con hash de %d bytes
+Avg heard here %.1f, there %.1f dB	Media aquí %.1f, allí %.1f dB
+Az	Az
+Bars	Barras
+Busy %.1f%%, %d of %d min	Ocupado %.1f%%, %d de %d min
+Busy %.1f%%, last %d min	Ocupado %.1f%%, últimos %d min
+Bytes	Bytes
+Channel text	Texto de canal
+Chg	Camb.
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Los recuentos son desde que se abrió la app. Un byte lo comparten todos los nodos cuya clave empieza por él.
+Course	Rumbo
+DOP	DOP
+Data	Datos
+Denied: see Settings > App permissions	Denegado: ver Ajustes > App permissions
+Direct, region code	Directo, código de región
+Done: %d of %d answered	Hecho: %d de %d respondieron
+El	El
+Every	Cada
+Failed: 5 min %s, hour %s, worst %s	Fallidos: 5 min %s, hora %s, peor %s
+Farthest	Más lejano
+Finished: %d traces	Terminado: %d rastreos
+First heard	Primera escucha
+First repeater	Primer repetidor
+Fix	Fijación
+Flood, region code	Difusión, código de región
+Frame	Trama
+From %s, to %s. One byte of each key; several nodes can share one.	De %s, a %s. Un byte de cada clave; varios nodos pueden compartirlo.
+From > to	De > a
+Hardware permission denied: fix only	Permiso de hardware denegado: solo fijación
+Hash %s matches %d contacts: %s	El hash %s coincide con %d contactos: %s
+Hash %s: %d nodes	Hash %s: %d nodos
+Hash and names	Hash y nombres
+Heard directly	Oído directamente
+Heard here	Oído aquí
+Heard there	Oído allí
+Here	Aquí
+In contacts	En contactos
+Key	Clave
+Kinds	Tipos
+Last	Últ.
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Últ. %.1f  media %.1f  mín %.1f  máx %.1f dB
+Last %.1f dB, none in the last hour	Últ. %.1f dB, ninguno en la última hora
+Last heard	Última escucha
+Last seen	Visto por última vez
+Lat	Lat
+List	Lista
+Listening for repeats...	Escuchando repeticiones...
+Listening. Frames appear as they arrive.	Escuchando. Las tramas aparecen según llegan.
+Listening. Nodes appear as their adverts arrive.	Escuchando. Los nodos aparecen al llegar sus anuncios.
+Listening. Pairs appear as addressed frames arrive.	Escuchando. Los pares aparecen al llegar tramas con dirección.
+Listening. Repeaters and links appear as flooded packets arrive.	Escuchando. Repetidores y enlaces aparecen al llegar paquetes de difusión.
+Listening. Repeaters appear as flooded packets arrive.	Escuchando. Los repetidores aparecen al llegar paquetes de difusión.
+Listening. Repeaters appear as relayed floods arrive.	Escuchando. Los repetidores aparecen al llegar difusiones retransmitidas.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Escuchando. Los repetidores aparecen al llegar paquetes retransmitidos. Elige uno para ver su gráfica.
+Listening. Transmitters appear as packets arrive.	Escuchando. Los emisores aparecen al llegar paquetes.
+Lon	Lon
+Lost %d of %d (%d%%)	Perdidos %d de %d (%d%%)
+Min	Mín
+Msgs	Msjs
+Names at zoom 15+	Nombres con zoom 15+
+Neighbour	Vecino
+No addressed frame in this window.	Ninguna trama con dirección en esta ventana.
+No advert heard yet	Aún no se oyó ningún anuncio
+No advert heard yet.	Aún no se oyó ningún anuncio.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Aún no hay mensajes de canal. Si no aparece ninguno, activa Read channel messages para esta app en Ajustes > App permissions.
+No channel on this device	No hay canales en este dispositivo
+No data: GPS off or resting	Sin datos: GPS apagado o en reposo
+No fix	Sin fijación
+No floods yet, %d min	Sin difusiones aún, %d min
+No frame of this kind in the log.	No hay tramas de este tipo en el registro.
+No frame, last %d min	Ninguna trama, últimos %d min
+No message on this channel since the app opened.	Ningún mensaje en este canal desde que se abrió la app.
+No neighbour yet: it was only seen alone in a path.	Aún sin vecinos: solo se vio solo en un camino.
+No path with this repeater is kept any more.	Ya no se guarda ningún camino con este repetidor.
+No raw GPS data on this board: fix only	Sin datos GPS en bruto en esta placa: solo fijación
+No repeater	Sin repetidor
+No repeater contact %s. Press Set for another set.	Ningún contacto repetidor %s. Pulsa Fijar para otro grupo.
+No repeater in between: these adverts were heard straight from the node.	Sin repetidor intermedio: estos anuncios se oyeron directamente del nodo.
+No repeater in between: these messages were heard straight from the sender.	Sin repetidor intermedio: estos mensajes se oyeron directamente del remitente.
+No repeater in your contacts starts with %s.	Ningún repetidor de tus contactos empieza por %s.
+No repeater in your contacts.	No hay repetidores en tus contactos.
+No repeater or room in your contacts.	No hay repetidores ni salas en tus contactos.
+No repeater was heard repeating the message.	No se oyó a ningún repetidor repetir el mensaje.
+No room for the sky on this screen	No cabe el cielo en esta pantalla
+No two repeaters or rooms in your contacts share a first byte.	Ningún par de repetidores o salas de tus contactos comparte el primer byte.
+Node	Nodo
+Nodes	Nodos
+None allowed	Ninguno permitido
+Not a repeater: it cannot be traced	No es un repetidor: no se puede rastrear
+Not sent: 	No enviado: 
+Other	Otro
+Pair	Par
+Path, sender's side first	Camino, primero el lado del remitente
+Path: %s	Camino: %s
+Path: none, the sender was heard directly.	Camino: ninguno, el remitente se oyó directamente.
+Paths	Caminos
+Permissions	Permisos
+Pick a repeater to trace	Elige un repetidor para rastrear
+Pkts	Paq.
+Press Send to post one test message to the channel. Everyone on it sees the message.	Pulsa Enviar para publicar un mensaje de prueba en el canal. Todos en él verán el mensaje.
+Press Start to trace	Pulsa Start para rastrear
+Quiet %s: GPS resting?	Sin datos hace %s: ¿GPS en reposo?
+Raw	Bruto
+Reading contacts...	Leyendo contactos...
+Reading contacts... %d	Leyendo contactos... %d
+Repeaters, node's side first	Repetidores, primero el lado del nodo
+Repeaters, sender's side first	Repetidores, primero el lado del remitente
+Round trip	Ida y vuelta
+Round trip avg %d, best %d, worst %d ms	Ida y vuelta media %d, mejor %d, peor %d ms
+Route, newest first	Ruta, la más reciente primero
+Routed direct	Enrutado directo
+Routes	Rutas
+SNR average	SNR medio
+SNR best	Mejor SNR
+SNR per hop	SNR por salto
+Sats	Sats
+Seen	Visto
+Seen in	Visto en
+Seen in paths as %s.	Visto en caminos como %s.
+Sender	Remitente
+Senders	Remitentes
+Share	Cuota
+Since	Desde
+Sky	Cielo
+Some share all 4 bytes	Algunos comparten los 4 bytes
+Sort: SNR	Orden: SNR
+Sort: last heard	Orden: última escucha
+Sort: packets	Orden: paquetes
+Speed	Velocidad
+Stopped after %d of %d	Detenido tras %d de %d
+Stopped after %d traces	Detenido tras %d rastreos
+Text message	Mensaje de texto
+The firmware on this board does not pass messages to apps.	El firmware de esta placa no pasa mensajes a las apps.
+The radio settings are not available, so airtime cannot be worked out.	Los ajustes de radio no están disponibles, así que no se puede calcular el tiempo en el aire.
+The radio stayed busy; stopped	La radio siguió ocupada; detenido
+There	Allí
+This contact is gone	Este contacto ya no existe
+This firmware cannot send from apps	Este firmware no puede enviar desde apps
+This firmware cannot trace from apps	Este firmware no puede rastrear desde apps
+This firmware does not report repeater paths. Update it to use this app.	Este firmware no informa de los caminos de repetidores. Actualízalo para usar esta app.
+Time	Hora
+To	Hacia
+To %s: Send posts one message	A %s: Enviar publica un mensaje
+Too many sends: wait %d s	Demasiados envíos: espera %d s
+Trace %d sent...	Rastreo %d enviado...
+Traced	Rastreado
+Tracing %d of %d	Rastreando %d de %d
+Transmitter	Emisor
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Activa 'Post to channels as me' para esta app en Ajustes > App permissions.
+Turn on Send discovery probes for this app in Settings > App permissions.	Activa Send discovery probes para esta app en Ajustes > App permissions.
+Type	Tipo
+Unique as	Único como
+View	Vista
+Wait a few seconds, then press Send	Espera unos segundos y pulsa Enviar
+Window	Ventana
+added since	añadido después
+bars: failed, line: noise	barras: fallidos, línea: ruido
+busy	ocupado
+checking	comprobando
+every 20 s	cada 20 s
+every 5 min	cada 5 min
+every minute	cada minuto
+favourites	favoritos
+gone	perdido
+good %d, damaged %d, lost %d	buenos %d, dañados %d, perdidos %d
+heard here	oído aquí
+heard in the last day	oídos en el último día
+heard in the last hour	oídos en la última hora
+heard there	oído allí
+ms	ms
+never	nunca
+new %s ago	nuevo hace %s
+no	no
+no reply	sin respuesta
+none	ninguno
+not a contact	no es contacto
+not rep.	no rep.
+not traced yet	aún sin rastrear
+reading contacts	leyendo contactos
+red: lost	rojo: perdidos
+s	s
+this radio	esta radio
+waiting for the answer	esperando la respuesta
+yes	sí

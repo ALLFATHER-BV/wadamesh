@@ -40,13 +40,13 @@
 #endif
 
 #ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "v1.18.0.1-touch"
+#define FIRMWARE_VERSION "v1.19.0-touch"
 #endif
 
 // The meshcomod release the pinned core is (scripts/release.sh reads it from the core's
 // own examples/companion_radio/MyMesh.h and refreshes this default; About shows it).
 #ifndef FIRMWARE_CORE_VERSION
-#define FIRMWARE_CORE_VERSION "v1.18.0.1"
+#define FIRMWARE_CORE_VERSION "v1.19.0"
 #endif
 
 #if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
@@ -1177,7 +1177,8 @@ public:
 private:
 
 public:
-  bool savePrefs() { return _store->savePrefs(_prefs, sensors.node_lat, sensors.node_lon); }
+  bool savePrefsOk() { return _store->savePrefs(_prefs, sensors.node_lat, sensors.node_lon); }   // false: the write failed
+  void savePrefs() override { savePrefsOk(); }   // BaseChatMesh declares it since core 1.19
 
   // Set the default flood scope (region) used to tag outgoing flood packets, so
   // repeaters on region-scoped networks ("flood only for their region") will
@@ -1497,6 +1498,8 @@ private:
   /** After a successful V3 live broadcast, bump sync watermarks for clients that understand V3 on the wire (target_ver >= 3 or unknown 0xFF).
    *  Legacy apps (CMD_DEVICE_QUERY second byte < 3) are skipped so CMD_SYNC_NEXT_MESSAGE can still deliver adapted 7/8 they never got from live 16/17. */
   void advanceHistoryClientsAfterV3Broadcast(uint32_t seq);
+  /** Live push of a received message frame to the clients that want live pushes (#975). */
+  void pushLiveToLiveClients(const uint8_t frame[], int len, uint32_t hist_seq);
   void setClientTargetVer(const char* client_id, uint8_t target_ver);
   uint8_t getClientTargetVer(const char* client_id) const;
   void setClientAppName(const char* client_id, const char* app_name);

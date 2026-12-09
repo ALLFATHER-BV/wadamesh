@@ -307,14 +307,26 @@ def src_files(root):
 # Keeping every version of every app cost the V4 the flash the Music app's 16
 # texts x 14 languages took (2026-10-15). An unknown "requires" is kept, to be safe.
 V4_UNMET = {"sdk_ext", "audio"}
+# Apps the V4 runs in English: their texts in 14 languages cost more flash than it has.
+# The radio diagnostic set (#936) alone was ~32 KB of the table and overflowed the V4
+# by 31 KB in the tagged build (2026-12-03). The apps work there; every other board
+# downloads their translations with the language file.
+V4_ENGLISH_ONLY = {
+    "repsheard", "linkmeter", "advertlog", "advpaths", "packetlog", "trafficmix",
+    "hopcounts", "hashsizes", "hashclash", "meshlinks", "snrtrend", "talkers",
+    "nodepairs", "rxerrors", "meshdepth", "backbone", "routeflap", "pktsizes",
+    "gpsstatus",
+}
 
 
-def lua_sources_for_table(root):
+def lua_sources_for_table(root, v4_table=True, skip_ids=frozenset()):
     import json
     cat = json.load(open(os.path.join(root, 'deploy/apps/apps.json'), encoding='utf-8'))['apps']
     out = []
     for a in cat:
-        if a.get('requires') in V4_UNMET:
+        if v4_table and (a.get('requires') in V4_UNMET or a['id'] in V4_ENGLISH_ONLY):
+            continue
+        if a['id'] in skip_ids:
             continue
         p = os.path.join(root, 'deploy/apps', a['id'], a['ver'], a['id'] + '.lua')
         if os.path.exists(p):
@@ -322,7 +334,7 @@ def lua_sources_for_table(root):
     return out
 
 
-def reachable_keys(root, allkeys):
+def reachable_keys(root, allkeys, v4_table=True, skip_ids=frozenset()):
     """The subset of allkeys (str) some source or Lua app can look up. Raises
     RuntimeError when an input it depends on is missing, rather than trimming blind."""
     lvsym = _libdeps(root, 'lvgl/src/font/lv_symbol_def.h')
@@ -340,7 +352,7 @@ def reachable_keys(root, allkeys):
         for b in expand(g, mval):
             lits.update((b, tr_strip(b), b.lstrip(b' ')))
     lua = set()
-    for s in lua_sources_for_table(root):
+    for s in lua_sources_for_table(root, v4_table, skip_ids):
         lua |= lua_strings(s)[0]
     keep = {k for k in allkeys if k.encode('utf-8') in lits or k in lua}
     if len(keep) < 0.8 * len(allkeys):

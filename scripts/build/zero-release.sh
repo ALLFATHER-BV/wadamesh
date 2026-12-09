@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Build the M5Stack Cardputer Zero release archive (wadamesh-zero.tar.gz) for a tag.
+# Build the M5Stack Cardputer Zero release archive (wadamesh-zero.tar.gz) and Debian
+# package (wadamesh_<N>_arm64.deb, for apt and the CardputerZero app store) for a tag.
 #
-#   scripts/build/zero-release.sh beta_107      -> out/zero_beta_107/wadamesh-zero.tar.gz (+ .sha256)
+#   scripts/build/zero-release.sh beta_107      -> out/zero_beta_107/wadamesh-zero.tar.gz
+#                                                  out/zero_beta_107/wadamesh_107_arm64.deb (+ .sha256 each)
 #
 # The Cardputer Zero is not an ESP32: WADAMESH runs there as an aarch64 Linux program
 # built from web/ (CARDPUTER_ZERO.md, web/zero/). release.sh cannot build it, so this
@@ -22,7 +24,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 
 if [ -n "${ZERO_NATIVE:-}" ]; then
   WADA_FW_TAG="$TAG" "$ROOT/web/zero/build.sh"
-  cp "$ROOT/web/zero/out/wadamesh-zero.tar.gz" "$OUT/"
+  cp "$ROOT/web/zero/out/wadamesh-zero.tar.gz" "$ROOT"/web/zero/out/wadamesh_*_arm64.deb "$OUT/"
 else
   command -v docker >/dev/null || { echo "zero-release: docker not found (or run on arm64 Linux with ZERO_NATIVE=1)" >&2; exit 1; }
   # The tree is copied into the container (read-only mount), so the host's web/build-*
@@ -38,7 +40,7 @@ else
       cd /w && git init -q . && git config --global --add safe.directory "*"
       ln -s /deps web/third_party
       web/zero/build.sh
-      cp web/zero/out/wadamesh-zero.tar.gz /out/
+      cp web/zero/out/wadamesh-zero.tar.gz web/zero/out/wadamesh_*_arm64.deb /out/
     '
 fi
 
@@ -47,5 +49,9 @@ CHK="$(mktemp -d)"; trap 'rm -rf "$CHK"' EXIT
 tar xzf "$OUT/wadamesh-zero.tar.gz" -C "$CHK"
 n="$(strings "$CHK/wadamesh-zero/wadamesh-zero" | grep -c "$TAG" || true)"
 [ "${n:-0}" -gt 0 ] || { echo "ERROR: wadamesh-zero does not embed $TAG" >&2; exit 1; }
-(cd "$OUT" && shasum -a 256 wadamesh-zero.tar.gz > wadamesh-zero.tar.gz.sha256)
+DEB="$(cd "$OUT" && ls wadamesh_*_arm64.deb 2>/dev/null | head -1)"
+[ -n "$DEB" ] || { echo "ERROR: the .deb was not built" >&2; exit 1; }
+(cd "$OUT" && shasum -a 256 wadamesh-zero.tar.gz > wadamesh-zero.tar.gz.sha256 &&
+              shasum -a 256 "$DEB" > "$DEB.sha256")
 echo "-> ${OUT#$ROOT/}/wadamesh-zero.tar.gz ($(wc -c < "$OUT/wadamesh-zero.tar.gz" | tr -d ' ') B, embeds $TAG)"
+echo "-> ${OUT#$ROOT/}/$DEB ($(wc -c < "$OUT/$DEB" | tr -d ' ') B)"

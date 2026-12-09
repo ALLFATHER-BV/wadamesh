@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ru
-# ver: 36
+# ver: 37
 # name: Русский
 # base: ru
 Connect to Wi-Fi to download the emoji pack.	Подключитесь к Wi-Fi, чтобы загрузить пакет эмодзи.
@@ -489,7 +489,7 @@ Lock wallpaper set	Обои блокировки заданы
 Lock when screen off	Блокировать при выкл. экране
 Locking…	Блокировка…
 Locks when screen off\n(hold Backspace to unlock)	Блокируется при выключении экрана\n(удерживайте Backspace для разблокировки)
-Locks when screen off\n(double-press d-pad center to unlock)	Блокируется при выкл. экране\n(дважды нажмите центр d-pad для разблокировки)
+Locks when screen off\n(double-press OK to unlock)	Блокируется при выкл. экране\n(дважды нажмите OK для разблокировки)
 Locks when screen off\n(hold the trackball to unlock)	Блокируется при выкл. экране\n(удерживайте трекбол для разблокировки)
 Locks when screen off\n(press Volume Down to unlock)	Блокируется при выкл. экране\n(нажмите Громкость вниз для разблокировки)
 Locks when screen off\n(press the button to unlock)	Блокируется при выкл. экране\n(нажмите кнопку для разблокировки)
@@ -1002,7 +1002,7 @@ e.g. mesh	напр. mesh
 from	от
 h  to	ч  до
 hold Backspace to unlock	удерживайте Backspace для разблокировки
-double-press d-pad center to unlock	дважды нажмите центр d-pad для разблокировки
+double-press OK to unlock	дважды нажмите OK для разблокировки
 hold the trackball to unlock	удерживайте трекбол для разблокировки
 press the button to unlock	нажмите кнопку для разблокировки
 press the BOOT button to unlock	нажмите кнопку BOOT для разблокировки
@@ -2352,7 +2352,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Тишина сейчас
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2558,3 +2558,280 @@ Searching…	Поиск…
 Position found	Позиция найдена
 Scrolling	Прокрутка
 Fixed	Фиксированная
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Каждый день в эти часы сообщения приходят без звука, вибрации и включения экрана.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Не беспокоить, пока вы не выключите. Плитка DND в панели управления делает то же самое.
+press the top BOOT button to unlock	нажмите верхнюю кнопку BOOT для разблокировки
+Powering off… press the top BOOT button to wake	Выключение… нажмите верхнюю кнопку BOOT для пробуждения
+Lights the keyboard when a message arrives.	Подсвечивает клавиатуру, когда приходит сообщение.
+  +%d new	  +%d новых
+%.0f deg	%.0f°
+%d adverts, %d routes	Объявлений: %d, маршрутов: %d
+%d adverts, %s ago	Объявлений: %d, %s назад
+%d allowed	Разрешено: %d
+%d bytes	%d байт
+%d contacts: %s	Контактов %d: %s
+%d entry repeaters	Входных ретрансляторов: %d
+%d floods, %d of %d min	Флудов: %d, %d из %d мин
+%d floods, avg %.1f hops, %d min	Флудов: %d, ср. хопов %.1f, %d мин
+%d floods, last %d min	Флудов: %d, последние %d мин
+%d frames	Кадров: %d
+%d frames, %d of %d min	Кадров: %d, %d из %d мин
+%d frames, avg %dB, %s air	Кадров: %d, ср. %d Б, эфир %s
+%d frames, last %d min	Кадров: %d, последние %d мин
+%d heard, %d in paths	Слышно: %d, в путях: %d
+%d hops	%d хоп.
+%d messages, %d of %d min	Сообщений: %d, %d из %d мин
+%d messages, %d routes	Сообщений: %d, маршрутов: %d
+%d messages, %d senders	Сообщений: %d, отправителей: %d
+%d messages, %s ago	Сообщений: %d, %s назад
+%d messages, last %d min	Сообщений: %d, последние %d мин
+%d ms	%d мс
+%d nodes, %d changed route	Узлов: %d, сменили маршрут: %d
+%d nodes, %d new	Узлов: %d, новых: %d
+%d nodes, reading contacts	Узлов: %d, чтение контактов
+%d nodes, up to %d hops	Узлов: %d, до %d хоп.
+%d packets	Пакетов: %d
+%d packets in %d of 60 min	Пакетов: %d за %d из 60 мин
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	Пакетов: %d за %d из 60 мин. Линия: предел SF%d, %.1f dB
+%d pairs, %d frames, %d min	Пар: %d, кадров: %d, %d мин
+%d pairs, %d frames, %d of %d min	Пар: %d, кадров: %d, %d из %d мин
+%d paths	Путей: %d
+%d paths, heard here %d	Путей: %d, слышно здесь: %d
+%d relayed floods, %d of %d min	Ретранслир. флудов: %d, %d из %d мин
+%d relayed floods, last %d min	Ретранслир. флудов: %d, последние %d мин
+%d repeaters %s	Ретрансляторов: %d, %s
+%d repeaters heard	Слышно ретрансляторов: %d
+%d repeaters, %d links	Ретрансляторов: %d, связей: %d
+%d senders	Отправителей: %d
+%d senders, %d messages	Отправителей: %d, сообщений: %d
+%d sent	Отправлено: %d
+%d sent, next in %d s	Отправлено: %d, след. через %d с
+%d sentences	Предложений: %d
+%d shared, %d of 256 free	Общих: %d, свободно %d из 256
+%d used	Исп.: %d
+%d used, %d in view	Исп.: %d, видно: %d
+%d+ hops	%d+ хоп.
+%d, via %s	%d, через %s
+%s  (%d known)	%s  (известно: %d)
+%s before the set was read	%s до чтения набора
+%s, %d hops	%s, %d хоп.
+%s: %d adverts, %d changes	%s: объявлений %d, смен %d
+%s: %d echoes from %d repeaters	%s: эхо %d от ретрансляторов: %d
+%s: %d echoes, %d repeaters	%s: эхо %d, ретрансляторов %d
+%s: %d of %d	%s: %d из %d
+%s: %d paths	%s: путей %d
+%s: no repeat heard	%s: повтор не слышен
+(%d contacts)	(контактов: %d)
+(%d known)	(известно: %d)
+(heard directly)	(слышен напрямую)
+(not a contact)	(не контакт)
+(others)	(прочие)
+(room)	(комната)
+(routed, sender unknown)	(по маршруту, отправитель неизвестен)
+, %d min	, %d мин
+, %d of %d min	, %d из %d мин
+, %d s left	, осталось %d с
+, estimated	, расчётный
+, next in %d s	, след. через %d с
+, noise %.0f dBm	, шум %.0f dBm
+0 hops	0 хопов
+0, heard directly	0, слышен напрямую
+1 hop	1 хоп
+2D fix	2D-фикс
+3D fix	3D-фикс
+4 bytes	4 байта
+60 min ago	60 мин назад
+Adv	Адв
+Ago	Назад
+Air	Эфир
+Allow hardware access when asked	Разрешите доступ к оборудованию по запросу
+Allow the request, then press Send	Разрешите запрос, затем нажмите «Отправить»
+Allow the request, then press Start	Разрешите запрос, затем нажмите «Start»
+Alt	Выс.
+An advert's name is not available to apps; a node shows its name once it is a contact.	Имя из объявления недоступно приложениям; узел покажет имя, когда станет контактом.
+Answered a discovery probe.	Ответил на запрос обнаружения.
+Answered a discovery probe; it heard this radio at %.1f dB.	Ответил на запрос обнаружения; слышал это радио с %.1f dB.
+Apart with %d-byte hashes	Различимы при хешах %d байт
+Avg heard here %.1f, there %.1f dB	Ср. слышно здесь %.1f, там %.1f dB
+Az	Аз
+Bars	Столбцы
+Busy %.1f%%, %d of %d min	Занято %.1f%%, %d из %d мин
+Busy %.1f%%, last %d min	Занято %.1f%%, последние %d мин
+Bytes	Байт
+Channel text	Текст канала
+Chg	Смен
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Счёт идёт с открытия приложения. Байт общий для всех узлов, чей ключ с него начинается.
+Course	Курс
+DOP	DOP
+Data	Данные
+Denied: see Settings > App permissions	Отказано: см. Настройки > App permissions
+Direct, region code	Напрямую, код региона
+Done: %d of %d answered	Готово: ответили %d из %d
+El	Возв
+Every	Интервал
+Failed: 5 min %s, hour %s, worst %s	Сбоев: 5 мин %s, час %s, худший %s
+Farthest	Самый дальний
+Finished: %d traces	Завершено трассировок: %d
+First heard	Впервые слышен
+First repeater	Первый ретранслятор
+Fix	Фикс
+Flood, region code	Флуд, код региона
+Frame	Кадр
+From %s, to %s. One byte of each key; several nodes can share one.	От %s, к %s. Один байт каждого ключа; он может быть общим у нескольких узлов.
+From > to	От > к
+Hardware permission denied: fix only	Доступ к оборудованию запрещён: только фикс
+Hash %s matches %d contacts: %s	Хеш %s совпадает с контактами (%d): %s
+Hash %s: %d nodes	Хеш %s: узлов %d
+Hash and names	Хеш и имена
+Heard directly	Слышен напрямую
+Heard here	Слышно здесь
+Heard there	Слышно там
+Here	Здесь
+In contacts	В контактах
+Key	Ключ
+Kinds	Типы
+Last	Посл.
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Посл. %.1f  ср. %.1f  мин %.1f  макс %.1f dB
+Last %.1f dB, none in the last hour	Посл. %.1f dB, за последний час нет
+Last heard	Последний приём
+Last seen	Последний раз виден
+Lat	Шир.
+List	Список
+Listening for repeats...	Слушаю повторы...
+Listening. Frames appear as they arrive.	Слушаю. Кадры появляются по мере приёма.
+Listening. Nodes appear as their adverts arrive.	Слушаю. Узлы появляются по мере приёма их объявлений.
+Listening. Pairs appear as addressed frames arrive.	Слушаю. Пары появляются по мере приёма адресных кадров.
+Listening. Repeaters and links appear as flooded packets arrive.	Слушаю. Ретрансляторы и связи появляются по мере приёма флуд-пакетов.
+Listening. Repeaters appear as flooded packets arrive.	Слушаю. Ретрансляторы появляются по мере приёма флуд-пакетов.
+Listening. Repeaters appear as relayed floods arrive.	Слушаю. Ретрансляторы появляются по мере приёма ретранслированных флудов.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Слушаю. Ретрансляторы появляются по мере приёма ретранслированных пакетов. Выберите один для графика.
+Listening. Transmitters appear as packets arrive.	Слушаю. Передатчики появляются по мере приёма пакетов.
+Lon	Долг.
+Lost %d of %d (%d%%)	Потеряно %d из %d (%d%%)
+Min	Мин
+Msgs	Сообщ.
+Names at zoom 15+	Имена при масштабе 15+
+Neighbour	Сосед
+No addressed frame in this window.	В этом окне нет адресных кадров.
+No advert heard yet	Объявлений пока не слышно
+No advert heard yet.	Объявлений пока не слышно.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Сообщений канала пока нет. Если они не появляются, включите Read channel messages для этого приложения в Настройки > App permissions.
+No channel on this device	На устройстве нет каналов
+No data: GPS off or resting	Нет данных: GPS выключен или спит
+No fix	Нет фикса
+No floods yet, %d min	Флудов пока нет, %d мин
+No frame of this kind in the log.	В журнале нет кадров этого типа.
+No frame, last %d min	Нет кадров, последние %d мин
+No message on this channel since the app opened.	С открытия приложения в этом канале нет сообщений.
+No neighbour yet: it was only seen alone in a path.	Соседей пока нет: в пути он встречался только один.
+No path with this repeater is kept any more.	Путей с этим ретранслятором больше не хранится.
+No raw GPS data on this board: fix only	На этой плате нет сырых данных GPS: только фикс
+No repeater	Без ретранслятора
+No repeater contact %s. Press Set for another set.	Нет контактов-ретрансляторов: %s. Нажмите «Задать» для другого набора.
+No repeater in between: these adverts were heard straight from the node.	Без ретрансляторов: эти объявления услышаны прямо от узла.
+No repeater in between: these messages were heard straight from the sender.	Без ретрансляторов: эти сообщения услышаны прямо от отправителя.
+No repeater in your contacts starts with %s.	Ни один ретранслятор в контактах не начинается с %s.
+No repeater in your contacts.	В контактах нет ретрансляторов.
+No repeater or room in your contacts.	В контактах нет ретрансляторов и комнат.
+No repeater was heard repeating the message.	Ни один ретранслятор не повторил сообщение.
+No room for the sky on this screen	Для неба нет места на этом экране
+No two repeaters or rooms in your contacts share a first byte.	Первый байт не совпадает ни у каких двух ретрансляторов или комнат в контактах.
+Node	Узел
+Nodes	Узлы
+None allowed	Ничего не разрешено
+Not a repeater: it cannot be traced	Не ретранслятор: трассировка невозможна
+Not sent: 	Не отправлено: 
+Other	Другое
+Pair	Пара
+Path, sender's side first	Путь, сначала сторона отправителя
+Path: %s	Путь: %s
+Path: none, the sender was heard directly.	Путь: нет, отправитель услышан напрямую.
+Paths	Пути
+Permissions	Разрешения
+Pick a repeater to trace	Выберите ретранслятор для трассировки
+Pkts	Пак.
+Press Send to post one test message to the channel. Everyone on it sees the message.	Нажмите «Отправить», чтобы отправить в канал одно тестовое сообщение. Его увидят все в канале.
+Press Start to trace	Нажмите «Start» для трассировки
+Quiet %s: GPS resting?	Тишина %s: GPS спит?
+Raw	Сырые
+Reading contacts...	Чтение контактов...
+Reading contacts... %d	Чтение контактов... %d
+Repeaters, node's side first	Ретрансляторы, сначала сторона узла
+Repeaters, sender's side first	Ретрансляторы, сначала сторона отправителя
+Round trip	Туда-обратно
+Round trip avg %d, best %d, worst %d ms	Туда-обратно ср. %d, лучш. %d, худш. %d мс
+Route, newest first	Маршрут, сначала новые
+Routed direct	Прямой маршрут
+Routes	Маршр.
+SNR average	SNR средний
+SNR best	SNR лучший
+SNR per hop	SNR по хопам
+Sats	Спутн.
+Seen	Видно
+Seen in	В путях
+Seen in paths as %s.	В путях как %s.
+Sender	Отправитель
+Senders	Отправ.
+Share	Доля
+Since	Прошло
+Sky	Небо
+Some share all 4 bytes	У некоторых совпадают все 4 байта
+Sort: SNR	Сорт.: SNR
+Sort: last heard	Сорт.: последние
+Sort: packets	Сорт.: пакеты
+Speed	Скорость
+Stopped after %d of %d	Остановлено после %d из %d
+Stopped after %d traces	Остановлено после трассировок: %d
+Text message	Текстовое сообщение
+The firmware on this board does not pass messages to apps.	Прошивка этой платы не передаёт сообщения приложениям.
+The radio settings are not available, so airtime cannot be worked out.	Настройки радио недоступны, поэтому эфирное время не вычислить.
+The radio stayed busy; stopped	Радио было занято; остановлено
+There	Там
+This contact is gone	Этого контакта больше нет
+This firmware cannot send from apps	Эта прошивка не может отправлять из приложений
+This firmware cannot trace from apps	Эта прошивка не может трассировать из приложений
+This firmware does not report repeater paths. Update it to use this app.	Эта прошивка не сообщает пути ретрансляторов. Обновите её, чтобы использовать это приложение.
+Time	Время
+To	К
+To %s: Send posts one message	В %s: «Отправить» шлёт одно сообщение
+Too many sends: wait %d s	Слишком много отправок: ждите %d с
+Trace %d sent...	Трассировка %d отправлена...
+Traced	Трассирован
+Tracing %d of %d	Трассировка %d из %d
+Transmitter	Передатчик
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Включите 'Post to channels as me' для этого приложения в Настройки > App permissions.
+Turn on Send discovery probes for this app in Settings > App permissions.	Включите Send discovery probes для этого приложения в Настройки > App permissions.
+Type	Тип
+Unique as	Уникален как
+View	Вид
+Wait a few seconds, then press Send	Подождите несколько секунд, затем нажмите «Отправить»
+Window	Окно
+added since	добавлен позже
+bars: failed, line: noise	столбцы: сбои, линия: шум
+busy	занят
+checking	проверка
+every 20 s	каждые 20 с
+every 5 min	каждые 5 мин
+every minute	каждую минуту
+favourites	избранные
+gone	удалён
+good %d, damaged %d, lost %d	целых %d, повреждённых %d, потеряно %d
+heard here	слышно здесь
+heard in the last day	слышны за последние сутки
+heard in the last hour	слышны за последний час
+heard there	слышно там
+ms	мс
+never	никогда
+new %s ago	новые %s назад
+no	нет
+no reply	нет ответа
+none	нет
+not a contact	не контакт
+not rep.	не рет.
+not traced yet	ещё не трассирован
+reading contacts	чтение контактов
+red: lost	красный: потеряно
+s	с
+this radio	это радио
+waiting for the answer	ожидание ответа
+yes	да

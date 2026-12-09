@@ -1,0 +1,116 @@
+#!/bin/sh
+# Packs web/zero/out/wadamesh-zero (from build.sh) into web/zero/out/wadamesh_<V>_arm64.deb,
+# laid out for the CardputerZero app store (CardputerZero/packages):
+#   /usr/bin/wadamesh-*                         the programs
+#   /usr/share/APPLaunch/...                    the launcher icon (launcher mode, the default)
+#   /usr/lib/systemd/system/wadamesh-zero@.service   boot mode, opt-in per user:
+#                                               sudo systemctl enable --now wadamesh-zero@$USER
+#   /usr/share/wadamesh/                        desktop menu entry, example hook, make_cities.py
+#   /var/lib/wadamesh-zero                      data (made by postinst, kept on removal)
+# Version: WADA_FW_TAG=beta_N -> N; a dev build's git describe (beta_N-K-gHASH[-dirty])
+# -> N+K.gHASH[.dirty], after N and before N+1; anything else -> 0~<tag>, none -> 0~local.
+set -e
+ZERO="$(cd "$(dirname "$0")" && pwd)"
+SRC="$ZERO/out/wadamesh-zero"
+[ -x "$SRC/wadamesh-zero" ] || { echo "make-deb: run build.sh first" >&2; exit 1; }
+T="${WADA_FW_TAG:-}"; N="${T#beta_}"; N="${N%%-*}"
+case "$T" in
+  "") VER="0~local" ;;
+  beta_*) case "$N" in
+            ""|*[!0-9]*) VER="0~$(echo "$T" | tr -c 'A-Za-z0-9.+~\n' '.')" ;;
+            *) R="${T#beta_$N}"; VER="$N${R:++$(echo "${R#-}" | tr -c 'A-Za-z0-9.\n' '.')}" ;;
+          esac ;;
+  *) VER="0~$(echo "$T" | tr -c 'A-Za-z0-9.+~\n' '.')" ;;
+esac
+PKG="$ZERO/out/deb"; rm -rf "$PKG"
+B="$PKG/usr/bin"; S="$PKG/usr/share/wadamesh"; A="$PKG/usr/share/APPLaunch"
+mkdir -p "$B" "$S/hooks" "$A/applications" "$A/share/images" "$PKG/usr/lib/systemd/system" \
+         "$PKG/usr/share/doc/wadamesh" "$PKG/DEBIAN"
+
+for f in wadamesh-zero wadamesh-desktop; do install -m 755 "$SRC/$f" "$B/$f"; done
+for f in wadamesh-zero-run wadamesh-hdmi wadamesh-cli wadamesh-launch; do
+  sed 's#/usr/local/bin/#/usr/bin/#g' "$SRC/$f" > "$B/$f"; chmod 755 "$B/$f"
+done
+# One unit per user (the image's default user differs: pi, or whoever set the Zero up).
+sed -e 's#/usr/local/bin/#/usr/bin/#g' -e 's/^User=pi$/User=%i/' \
+    -e 's/^Description=\(.*\)$/Description=\1 (as %i)/' \
+    -e '/^\[Service\]$/a StateDirectory=wadamesh-zero' \
+    "$SRC/wadamesh-zero.service" > "$PKG/usr/lib/systemd/system/wadamesh-zero@.service"
+sed 's#/usr/local/bin/#/usr/bin/#g' "$SRC/wadamesh-applaunch.desktop" > "$A/applications/wadamesh.desktop"
+install -m 644 "$SRC/wadamesh-icon.png" "$A/share/images/wadamesh.png"
+# A package may not write /usr/share/applications: wadamesh-hdmi --menu copies this per user.
+sed -e 's#/usr/local/bin/#/usr/bin/#g' -e '/^Exec=/i TryExec=/usr/bin/wadamesh-hdmi' \
+    "$SRC/wadamesh.desktop" > "$S/wadamesh.desktop"
+install -m 755 "$SRC/hooks/on-message.example" "$S/hooks/on-message.example"
+install -m 644 "$SRC/make_cities.py" "$S/make_cities.py"
+cat > "$PKG/usr/share/doc/wadamesh/copyright" <<'EOF'
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: wadamesh
+Source: https://github.com/ALLFATHER-BV/wadamesh
+
+Files: *
+Copyright: ALLFATHER BV
+License: GPL-3.0-or-later
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
+EOF
+chmod -R u+rwX,go+rX,go-w "$PKG"
+
+SIZE=$(du -sk "$PKG/usr" | cut -f1)
+cat > "$PKG/DEBIAN/control" <<EOF
+Package: wadamesh
+Version: $VER
+Architecture: arm64
+Maintainer: ALLFATHER-BV <hey@allfather.io>
+Installed-Size: $SIZE
+Depends: libc6, libstdc++6, libsdl2-2.0-0, python3
+Section: hamradio
+Priority: optional
+Homepage: https://github.com/ALLFATHER-BV/wadamesh
+Description: WADAMESH MeshCore client for the M5Stack Cardputer Zero
+ MeshCore chat, channels, contacts and map on the Cardputer Zero's own screen
+ and keyboard, using its LoRa companion radio. Starts from the launcher; boot
+ mode (owns the LCD from power-on) is one command:
+   sudo systemctl enable --now wadamesh-zero@\$USER
+ Also included: wadamesh-cli for SSH and bots, and an HDMI desktop mode.
+EOF
+# Maintainer scripts: the store rejects rm of system paths and sudoers edits; keep them plain.
+cat > "$PKG/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+  U="${SUDO_USER:-}"
+  if [ -z "$U" ] || [ "$U" = root ]; then U=$(getent passwd 1000 | cut -d: -f1); fi
+  [ -n "$U" ] && id "$U" >/dev/null 2>&1 || U=pi
+  if id "$U" >/dev/null 2>&1; then
+    G=$(id -gn "$U"); D=/var/lib/wadamesh-zero
+    install -d -o "$U" -g "$G" "$D" "$D/hooks" "$D/logs"
+    [ -e "$D/hooks/on-message.example" ] ||
+      install -m 755 -o "$U" -g "$G" /usr/share/wadamesh/hooks/on-message.example "$D/hooks/"
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl try-restart 'wadamesh-zero@*.service' || true
+  fi
+fi
+exit 0
+EOF
+cat > "$PKG/DEBIAN/prerm" <<'EOF'
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+  systemctl stop 'wadamesh-zero@*.service' || true
+fi
+exit 0
+EOF
+cat > "$PKG/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+exit 0
+EOF
+chmod 755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/prerm" "$PKG/DEBIAN/postrm"
+
+DEB="$ZERO/out/wadamesh_${VER}_arm64.deb"
+dpkg-deb --root-owner-group -Zxz -b "$PKG" "$DEB" >/dev/null
+rm -rf "$PKG"
+echo "-> $DEB"

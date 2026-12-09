@@ -17,6 +17,14 @@
       "desc": "How busy the channel is: the live load, average, peak, a filled chart with the duty ceiling and the rx/tx split. Keeps a Home widget with the channel load while it runs."
     },
     {
+      "id": "calc",
+      "name": "Calc+",
+      "ver": "1.0",
+      "released": "2026-12-06",
+      "desc": "Scientific calculator with full expression entry, tap-to-position editing, Deg/Rad toggle, decimal rounding (NA/0/1/2/3), history and memory.",
+      "seed": false
+    },
+    {
       "id": "snake",
       "name": "Snake",
       "ver": "1.0",
@@ -188,6 +196,24 @@
       "released": "2026-11-25",
       "desc": "A small to-do list: tasks sorted into short groups, marked urgent or done, kept on the device. Contributed by hamm-spec.",
       "icon": "list",
+      "seed": false
+    },
+    {
+      "id": "homebase",
+      "name": "HomeBase",
+      "ver": "1.1",
+      "released": "2026-11-29",
+      "radio": "own",
+      "desc": "Family check-in, reach-home test, and storm board for MeshCore. Big I'm OK / Heading Home / NEED HELP buttons with GPS, ping your home repeater, and a simple offline-first community bulletin.",
+      "requires": "sdk_ext",
+      "seed": false
+    },
+    {
+      "id": "compress",
+      "name": "Compress",
+      "ver": "1.0",
+      "released": "2026-12-03",
+      "desc": "Compress and decompress text with SMAZ, the compression MeshCore Open can use for messages. Paste a compressed message to read it, or compress your own.",
       "seed": false
     },
     {
@@ -459,6 +485,51 @@
       "radio": "own",
       "desc": "Which nodes send the most: packets, airtime and share per origin, with a mark on those over a rate you set.",
       "icon": "list",
+      "seed": false
+    },
+    {
+      "id": "linkcalc",
+      "name": "Link Calc",
+      "ver": "1.0",
+      "released": "2026-12-05",
+      "desc": "Offline repeater siting, Fresnel profile, LoRa link budget, antenna cuts and solar battery calculator.",
+      "icon": "signal",
+      "seed": false
+    },
+    {
+      "id": "meshchess",
+      "name": "Mesh Chess",
+      "ver": "1.0",
+      "released": "2026-12-05",
+      "desc": "Turn-based chess over MeshCore direct messages or local pass-and-play, with full rules and board sync.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "battleship",
+      "name": "Battleship",
+      "ver": "1.0",
+      "released": "2026-12-05",
+      "desc": "Turn-based naval combat over MeshCore DMs with SHA-256 fair-play checks, plus AI and pass-and-play.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "meshcache",
+      "name": "Mesh Cache",
+      "ver": "1.0",
+      "released": "2026-12-05",
+      "desc": "Offline GPX/LOC geocaching with radar compass, offline map, field notes, LoRa Mesh-Cache sharing, dead drops, and foxhunt.",
+      "icon": "map",
+      "seed": false
+    },
+    {
+      "id": "weather",
+      "name": "Weather",
+      "ver": "1.0",
+      "released": "2026-12-06",
+      "desc": "Hourly, tomorrow and 7-day forecast for your GPS position, with a Home widget.",
+      "icon": "gps",
       "seed": false
     },
     {

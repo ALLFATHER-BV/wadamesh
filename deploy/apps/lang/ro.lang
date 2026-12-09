@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ro
-# ver: 36
+# ver: 37
 # name: Română
 # base: ro
 Connect to Wi-Fi to download the emoji pack.	Conectează-te la Wi-Fi pentru a descărca pachetul de emoji.
@@ -489,7 +489,7 @@ Lock wallpaper set	Fundal blocare setat
 Lock when screen off	Blochează când ecranul e stins
 Locking…	Se blochează…
 Locks when screen off\n(hold Backspace to unlock)	Se blochează cu ecranul stins\n(ţine Backspace pentru deblocare)
-Locks when screen off\n(double-press d-pad center to unlock)	Se blochează când ecranul e stins\n(apăsați de două ori centrul d-pad-ului pentru deblocare)
+Locks when screen off\n(double-press OK to unlock)	Se blochează când ecranul e stins\n(apăsați de două ori OK pentru deblocare)
 Locks when screen off\n(hold the trackball to unlock)	Se blochează când ecranul e stins\n(ţine trackball-ul pentru deblocare)
 Locks when screen off\n(press Volume Down to unlock)	Se blochează când ecranul e stins\n(apasă Volum jos pentru deblocare)
 Locks when screen off\n(press the button to unlock)	Se blochează când ecranul e stins\n(apasă butonul pentru deblocare)
@@ -1002,7 +1002,7 @@ e.g. mesh	ex. mesh
 from	de la
 h  to	h  la
 hold Backspace to unlock	ţine Backspace pentru deblocare
-double-press d-pad center to unlock	apăsați de două ori centrul d-pad-ului pentru deblocare
+double-press OK to unlock	apăsați de două ori OK pentru deblocare
 hold the trackball to unlock	ţine trackball-ul apăsat pentru deblocare
 press the button to unlock	apasă butonul pentru deblocare
 press the BOOT button to unlock	apasă butonul BOOT pentru deblocare
@@ -2353,7 +2353,7 @@ Moving aurora stays still while Battery saver is on (Settings > Battery).	Moving
 N	N
 Next tab, or scroll inside a screen	Next tab, or scroll inside a screen
 Pan the map; adjust a slider	Pan the map; adjust a slider
-Quiet now	Quiet now
+Quiet now	Liniște acum
 Quiet now (Do Not Disturb) on / off	Quiet now (Do Not Disturb) on / off
 Quiet now: off	Quiet now: off
 Quiet now: on (hold Shift again to end)	Quiet now: on (hold Shift again to end)
@@ -2559,3 +2559,280 @@ Searching…	Se caută…
 Position found	Poziție găsită
 Scrolling	Derulare
 Fixed	Fixă
+Between these times every day, messages arrive without a sound, a buzz or a lit screen.	În fiecare zi, între aceste ore, mesajele sosesc fără sunet, vibrație sau ecran aprins.
+Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Nu deranja până îl oprești. Butonul DND din panoul de control face același lucru.
+press the top BOOT button to unlock	apasă butonul BOOT de sus pentru deblocare
+Powering off… press the top BOOT button to wake	Se oprește… apasă butonul BOOT de sus pentru trezire
+Lights the keyboard when a message arrives.	Aprinde tastatura când sosește un mesaj.
+  +%d new	  +%d noi
+%.0f deg	%.0f°
+%d adverts, %d routes	%d anunțuri, %d rute
+%d adverts, %s ago	%d anunțuri, acum %s
+%d allowed	%d permise
+%d bytes	%d octeți
+%d contacts: %s	%d contacte: %s
+%d entry repeaters	%d repetoare de intrare
+%d floods, %d of %d min	%d flood-uri, %d din %d min
+%d floods, avg %.1f hops, %d min	%d flood-uri, medie %.1f salturi, %d min
+%d floods, last %d min	%d flood-uri, ultimele %d min
+%d frames	%d cadre
+%d frames, %d of %d min	%d cadre, %d din %d min
+%d frames, avg %dB, %s air	%d cadre, medie %dB, %s în aer
+%d frames, last %d min	%d cadre, ultimele %d min
+%d heard, %d in paths	%d auzite, %d în căi
+%d hops	%d salturi
+%d messages, %d of %d min	%d mesaje, %d din %d min
+%d messages, %d routes	%d mesaje, %d rute
+%d messages, %d senders	%d mesaje, %d expeditori
+%d messages, %s ago	%d mesaje, acum %s
+%d messages, last %d min	%d mesaje, ultimele %d min
+%d ms	%d ms
+%d nodes, %d changed route	%d noduri, %d și-au schimbat ruta
+%d nodes, %d new	%d noduri, %d noi
+%d nodes, reading contacts	%d noduri, se citesc contactele
+%d nodes, up to %d hops	%d noduri, până la %d salturi
+%d packets	%d pachete
+%d packets in %d of 60 min	%d pachete în %d din 60 min
+%d packets in %d of 60 min. Line: SF%d floor, %.1f dB	%d pachete în %d din 60 min. Linie: prag SF%d, %.1f dB
+%d pairs, %d frames, %d min	%d perechi, %d cadre, %d min
+%d pairs, %d frames, %d of %d min	%d perechi, %d cadre, %d din %d min
+%d paths	%d căi
+%d paths, heard here %d	%d căi, auzite aici %d
+%d relayed floods, %d of %d min	%d flood-uri retransmise, %d din %d min
+%d relayed floods, last %d min	%d flood-uri retransmise, ultimele %d min
+%d repeaters %s	%d repetoare %s
+%d repeaters heard	%d repetoare auzite
+%d repeaters, %d links	%d repetoare, %d legături
+%d senders	%d expeditori
+%d senders, %d messages	%d expeditori, %d mesaje
+%d sent	%d trimise
+%d sent, next in %d s	%d trimise, următorul în %d s
+%d sentences	%d propoziții
+%d shared, %d of 256 free	%d comune, %d din 256 libere
+%d used	%d folosiți
+%d used, %d in view	%d folosiți, %d vizibili
+%d+ hops	%d+ salturi
+%d, via %s	%d, prin %s
+%s  (%d known)	%s  (%d cunoscute)
+%s before the set was read	cu %s înainte de citirea setului
+%s, %d hops	%s, %d salturi
+%s: %d adverts, %d changes	%s: %d anunțuri, %d schimbări
+%s: %d echoes from %d repeaters	%s: %d ecouri de la %d repetoare
+%s: %d echoes, %d repeaters	%s: %d ecouri, %d repetoare
+%s: %d of %d	%s: %d din %d
+%s: %d paths	%s: %d căi
+%s: no repeat heard	%s: nicio repetare auzită
+(%d contacts)	(%d contacte)
+(%d known)	(%d cunoscute)
+(heard directly)	(auzit direct)
+(not a contact)	(nu e contact)
+(others)	(alții)
+(room)	(cameră)
+(routed, sender unknown)	(rutat, expeditor necunoscut)
+, %d min	, %d min
+, %d of %d min	, %d din %d min
+, %d s left	, mai sunt %d s
+, estimated	, estimat
+, next in %d s	, următorul în %d s
+, noise %.0f dBm	, zgomot %.0f dBm
+0 hops	0 salturi
+0, heard directly	0, auzit direct
+1 hop	1 salt
+2D fix	Fix 2D
+3D fix	Fix 3D
+4 bytes	4 octeți
+60 min ago	acum 60 min
+Adv	Adv
+Ago	Acum
+Air	Aer
+Allow hardware access when asked	Permite accesul la hardware când ți se cere
+Allow the request, then press Send	Permite cererea, apoi apasă 'Trimite'
+Allow the request, then press Start	Permite cererea, apoi apasă 'Start'
+Alt	Alt.
+An advert's name is not available to apps; a node shows its name once it is a contact.	Numele din anunț nu e disponibil aplicațiilor; un nod își arată numele după ce devine contact.
+Answered a discovery probe.	A răspuns la o sondă de descoperire.
+Answered a discovery probe; it heard this radio at %.1f dB.	A răspuns la o sondă de descoperire; a auzit acest radio la %.1f dB.
+Apart with %d-byte hashes	Distincte cu hash de %d octeți
+Avg heard here %.1f, there %.1f dB	Medie auzit aici %.1f, acolo %.1f dB
+Az	Az
+Bars	Bare
+Busy %.1f%%, %d of %d min	Ocupat %.1f%%, %d din %d min
+Busy %.1f%%, last %d min	Ocupat %.1f%%, ultimele %d min
+Bytes	Octeți
+Channel text	Text canal
+Chg	Sch.
+Counts are since the app opened. A byte is shared by every node whose key starts with it.	Numărătorile sunt de la deschiderea aplicației. Un octet e comun tuturor nodurilor a căror cheie începe cu el.
+Course	Direcție
+DOP	DOP
+Data	Date
+Denied: see Settings > App permissions	Refuzat: vezi Setări > App permissions
+Direct, region code	Direct, cod regiune
+Done: %d of %d answered	Gata: %d din %d au răspuns
+El	El
+Every	Interval
+Failed: 5 min %s, hour %s, worst %s	Eșuate: 5 min %s, oră %s, maxim %s
+Farthest	Cel mai departe
+Finished: %d traces	Terminat: %d trasări
+First heard	Auzit prima dată
+First repeater	Primul repetor
+Fix	Fix
+Flood, region code	Flood, cod regiune
+Frame	Cadru
+From %s, to %s. One byte of each key; several nodes can share one.	De la %s, către %s. Un octet din fiecare cheie; mai multe noduri îl pot avea în comun.
+From > to	De la > către
+Hardware permission denied: fix only	Acces hardware refuzat: doar fix
+Hash %s matches %d contacts: %s	Hash %s corespunde la %d contacte: %s
+Hash %s: %d nodes	Hash %s: %d noduri
+Hash and names	Hash și nume
+Heard directly	Auzit direct
+Heard here	Auzit aici
+Heard there	Auzit acolo
+Here	Aici
+In contacts	În contacte
+Key	Cheie
+Kinds	Tipuri
+Last	Ultim
+Last %.1f  avg %.1f  min %.1f  max %.1f dB	Ultim %.1f  medie %.1f  min %.1f  max %.1f dB
+Last %.1f dB, none in the last hour	Ultim %.1f dB, niciunul în ultima oră
+Last heard	Auzit ultima dată
+Last seen	Văzut ultima dată
+Lat	Lat
+List	Listă
+Listening for repeats...	Se ascultă repetările...
+Listening. Frames appear as they arrive.	Se ascultă. Cadrele apar pe măsură ce sosesc.
+Listening. Nodes appear as their adverts arrive.	Se ascultă. Nodurile apar pe măsură ce le sosesc anunțurile.
+Listening. Pairs appear as addressed frames arrive.	Se ascultă. Perechile apar pe măsură ce sosesc cadre adresate.
+Listening. Repeaters and links appear as flooded packets arrive.	Se ascultă. Repetoarele și legăturile apar pe măsură ce sosesc pachete flood.
+Listening. Repeaters appear as flooded packets arrive.	Se ascultă. Repetoarele apar pe măsură ce sosesc pachete flood.
+Listening. Repeaters appear as relayed floods arrive.	Se ascultă. Repetoarele apar pe măsură ce sosesc flood-uri retransmise.
+Listening. Repeaters appear as relayed packets arrive. Pick one for its chart.	Se ascultă. Repetoarele apar pe măsură ce sosesc pachete retransmise. Alege unul pentru grafic.
+Listening. Transmitters appear as packets arrive.	Se ascultă. Emițătoarele apar pe măsură ce sosesc pachete.
+Lon	Lon
+Lost %d of %d (%d%%)	Pierdute %d din %d (%d%%)
+Min	Min
+Msgs	Mes.
+Names at zoom 15+	Nume la zoom 15+
+Neighbour	Vecin
+No addressed frame in this window.	Niciun cadru adresat în această fereastră.
+No advert heard yet	Niciun anunț auzit încă
+No advert heard yet.	Niciun anunț auzit încă.
+No channel message yet. If none appear, turn on Read channel messages for this app in Settings > App permissions.	Încă niciun mesaj pe canal. Dacă nu apare niciunul, activează Read channel messages pentru această aplicație în Setări > App permissions.
+No channel on this device	Niciun canal pe acest dispozitiv
+No data: GPS off or resting	Fără date: GPS oprit sau în repaus
+No fix	Fără fix
+No floods yet, %d min	Încă niciun flood, %d min
+No frame of this kind in the log.	Niciun cadru de acest tip în jurnal.
+No frame, last %d min	Niciun cadru, ultimele %d min
+No message on this channel since the app opened.	Niciun mesaj pe acest canal de la deschiderea aplicației.
+No neighbour yet: it was only seen alone in a path.	Încă niciun vecin: a fost văzut doar singur într-o cale.
+No path with this repeater is kept any more.	Nu se mai păstrează nicio cale cu acest repetor.
+No raw GPS data on this board: fix only	Fără date GPS brute pe această placă: doar fix
+No repeater	Fără repetor
+No repeater contact %s. Press Set for another set.	Niciun contact repetor %s. Apasă 'Setează' pentru alt set.
+No repeater in between: these adverts were heard straight from the node.	Niciun repetor între: aceste anunțuri au fost auzite direct de la nod.
+No repeater in between: these messages were heard straight from the sender.	Niciun repetor între: aceste mesaje au fost auzite direct de la expeditor.
+No repeater in your contacts starts with %s.	Niciun repetor din contacte nu începe cu %s.
+No repeater in your contacts.	Niciun repetor în contacte.
+No repeater or room in your contacts.	Niciun repetor sau cameră în contacte.
+No repeater was heard repeating the message.	Niciun repetor nu a fost auzit repetând mesajul.
+No room for the sky on this screen	Nu e loc pentru cer pe acest ecran
+No two repeaters or rooms in your contacts share a first byte.	Nicio pereche de repetoare sau camere din contacte nu are același prim octet.
+Node	Nod
+Nodes	Noduri
+None allowed	Nimic permis
+Not a repeater: it cannot be traced	Nu e repetor: nu poate fi trasat
+Not sent: 	Netrimis: 
+Other	Altele
+Pair	Pereche
+Path, sender's side first	Cale, întâi capătul expeditorului
+Path: %s	Cale: %s
+Path: none, the sender was heard directly.	Cale: niciuna, expeditorul a fost auzit direct.
+Paths	Căi
+Permissions	Permisiuni
+Pick a repeater to trace	Alege un repetor de trasat
+Pkts	Pach.
+Press Send to post one test message to the channel. Everyone on it sees the message.	Apasă 'Trimite' pentru a posta un mesaj de test pe canal. Toți cei de pe el văd mesajul.
+Press Start to trace	Apasă 'Start' pentru trasare
+Quiet %s: GPS resting?	Liniște %s: GPS în repaus?
+Raw	Brut
+Reading contacts...	Se citesc contactele...
+Reading contacts... %d	Se citesc contactele... %d
+Repeaters, node's side first	Repetoare, întâi capătul nodului
+Repeaters, sender's side first	Repetoare, întâi capătul expeditorului
+Round trip	Dus-întors
+Round trip avg %d, best %d, worst %d ms	Dus-întors medie %d, min %d, max %d ms
+Route, newest first	Rută, cele mai noi întâi
+Routed direct	Rutat direct
+Routes	Rute
+SNR average	SNR mediu
+SNR best	SNR maxim
+SNR per hop	SNR pe salt
+Sats	Sat.
+Seen	Văzut
+Seen in	Văzut în
+Seen in paths as %s.	Văzut în căi ca %s.
+Sender	Expeditor
+Senders	Exped.
+Share	Pondere
+Since	Trecut
+Sky	Cer
+Some share all 4 bytes	Unele au toți cei 4 octeți comuni
+Sort: SNR	Sortare: SNR
+Sort: last heard	Sortare: ultima auzire
+Sort: packets	Sortare: pachete
+Speed	Viteză
+Stopped after %d of %d	Oprit după %d din %d
+Stopped after %d traces	Oprit după %d trasări
+Text message	Mesaj text
+The firmware on this board does not pass messages to apps.	Firmware-ul acestei plăci nu transmite mesaje aplicațiilor.
+The radio settings are not available, so airtime cannot be worked out.	Setările radio nu sunt disponibile, deci timpul în aer nu poate fi calculat.
+The radio stayed busy; stopped	Radioul a rămas ocupat; oprit
+There	Acolo
+This contact is gone	Acest contact nu mai există
+This firmware cannot send from apps	Acest firmware nu poate trimite din aplicații
+This firmware cannot trace from apps	Acest firmware nu poate trasa din aplicații
+This firmware does not report repeater paths. Update it to use this app.	Acest firmware nu raportează căile repetoarelor. Actualizează-l pentru a folosi această aplicație.
+Time	Ora
+To	Către
+To %s: Send posts one message	Către %s: 'Trimite' postează un mesaj
+Too many sends: wait %d s	Prea multe trimiteri: așteaptă %d s
+Trace %d sent...	Trasarea %d trimisă...
+Traced	Trasat
+Tracing %d of %d	Se trasează %d din %d
+Transmitter	Emițător
+Turn on 'Post to channels as me' for this app in Settings > App permissions.	Activează 'Post to channels as me' pentru această aplicație în Setări > App permissions.
+Turn on Send discovery probes for this app in Settings > App permissions.	Activează Send discovery probes pentru această aplicație în Setări > App permissions.
+Type	Tip
+Unique as	Unic ca
+View	Vizualizare
+Wait a few seconds, then press Send	Așteaptă câteva secunde, apoi apasă 'Trimite'
+Window	Fereastră
+added since	adăugat între timp
+bars: failed, line: noise	bare: eșuate, linie: zgomot
+busy	ocupat
+checking	se verifică
+every 20 s	la fiecare 20 s
+every 5 min	la fiecare 5 min
+every minute	în fiecare minut
+favourites	favorite
+gone	dispărut
+good %d, damaged %d, lost %d	bune %d, deteriorate %d, pierdute %d
+heard here	auzit aici
+heard in the last day	auzite în ultima zi
+heard in the last hour	auzite în ultima oră
+heard there	auzit acolo
+ms	ms
+never	niciodată
+new %s ago	nou acum %s
+no	nu
+no reply	fără răspuns
+none	niciunul
+not a contact	nu e contact
+not rep.	nu e rep.
+not traced yet	netrasat încă
+reading contacts	se citesc contactele
+red: lost	roșu: pierdute
+s	s
+this radio	acest radio
+waiting for the answer	se așteaptă răspunsul
+yes	da

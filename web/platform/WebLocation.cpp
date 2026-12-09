@@ -103,7 +103,7 @@ void WebLocationProvider::formatDiagnostics(char* out, size_t out_size) {
 }
 
 const char* WebSensorManager::getSettingValue(int i) const {
-  return i == 0 ? (_gps.isEnabled() ? "1" : "0") : nullptr;
+  return i == 0 ? (_gps.isActive() ? "1" : "0") : nullptr;
 }
 bool WebSensorManager::setSettingValue(const char* name, const char* value) {
   if (!name || strcmp(name, "gps") != 0 || !value) return false;

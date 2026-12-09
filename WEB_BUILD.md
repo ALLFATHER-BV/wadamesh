@@ -603,7 +603,7 @@ function keys, the Back ladder) in place of the external keyboard, so M9
 navigation can be scripted headless. Run it with `--size 320x240`. The host keys
 arrive as the controller's bytes (`platform/WebM9Keyboard.cpp`): the arrows and
 Enter as they are, Esc as BACK, and a script sends the others raw (`key 0x81`
-MSG, `0x82` HOME, `0x83` @, `0x84` ADV, `0x85` MAP, `0x88` triangle, `0x90` CTRL,
+MSG, `0x82` HOME, `0x83` @, `0x84` ADV, `0x85` MAP, `0x88` d-pad centre, `0x90` CTRL,
 `0xA3` held OK). The rest of the board stays the web board (its caps, no SD).
 
 The demo backend takes `WADA_DEMO_CHATTER_MS=N` (a line on Public every N ms, so
