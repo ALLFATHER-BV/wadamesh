@@ -13,6 +13,7 @@ void zeroOnIncoming(int kind, const char* from, int channel_idx, const char* whe
 #include <helpers/TxtDataHelpers.h>
 #include "helpers/esp32/TouchPrefsStore.h"
 #include "helpers/UiRequestSlot.h"
+#include "helpers/esp32/MqttBridge.h"
 #include <ArduinoJson.h>
 #include <math.h>
 
@@ -912,6 +913,8 @@ void MyMesh::beDirectMessage(const uint8_t pub_key[32], uint32_t sender_ts, cons
   if (flood) _n_recv_flood++; else _n_recv_direct++;
   beSignal(snr_q4, rssi);
   stashRxMeta(false, from->id.pub_key, flood ? path_len : 0xFF);
+  // The MQTT bridge sees it before the UI's filters, as src/MyMesh.cpp hands it over.
+  mqtt_bridge.publishDM(from->name, from->id.pub_key, snr_q4 / 4.0f, flood ? path_len : 0, sender_ts, text);
   if (_ui->hidesIncomingText(text, false)) return;
   _ui->notify(UIEventType::contactMessage);
   _last_sender_ts = sender_ts;
@@ -925,12 +928,14 @@ void MyMesh::beChannelMessage(int channel_idx, uint32_t sender_ts, const char* t
                               uint8_t path_len, int8_t snr_q4, int8_t rssi) {
   if (!_ui) return;
   const char* channel_name = "Unknown channel";
+  const char* bridge_name = "";   // the MQTT bridge's name for one it cannot name (src/MyMesh.cpp)
   if (channel_idx >= 0 && channel_idx < MAX_GROUP_CHANNELS && _channels[channel_idx].name[0])
-    channel_name = _channels[channel_idx].name;
+    channel_name = bridge_name = _channels[channel_idx].name;
   _n_recv_flood++;
   beSignal(snr_q4, rssi);
   stashRxMeta(true, (channel_idx >= 0 && channel_idx < MAX_GROUP_CHANNELS) ? _channels[channel_idx].channel.hash : nullptr,
               path_len);
+  mqtt_bridge.publishChannel(channel_idx, bridge_name, snr_q4 / 4.0f, path_len == 0xFF ? 0 : path_len, sender_ts, text);
   if (_ui->hidesIncomingText(text, true)) return;
   _ui->notify(UIEventType::channelMessage);
   _last_sender_ts = sender_ts;
@@ -946,6 +951,8 @@ void MyMesh::beRoomMessage(const uint8_t room_pub_key[32], const char* author, u
   _n_recv_flood++;
   beSignal(snr_q4, rssi);
   stashRxMeta(false, room->id.pub_key, path_len);
+  // A room post reaches the device as a signed DM from the room: the bridge gets it so.
+  mqtt_bridge.publishDM(room->name, room->id.pub_key, snr_q4 / 4.0f, path_len == 0xFF ? 0 : path_len, sender_ts, text);
   _ui->notify(UIEventType::roomMessage);
   _last_sender_ts = sender_ts;
   _ui->newRoomMsgFromPubWithMeta(path_len, true, room->id.pub_key, room->name, author, text,
@@ -1000,6 +1007,16 @@ void MyMesh::beSignal(int8_t snr_q4, int8_t rssi) {
 }
 
 // ---- events only a link to a real node produces ----------------------------------------
+// The MQTT bridge names its client and topics after the node's key: src/main.cpp begins it
+// once the identity is loaded; here the identity is the linked node's, known when it reports.
+static void mqttBeginFor(const uint8_t pub_key[32]) {
+  static char s_node[13];
+  char hex[13];
+  for (int i = 0; i < 6; ++i) snprintf(hex + i * 2, 3, "%02x", pub_key[i]);
+  if (strcmp(hex, s_node) == 0) return;
+  memcpy(s_node, hex, sizeof s_node);
+  mqtt_bridge.begin(hex);
+}
 void MyMesh::beSelfInfo(const NodePrefs& np, const uint8_t pub_key[32], int32_t lat_e6, int32_t lon_e6) {
   // The node owns these; everything else in NodePrefs is this UI's own.
   StrHelper::strncpy(_prefs.node_name, np.node_name, sizeof(_prefs.node_name));
@@ -1018,6 +1035,7 @@ void MyMesh::beSelfInfo(const NodePrefs& np, const uint8_t pub_key[32], int32_t 
   _prefs.path_hash_mode = np.path_hash_mode;
   _prefs.ble_pin = np.ble_pin;
   memcpy(self_id.pub_key, pub_key, PUB_KEY_SIZE);
+  mqttBeginFor(pub_key);
   _node_pos_lat = (double)lat_e6 / 1.0e6;
   _node_pos_lon = (double)lon_e6 / 1.0e6;
   // The node's position is the UI's, unless this computer's GPS has one (it wins, as a

@@ -39,6 +39,11 @@ RadioLib
     Copyright (c) Jan Gromeš
     MIT License — https://github.com/jgromes/RadioLib
 
+PubSubClient (the MQTT bridge's client: firmware, and the Linux apps through
+web/fetch-deps.sh)
+    Copyright (c) 2008-2020 Nicholas O'Leary
+    MIT License — https://github.com/knolleary/PubSubClient
+
 Noto Color Emoji (emoji glyph artwork, baked to image data)
     Copyright (c) Google, Inc.
     SIL Open Font License 1.1 — https://github.com/googlefonts/noto-emoji

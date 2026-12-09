@@ -87,6 +87,8 @@ add_library(wada_thirdparty STATIC
   ${CRYPTO}/Crypto.cpp ${CRYPTO}/Hash.cpp ${CRYPTO}/SHA256.cpp ${CRYPTO}/SHA512.cpp
   ${CRYPTO}/BlockCipher.cpp ${CRYPTO}/AESCommon.cpp ${CRYPTO}/AES128.cpp ${CRYPTO}/AES192.cpp ${CRYPTO}/AES256.cpp
   ${CRYPTO}/Ed25519.cpp ${CRYPTO}/Curve25519.cpp ${CRYPTO}/BigNumberUtil.cpp ${CRYPTO}/SHA3.cpp ${CRYPTO}/KeccakCore.cpp
+  # AES-GCM: the MQTT bridge's sealed payloads (compat/src/gcm_host.cpp, mbedtls/gcm.h)
+  ${CRYPTO}/Cipher.cpp ${CRYPTO}/AuthenticatedCipher.cpp ${CRYPTO}/GCM.cpp ${CRYPTO}/GHASH.cpp ${CRYPTO}/GF128.cpp
   ${TP}/CayenneLPP/src/CayenneLPP.cpp
   ${TP}/miniz/miniz.c ${TP}/miniz/miniz_tinfl.c ${TP}/miniz/miniz_tdef.c   # ROM tinfl stand-in + the PNG writer
   # the String/Print/Stream/FS layer of arduino-esp32 2.0.17, unmodified
@@ -126,6 +128,7 @@ set(APP_SRCS
   ${SRC}/helpers/esp32/SdNvsPrefs.cpp
   ${SRC}/helpers/esp32/WebMirror.cpp
   ${SRC}/helpers/esp32/WifiRuntimeStore.cpp
+  ${SRC}/helpers/esp32/MqttBridge.cpp   # the real bridge natively; a no-op in a browser (MQTT_BRIDGE_STUB)
   ${SRC}/helpers/ui/UIColorPalette.cpp
   # core helpers whose file layer is fs::FS (needs the ESP32 define, so they build with the app)
   ${CORE}/helpers/RegionMap.cpp
@@ -138,6 +141,12 @@ if(EMSCRIPTEN)
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")
 else()
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/web_main\\.cpp$")
+  # The MQTT bridge's client (src/helpers/esp32/MqttBridge.cpp; a page has no sockets, so
+  # not in a browser). Built with the app: its callback type follows the ESP32 define.
+  if(NOT EXISTS ${TP}/PubSubClient/src/PubSubClient.h)
+    message(FATAL_ERROR "PubSubClient missing: run web/fetch-deps.sh")
+  endif()
+  list(APPEND APP_SRCS ${TP}/PubSubClient/src/PubSubClient.cpp)
 endif()
 
 # Version strings: the defaults src/MyMesh.h carries (release.sh refreshes them), so the
@@ -263,7 +272,8 @@ target_include_directories(wadamesh-host PRIVATE
   ${WADA_COMPAT_INC}
   ${SRC} ${UI} ${REPO}/include
   ${CORE}
-  ${TP}/ArduinoJson/src)
+  ${TP}/ArduinoJson/src
+  $<$<NOT:$<BOOL:${EMSCRIPTEN}>>:${TP}/PubSubClient/src>)
 target_compile_definitions(wadamesh-host PRIVATE ${WADA_APP_DEFS} ${WADA_VERSION_DEFS})
 target_link_libraries(wadamesh-host PRIVATE wada_core wada_lvgl wada_lua wada_thirdparty ${SDL2_LIBS})
 if(WADA_SIM_PAGER)

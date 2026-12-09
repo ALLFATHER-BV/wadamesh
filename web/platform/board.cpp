@@ -16,6 +16,7 @@
 #include "BackendSelect.h"
 #include "helpers/esp32/TouchPrefsStore.h"
 #include "helpers/esp32/SdNvsPrefs.h"
+#include "helpers/esp32/MqttBridge.h"
 #include "wada_host.h"
 #include <time.h>
 
@@ -96,11 +97,12 @@ void wadaBoardBegin(const WadaBackendChoice& choice) {
   Serial.println("[BOOT] ui ready");
 }
 
-// UI first, then the mesh (same order as src/main.cpp, same reason).
+// UI first, then the mesh, then the MQTT bridge (same order as src/main.cpp, same reason).
 void wadaBoardStep() {
   webWheelTick();
   ui_task.loop();
   the_mesh.loop();
+  mqtt_bridge.loop();
 }
 
 void wadaBoardFlush() { ui_task.persistHistoryNow(); }
