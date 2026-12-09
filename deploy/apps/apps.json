@@ -259,10 +259,10 @@
     {
       "id": "packetlog",
       "name": "Packet Log",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-09",
       "radio": "own",
-      "desc": "Each received frame: type, signal, hops and age. Filter by type; select a frame for its route and path.",
+      "desc": "Each received frame: type, signal, hops and age. Filter by type, find by name or repeater; select a frame for its route, path and airtime.",
       "icon": "list",
       "seed": false
     },
@@ -540,6 +540,16 @@
       "desc": "How far the GPS position wanders while the device is still: each fix as a dot, with the 50% and 95% radius.",
       "icon": "gps",
       "requires": "sdk_ext",
+      "seed": false
+    },
+    {
+      "id": "dxlog",
+      "name": "DX Log",
+      "ver": "1.0",
+      "released": "2026-12-09",
+      "radio": "own",
+      "desc": "The farthest nodes heard directly, with no repeater between: distance, bearing, signal and when.",
+      "icon": "radio",
       "seed": false
     }
   ]
