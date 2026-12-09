@@ -575,6 +575,18 @@ bool        wadaDeskAppPermsOnBoard();
 int         wadaDeskAppPerms(WadaDeskAppPerm* out, int max);
 const char* wadaDeskAppPermName(int i, int* bit);
 void        wadaDeskAppPermSet(const char* id, int bit, bool on);
+// Settings > MQTT bridge (buildMqttSettings): the saved settings as the page fills its
+// switches and fields, the bridge on only with the consent given; false when this
+// build has no bridge. Save (mqttSaveCb) stores the lot and the bridge reconnects
+// with them, its toast saying whether it is on: enable only counts with consent, and
+// an empty or zero port is 1883.
+struct WadaDeskMqtt {
+  bool consent, en, ch, dm;
+  char host[64], port[8], user[32], pwd[32], psk[33];
+};
+bool        wadaDeskMqtt(WadaDeskMqtt& out);
+struct WadaDeskMqttForm { const char *host, *port, *user, *pwd, *psk; bool consent, en, ch, dm; };
+void        wadaDeskMqttSave(const WadaDeskMqttForm& form);
 
 // ---- Toasts and notifications ----------------------------------------------------
 // The app's toasts ("Delivered", "New DM", errors), for the GTK side to show. Takes

@@ -24619,6 +24619,42 @@ static void wifiRebuildNetworkList() {
 // ---- MQTT bridge settings callbacks ----------------------------------------
 
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+// The page's settings as saved (file-backed, matches MqttBridge: GH #128). The bridge
+// reads as on only with the consent given.
+struct MqttSaved {
+  bool en = false, dm = false, ch = true, consent = false;
+  char host[64] = {}, port[8] = "1883", user[32] = {}, pwd[32] = {}, psk[33] = {};
+};
+static void mqttReadSaved(MqttSaved& s) {
+  SdNvsPrefs p;
+  if (!p.begin("mqtt", true)) return;
+  s.en = p.getBool("en", false);
+  s.dm = p.getBool("dm", false);
+  s.ch = p.getBool("ch", true);
+  s.consent = p.getBool("consent", false);
+  snprintf(s.port, sizeof(s.port), "%u", (unsigned)(uint16_t)p.getUInt("port", 1883));
+  if (p.isKey("host")) p.getString("host", s.host, sizeof(s.host));
+  if (p.isKey("user")) p.getString("user", s.user, sizeof(s.user));
+  if (p.isKey("pwd"))  p.getString("pwd",  s.pwd,  sizeof(s.pwd));
+  if (p.isKey("psk"))  p.getString("psk",  s.psk,  sizeof(s.psk));
+  p.end();
+  s.en = s.en && s.consent;
+}
+
+// One Save for the lot (mqttSaveCb, and the desktop's page): the bridge reconnects
+// with the new settings. Enable is only honoured with consent: belt and braces with
+// the page's gating. An empty or zero port is 1883. True: the bridge is on.
+static bool mqttSaveSettings(const char* host, const char* portStr, const char* user, const char* pwd,
+                             const char* psk, bool consent, bool en, bool pub_ch, bool pub_dm) {
+  uint16_t port = portStr && portStr[0] ? (uint16_t)atoi(portStr) : 1883;
+  if (!port) port = 1883;
+  en = consent && en;
+  MqttBridge::saveConfig(host, port, user, pwd, pub_dm, pub_ch, psk, en);
+  { SdNvsPrefs p; if (p.begin("mqtt", false)) { p.putBool("consent", consent); p.end(); } }   // file-backed, not NVS (GH #128)
+  mqtt_bridge.reloadConfig();
+  return en;
+}
+
 // The consent checkbox gates the enable switch: the bridge cannot be turned on
 // until the user ticks acknowledgement of the privacy / experimental warning.
 static void mqttConsentCb(lv_event_t* e) {
@@ -24637,21 +24673,15 @@ static void mqttSaveCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   if (!g_set_modal.mqtt_host_ta) return;
   kbMirrorSyncToReal();   // the field being typed into may still hold its text in the keyboard mirror
-  const char* host = lv_textarea_get_text(g_set_modal.mqtt_host_ta);
-  const char* portStr = lv_textarea_get_text(g_set_modal.mqtt_port_ta);
-  const char* user = lv_textarea_get_text(g_set_modal.mqtt_user_ta);
-  const char* pwd  = lv_textarea_get_text(g_set_modal.mqtt_pwd_ta);
-  uint16_t port = portStr && portStr[0] ? (uint16_t)atoi(portStr) : 1883;
-  if (!port) port = 1883;
-  const char* psk = g_set_modal.mqtt_psk_ta ? lv_textarea_get_text(g_set_modal.mqtt_psk_ta) : "";
-  // Enable is only honoured when consent is given: belt and braces with the UI gating.
-  bool consent = g_set_modal.mqtt_consent_cb && lv_obj_has_state(g_set_modal.mqtt_consent_cb, LV_STATE_CHECKED);
-  bool en = consent && g_set_modal.mqtt_en_sw && lv_obj_has_state(g_set_modal.mqtt_en_sw, LV_STATE_CHECKED);
-  bool pub_ch = !g_set_modal.mqtt_ch_sw || lv_obj_has_state(g_set_modal.mqtt_ch_sw, LV_STATE_CHECKED);
-  bool pub_dm = g_set_modal.mqtt_dm_sw && lv_obj_has_state(g_set_modal.mqtt_dm_sw, LV_STATE_CHECKED);
-  MqttBridge::saveConfig(host, port, user, pwd, pub_dm, pub_ch, psk, en);
-  { SdNvsPrefs p; if (p.begin("mqtt", false)) { p.putBool("consent", consent); p.end(); } }   // file-backed, not NVS (GH #128)
-  mqtt_bridge.reloadConfig();
+  auto checked = [](lv_obj_t* o) { return o && lv_obj_has_state(o, LV_STATE_CHECKED); };
+  const bool en = mqttSaveSettings(lv_textarea_get_text(g_set_modal.mqtt_host_ta),
+                                   lv_textarea_get_text(g_set_modal.mqtt_port_ta),
+                                   lv_textarea_get_text(g_set_modal.mqtt_user_ta),
+                                   lv_textarea_get_text(g_set_modal.mqtt_pwd_ta),
+                                   g_set_modal.mqtt_psk_ta ? lv_textarea_get_text(g_set_modal.mqtt_psk_ta) : "",
+                                   checked(g_set_modal.mqtt_consent_cb), checked(g_set_modal.mqtt_en_sw),
+                                   !g_set_modal.mqtt_ch_sw || checked(g_set_modal.mqtt_ch_sw),
+                                   checked(g_set_modal.mqtt_dm_sw));
   // The page stays open, and a second Save must still find its fields:
   // closeSettingsModal() resets every pointer, so only a popup modal is closed.
   if (settingsModalIsOpen()) closeSettingsModal();
@@ -24702,34 +24732,20 @@ static void buildMqttSettings() {
 
   // The current config.
   {
-    SdNvsPrefs p;   // file-backed, matches MqttBridge (GH #128)
-    bool cur_en = false, cur_dm = false, cur_ch = true, cur_consent = false;
-    char cur_host[64] = {}, cur_port_s[8] = "1883", cur_user[32] = {}, cur_pwd[32] = {}, cur_psk[33] = {};
-    if (p.begin("mqtt", true)) {
-      cur_en = p.getBool("en", false);
-      cur_dm = p.getBool("dm", false);
-      cur_ch = p.getBool("ch", true);
-      cur_consent = p.getBool("consent", false);
-      uint16_t port = (uint16_t)p.getUInt("port", 1883);
-      snprintf(cur_port_s, sizeof(cur_port_s), "%u", port);
-      if (p.isKey("host")) p.getString("host", cur_host, sizeof(cur_host));
-      if (p.isKey("user")) p.getString("user", cur_user, sizeof(cur_user));
-      if (p.isKey("pwd"))  p.getString("pwd",  cur_pwd,  sizeof(cur_pwd));
-      if (p.isKey("psk"))  p.getString("psk",  cur_psk,  sizeof(cur_psk));
-      p.end();
-    }
-    if (cur_consent) {
+    MqttSaved s;
+    mqttReadSaved(s);
+    if (s.consent) {
       lv_obj_add_state(g_set_modal.mqtt_consent_cb, LV_STATE_CHECKED);
       setSwitchEnable(g_set_modal.mqtt_en_sw, true);   // consent already given: unlock
     }
-    if (cur_en && cur_consent) lv_obj_add_state(g_set_modal.mqtt_en_sw, LV_STATE_CHECKED);
-    if (cur_ch) lv_obj_add_state(g_set_modal.mqtt_ch_sw, LV_STATE_CHECKED);
-    if (cur_dm) lv_obj_add_state(g_set_modal.mqtt_dm_sw, LV_STATE_CHECKED);
-    lv_textarea_set_text(g_set_modal.mqtt_host_ta, cur_host);
-    lv_textarea_set_text(g_set_modal.mqtt_port_ta, cur_port_s);
-    lv_textarea_set_text(g_set_modal.mqtt_user_ta, cur_user);
-    lv_textarea_set_text(g_set_modal.mqtt_pwd_ta,  cur_pwd);
-    lv_textarea_set_text(g_set_modal.mqtt_psk_ta,  cur_psk);
+    if (s.en) lv_obj_add_state(g_set_modal.mqtt_en_sw, LV_STATE_CHECKED);
+    if (s.ch) lv_obj_add_state(g_set_modal.mqtt_ch_sw, LV_STATE_CHECKED);
+    if (s.dm) lv_obj_add_state(g_set_modal.mqtt_dm_sw, LV_STATE_CHECKED);
+    lv_textarea_set_text(g_set_modal.mqtt_host_ta, s.host);
+    lv_textarea_set_text(g_set_modal.mqtt_port_ta, s.port);
+    lv_textarea_set_text(g_set_modal.mqtt_user_ta, s.user);
+    lv_textarea_set_text(g_set_modal.mqtt_pwd_ta,  s.pwd);
+    lv_textarea_set_text(g_set_modal.mqtt_psk_ta,  s.psk);
   }
 
   // One Save for the lot: the bridge reconnects with the new settings.
@@ -96825,6 +96841,37 @@ void wadaDeskAppPermSet(const char* id, int bit, bool on) {
   luaPermSetBit(id, bit, on);   // appPermsToggleCb: writing also records the decision
 #else
   (void)id; (void)bit; (void)on;
+#endif
+}
+
+// Settings > MQTT bridge: the page's settings (mqttReadSaved) and its Save
+// (mqttSaveSettings), with mqttSaveCb's toast.
+bool wadaDeskMqtt(WadaDeskMqtt& out) {
+  memset(&out, 0, sizeof out);
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  MqttSaved s;
+  mqttReadSaved(s);
+  out.consent = s.consent;
+  out.en = s.en;
+  out.ch = s.ch;
+  out.dm = s.dm;
+  snprintf(out.host, sizeof out.host, "%s", s.host);
+  snprintf(out.port, sizeof out.port, "%s", s.port);
+  snprintf(out.user, sizeof out.user, "%s", s.user);
+  snprintf(out.pwd, sizeof out.pwd, "%s", s.pwd);
+  snprintf(out.psk, sizeof out.psk, "%s", s.psk);
+  return true;
+#else
+  return false;
+#endif
+}
+void wadaDeskMqttSave(const WadaDeskMqttForm& f) {
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  auto s = [](const char* t) { return t ? t : ""; };
+  const bool on = mqttSaveSettings(s(f.host), s(f.port), s(f.user), s(f.pwd), s(f.psk), f.consent, f.en, f.ch, f.dm);
+  if (g_lv.task) g_lv.task->showAlert(on ? TR("MQTT bridge saved and on") : TR("MQTT bridge saved, off"), 1400);
+#else
+  (void)f;
 #endif
 }
 

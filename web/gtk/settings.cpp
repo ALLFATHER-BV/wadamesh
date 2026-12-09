@@ -89,12 +89,12 @@ Gtk::Label* lockNote(bool hc) {
 // A category's colour on the landing page and in its page's title.
 uint32_t catHue(int p, const ThemeState& ts) {
   if (ts.rainbow) {
-    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7, 18, 19, 19, 20};
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7, 18, 19, 19, 20, 8};
     return wadaDeskRainbow(at[p], 21);
   }
   if (p == SET_REPLIES || p == SET_PROFILE || p == SET_AUTOADD) return T.hue[HUE_MSG];
   if (p == SET_RADIO || p == SET_REGIONS || p == SET_ADVERT) return T.hue[HUE_RADIO];
-  if (p == SET_GPS) return T.hue[HUE_PLACE];
+  if (p == SET_GPS || p == SET_MQTT) return T.hue[HUE_PLACE];
   if (p == SET_DEVICE || p == SET_GENERAL || p == SET_BACKUPS || p == SET_BACKUP_PICK || p == SET_APPPERMS)
     return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
   return T.hue[HUE_DEVICE];
@@ -613,12 +613,12 @@ const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies",
                                         "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile",
                                         "Contact Management",   "Radio & Mesh",  "Known regions", "Send advert",
                                         "GPS",      "General",  "Backups",       "Import settings",
-                                        "App permissions"};
+                                        "App permissions",      "MQTT bridge"};
 const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
                                         UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
                                         UI_ICON_TIMER,    UI_ICON_USER,     UI_ICON_USER_PLUS, UI_ICON_RADIO_TOWER,
                                         UI_ICON_HASH,     UI_ICON_RADIO_TOWER, UI_ICON_SATELLITE, UI_ICON_SETTINGS,
-                                        UI_ICON_HISTORY,  UI_ICON_HISTORY,  UI_ICON_SHIELD_CHECK};
+                                        UI_ICON_HISTORY,  UI_ICON_HISTORY,  UI_ICON_SHIELD_CHECK, UI_ICON_SHARE_2};
 // Where a page's Back goes: Known regions and Send advert open from Radio & Mesh, Import
 // settings from Backups.
 int parentOf(int p) {
@@ -811,6 +811,7 @@ private:
   void adoptBackup(const std::string& src);
   void appPerms(Gtk::Box& col);
   std::set<std::string> permsOpen_;   // App permissions: the apps opened to their switches
+  void mqtt(Gtk::Box& col);
 };
 
 void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
@@ -849,7 +850,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   if (wadaDeskAppPermsOnBoard()) system.push_back(SET_APPPERMS);
   const std::vector<Group> groups = {
       {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
-      {"Connections", {SET_GPS}},
+      {"Connections", {SET_GPS, SET_MQTT}},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
       {"System", system},
   };
@@ -941,8 +942,8 @@ void SettingsTab::device(Gtk::Box& col) {
 }
 
 // A text field under its name, as a form (setField). `hint`: what the empty field says,
-// when not its name.
-Gtk::Entry* fieldUnder(Gtk::Box& box, const char* title, int max, const char* hint = nullptr) {
+// when not its name. `grow`: in a row, it takes the room the others leave.
+Gtk::Entry* fieldUnder(Gtk::Box& box, const char* title, int max, const char* hint = nullptr, bool grow = true) {
   auto* col = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(4)));
   auto* t = label(tr(title), "sub");
   t->set_ellipsize(Pango::ELLIPSIZE_END);
@@ -952,7 +953,7 @@ Gtk::Entry* fieldUnder(Gtk::Box& box, const char* title, int max, const char* hi
   e->set_placeholder_text(tr(hint ? hint : title));
   e->set_name(std::string("k:") + title);
   col->pack_start(*e, false, false);
-  box.pack_start(*col, true, true);
+  box.pack_start(*col, grow, grow);
   return e;
 }
 
@@ -2383,6 +2384,151 @@ void SettingsTab::appPerms(Gtk::Box& col) {
   }
 }
 
+// ---- MQTT bridge ----------------------------------------------------------------------
+// Something worth stopping at (setNote's warning): an alert glyph and the text on a wash
+// of the warning colour, ringed in it; in high contrast the ring alone.
+void warnNote(Gtk::Box& card, const char* text) {
+  auto* box = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
+  box->signal_draw().connect(
+      [box](const Cr& cr) {
+        rrect(cr, 0.5, 0.5, box->get_allocated_width() - 1, box->get_allocated_height() - 1, S.sc(8));
+        if (!T.high_contrast) {
+          color(cr, T.warn, 30 / 255.0);
+          cr->fill_preserve();
+        }
+        color(cr, T.warn, T.high_contrast ? 1.0 : 90 / 255.0);
+        cr->set_line_width(1);
+        cr->stroke();
+        return false;
+      },
+      false);
+  auto* ic = iconLabel(UI_ICON_CIRCLE_ALERT, "warn");
+  ic->set_valign(Gtk::ALIGN_START);
+  ic->set_margin_start(S.sc(8));
+  ic->set_margin_top(S.sc(8));
+  auto* t = label("", nullptr, true);
+  t->set_markup("<span foreground=\"" + hex(T.day ? T.text : mix(T.text, T.warn, 70)) + "\">" + esc(tr(text)) +
+                "</span>");
+  t->set_margin_end(S.sc(8));
+  t->set_margin_top(S.sc(8));
+  t->set_margin_bottom(S.sc(8));
+  box->pack_start(*ic, false, false);
+  box->pack_start(*t, true, true);
+  card.pack_start(*box, false, false);
+}
+
+// A switch row made usable or not after it was built (setSwitchEnable): the switch, and
+// its name dimmed as switchRow dims one built off.
+void enableSwitchRow(Gtk::Switch& sw, bool enabled) {
+  sw.set_sensitive(enabled);
+  if (auto* row = dynamic_cast<Gtk::Box*>(sw.get_parent()))
+    for (Gtk::Widget* w : row->get_children())
+      if (w != &sw) w->set_opacity(enabled ? 1.0 : 0.45);
+}
+
+// Only digits go in (lv_textarea_set_accepted_chars): typed or pasted, anything else is
+// dropped and the digits among it kept.
+void digitsOnly(Gtk::Entry& e) {
+  e.signal_insert_text().connect(
+      [&e](const Glib::ustring& text, int* pos) {
+        std::string d;
+        for (char ch : text.raw())
+          if (ch >= '0' && ch <= '9') d += ch;
+        if (d.size() == text.bytes()) return;
+        if (!d.empty()) e.insert_text(d, (int)d.size(), *pos);   // back through here, all digits
+        g_signal_stop_emission_by_name(e.gobj(), "insert-text");
+      },
+      false);
+}
+
+// A field whose text doesn't show (lv_textarea_set_password_mode).
+void secret(Gtk::Entry& e) {
+  e.set_visibility(false);
+  e.set_input_purpose(Gtk::INPUT_PURPOSE_PASSWORD);
+}
+
+// Where the node's messages go out to a broker (buildMqttSettings): what leaves it and
+// the consent that unlocks the bridge, the broker, what is forwarded and its key. The
+// switches and fields apply only on Save, as one.
+void SettingsTab::mqtt(Gtk::Box& col) {
+  WadaDeskMqtt m;
+  if (!wadaDeskMqtt(m)) {
+    note(*cardBox(col, nullptr), tr("The MQTT bridge is not in this build."));
+    return;
+  }
+  struct Ws {
+    Gtk::Switch *consent = nullptr, *en = nullptr, *ch = nullptr, *dm = nullptr;
+    Gtk::Entry *host = nullptr, *port = nullptr, *user = nullptr, *pwd = nullptr, *psk = nullptr;
+  };
+  auto w = std::make_shared<Ws>();
+  auto none = [](bool) {};
+  // Read before enabling: what leaves the node, and the consent that unlocks it
+  // (mqttConsentCb: withdrawn, it turns the bridge off and locks it).
+  {
+    auto* c = cardBox(col, nullptr);
+    warnNote(*c, "Highly experimental. This forwards the text, sender name and timestamp of every message your node "
+                 "receives to an MQTT broker, where anyone able to read the broker can read them. Direct messages are "
+                 "private messages from other people who never agreed to be shared. Use a broker you control, set an "
+                 "encryption key below, and never a public broker.");
+    w->consent = switchRow(*c, "I accept the privacy risk", nullptr, m.consent, true,
+                           [w](bool v) {
+                             if (!v) w->en->set_active(false);
+                             enableSwitchRow(*w->en, v);
+                           },
+                           nullptr);
+    w->en = switchRow(*c, "Enable MQTT bridge", nullptr, m.en, m.consent, none, nullptr);
+  }
+  // Where the messages go: the port a short field at the end of the host's row.
+  {
+    auto* c = cardBox(col, "Broker");
+    auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
+    w->host = fieldUnder(*row, "Broker host / IP", 63, "192.168.1.x");
+    w->port = fieldUnder(*row, "Port", 5, "1883", false);
+    w->port->get_parent()->set_size_request(S.sc(72), -1);
+    w->port->set_width_chars(5);
+    digitsOnly(*w->port);
+    c->pack_start(*row, false, false);
+    w->user = fieldUnder(*c, "Username (optional)", 31, "Leave empty if not required");
+    w->pwd = fieldUnder(*c, "Password (optional)", 31, "Leave empty if not required");
+    secret(*w->pwd);
+  }
+  // What is forwarded: channels on by default, direct messages opt-in.
+  {
+    auto* c = cardBox(col, "Publish");
+    w->ch = switchRow(*c, "Publish channel messages", nullptr, m.ch, true, none, nullptr);
+    w->dm = switchRow(*c, "Publish direct messages",
+                      "Other people's private messages to you. Only to a broker you control.", m.dm, true, none,
+                      nullptr);
+  }
+  // The key seals the payloads with AES-GCM; empty sends plaintext.
+  {
+    auto* c = cardBox(col, "Encryption");
+    w->psk = fieldUnder(*c, "Encryption key (optional)", 32, "Empty = plaintext to a private broker");
+    secret(*w->psk);
+  }
+  w->host->set_text(utf8(m.host));
+  w->port->set_text(m.port);
+  w->user->set_text(utf8(m.user));
+  w->pwd->set_text(utf8(m.pwd));
+  w->psk->set_text(utf8(m.psk));
+  // One Save for the lot: the bridge reconnects with the new settings. Each text as many
+  // bytes as the page reads back, cut between characters.
+  {
+    auto* c = cardBox(col, nullptr);
+    auto* save = wideButton(*c, WD_ICON_SAVE, tr("Save"), "primary");
+    save->set_name("k:mqtt-save");
+    save->signal_clicked().connect([w] {
+      const std::string host = clipUtf8(w->host->get_text(), 63), port = w->port->get_text(),
+                        user = clipUtf8(w->user->get_text(), 31), pwd = clipUtf8(w->pwd->get_text(), 31),
+                        psk = clipUtf8(w->psk->get_text(), 32);
+      wadaDeskMqttSave({host.c_str(), port.c_str(), user.c_str(), pwd.c_str(), psk.c_str(), w->consent->get_active(),
+                        w->en->get_active(), w->ch->get_active(), w->dm->get_active()});
+      if (MainWindow* mw = win()) mw->poke();
+    });
+    note(*c, tr("Nothing above applies until you save."));
+  }
+}
+
 // ---- The tab --------------------------------------------------------------------------
 void SettingsTab::build() {
   double keep = 0;
@@ -2464,6 +2610,7 @@ void SettingsTab::build() {
     case SET_BACKUPS: backups(*body); break;
     case SET_BACKUP_PICK: backupPick(*body); break;
     case SET_APPPERMS: appPerms(*body); break;
+    case SET_MQTT: mqtt(*body); break;
     default: landing(*body, ts); break;
   }
   sw_->add(*body);
