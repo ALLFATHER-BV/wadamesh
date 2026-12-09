@@ -41,10 +41,13 @@ static WadaHostTask g_main_task{"loopTask"};
 
 BaseType_t xPortGetCoreID() { return t_self ? 0 : 1; }   // the UI loop reports core 1, like Arduino
 
-static void runTask(WadaHostTask* t, TaskFunction_t fn, void* param) {
+static void runTask(WadaHostTask* t, TaskFunction_t fn, void* param, bool owned) {
   t_self = t;
   try { fn(param); } catch (const TaskExit&) {}
   // A FreeRTOS task function must not return; ours may (it simply ends the thread).
+  // `owned`: nobody was handed the handle, so free it as FreeRTOS frees an ended task
+  // (the MQTT bridge starts a one-shot connect task every 15 s while its broker is down).
+  if (owned) { t_self = nullptr; delete t; }
 }
 
 BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char* name, uint32_t, void* param,
@@ -52,7 +55,7 @@ BaseType_t xTaskCreatePinnedToCore(TaskFunction_t fn, const char* name, uint32_t
   auto* t = new WadaHostTask();
   t->name = name ? name : "task";
   if (out) *out = t;
-  std::thread(runTask, t, fn, param).detach();
+  std::thread(runTask, t, fn, param, out == nullptr).detach();
   return pdPASS;
 }
 TaskHandle_t xTaskCreateStaticPinnedToCore(TaskFunction_t fn, const char* name, uint32_t depth, void* param,
