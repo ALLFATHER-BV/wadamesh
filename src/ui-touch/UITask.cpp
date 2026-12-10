@@ -40146,6 +40146,26 @@ static bool luaJsonField(const char* buf, const char* key, char* out, size_t cap
   return o > 0;
 }
 
+// luaJsonField for prose (a store description): one too long for `cap` ends at a
+// word, with an ellipsis, rather than mid-word.
+static bool luaJsonFieldWords(const char* buf, const char* key, char* out, size_t cap) {
+  char full[128];                                        // only needs to see past cap
+  if (cap > sizeof full) return luaJsonField(buf, key, out, cap);
+  if (!luaJsonField(buf, key, full, sizeof full)) return false;
+  size_t n = strlen(full);
+  if (n < cap) { memcpy(out, full, n + 1); return true; }
+  static const char kEll[] = "\xE2\x80\xA6";
+  size_t cut = cap - sizeof kEll;                        // room for the ellipsis and the NUL
+  while (cut > 0 && ((uint8_t)full[cut] & 0xC0) == 0x80) cut--;   // not inside a UTF-8 char
+  size_t sp = cut;
+  while (sp > 0 && full[sp] != ' ') sp--;
+  if (sp > cut / 2) cut = sp;                            // a word break, unless it costs half
+  while (cut > 0 && (full[cut - 1] == ' ' || full[cut - 1] == ',' || full[cut - 1] == '.')) cut--;
+  memcpy(out, full, cut);
+  memcpy(out + cut, kEll, sizeof kEll);
+  return true;
+}
+
 // Fetch url into a PSRAM buffer (cap'd). Returns bytes of response read, -1 on
 // failure. `body` non-null makes it a POST with that payload; null is a GET.
 int luaStoreHttpReq(WiFiClient& client, HTTPClient& http, const char* url,
@@ -64618,7 +64638,7 @@ static void luaStoreParseCatalog() {
     if (luaJsonField(obj, "id", c.id, sizeof c.id) &&
         luaJsonField(obj, "name", c.name, sizeof c.name) &&
         luaJsonField(obj, "ver", c.ver, sizeof c.ver)) {
-      if (!luaJsonField(obj, "desc", c.desc, sizeof c.desc)) c.desc[0] = 0;
+      if (!luaJsonFieldWords(obj, "desc", c.desc, sizeof c.desc)) c.desc[0] = 0;
       if (!luaJsonField(obj, "requires", c.requires_cap, sizeof c.requires_cap)) c.requires_cap[0] = 0;
       if (!luaJsonField(obj, "radio", c.radio, sizeof c.radio)) c.radio[0] = 0;
       if (!luaJsonField(obj, "released", c.released, sizeof c.released)) c.released[0] = 0;
@@ -98048,6 +98068,10 @@ bool wadaDeskLuaFrame(const uint16_t** fb, int* fw, int* x, int* y, int* w, int*
     x1 = LV_MAX(0, a.x1); y1 = LV_MAX(0, a.y1);
     x2 = LV_MIN(WADA_WEB_W - 1, a.x2); y2 = LV_MIN(WADA_WEB_H - 1, a.y2);
   }
+#if CAP_WEB_BROWSER
+  // The Reader sits under the tall bar, whose "‹ Web" the GTK header already shows.
+  if (s_reader_root) y1 = LV_MIN(y2, LV_MAX(y1, (int)statusBarCurH()));
+#endif
   *x = x1;
   *y = y1;
   *w = LV_MAX(1, x2 - x1 + 1);
