@@ -593,6 +593,130 @@ void        wadaDeskMqttSave(const WadaDeskMqttForm& form);
 // (APPHIDE_MQTT), as the LVGL landing leaves it out. A new install starts it hidden.
 bool        wadaDeskMqttListed();
 
+// ---- The app drawer --------------------------------------------------------------
+// Home's other face (renderAppDrawer): a grid of the tools, then the installed Lua
+// apps. `act` is the drawer's own number (AppDrawerAction): the built-ins below, or
+// WADA_DESK_APP_LUA + i for installed app i. Tiles only the LVGL screens can open
+// (Terminal, Files, Spectrum, Remote, ...) are left out.
+enum : int {
+  WADA_DESK_APP_CHATS = 0, WADA_DESK_APP_CONTACTS = 1, WADA_DESK_APP_MAP = 2, WADA_DESK_APP_SETTINGS = 3,
+  WADA_DESK_APP_ADVERT = 4, WADA_DESK_APP_POWER = 5, WADA_DESK_APP_MENTIONS = 6, WADA_DESK_APP_HOME = 7,
+  WADA_DESK_APP_SIGNAL = 8, WADA_DESK_APP_DISCOVER = 17, WADA_DESK_APP_STORE = 18,
+  WADA_DESK_APP_LUA = 100,
+  WADA_DESK_MAX_APPS = 96,        // the tools and the most Lua apps the Store keeps (64)
+};
+struct WadaDeskApp {
+  int act;
+  char label[32];                 // translated (a Lua app's own name)
+  const char* glyph;              // ui_icons.h
+  uint32_t color;                 // the chip's and the glyph's (rainbow, MORE COLORS, high contrast)
+  int badge;                      // a count, -1 for "!" (an update waits), 0 none
+  bool hideable;                  // a long press offers Hide (the Store's built-ins list)
+  bool removable;                 // a downloaded Lua app: a long press offers Remove
+};
+int  wadaDeskApps(WadaDeskApp* out, int max);
+bool wadaDeskAppGridLarge();      // Display > Large app grid
+bool wadaDeskHomeIsDrawer();      // Home opens on the drawer
+// luaTileHideConfirmed / luaTileRemoveConfirmed, with their toasts.
+void wadaDeskAppHide(int act);
+void wadaDeskAppRemove(int act);
+
+// ---- Signal (openSignalInfoPopup) ---------------------------------------------------
+struct WadaDeskSignal {
+  bool heard, stale;
+  char head[32];                  // "Signal", "Signal (stale)"
+  char snr[24], rssi[24], bars[24], ago[40];   // the readout, when heard
+  bool probe, moving, has_gps;    // Auto-discover, Only when moving, and whether there is GPS
+  int poll_mins;
+  char traffic[160];              // "Traffic (since boot)\n  Sent ..."
+};
+void wadaDeskSignal(WadaDeskSignal& out);
+void wadaDeskSignalSetProbe(bool on);   // sigProbeToggleCb, with its toast
+void wadaDeskSignalProbeNow();          // sigProbeNowCb
+
+// ---- Discover (openDiscoverPage) ----------------------------------------------------
+// Open starts a fresh look (the list cleared, sweeping fast); tick once a second while
+// it is open, as the page's timer: it sweeps on the backing-off cadence and logs the
+// wardrive. Close stops the sweeps.
+struct WadaDeskDiscoverRow {
+  uint8_t key[32];
+  uint8_t type;                   // WADA_DESK_TYPE_*
+  bool known;                     // already a contact
+  char name[26];
+  uint32_t name_fg;               // the type's colour
+  char type_short[4];             // "R", "C", "Rm", ...
+  char signal[24];                // "-80dBm 5.2"
+  bool direct;
+  uint32_t direct_fg;
+  char dist[16];
+  char ago[10];
+};
+struct WadaDeskDiscover {
+  bool scanning;
+  char status[96];                // "Scanning… · 3 nearby (2 rpt, 1 comp)"
+  char empty[80];                 // shown when nothing answered
+  char footer[128];               // the wardrive line
+};
+void wadaDeskDiscoverOpen();
+void wadaDeskDiscoverClose();
+void wadaDeskDiscoverTick();
+void wadaDeskDiscoverToggle();    // Stop / Scan
+int  wadaDeskDiscoverRows(WadaDeskDiscover& st, WadaDeskDiscoverRow* out, int max);
+void wadaDeskDiscoverAdd(const WadaDeskDiscoverRow& row);   // discoverFeedTapCb, with its toasts
+
+// ---- Store (openLuaStorePage) -------------------------------------------------------
+// Open fetches the catalog on the network worker (as the page does) and lists what
+// is installed; poll every 250 ms while open: what it returns changes whenever the
+// rows may have. Install and Remove run as the page's buttons, with their toasts.
+enum : uint8_t {
+  WADA_DESK_STORE_SECTION = 0,    // title: the section's name
+  WADA_DESK_STORE_APP,            // a catalog app: title, text, action
+  WADA_DESK_STORE_OWN,            // an installed app the catalog lacks: title, Remove
+  WADA_DESK_STORE_NOTE,           // the empty catalog's card: title, text (warn: the failure)
+  WADA_DESK_STORE_NOMATCH,        // no app matches the search: title, Clear
+};
+enum : uint8_t {
+  WADA_DESK_STORE_NONE = 0, WADA_DESK_STORE_NA, WADA_DESK_STORE_GET, WADA_DESK_STORE_UPDATE,
+  WADA_DESK_STORE_REMOVE, WADA_DESK_STORE_CLEAR,
+};
+struct WadaDeskStoreRow {
+  uint8_t kind, action;
+  int arg;                        // what wadaDeskStoreAct takes with the action
+  bool busy, warn;
+  char title[72];
+  char text[200];
+};
+void     wadaDeskStoreOpen();
+void     wadaDeskStoreClose();
+uint32_t wadaDeskStorePoll();
+int      wadaDeskStoreRows(WadaDeskStoreRow* out, int max);
+void     wadaDeskStoreAct(uint8_t action, int arg);
+void     wadaDeskStoreRefresh();   // fetch the catalog again
+bool     wadaDeskStoreQuery(const char* text);   // the search; true when it changed
+void     wadaDeskStoreSortLabel(char* out, size_t cap);
+void     wadaDeskStoreNextSort();
+bool     wadaDeskStoreSearchable();   // CAP_STORE_SEARCH
+// The Built-in tab: the stock apps the drawer shows or hides (untranslated names, as
+// the page lists them).
+struct WadaDeskStoreBuiltin { char name[24]; uint32_t bit; bool shown; };
+int      wadaDeskStoreBuiltins(WadaDeskStoreBuiltin* out, int max);
+void     wadaDeskStoreSetShown(uint32_t bit, bool shown);
+
+// ---- Lua apps -------------------------------------------------------------------
+// An installed app runs as on the device, in the LVGL screen: while it is open the
+// LVGL screen is drawn again (into the RGB565 framebuffer), and the GTK side shows
+// the app's part of it. Coordinates are the framebuffer's pixels.
+bool wadaDeskLuaOpen(int act);    // a WADA_DESK_APP_LUA + i tile
+bool wadaDeskLuaIsOpen();         // false once the app closed itself
+void wadaDeskLuaClose();          // luaAppDismiss
+// The framebuffer (stride `fw` pixels) and the app's rect in it; true when it changed
+// since the last call.
+bool wadaDeskLuaFrame(const uint16_t** fb, int* fw, int* x, int* y, int* w, int* h);
+void wadaDeskLuaPointer(bool down, int x, int y);
+void wadaDeskLuaWheel(int x, int y, int dy);
+void wadaDeskLuaKey(int code);    // CardKB codes: 0x0D Enter, 0x08, 0x1B, 0x09, 0xB4-0xB7 arrows
+void wadaDeskLuaText(const char* utf8);
+
 // ---- Toasts and notifications ----------------------------------------------------
 // The app's toasts ("Delivered", "New DM", errors), for the GTK side to show. Takes
 // the oldest waiting one; false when none. *subtle: a passing notice, not an alert.

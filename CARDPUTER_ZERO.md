@@ -341,6 +341,10 @@ pixels or more tall, where everything is a quarter bigger. It has:
   (`Ctrl` + `,` is Settings), `Esc` goes back, `Ctrl` + `Q` closes it,
 - the mouse and any USB keyboard, or a Bluetooth keyboard and mouse through a dongle on the
   USB-A port,
+- the app drawer: click **Home** again while on Home (as on the device). It has Signal,
+  Discover and the Store as desktop pages, and your installed Lua apps, which run in the
+  window as on the device (mouse, wheel and keyboard). `Esc` or the back arrow goes back to
+  the drawer. Right-click a tile to hide it or remove the app,
 - the same radio, chats and settings as the LCD version (same data folder). A theme or a
   display setting changed here applies at once, and the LCD version has it the next time it
   opens,

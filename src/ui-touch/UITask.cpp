@@ -94953,6 +94953,7 @@ bool wadaZeroPhosphor() { return s_look_more && s_look_style == TOUCH_LOOK_PHOSP
 // LVGL screens still exist, never shown: the GTK side pauses their refresh.
 
 #include "src/extra/libs/qrcode/qrcodegen.h"   // lv_qrcode's encoder, for the share QR
+#include "WebInput.h"                           // the Lua canvas's pointer and keys
 
 namespace {
 struct DeskAlert { char text[96]; uint32_t ms; bool subtle; };
@@ -95033,13 +95034,28 @@ bool wadaDeskTakeIncoming(WadaDeskIncoming& out) {
   return true;
 }
 void wadaDeskGens(WadaDeskGens& out) { deskFoldGens(); out = s_desk_gens; }
-void wadaDeskTick() {
-  // Nobody sees the LVGL screens: stop drawing them (their timers, the app's, still run).
+// A Lua app is open in the GTK window's canvas: LVGL draws again while it is.
+static bool s_desk_lua_live = false;
+static void deskLuaRefresh() {
   static bool s_refr_paused = false;
-  if (!s_refr_paused) {
-    lv_disp_t* d = lv_disp_get_default();
-    if (d && d->refr_timer) { lv_timer_pause(d->refr_timer); s_refr_paused = true; }
+  if (s_desk_lua_live && !luaAppIsOpen()) s_desk_lua_live = false;   // it closed itself
+  lv_disp_t* d = lv_disp_get_default();
+  if (!d || !d->refr_timer) return;
+  if (s_desk_lua_live && s_refr_paused) {
+    lv_timer_resume(d->refr_timer);
+    lv_obj_invalidate(lv_scr_act());   // what was skipped while paused, drawn whole
+    lv_obj_invalidate(lv_layer_top());
+    s_refr_paused = false;
+  } else if (!s_desk_lua_live && !s_refr_paused) {
+    lv_timer_pause(d->refr_timer);
+    s_refr_paused = true;
   }
+}
+
+void wadaDeskTick() {
+  // Nobody sees the LVGL screens: stop drawing them (their timers, the app's, still run),
+  // unless a Lua app is showing in the canvas.
+  deskLuaRefresh();
   if (g_lv.task) g_lv.task->noteUserInput();
   // An import's reboot, once its toast has had its time (backupImportAndReboot).
   if (s_backup_reboot_at && (int32_t)(millis() - s_backup_reboot_at) >= 0) {
@@ -97173,4 +97189,555 @@ void wadaDeskLookFor(uint8_t mode, bool more, uint8_t style, bool as_set, WadaDe
   out = { t.bg, t.panel, t.sub, t.text, t.border, t.glow, t.hue[HUE_PEOPLE], t.hue[HUE_RADIO],
           bgSafeColor(bg_col == 0xFFFFFFFFu ? t.glow : bg_col, themeModeIsDay(mode)) };
 }
+// ---- The app drawer (renderAppDrawer) ----------------------------------------------
+static_assert(WADA_DESK_APP_CHATS == APPACT_CHATS && WADA_DESK_APP_CONTACTS == APPACT_CONTACTS &&
+              WADA_DESK_APP_MAP == APPACT_MAP && WADA_DESK_APP_SETTINGS == APPACT_SETTINGS &&
+              WADA_DESK_APP_ADVERT == APPACT_ADVERT && WADA_DESK_APP_POWER == APPACT_POWER &&
+              WADA_DESK_APP_MENTIONS == APPACT_MENTIONS && WADA_DESK_APP_HOME == APPACT_CMDCENTER &&
+              WADA_DESK_APP_SIGNAL == APPACT_SIGNAL && WADA_DESK_APP_DISCOVER == APPACT_DISCOVER &&
+              WADA_DESK_APP_STORE == APPACT_STORE && WADA_DESK_APP_LUA == APPACT_LUA_BASE,
+              "the drawer's numbers");
+
+// luaAppIconGlyph's names, as the Lucide icons the GTK side draws (it has no LV_SYMBOLs).
+static const char* deskLuaIcon(const char* name) {
+  static const struct { const char* name; const char* glyph; } kMap[] = {
+    { "gps", UI_ICON_MAP_PIN },     { "compass", UI_ICON_MAP_PIN },  { "map", UI_ICON_MAP_PIN },
+    { "radio", UI_ICON_ANTENNA },   { "signal", UI_ICON_WIFI },      { "chart", UI_ICON_IMAGE },
+    { "list", UI_ICON_LIST_CHECKS },{ "message", UI_ICON_MAIL },     { "person", UI_ICON_USER },
+    { "group", UI_ICON_USERS },     { "bell", UI_ICON_BELL },        { "star", UI_ICON_STAR },
+    { "search", UI_ICON_SEARCH },   { "settings", UI_ICON_SETTINGS },{ "battery", UI_ICON_ZAP },
+    { "game", UI_ICON_GAMEPAD_2 },  { "music", UI_ICON_AUDIO_LINES },
+  };
+  if (name)
+    for (const auto& e : kMap) if (strcmp(e.name, name) == 0) return e.glyph;
+  return UI_ICON_GAMEPAD_2;   // LV_SYMBOL_PLAY, the generic app
+}
+
+static bool deskAppOnDesk(int act) {
+  switch (act) {
+    case APPACT_CHATS: case APPACT_CONTACTS: case APPACT_MENTIONS: case APPACT_MAP:
+    case APPACT_ADVERT: case APPACT_SIGNAL: case APPACT_DISCOVER: case APPACT_SETTINGS:
+    case APPACT_STORE: case APPACT_CMDCENTER: case APPACT_POWER:
+      return true;
+    default:
+      return false;   // Terminal, Files, Spectrum, Remote, ...: LVGL screens only
+  }
+}
+
+int wadaDeskApps(WadaDeskApp* out, int max) {
+  const int unread   = g_lv.task ? g_lv.task->getUnreadTotal()        : 0;
+  const int mentions = g_lv.task ? g_lv.task->getUnreadMentionCount() : 0;
+  const uint32_t hide = touchPrefsGetAppHide();
+  const uint32_t kMsg = COLOR_HUE[HUE_MSG];
+  // The order first, as the drawer's: n is the count Taste the rainbow spreads over.
+  int order[kAppTiles + kLuaInstMax];
+  int n = 0;
+  for (int i = 0; i < kAppTiles; ++i) {
+    if (!deskAppOnDesk(k_app_tiles[i].act) || (hide & appHideBitFor(k_app_tiles[i].act))) continue;
+    order[n++] = i;
+  }
+#if CAP_LUA_APPS
+  if (luaStoreTablesReady()) {
+    luaStoreScanInstalled();
+    for (int i = 0; i < s_lua_inst_n && n < kAppTiles + kLuaInstMax; ++i) order[n++] = -(i + 1);
+  }
+#endif
+  int m = 0;
+  for (int i = 0; i < n && m < max; ++i) {
+    WadaDeskApp& a = out[m++];
+    memset(&a, 0, sizeof a);
+    const uint32_t rb = lookRainbow(i, n);
+    if (order[i] < 0) {
+#if CAP_LUA_APPS
+      const LuaInstApp& la = s_lua_inst[-order[i] - 1];
+      a.act = APPACT_LUA_BASE + (-order[i] - 1);
+      snprintf(a.label, sizeof a.label, "%s", la.name);
+      a.glyph = deskLuaIcon(la.icon);
+      a.color = s_look_rainbow ? rb : s_look_more ? kMsg : 0x15B6A6;
+      a.removable = !luaBuiltinHas(la.id);
+#endif
+    } else {
+      const AppTileDef& t = k_app_tiles[order[i]];
+      a.act = t.act;
+      snprintf(a.label, sizeof a.label, "%s", TR(t.label));
+      a.glyph = t.icon;
+      a.color = s_look_rainbow ? rb : appTileColor(t.hue);
+      a.badge = t.act == APPACT_CHATS ? unread : t.act == APPACT_MENTIONS ? mentions
+              : t.act == APPACT_SETTINGS ? (s_update_available ? -1 : 0)
+              : t.act == APPACT_STORE ? s_store_updates : 0;
+      a.hideable = appHideBitFor(t.act) != 0;
+    }
+    if (s_theme_high_contrast) a.color = COLOR_TEXT;
+  }
+  return m;
+}
+bool wadaDeskAppGridLarge() { return touchPrefsGetAppGridLarge(); }
+bool wadaDeskHomeIsDrawer() { return s_home_is_drawer; }
+void wadaDeskAppHide(int act) {
+  const uint32_t bit = appHideBitFor(act);
+  if (!bit) return;
+  touchPrefsSetAppHide(touchPrefsGetAppHide() | bit);   // luaTileHideConfirmed
+  settingsApplyHiddenCats();
+  if (g_lv.task) g_lv.task->showAlert(TR("Hidden - turn it back on in the Lua Store"), 2000);
+}
+void wadaDeskAppRemove(int act) {
+#if CAP_LUA_APPS
+  const int idx = act - APPACT_LUA_BASE;
+  if (idx < 0 || idx >= s_lua_inst_n || luaBuiltinHas(s_lua_inst[idx].id)) return;
+  luaStoreRemoveApp(idx);
+#else
+  (void)act;
+#endif
+}
+
+// ---- Signal (openSignalInfoPopup) ---------------------------------------------------
+void wadaDeskSignal(WadaDeskSignal& s) {
+  memset(&s, 0, sizeof s);
+  const uint32_t sms = the_mesh.uiSignalMs();
+  const uint32_t age = sms ? millis() - sms : 0;
+  s.heard = sms != 0;
+  s.stale = !s.heard || age > 300000UL;
+  snprintf(s.head, sizeof s.head, "%s", s.stale && s.heard ? TR("Signal (stale)") : TR("Signal"));
+  if (s.heard) {
+    const float snr = the_mesh.uiSignalSnrQ4() / 4.0f;
+    const int level = s.stale ? 0 : snr >= 5 ? 4 : snr >= 0 ? 3 : snr >= -7 ? 2 : 1;
+    char ago[16];
+    if (age < 60000UL)        snprintf(ago, sizeof ago, "%lus ago", (unsigned long)(age / 1000));
+    else if (age < 3600000UL) snprintf(ago, sizeof ago, "%lum ago", (unsigned long)(age / 60000));
+    else                      snprintf(ago, sizeof ago, "%luh ago", (unsigned long)(age / 3600000UL));
+    snprintf(s.snr, sizeof s.snr, "SNR   %.1f dB", (double)snr);
+    snprintf(s.rssi, sizeof s.rssi, "RSSI  %d dBm", the_mesh.uiSignalRssi());
+    snprintf(s.bars, sizeof s.bars, "Bars  %d / 4", level);
+    snprintf(s.ago, sizeof s.ago, TR("Heard %s"), ago);
+  } else {
+    snprintf(s.ago, sizeof s.ago, "%s", TR("nothing heard yet"));
+  }
+  s.probe = touchPrefsGetSigProbeEnabled();
+  s.moving = touchPrefsGetSigProbeMoving();
+  s.has_gps = CAP_GPS != 0;
+  s.poll_mins = touchPrefsGetSigPollMins();
+  snprintf(s.traffic, sizeof s.traffic,
+           TR("Traffic (since boot)\n  Sent   %u flood, %u direct\n  Recv   %u flood, %u direct"),
+           (unsigned)the_mesh.getNumSentFlood(), (unsigned)the_mesh.getNumSentDirect(),
+           (unsigned)the_mesh.getNumRecvFlood(), (unsigned)the_mesh.getNumRecvDirect());
+}
+void wadaDeskSignalSetProbe(bool on) {
+  touchPrefsSetSigProbeEnabled(on);
+  if (g_lv.task) g_lv.task->showAlert(on ? TR("Auto-discover on") : TR("Auto-discover off"), 900);
+}
+void wadaDeskSignalProbeNow() {
+  if (!g_lv.task) return;
+  g_lv.task->sendSignalProbe();
+  g_lv.task->showAlert(TR("Probing neighbours\xE2\x80\xA6"), 900);
+}
+
+// ---- Discover (openDiscoverPage) ----------------------------------------------------
+static bool s_desk_disc_open = false;
+
+// A "#7A7F87 text#" the LVGL label recolours, as plain text.
+static void deskPlainRecolor(char* out, size_t cap, const char* src) {
+  if (src[0] == '#' && strlen(src) > 8 && src[7] == ' ') src += 8;
+  snprintf(out, cap, "%s", src);
+  const size_t l = strlen(out);
+  if (l && out[l - 1] == '#') out[l - 1] = 0;
+}
+
+void wadaDeskDiscoverOpen() {
+  the_mesh.discoverClear();
+  s_discover_scanning = true;
+  s_disc_sweep_n = 0;
+  s_discover_last_scan_ms = 0;   // the first sweep on the first tick
+  s_desk_disc_open = true;
+}
+void wadaDeskDiscoverClose() {
+  s_desk_disc_open = false;
+  s_discover_scanning = true;
+  s_disc_sweep_n = 0;
+}
+// discoverTimerCb. Its airtime gate is left out: the companion node keeps its own
+// duty cycle, and the link's stand-in reports no budget.
+void wadaDeskDiscoverTick() {
+  if (!s_desk_disc_open) return;
+  const uint32_t now = millis();
+  if (s_discover_scanning &&
+      (s_discover_last_scan_ms == 0 || (now - s_discover_last_scan_ms) >= discoverSweepInterval())) {
+    the_mesh.uiStartDiscoverScan(0);
+    s_discover_last_scan_ms = now;
+    if (s_disc_sweep_n < 250) s_disc_sweep_n++;
+  }
+  discoverWardriveTick();
+}
+void wadaDeskDiscoverToggle() {
+  s_discover_scanning = !s_discover_scanning;
+  if (s_discover_scanning) {
+    s_discover_last_scan_ms = 0;
+    s_disc_sweep_n = 0;
+  }
+}
+int wadaDeskDiscoverRows(WadaDeskDiscover& st, WadaDeskDiscoverRow* out, int max) {
+  memset(&st, 0, sizeof st);
+  const uint32_t now = millis();
+  static MyMesh::DiscoverHit hits[MyMesh::DISCOVER_MAX];
+  static uint8_t idx[MyMesh::DISCOVER_MAX];
+  uint8_t m = 0;
+  const uint8_t n = the_mesh.discoverCount();
+  for (uint8_t i = 0; i < n && m < MyMesh::DISCOVER_MAX; i++)
+    if (the_mesh.discoverGet(i, hits[m])) { idx[m] = m; m++; }
+  for (uint8_t a = 0; a < m; a++)   // strongest first, as discoverBuildFeed
+    for (uint8_t b = (uint8_t)(a + 1); b < m; b++)
+      if (hits[idx[b]].our_rssi > hits[idx[a]].our_rssi) { uint8_t t = idx[a]; idx[a] = idx[b]; idx[b] = t; }
+  int rows = 0, rpt = 0, comp = 0;
+  for (uint8_t k = 0; k < m; k++) {
+    const MyMesh::DiscoverHit& h = hits[idx[k]];
+    if (k >= DISC_MAXROWS || rows >= max) break;
+    if (h.node_type == ADV_TYPE_REPEATER) rpt++;
+    else if (h.node_type == ADV_TYPE_CHAT) comp++;
+    WadaDeskDiscoverRow& r = out[rows++];
+    memset(&r, 0, sizeof r);
+    memcpy(r.key, h.pubkey, 32);
+    r.type = h.node_type;
+    ContactInfo* c = the_mesh.lookupContactByPubKey((uint8_t*)h.pubkey, 6);
+    if (c && c->name[0]) copyUtf8ReplacingMissingGlyphs(nullptr, r.name, sizeof r.name, c->name);
+    else                 snprintf(r.name, sizeof r.name, "Node \xC2\xB7%02X%02X", h.pubkey[0], h.pubkey[1]);
+    r.known = the_mesh.lookupContactByPubKey((uint8_t*)h.pubkey, PUB_KEY_SIZE) != nullptr;
+    r.name_fg = lightSurfaceTextRgb(discTypeColor(h.node_type));
+    snprintf(r.type_short, sizeof r.type_short, "%s", discTypeShort(h.node_type));
+    snprintf(r.signal, sizeof r.signal, "%ddBm %.1f", (int)h.our_rssi, (double)h.our_snr_q4 / 4.0);
+    r.direct = pathHops(h.path_len) == 0;
+    r.direct_fg = lightSurfaceTextRgb(0x53C06B);
+    if (c && g_lv.task && g_lv.task->getGpsFix())
+      formatDistanceBadge(r.dist, sizeof r.dist, g_lv.task->getNodeLat(), g_lv.task->getNodeLon(),
+                          c->gps_lat, c->gps_lon);
+    const uint32_t age = (now - h.last_ms) / 1000;
+    if (age < 60) snprintf(r.ago, sizeof r.ago, "%us", (unsigned)age);
+    else          snprintf(r.ago, sizeof r.ago, "%um", (unsigned)(age / 60));
+  }
+  st.scanning = s_discover_scanning;
+  snprintf(st.status, sizeof st.status, TR("%s \xC2\xB7 %d nearby (%d rpt, %d comp)"),
+           s_discover_scanning ? TR("Scanning\xE2\x80\xA6") : TR("Paused"), (int)m, rpt, comp);
+  deskPlainRecolor(st.empty, sizeof st.empty, TR("#7A7F87 Scanning\xE2\x80\xA6 nothing has answered yet#"));
+  UITask* task = g_lv.task;
+  const bool fix = task && task->getGpsFix();
+  char footer[192];
+  if (!fix) snprintf(footer, sizeof footer, "%s", TR("#7A7F87 Wardrive: waiting for GPS fix\xE2\x80\xA6#"));
+  else      snprintf(footer, sizeof footer, TR("#7A7F87 Wardrive: %d coverage pts \xC2\xB7 %lu logged to SD#"),
+                     s_disc_track_n > k_disc_track_max ? k_disc_track_max : s_disc_track_n,
+                     (unsigned long)s_disc_log_count);
+  deskPlainRecolor(st.footer, sizeof st.footer, footer);
+  return rows;
+}
+void wadaDeskDiscoverAdd(const WadaDeskDiscoverRow& r) {
+  if (the_mesh.lookupContactByPubKey((uint8_t*)r.key, PUB_KEY_SIZE) != nullptr) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Already in contacts"), 1100);
+    return;
+  }
+  if (the_mesh.uiAddDiscoveredContact(r.key, r.type, r.name)) {
+    if (g_lv.task) {
+      char msg[44];
+      snprintf(msg, sizeof msg, "%s %s", TR("Added"), r.name);
+      g_lv.task->showAlert(msg, 1400);
+    }
+    ++s_desk_gens.contacts;
+  } else if (g_lv.task) {
+    g_lv.task->showAlert(TR("Could not add"), 1100);
+  }
+}
+
+// ---- Store (openLuaStorePage) -------------------------------------------------------
+#if CAP_LUA_APPS
+static bool s_desk_store_open = false;
+#endif
+
+void wadaDeskStoreOpen() {
+#if CAP_LUA_APPS
+  luaStoreTablesReady();
+  s_desk_store_open = true;
+  s_luastore_query[0] = 0;
+  s_luascan_request = true;
+  if (s_lua_cat_n <= 0) {
+    s_lua_cat_n = 0;
+    s_luacat_done = false;
+    s_luacat_request = true;
+  }
+  if (!ensureTileFetchTaskRunning()) {   // no worker: say so rather than load forever
+    s_lua_cat_n = -1;
+    s_luacat_request = false;
+  }
+  luaStoreCountUpdates();
+#endif
+}
+void wadaDeskStoreClose() {
+#if CAP_LUA_APPS
+  s_desk_store_open = false;
+  s_luastore_query[0] = 0;
+#endif
+}
+void wadaDeskStoreRefresh() {
+#if CAP_LUA_APPS
+  if (s_luacat_request) return;
+  s_lua_cat_n = 0;
+  s_luacat_done = false;
+  s_luacat_request = true;
+  if (!ensureTileFetchTaskRunning()) {
+    s_lua_cat_n = -1;
+    s_luacat_request = false;
+  }
+#endif
+}
+// luaStorePollCb (its toasts too); the rows' state folded into a number.
+uint32_t wadaDeskStorePoll() {
+#if CAP_LUA_APPS
+  if (!s_desk_store_open) return 0;
+  luaStorePollCb(nullptr);
+  uint32_t h = 2166136261u;
+  auto mix = [&h](const void* p, size_t n) {
+    for (size_t i = 0; i < n; ++i) h = (h ^ ((const uint8_t*)p)[i]) * 16777619u;
+  };
+  mix(&s_lua_cat_n, sizeof s_lua_cat_n);
+  mix(&s_lua_inst_n, sizeof s_lua_inst_n);
+  const bool busy = s_luastore_busy;
+  mix(&busy, sizeof busy);
+  mix(&s_store_updates, sizeof s_store_updates);
+  const bool worker = s_tile_fetch_task != nullptr;
+  mix(&worker, sizeof worker);
+  for (int i = 0; i < s_lua_inst_n; ++i) {
+    mix(s_lua_inst[i].id, strlen(s_lua_inst[i].id));
+    mix(s_lua_inst[i].ver, strlen(s_lua_inst[i].ver));
+  }
+  return h;
+#else
+  return 0;
+#endif
+}
+int wadaDeskStoreRows(WadaDeskStoreRow* out, int max) {
+  int n = 0;
+#if CAP_LUA_APPS
+  auto add = [&](uint8_t kind, const char* title) -> WadaDeskStoreRow* {
+    if (n >= max) return nullptr;
+    WadaDeskStoreRow& r = out[n++];
+    memset(&r, 0, sizeof r);
+    r.kind = kind;
+    snprintf(r.title, sizeof r.title, "%s", title ? title : "");
+    return &r;
+  };
+  if (!luaStoreTablesReady()) return 0;
+  if (s_lua_cat_n <= 0) {
+    WadaDeskStoreRow* r = add(WADA_DESK_STORE_NOTE, s_lua_cat_n < 0 ? TR("Catalog unavailable")
+                                                                    : TR("Loading catalog\xE2\x80\xA6"));
+    if (r) {
+      r->warn = s_lua_cat_n < 0;
+      if (s_lua_cat_n < 0 && s_tile_fetch_task == nullptr)
+        snprintf(r->text, sizeof r->text, "%s\nfree %u KB, largest block %u KB (needs 8 KB)",
+                 TR("Not enough free memory to fetch it. Reboot and try again."),
+                 (unsigned)(ESP.getFreeHeap() / 1024),
+                 (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024));
+      else
+        snprintf(r->text, sizeof r->text, "%s", s_lua_cat_n < 0
+                 ? TR("Turn Wi-Fi on, then tap refresh. Apps already installed still work.")
+                 : TR("Fetching the app list from firmware.wadamesh.com"));
+    }
+  }
+  const char* q = s_luastore_query;
+  int* const view = s_lua_view;
+  if (!view || !s_lua_keys) return n;
+  int vn = 0, pinned = 0;
+  for (int i = 0; i < s_lua_cat_n; i++) {
+    const LuaInstApp* in = luaStoreFindInstalled(s_lua_cat[i].id);
+    s_lua_keys[i] = { s_lua_cat[i].name, s_lua_cat[i].released,
+                      CAP_STORE_SEARCH && in && luaVerNewer(s_lua_cat[i].ver, in->ver) };
+    if (!storefilter::appMatches(s_lua_cat[i].name, s_lua_cat[i].id, s_lua_cat[i].desc, q)) continue;
+    view[vn++] = i;
+    if (s_lua_keys[i].update) pinned++;
+  }
+  if (CAP_STORE_SEARCH) storefilter::sortView(view, vn, s_lua_keys, s_luastore_sort);
+  for (int k = 0; k < vn; k++) {
+    const int i = view[k];
+    if (pinned > 0 && k == 0) add(WADA_DESK_STORE_SECTION, TR("Updates"));
+    if (pinned > 0 && pinned < vn && k == pinned) add(WADA_DESK_STORE_SECTION, TR("Apps"));
+    char title[64];
+    snprintf(title, sizeof title, "%s  %s", s_lua_cat[i].name, s_lua_cat[i].ver);
+    WadaDeskStoreRow* r = add(WADA_DESK_STORE_APP, title);
+    if (!r) break;
+    snprintf(r->text, sizeof r->text, "%s", s_lua_cat[i].desc);
+    const LuaInstApp* inst = luaStoreFindInstalled(s_lua_cat[i].id);
+    const bool cur = inst && strcmp(inst->ver, s_lua_cat[i].ver) == 0;
+    const bool runnable = luaStoreBoardMeets(s_lua_cat[i].requires_cap) &&
+                          (CAP_RADIO_TOOLS || strcmp(s_lua_cat[i].radio, "own") != 0);
+    if (!runnable && !inst) {
+      r->action = WADA_DESK_STORE_NA;
+      snprintf(r->text, sizeof r->text, "%s", TR("This board cannot run this app."));
+    } else if (inst && cur) {
+      r->action = WADA_DESK_STORE_REMOVE;
+      r->arg = (int)(inst - s_lua_inst);
+    } else {
+      r->action = !runnable ? WADA_DESK_STORE_NA : inst ? WADA_DESK_STORE_UPDATE : WADA_DESK_STORE_GET;
+      r->arg = i;
+    }
+    r->busy = s_luastore_busy && s_luainst_id[0] && strcmp(s_luainst_id, s_lua_cat[i].id) == 0;
+  }
+  auto sideShown = [&](int i) {
+    for (int c = 0; c < s_lua_cat_n; c++)
+      if (strcmp(s_lua_cat[c].id, s_lua_inst[i].id) == 0) return false;
+    return storefilter::appMatches(s_lua_inst[i].name, s_lua_inst[i].id, nullptr, q);
+  };
+  int side_n = 0;
+  for (int i = 0; i < s_lua_inst_n; i++) if (sideShown(i)) side_n++;
+  if (side_n > 0) add(WADA_DESK_STORE_SECTION, TR("Your own apps"));
+  for (int i = 0; i < s_lua_inst_n; i++) {
+    if (!sideShown(i)) continue;
+    char head[64];
+    snprintf(head, sizeof head, "%s  %s", s_lua_inst[i].name, s_lua_inst[i].ver);
+    WadaDeskStoreRow* r = add(WADA_DESK_STORE_OWN, head);
+    if (!r) break;
+    r->action = WADA_DESK_STORE_REMOVE;
+    r->arg = i;
+  }
+  if (CAP_STORE_SEARCH && q[0] && vn == 0 && side_n == 0 && s_lua_cat_n > 0) {
+    char msg[160];
+    snprintf(msg, sizeof msg, TR("No apps match \"%s\""), q);
+    if (WadaDeskStoreRow* r = add(WADA_DESK_STORE_NOMATCH, msg)) r->action = WADA_DESK_STORE_CLEAR;
+  }
+#else
+  (void)out;
+  (void)max;
+#endif
+  return n;
+}
+void wadaDeskStoreAct(uint8_t action, int arg) {
+#if CAP_LUA_APPS
+  if (action == WADA_DESK_STORE_CLEAR) { s_luastore_query[0] = 0; return; }
+  if (s_luastore_busy) return;
+  if (action == WADA_DESK_STORE_REMOVE) {   // luaStoreRemoveBtnCb
+    luaStoreRemoveApp(arg);
+    luaStoreRebuildList();
+  } else if (action == WADA_DESK_STORE_GET || action == WADA_DESK_STORE_UPDATE) {   // luaStoreInstallBtnCb
+    if (arg < 0 || arg >= s_lua_cat_n) return;
+    snprintf(s_luainst_id, sizeof s_luainst_id, "%s", s_lua_cat[arg].id);
+    snprintf(s_luainst_ver, sizeof s_luainst_ver, "%s", s_lua_cat[arg].ver);
+    s_luastore_busy = true;
+    s_luainst_done = false;
+    s_luainst_request = true;
+    ensureTileFetchTaskRunning();
+    if (g_lv.task) g_lv.task->showAlert(TR("Installing\xE2\x80\xA6"), 1200);
+  }
+#else
+  (void)action;
+  (void)arg;
+#endif
+}
+bool wadaDeskStoreQuery(const char* text) {
+#if CAP_LUA_APPS
+  char q[sizeof s_luastore_query];
+  storefilter::trimQuery(q, sizeof q, text ? text : "");
+  if (strcmp(q, s_luastore_query) == 0) return false;
+  snprintf(s_luastore_query, sizeof s_luastore_query, "%s", q);
+  return true;
+#else
+  (void)text;
+  return false;
+#endif
+}
+void wadaDeskStoreSortLabel(char* out, size_t cap) {
+#if CAP_LUA_APPS
+  luaStoreSortLabelText(out, cap, s_luastore_sort, false);
+#else
+  if (cap) out[0] = 0;
+#endif
+}
+void wadaDeskStoreNextSort() {
+#if CAP_LUA_APPS
+  s_luastore_sort = storefilter::nextSort(s_luastore_sort);
+#endif
+}
+bool wadaDeskStoreSearchable() { return CAP_STORE_SEARCH != 0; }
+int wadaDeskStoreBuiltins(WadaDeskStoreBuiltin* out, int max) {
+  // The page's Built-in list (luaStoreRebuildList), in its order.
+  static const struct { const char* name; uint32_t bit; } kBuiltins[] = {
+    { "Spectrum", APPHIDE_SPECTRUM }, { "Discover", APPHIDE_DISCOVER },
+#if CAP_REMOTE_ACCESS
+    { "Remote", APPHIDE_REMOTE },
+#endif
+#if defined(MULTI_TRANSPORT_COMPANION) && CAP_WEB_BROWSER
+    { "Web", APPHIDE_READER },
+#endif
+    { "Signal", APPHIDE_SIGNAL }, { "Mentions", APPHIDE_MENTIONS },
+#if defined(HAS_TOUCH_UI)
+    { "Terminal", APPHIDE_TERMINAL },
+#endif
+#if CAP_FILESYSTEM || defined(TLORA_PAGER)
+    { "Files", APPHIDE_FILES },
+#endif
+#if WADA_WEB_FILE_TRANSFER
+    { "Transfer", APPHIDE_FILE_TRANSFER },
+#endif
+#if CAP_USB_FILES
+    { "USB Files", APPHIDE_USB_FILES },
+#endif
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+    { "MQTT bridge", APPHIDE_MQTT },
+#endif
+  };
+  const uint32_t hide = touchPrefsGetAppHide();
+  int n = 0;
+  for (const auto& b : kBuiltins) {
+    if (n >= max) break;
+    WadaDeskStoreBuiltin& o = out[n++];
+    snprintf(o.name, sizeof o.name, "%s", b.name);
+    o.bit = b.bit;
+    o.shown = !(hide & b.bit);
+  }
+  return n;
+}
+void wadaDeskStoreSetShown(uint32_t bit, bool shown) {   // luaStoreHideSwitchCb
+  uint32_t mask = touchPrefsGetAppHide();
+  if (shown) mask &= ~bit;
+  else       mask |= bit;
+  touchPrefsSetAppHide(mask);
+  settingsApplyHiddenCats();
+}
+
+// ---- Lua apps -------------------------------------------------------------------
+bool wadaDeskLuaOpen(int act) {
+#if CAP_LUA_APPS
+  const int i = act - APPACT_LUA_BASE;
+  if (luaAppIsOpen() || i < 0 || i >= s_lua_inst_n) return false;
+  const LuaInstApp& a = s_lua_inst[i];   // appLaunch
+  const char* emb = luaBuiltinSrc(a.id);
+  luaAppLaunchFile(a.id, a.name, emb, emb ? strlen(emb) : 0);
+  s_desk_lua_live = luaAppIsOpen();
+  deskLuaRefresh();
+  display.takeDirty();   // the next frame is the app's
+  return s_desk_lua_live;
+#else
+  (void)act;
+  return false;
+#endif
+}
+bool wadaDeskLuaIsOpen() { return luaAppIsOpen(); }
+void wadaDeskLuaClose() {
+  luaAppDismiss();
+  if (!luaAppIsOpen()) s_desk_lua_live = false;
+  deskLuaRefresh();
+}
+bool wadaDeskLuaFrame(const uint16_t** fb, int* fw, int* x, int* y, int* w, int* h) {
+  *fb = display.framebuffer();
+  *fw = WADA_WEB_W;
+  int x1 = 0, y1 = STATUSBAR_H, x2 = WADA_WEB_W - 1, y2 = WADA_WEB_H - 1;
+  if (lv_obj_t* body = luaAppBody()) {
+    lv_area_t a;
+    lv_obj_get_coords(body, &a);
+    x1 = LV_MAX(0, a.x1); y1 = LV_MAX(0, a.y1);
+    x2 = LV_MIN(WADA_WEB_W - 1, a.x2); y2 = LV_MIN(WADA_WEB_H - 1, a.y2);
+  }
+  *x = x1;
+  *y = y1;
+  *w = LV_MAX(1, x2 - x1 + 1);
+  *h = LV_MAX(1, y2 - y1 + 1);
+  return display.takeDirty();
+}
+void wadaDeskLuaPointer(bool down, int x, int y) { webPointer(down, x, y); }
+void wadaDeskLuaWheel(int x, int y, int dy) { webWheel(x, y, dy); }
+void wadaDeskLuaKey(int code) { webKeyPush(code); }
+void wadaDeskLuaText(const char* utf8) { if (utf8) webTextPush(utf8); }
+
 #endif  // WADA_GTK

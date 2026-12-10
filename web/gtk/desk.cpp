@@ -138,6 +138,11 @@ static std::string buildCss() {
     c += "button.primary:hover { " + fill("mix(" + glow + ", " + onglow + ", 0.08)") + " }\n";
     c += "button.primary:active { " + fill(accp) + " }\n";
     c += "button.dangerbtn { color: " + hex(T.danger_text) + "; }\n";
+    // The Store's Update and Remove (the status colours, white ink).
+    c += "button.info { background-color: " + hex(T.info) + "; border-color: transparent; color: #ffffff; }\n";
+    c += "button.info:hover { background-color: mix(" + hex(T.info) + ", #ffffff, 0.1); }\n";
+    c += "button.dangerfill { background-color: " + danger + "; border-color: transparent; color: #ffffff; }\n";
+    c += "button.dangerfill:hover { background-color: mix(" + danger + ", #ffffff, 0.1); }\n";
   }
   // The headers' chips (chatsBuildHeader): raised pills in semibold
   c += "button.chip { border-radius: 999px; padding: 0 " + px(S.sc(8)) + "; min-height: " + px(S.sc(22)) +

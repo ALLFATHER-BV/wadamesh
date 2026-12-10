@@ -4,6 +4,8 @@
 // screens of the large-screen layout are.
 #pragma once
 
+#include <algorithm>
+
 #include "desk.h"
 
 namespace wd {
@@ -78,6 +80,50 @@ public:
   virtual void focusComposer() = 0;
 };
 ConvPage* makeConv();
+
+// ---- Settings' rows (settings.cpp), for the pages laid out as it is -------------------
+// A column no wider than the LVGL page's, centred in a wide window.
+class Clamp : public Gtk::Box {
+public:
+  explicit Clamp(int natW) : Gtk::Box(Gtk::ORIENTATION_VERTICAL), nat_(natW) {
+    set_halign(Gtk::ALIGN_CENTER);
+    set_hexpand(true);
+  }
+
+protected:
+  void get_preferred_width_vfunc(int& min, int& nat) const override {
+    Gtk::Box::get_preferred_width_vfunc(min, nat);
+    nat = std::max(min, nat_);
+  }
+
+private:
+  int nat_;
+};
+Gtk::Label* sectionName(Gtk::Box& col, const std::string& shown);   // as shown (not translated)
+Gtk::Label* sectionLabel(Gtk::Box& col, const char* title);
+// A card of rows under a section title (null: none); the rows go in the box it returns.
+Gtk::Box* cardBox(Gtk::Box& col, const char* title, int pad = -1);
+Gtk::Box* rowText(const char* title, const char* help);
+Gtk::Switch* switchRow(Gtk::Box& card, const char* title, const char* help, bool value, bool enabled,
+                       std::function<void(bool)> fn, const char* key);
+void stepperRow(Gtk::Box& card, const char* title, const char* help, const char* minus, const char* plus,
+                std::function<std::string(int)> step);
+Gtk::Button* actionRow(Gtk::Box& card, const char* glyph, const std::string& name, const std::string& value,
+                       bool chevron = true);
+Gtk::Entry* numFieldRow(Gtk::Box& card, const char* title, const char* help, int max);
+
+// ---- Home's app drawer (home.cpp) and the apps it opens (apps.cpp, luacanvas.cpp) ----
+// The Home tab tapped again while on Home: the widgets and the drawer change places
+// (an app open over the drawer closes back to it).
+void homeToggleDrawer();
+// The app open over the drawer has finished: back to the drawer.
+void homeCloseTool();
+// A sub-page's header, as Settings' pages have it: the back chevron and the title.
+Gtk::Box* toolHeader(const std::string& title, std::function<void()> back, Gtk::Box** right = nullptr);
+Page* makeSignalApp();
+Page* makeDiscoverApp();
+Page* makeStoreApp();
+Page* makeLuaApp(int act, const std::string& name);   // null when it would not start
 
 // A list that is rebuilt keeps its place: call before taking the rows down; the
 // value comes back once the new rows have their size.

@@ -121,25 +121,11 @@ Gtk::Widget* findNamed(Gtk::Widget& w, const std::string& name) {
   return nullptr;
 }
 
+}  // namespace
+
+// The rows every settings-like page is made of (pages.h): the Signal, Discover and
+// Store pages lay theirs out the same way.
 // ---- Layout -------------------------------------------------------------------------
-// A column no wider than the LVGL page's, centred in a wide window.
-class Clamp : public Gtk::Box {
-public:
-  explicit Clamp(int natW) : Gtk::Box(Gtk::ORIENTATION_VERTICAL), nat_(natW) {
-    set_halign(Gtk::ALIGN_CENTER);
-    set_hexpand(true);
-  }
-
-protected:
-  void get_preferred_width_vfunc(int& min, int& nat) const override {
-    Gtk::Box::get_preferred_width_vfunc(min, nat);
-    nat = std::max(min, nat_);
-  }
-
-private:
-  int nat_;
-};
-
 // A section's name over its card, in small capitals (styleSectionLabel). Its spaces don't
 // break: with the letter spacing, GTK 3.24 and Pango 1.56 measure a name with a space as
 // two lines high, though it shows on one, and the card sits a line too low. `shown` as
@@ -158,7 +144,7 @@ Gtk::Label* sectionLabel(Gtk::Box& col, const char* title) { return sectionName(
 // A card of rows under a section title (settingsSectionCard). The rows go in the box it
 // returns, pad in from the card's edge. (Not border-width: a GtkBox's own allocation
 // leaves that out, so the card would be drawn inside it.)
-Gtk::Box* cardBox(Gtk::Box& col, const char* title, int pad = -1) {
+Gtk::Box* cardBox(Gtk::Box& col, const char* title, int pad) {
   if (title) sectionLabel(col, title);
   auto* frame = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
   frame->set_margin_bottom(S.z(14));
@@ -251,7 +237,7 @@ void stepperRow(Gtk::Box& card, const char* title, const char* help, const char*
 // A row that opens something: its glyph, its name, what it is now, a chevron. Without
 // the chevron, a row that does its thing there and then (General's Send advert now).
 Gtk::Button* actionRow(Gtk::Box& card, const char* glyph, const std::string& name, const std::string& value,
-                       bool chevron = true) {
+                       bool chevron) {
   auto* b = Gtk::manage(new Gtk::Button());
   addClass(*b, "act");
   b->set_size_request(-1, S.sc(38));
@@ -266,6 +252,8 @@ Gtk::Button* actionRow(Gtk::Box& card, const char* glyph, const std::string& nam
   card.pack_start(*b, false, false);
   return b;
 }
+
+namespace {
 
 // One of a list, shown as the one picked and a chevron (lv_dropdown): a click opens the
 // list under it, the picked one lit. `onPanel`: the Send advert page's look
@@ -1064,6 +1052,8 @@ void SettingsTab::profile(Gtk::Box& col) {
   actionRow(*id, UI_ICON_QR_CODE, tr("Share QR"), "")->signal_clicked().connect([] { later([] { shareMine(); }); });
 }
 
+}  // namespace
+
 // A number typed into a short field at the right of its name and help (setNumFieldRow).
 Gtk::Entry* numFieldRow(Gtk::Box& card, const char* title, const char* help, int max) {
   auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(10)));
@@ -1084,6 +1074,8 @@ Gtk::Entry* numFieldRow(Gtk::Box& card, const char* title, const char* help, int
   card.pack_start(*row, false, false);
   return e;
 }
+
+namespace {
 
 // Which nodes join Contacts by themselves, what gives way when it's full, and old contacts
 // (buildAutoAddSettings). The switches save on a flip, the fields on Enter or leaving them.

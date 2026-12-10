@@ -174,7 +174,12 @@ public:
     set_can_focus(false);
     set_has_tooltip(true);
     on_click = [this] {
-      if (win()) win()->showTab(cellAt(press_x_, press_y_));
+      MainWindow* w = win();
+      if (!w) return;
+      const int t = cellAt(press_x_, press_y_);
+      // Home tapped on Home: the widgets and the app drawer change places, as on the device.
+      if (t == TAB_HOME && w->tab() == TAB_HOME && !w->convOpen()) homeToggleDrawer();
+      else w->showTab(t);
     };
     signal_query_tooltip().connect([this](int x, int y, bool, const Glib::RefPtr<Gtk::Tooltip>& tip) {
       const int t = cellAt(x, y);

@@ -4,6 +4,8 @@
 // desktop has no battery, RAM or GPS of its own, so its cards are the ones the
 // bridge fills: the clock, contacts, unread, the radio, the position, the link
 // (with the MQTT bridge, as Links has it), the version and the two adverts.
+// Tapping the Home tab again swaps them for the app drawer (renderAppDrawer), and the
+// tools the drawer opens (Signal, Discover, the Store, a Lua app) show over it.
 #include "pages.h"
 
 #include <algorithm>
@@ -277,10 +279,203 @@ std::string bwText(float bw) {   // hwFmtBw
   return fmt("%.1f", (double)bw);
 }
 
+// ---- The app drawer (renderAppDrawer, addAppTile) -----------------------------------
+bool sameApps(const std::vector<WadaDeskApp>& a, const std::vector<WadaDeskApp>& b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); ++i)
+    if (a[i].act != b[i].act || strcmp(a[i].label, b[i].label) != 0 || a[i].glyph != b[i].glyph ||
+        a[i].color != b[i].color || a[i].badge != b[i].badge || a[i].hideable != b[i].hideable ||
+        a[i].removable != b[i].removable)
+      return false;
+  return true;
+}
+
+// One launcher tile: a tinted chip with the icon, the name under it, a count at the
+// chip's corner.
+class AppTile : public Painted {
+public:
+  AppTile(const WadaDeskApp& a, bool big) : app_(a), big_(big) {
+    setClickable(true);
+    set_tooltip_text(utf8(a.label));
+  }
+  const WadaDeskApp& app() const { return app_; }
+  static int heightOf(Gtk::Widget& w, bool big) {
+    return S.sc(big ? 48 : 34) + lineH(w, big ? f14() : f12()) + 10;
+  }
+
+protected:
+  int heightFor(int) override { return heightOf(*this, big_); }
+  int widthWanted() override { return S.sc(big_ ? 64 : 48); }
+
+  void paint(const Cr& cr, int w, int h) override {
+    if (pressed() || (hovered() && !T.high_contrast)) {
+      rrect(cr, 0, 0, w, h, 12);
+      if (pressed()) color(cr, T.high_contrast ? T.control_pressed : T.control);
+      else           color(cr, T.text, 0.05);
+      cr->fill();
+    }
+    if (T.high_contrast && (pressed() || hovered())) {
+      rrect(cr, 1, 1, w - 2, h - 2, 12);
+      color(cr, T.border);
+      cr->set_line_width(2);
+      cr->stroke();
+    }
+    const Font lf = big_ ? f14() : f12();
+    const int labH = lineH(*this, lf);
+    const int chip = std::max(26, std::min({S.sc(big_ ? 48 : 34), h - labH - 10, w - 10}));
+    const double cx = std::round((w - chip) / 2.0), cy = 4, rr = chip * 28 / 100.0;
+    const uint32_t col = app_.color;
+    if (T.high_contrast) {
+      rrect(cr, cx + 1, cy + 1, chip - 2, chip - 2, rr);
+      color(cr, col);
+      cr->set_line_width(2);
+      cr->stroke();
+    } else {
+      rrect(cr, cx, cy, chip, chip, rr);
+      color(cr, col, T.tint / 255.0);
+      cr->fill();
+      if (T.neon) {
+        rrect(cr, cx + 0.5, cy + 0.5, chip - 1, chip - 1, rr);
+        color(cr, col, 200 / 255.0);
+        cr->set_line_width(1);
+        cr->stroke();
+      }
+    }
+    const int ipx = chip >= 30 ? S.icon() * 5 / 4 : S.icon();
+    if (app_.glyph) icon(cr, *this, app_.glyph, cx + chip / 2.0, cy + chip / 2.0, ipx, col);
+    Layout nl = layout(*this, utf8(app_.label), lf, std::max(1, w - 4));
+    wd::draw(cr, nl, std::round((w - layoutW(nl)) / 2.0), cy + chip + 4, mix(T.text, T.sub, 200));
+    if (app_.badge) {
+      const bool update = app_.badge < 0;
+      const std::string txt = update ? "!" : app_.badge > 99 ? "99+" : std::to_string(app_.badge);
+      const uint32_t bg = T.high_contrast ? T.danger : update ? 0xE2403A : T.glow;
+      const uint32_t fg = T.high_contrast || update ? 0xFFFFFF : T.on_glow;
+      const double right = std::min<double>(w, cx + chip + S.z(8));
+      pill(cr, *this, txt, right, cy + S.z(4), bg, fg);
+    }
+  }
+
+private:
+  WadaDeskApp app_;
+  bool big_;
+};
+
+// The grid: as many columns as fit (3 to 8, one fewer with Large tiles), fewer while a
+// name would not fit its tile.
+class Drawer : public Gtk::ScrolledWindow {
+public:
+  std::function<void(const WadaDeskApp&, AppTile&)> open;
+  std::function<void(const WadaDeskApp&, AppTile&, GdkEventButton*)> menu;
+
+  Drawer() {
+    set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+    set_shadow_type(Gtk::SHADOW_NONE);
+    set_overlay_scrolling(true);
+    set_vexpand(true);
+    set_hexpand(true);
+    grid_.set_column_homogeneous(true);
+    grid_.set_row_spacing(4);
+    grid_.set_column_spacing(4);
+    grid_.set_valign(Gtk::ALIGN_START);
+    grid_.property_margin() = 8;
+    grid_.set_margin_top(4);
+    add(grid_);
+  }
+
+  // The tiles again when the list changed (or `force`).
+  void refresh(bool force) {
+    std::vector<WadaDeskApp> a(WADA_DESK_MAX_APPS);
+    a.resize(std::max(0, wadaDeskApps(a.data(), (int)a.size())));
+    const bool big = wadaDeskAppGridLarge();
+    if (!force && big == big_ && sameApps(a, apps_)) return;
+    apps_ = std::move(a);
+    big_ = big;
+    for (Gtk::Widget* c : grid_.get_children()) {
+      grid_.remove(*c);
+      delete c;
+    }
+    tiles_.clear();
+    for (const WadaDeskApp& app : apps_) {
+      auto* t = Gtk::manage(new AppTile(app, big_));
+      t->on_click = [this, t] {
+        if (open) open(t->app(), *t);
+      };
+      if (app.hideable || app.removable)
+        t->on_menu = [this, t](GdkEventButton* e) {
+          if (menu) menu(t->app(), *t, e);
+        };
+      tiles_.push_back(t);
+    }
+    cols_ = 0;
+    place(get_allocated_width());
+  }
+
+protected:
+  void on_size_allocate(Gtk::Allocation& a) override {
+    Gtk::ScrolledWindow::on_size_allocate(a);
+    if (columnsFor(a.get_width()) != cols_) {
+      const int w = a.get_width();
+      later([this, w] { place(w); });
+    }
+  }
+
+private:
+  Gtk::Grid grid_;
+  std::vector<WadaDeskApp> apps_;
+  std::vector<AppTile*> tiles_;
+  bool big_ = false;
+  int cols_ = 0;
+
+  int columnsFor(int w) {
+    if (w <= 1) return cols_ ? cols_ : 4;
+    const int gw = w - 16;
+    int cols = std::clamp(w / S.sc(76), 3, 8);
+    if (big_) cols = std::max(3, cols - 1);
+    int widest = 0;
+    for (const WadaDeskApp& a : apps_) widest = std::max(widest, textW(*this, utf8(a.label), big_ ? f14() : f12()));
+    while (cols > 3 && (gw - (cols - 1) * 4) / cols - 2 < widest) --cols;
+    return cols;
+  }
+
+  void place(int w) {
+    const int cols = columnsFor(w);
+    if (cols == cols_ && !tiles_.empty() && tiles_[0]->get_parent()) return;
+    cols_ = cols;
+    for (AppTile* t : tiles_)
+      if (t->get_parent()) grid_.remove(*t);
+    for (size_t i = 0; i < tiles_.size(); ++i) grid_.attach(*tiles_[i], (int)i % cols, (int)i / cols, 1, 1);
+    // A short last row keeps the tiles the width of the full ones.
+    for (int c = (int)tiles_.size(); c < cols; ++c) {
+      auto* gap = Gtk::manage(new Gtk::Box());
+      gap->set_hexpand(true);
+      grid_.attach(*gap, c, 0, 1, 1);
+    }
+    grid_.show_all();
+  }
+};
+
+class HomePage;
+HomePage* s_home = nullptr;
+
 class HomePage : public Page {
 public:
+  enum Mode { WIDGETS, DRAWER, TOOL };
+
+  HomePage() {
+    s_home = this;
+    mode_ = wadaDeskHomeIsDrawer() ? DRAWER : WIDGETS;
+  }
+  ~HomePage() override {
+    if (s_home == this) s_home = nullptr;
+  }
+
   void build() override {
+    // An open tool lives on through a rebuild (a theme change): it is built again.
+    Page* keep = tool_;
+    if (keep && keep->get_parent()) keep->get_parent()->remove(*keep);
     clear();
+    stack_ = Gtk::manage(new Gtk::Stack());
+    stack_->set_transition_type(Gtk::STACK_TRANSITION_TYPE_NONE);
     auto* ov = Gtk::manage(new Gtk::Overlay());
     auto* grid = Gtk::manage(new Gtk::Grid());
     grid->set_row_homogeneous(true);
@@ -323,15 +518,155 @@ public:
     rings_ = Gtk::manage(new Rings());
     ov->add(*grid);
     addPassThrough(*ov, *rings_);
-    pack_start(*ov, true, true);
+    stack_->add(*ov, "widgets");
+
+    drawer_ = Gtk::manage(new Drawer());
+    drawer_->open = [this](const WadaDeskApp& a, AppTile& t) { launch(a, t); };
+    drawer_->menu = [this](const WadaDeskApp& a, AppTile& t, GdkEventButton* e) { tileMenu(a, t, e); };
+    stack_->add(*drawer_, "drawer");
+    toolBox_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
+    stack_->add(*toolBox_, "tool");
+    if (keep) {
+      keep->build();
+      toolBox_->pack_start(*keep, true, true);
+    }
+    pack_start(*stack_, true, true);
     show_all();
     refreshAll();
+    drawer_->refresh(true);
+    setMode(tool_ ? TOOL : mode_ == TOOL ? DRAWER : mode_);
   }
 
-  void update(const WadaDeskGens&, bool) override { refreshAll(); }
-  void tick() override { refreshAll(); }
+  void update(const WadaDeskGens& g, bool force) override {
+    if (mode_ == TOOL && tool_) tool_->update(g, force);
+    refreshAll();
+    if (drawer_) drawer_->refresh(false);
+  }
+  void tick() override {
+    if (mode_ == TOOL && tool_) tool_->tick();
+    refreshAll();
+    if (drawer_ && mode_ == DRAWER) drawer_->refresh(false);
+  }
+  // The pref Home is the drawer opens it on the drawer each time (UITask's showHome).
+  void shown() override {
+    if (mode_ == WIDGETS && wadaDeskHomeIsDrawer()) setMode(DRAWER);
+    if (mode_ == TOOL && tool_) tool_->shown();
+  }
+  bool back() override {
+    if (mode_ == TOOL) {
+      if (tool_ && tool_->back()) return true;
+      closeTool();
+      return true;
+    }
+    if (mode_ == DRAWER) {
+      setMode(WIDGETS);
+      return true;
+    }
+    return false;
+  }
+  bool key(GdkEventKey* e) override { return mode_ == TOOL && tool_ && tool_->key(e); }
+
+  void toggle() {
+    if (mode_ == TOOL) closeTool();
+    else setMode(mode_ == DRAWER ? WIDGETS : DRAWER);
+  }
+
+  // The tool over the drawer goes, and the drawer shows again (deleted after the
+  // handler that asked: it may be the tool's own).
+  void closeTool() {
+    Page* t = tool_;
+    tool_ = nullptr;
+    setMode(DRAWER);
+    if (t) {
+      if (t->get_parent()) t->get_parent()->remove(*t);
+      later([t] { delete t; });
+    }
+  }
 
 private:
+  Mode mode_ = WIDGETS;
+  Gtk::Stack* stack_ = nullptr;
+  Drawer* drawer_ = nullptr;
+  Gtk::Box* toolBox_ = nullptr;
+  Page* tool_ = nullptr;
+
+  void setMode(Mode m) {
+    mode_ = m;
+    if (!stack_) return;
+    stack_->set_visible_child(m == WIDGETS ? "widgets" : m == DRAWER ? "drawer" : "tool");
+    if (m == DRAWER && drawer_) drawer_->refresh(false);
+  }
+
+  void openTool(Page* p) {
+    if (!p) return;
+    if (tool_) closeTool();
+    tool_ = p;
+    p->build();
+    toolBox_->pack_start(*p, true, true);
+    p->show_all();
+    setMode(TOOL);
+    p->shown();
+  }
+
+  // appLaunch, as far as the desktop goes: the tabs it has, the tools over the drawer.
+  void launch(const WadaDeskApp& a, AppTile& t) {
+    MainWindow* w = win();
+    if (!w) return;
+    const int act = a.act;
+    const std::string name = utf8(a.label);
+    if (act == WADA_DESK_APP_POWER) {   // the desktop's power menu: quitting
+      popupMenu(t, {{tr("Quit"), [w] {
+                      if (auto app = w->get_application()) app->quit();
+                    }}});
+      return;
+    }
+    later([this, w, act, name] {
+      switch (act) {
+        case WADA_DESK_APP_CHATS:
+        case WADA_DESK_APP_MENTIONS: w->showTab(TAB_CHATS); break;
+        case WADA_DESK_APP_CONTACTS: w->showTab(TAB_CONTACTS); break;
+        case WADA_DESK_APP_MAP: w->showTab(TAB_MAP); break;
+        case WADA_DESK_APP_SETTINGS: w->showTab(TAB_SETTINGS); break;
+        case WADA_DESK_APP_HOME: setMode(WIDGETS); break;
+        case WADA_DESK_APP_ADVERT: openSettings(SET_ADVERT); break;
+        case WADA_DESK_APP_SIGNAL: openTool(makeSignalApp()); break;
+        case WADA_DESK_APP_DISCOVER: openTool(makeDiscoverApp()); break;
+        case WADA_DESK_APP_STORE: openTool(makeStoreApp()); break;
+        default:
+          if (act >= WADA_DESK_APP_LUA) openTool(makeLuaApp(act, name));
+          break;
+      }
+      w->poke();
+    });
+  }
+
+  // luaTileLongPressCb: a Lua app comes off the card, a built-in tool off the drawer.
+  void tileMenu(const WadaDeskApp& a, AppTile& t, GdkEventButton* e) {
+    const int act = a.act;
+    std::vector<MenuItem> items;
+    if (a.removable) {
+      char q[96];
+      snprintf(q, sizeof q, TR("Remove %s?"), a.label);
+      const std::string ask = utf8(q);
+      items.push_back({tr("Remove"), [act, ask] {
+                         if (MainWindow* w = win())
+                           confirm(*w, ask, tr("Remove"), true, [act, w] {
+                             wadaDeskAppRemove(act);
+                             w->poke();
+                           });
+                       }});
+    } else if (a.hideable) {
+      items.push_back({tr("Hide"), [act] {
+                         if (MainWindow* w = win())
+                           confirm(*w, tr("Hide this app from the drawer?"), tr("Hide"), false, [act, w] {
+                             wadaDeskAppHide(act);
+                             w->poke();
+                           });
+                       }});
+    }
+    if (!items.empty()) popupMenu(t, items, (const GdkEvent*)e);
+  }
+
   HomeCard *clock_ = nullptr, *contacts_ = nullptr, *unread_ = nullptr, *radio_ = nullptr, *pos_ = nullptr,
            *advert_ = nullptr, *link_ = nullptr, *about_ = nullptr, *flood_ = nullptr;
   Rings* rings_ = nullptr;
@@ -469,5 +804,12 @@ private:
 }  // namespace
 
 Page* makeHome() { return Gtk::manage(new HomePage()); }
+
+void homeToggleDrawer() {
+  if (s_home) s_home->toggle();
+}
+void homeCloseTool() {
+  if (s_home) s_home->closeTool();
+}
 
 }  // namespace wd
