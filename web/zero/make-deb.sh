@@ -1,7 +1,9 @@
 #!/bin/sh
 # Packs web/zero/out/wadamesh-zero (from build.sh) into web/zero/out/wadamesh_<V>_arm64.deb,
 # laid out for the CardputerZero app store (CardputerZero/packages):
-#   /usr/bin/wadamesh-*                         the programs
+#   /usr/bin/wadamesh-*                         the programs (wadamesh-zero-setup-radio: the Cap radio;
+#                                               wadamesh-radio: its companion runs only while WADAMESH is open)
+#   /usr/share/polkit-1/rules.d/50-wadamesh-radio.rules   lets the spi group start/stop that companion
 #   /usr/share/APPLaunch/...                    the launcher icon (launcher mode, the default)
 #   /usr/lib/systemd/system/wadamesh-zero@.service   boot mode, opt-in per user:
 #                                               sudo systemctl enable --now wadamesh-zero@$USER
@@ -26,10 +28,11 @@ esac
 PKG="$ZERO/out/deb"; rm -rf "$PKG"
 B="$PKG/usr/bin"; S="$PKG/usr/share/wadamesh"; A="$PKG/usr/share/APPLaunch"
 mkdir -p "$B" "$S/hooks" "$S/fonts" "$A/applications" "$A/share/images" "$PKG/usr/lib/systemd/system" \
+         "$PKG/usr/share/polkit-1/rules.d" \
          "$PKG/usr/share/doc/wadamesh" "$PKG/DEBIAN"
 
 for f in wadamesh-zero wadamesh-gtk; do install -m 755 "$SRC/$f" "$B/$f"; done
-for f in wadamesh-zero-run wadamesh-hdmi wadamesh-cli wadamesh-launch; do
+for f in wadamesh-zero-run wadamesh-hdmi wadamesh-cli wadamesh-launch wadamesh-zero-setup-radio wadamesh-radio; do
   sed 's#/usr/local/bin/#/usr/bin/#g' "$SRC/$f" > "$B/$f"; chmod 755 "$B/$f"
 done
 # One unit per user (the image's default user differs: pi, or whoever set the Zero up).
@@ -39,6 +42,7 @@ sed -e 's#/usr/local/bin/#/usr/bin/#g' -e 's/^User=pi$/User=%i/' \
     "$SRC/wadamesh-zero.service" > "$PKG/usr/lib/systemd/system/wadamesh-zero@.service"
 sed 's#/usr/local/bin/#/usr/bin/#g' "$SRC/wadamesh-applaunch.desktop" > "$A/applications/wadamesh.desktop"
 install -m 644 "$SRC/wadamesh-icon.png" "$A/share/images/wadamesh.png"
+install -m 644 "$SRC/50-wadamesh-radio.rules" "$PKG/usr/share/polkit-1/rules.d/50-wadamesh-radio.rules"
 # A package may not write /usr/share/applications: wadamesh-hdmi --menu copies this per user.
 sed -e 's#/usr/local/bin/#/usr/bin/#g' -e 's#/usr/local/share/#/usr/share/#g' \
     -e '/^Exec=/i TryExec=/usr/bin/wadamesh-hdmi' "$SRC/wadamesh.desktop" > "$S/wadamesh.desktop"
@@ -76,6 +80,7 @@ Architecture: arm64
 Maintainer: ALLFATHER-BV <hey@allfather.io>
 Installed-Size: $SIZE
 Depends: libc6, libstdc++6, python3, libgtkmm-3.0-1t64, libfontconfig1
+Recommends: raspberrypimc-native-companion, i2c-tools, polkitd, gpiod
 Section: hamradio
 Priority: optional
 Homepage: https://github.com/ALLFATHER-BV/wadamesh
@@ -84,6 +89,11 @@ Description: WADAMESH MeshCore client for the M5Stack Cardputer Zero
  and keyboard, using its LoRa companion radio. Starts from the launcher; boot
  mode (owns the LCD from power-on) is one command:
    sudo systemctl enable --now wadamesh-zero@\$USER
+ The radio is MeshCoreRPI's companion (raspberrypimc-native-companion);
+ it's set up for the Cap LoRa-1262 automatically, and kept up to date when
+ either package changes. wadamesh-zero-setup-radio does it again by hand.
+ The companion runs only while WADAMESH is open, so other apps can use the
+ Cap the rest of the time.
  Also included: wadamesh-cli for SSH and bots, and WADAMESH as a desktop app
  on the HDMI screen (wadamesh-gtk).
 EOF
@@ -103,8 +113,12 @@ if [ "$1" = configure ]; then
   fi
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
+    /usr/bin/wadamesh-zero-setup-radio --auto || true   # MeshCoreRPI not set up yet, or out of date
     systemctl try-restart 'wadamesh-zero@*.service' || true
   fi
+elif [ "$1" = triggered ] && [ -d /run/systemd/system ]; then
+  # MeshCoreRPI's companion or i2c-tools was installed or upgraded (DEBIAN/triggers).
+  /usr/bin/wadamesh-zero-setup-radio --auto || true
 fi
 exit 0
 EOF
@@ -113,6 +127,7 @@ cat > "$PKG/DEBIAN/prerm" <<'EOF'
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
   systemctl stop 'wadamesh-zero@*.service' || true
+  /usr/bin/wadamesh-radio down || true   # leave the Cap free for other apps
 fi
 exit 0
 EOF
@@ -122,6 +137,8 @@ set -e
 if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
 exit 0
 EOF
+# Re-check the radio setup whenever MeshCoreRPI or i2c-tools is installed or upgraded.
+printf 'interest-noawait /usr/lib/raspberrypimc\ninterest-noawait /usr/sbin/i2cset\n' > "$PKG/DEBIAN/triggers"
 chmod 755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/prerm" "$PKG/DEBIAN/postrm"
 
 DEB="$ZERO/out/wadamesh_${VER}_arm64.deb"

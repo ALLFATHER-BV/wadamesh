@@ -2557,6 +2557,11 @@ Searching…	Ricerca…
 Position found	Posizione trovata
 Scrolling	A scorrimento
 Fixed	Fissa
+Set in the system Settings	Si imposta nelle Impostazioni di sistema
+These follow the system Settings.	Seguono le Impostazioni di sistema.
+Volume follows the system Settings.	Il volume segue le Impostazioni di sistema.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Il Wi-Fi appartiene al sistema: attivalo e collegati alle reti nelle impostazioni di sistema o con nmtui nella shell.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Il Bluetooth appartiene al sistema: attivalo e associa i dispositivi nelle impostazioni di sistema o con bluetoothctl nella shell.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Ogni giorno tra questi orari i messaggi arrivano senza suono, vibrazione o schermo acceso.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Non disturbare finché non lo disattivi. Il riquadro DND nel pannello di controllo fa lo stesso.
 press the top BOOT button to unlock	premi il pulsante BOOT in alto per sbloccare

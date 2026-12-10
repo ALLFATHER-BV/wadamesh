@@ -2597,6 +2597,11 @@ Searching…	Søger…
 Position found	Position fundet
 Scrolling	Rullende
 Fixed	Fast
+Set in the system Settings	Indstilles i systemets Indstillinger
+These follow the system Settings.	Disse følger systemets Indstillinger.
+Volume follows the system Settings.	Lydstyrken følger systemets Indstillinger.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi hører til systemet: slå det til og fra og tilslut netværk i systemets indstillinger eller med nmtui i skallen.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth hører til systemet: slå det til og fra og par enheder i systemets indstillinger eller med bluetoothctl i skallen.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Mellem disse tidspunkter hver dag kommer beskeder uden lyd, vibration eller tændt skærm.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Forstyr ikke, indtil du slår det fra. Forstyr ikke-knappen i kontrolpanelet gør det samme.
 press the top BOOT button to unlock	tryk på den øverste BOOT-knap for at låse op

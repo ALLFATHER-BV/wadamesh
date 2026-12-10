@@ -102,7 +102,11 @@ run_app() {
   # Added to, not started afresh: a second start only brings the open window forward (or
   # offers to move it here) and must not cut the open one's log short.
   [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -ge 1000000 ] && mv -f "$LOG" "$LOG.old"
-  WADA_DATA_DIR=$DATA "$BIN/wadamesh-gtk" --tcp 127.0.0.1:5000 >>"$LOG" 2>&1
+  "$BIN/wadamesh-radio" up   # the companion runs only while a WADAMESH is open
+  rc=0
+  WADA_DATA_DIR=$DATA "$BIN/wadamesh-gtk" --tcp 127.0.0.1:5000 >>"$LOG" 2>&1 || rc=$?
+  # 75: another WADAMESH was open and is still using the radio
+  [ "$rc" = 75 ] || "$BIN/wadamesh-radio" down
 }
 
 if [ "$1" != "--watch" ] && [ "$1" != "--if-hdmi" ]; then run_app; exit 0; fi

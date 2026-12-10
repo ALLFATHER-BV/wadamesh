@@ -2,7 +2,10 @@
 Type=Application
 Name=WADAMESH
 Comment=MeshCore chat, channels, contacts and map (HDMI desktop mode)
+GenericName=Mesh chat
 Exec=/usr/local/bin/wadamesh-hdmi
 Icon=/usr/local/share/wadamesh/wadamesh.png
 Terminal=false
-Categories=Network;
+StartupWMClass=wadamesh
+Categories=Network;Chat;InstantMessaging;
+Keywords=meshcore;mesh;lora;radio;chat;

@@ -93,17 +93,23 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
 - 2D navigation: the arrows move to whatever is really above, below, left or right, like
   the T-Deck's trackball (the Pager's knob only goes forwards and backwards).
 - A terminal **boot log** with real probe results: LCD, keyboard, battery, network, city
-  file, GPS, the mesh link, your radio settings.
-- A **system HUD**: IP, SSID, mesh link, radio, battery, GPS fix and satellites, CPU temperature,
-  load, uptime, memory, disk, logger state. Refreshes every second.
+  file, GPS, Wi-Fi and Bluetooth, USB devices, the mesh link, your radio settings.
+- A **system HUD**: IP, SSID, mesh link, radio, battery, GPS fix and satellites, Wi-Fi and
+  Bluetooth, sensors and USB devices, CPU temperature, load, uptime, memory, disk, logger state.
+  Refreshes every second.
 - A **Linux shell** on the LCD, one key away. The mesh keeps running behind it.
 - **Four looks**: Regular, Neon, Pastel and **Phosphor**, a green-on-black terminal theme with
   CRT scanlines. Phosphor is only on the Cardputer Zero.
 - **Screenshots** (`fn` + `J`) as PNGs, ready for a bug report or a post.
 - **Sound**: message, channel and advert tones on the speaker.
+- **System settings**: the brightness, screen timeout and volume set in the launcher's Settings
+  app. WADAMESH shows them and follows them; it doesn't keep its own.
 - **Real battery** from the BQ27220 fuel gauge: percentage, current, charging.
-- **GPS** from the Cap LoRa-1262: position, speed, satellites, feeding the map and the
-  city locator.
+- **GPS** from gpsd or the Cap LoRa-1262: position, speed, satellites, feeding the map and
+  the city locator.
+- **The system's hardware as it is**: the Wi-Fi and Bluetooth pages, the Control Center and
+  Settings > Device > Hardware show what Linux is doing (network, signal, connected Bluetooth
+  devices, USB attachments, sensors), live.
 - **City locator**: "Now in Sacramento" and the city name on Home, offline, from US Census
   boundaries.
 - **GPX track logging** and **Wi-Fi logging** in WiGLE's CSV format, both off until you turn
@@ -132,15 +138,63 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
 | A computer | To copy files over (`scp`) or to build from source |
 
 WADAMESH talks to the radio through MeshCoreRPI's companion protocol, exactly like the
-MeshCore phone app does. Get MeshCoreRPI working first (the phone app connecting to
-`<zero-ip>:5000` is a good test).
+MeshCore phone app does. The `.deb` recommends MeshCoreRPI's package
+(`raspberrypimc-native-companion`), but it isn't in any apt repository yet, so build it
+once on a Linux arm64 machine (or an arm64 container) and copy it over:
+
+```sh
+git clone https://github.com/engperini/MeshCoreRPI && cd MeshCoreRPI
+bash RaspberryPiMC/build_deb.sh companion     # -> RaspberryPiMC/dist/raspberrypimc-native-companion_*_arm64.deb
+```
+
+On the Zero, install it; WADAMESH sets it up for the Cap by itself:
+
+```sh
+sudo apt install ./raspberrypimc-native-companion_*_arm64.deb
+```
+
+That happens through `wadamesh-zero-setup-radio --auto`, which installing or upgrading
+WADAMESH runs, the .deb runs again whenever the companion or i2c-tools is installed or
+upgraded (a dpkg trigger), and boot mode runs before each start. It does the setup when
+the companion isn't set up yet (no `companion.env`, or the untouched example the companion
+package puts there), and redoes it when the setup is out of date: a newer WADAMESH changed
+it, the companion build changed, or i2c-tools arrived. Otherwise it returns at once. It
+never overwrites a `companion.env` that isn't its own or that you've edited since; it says
+so instead. Run `wadamesh-zero-setup-radio` (no option) to set it up by hand at any time.
+
+`wadamesh-zero-setup-radio` writes
+`/etc/raspberrypimc/companion.env` with the Cap's pins (an existing one is kept as
+`companion.env.bak.*`), adds a drop-in that powers the Cap before the companion starts,
+starts the companion to check the radio, and stops it again if WADAMESH isn't open. Run
+it again any time; it's safe. Frequency, bandwidth and the rest are set in WADAMESH
+(Settings > Radio) and saved by the companion. The env file deliberately leaves them out,
+because values there would override the saved ones at every start.
+
+**The radio is shared with other apps.** The companion holds the Cap while it runs, so it
+isn't started at boot: every WADAMESH (the launcher icon, boot mode, the HDMI desktop app)
+starts it when it opens and stops it when the last one closes, leaving the Cap free for
+other apps such as camillia-mt. `wadamesh-radio up | down | status` does the same by
+hand. A polkit rule (`50-wadamesh-radio.rules`) lets users in the `spi` group start and
+stop the companion without a password; the tarball installer adds you to that group.
+While WADAMESH is closed, no mesh messages are received.
+
+The companion drives the radio's RESET, BUSY and IRQ lines through `/sys/class/gpio` and
+never releases them. The setup's drop-in does it when the companion stops
+(`wadamesh-radio release-pins`), so another app can claim them; lines some other program
+still has open are left alone. It also keeps the companion from starting while another app
+holds those lines (`wadamesh-radio pins-free`), so opening WADAMESH then doesn't reset the
+radio under that app; WADAMESH has no radio until the other app closes.
 
 > **Cap power and pins, the short version.** The Cap's SX1262 uses SPI0 CE1 for chip select,
 > RESET on GPIO26, BUSY on GPIO22, IRQ on GPIO23 and DIO2 for the RF switch, with no
 > TXEN/RXEN. The Cap is powered by a PI4IOE5V6408 at I²C1 0x43 (P0 high) and needs the 5 V
-> EXT rail on (`/sys/class/leds/ext_5v_out/brightness`). Many units ship with a 3.0 V TCXO.
-> If the preinstalled `meshzero.service` (its own meshtasticd) is running, disable it: it
-> grabs GPIO 22/23/26 and the radio then receives but never transmits.
+> EXT rail on (`/sys/class/leds/ext_5v_out/brightness`). The Cap's TCXO runs at 3.0 V;
+> MeshCoreRPI builds without the `RPI_TCXO_MV` setting use 1.8 V and the radio stays
+> deaf (the setup script warns about this).
+> The preinstalled `meshzero.service` (its own meshtasticd) grabs GPIO 22/23/26 too, and
+> the radio then receives but never transmits. It stops while the companion runs and, if
+> it's enabled, starts again when WADAMESH closes. Older WADAMESH versions disabled it; to
+> have it back: `sudo systemctl enable meshzero`.
 
 ## Install
 
@@ -188,10 +242,11 @@ On the Cardputer Zero (over SSH):
 ```sh
 tar xzf wadamesh-zero.tar.gz
 cd wadamesh-zero
-./install.sh                      # boot mode: WADAMESH owns the LCD from power-on
-# or: ./install.sh --launcher     # an app in M5Stack's launcher instead
-sudo systemctl restart wadamesh-zero
+./install.sh                      # launcher mode: a WADAMESH icon in M5Stack's launcher
+# or: ./install.sh --boot         # boot mode: WADAMESH owns the LCD from power-on
 ```
+
+Nothing starts at boot unless you choose `--boot`.
 
 The installer puts the programs in `/usr/local/bin`, the service in systemd, the desktop
 menu entry for HDMI (and, with `--hdmi-autostart`, opening it at login), the launcher icon, and an example bot in
@@ -217,17 +272,17 @@ Press **`fn` + `H`** on the device for this card. Any key closes it.
 | `F` `X` | up / down |
 | `Z` `C` | left / right |
 | `OK` (Enter) | select; in a message field, send |
-| `ESC` | back. **Hold** it to go Home |
+| `ESC` | back. **Hold** it to go Home; keep holding for 3 s to quit (a countdown shows, let go to cancel) |
 | `4` `5` `6` `7` `8` | the tabs under the screen: Messages, Contacts, Home, Map, Settings |
 | `1` | system HUD |
 | `2` | Linux shell |
 | `fn` + `F` `X` `Z` `C` | the arrows while typing (left/right move the cursor) |
 | `fn` + `L` / `M` | page up / page down |
 | `fn` + `K` | Home |
-| `fn` + `U` / `I` | screen brightness down / up |
+| `fn` + `U` / `I` | show the screen brightness (set it in the launcher's Settings) |
 | `fn` + `J` | screenshot (PNG in `/var/lib/wadamesh-zero`) |
 | `fn` + `H` | key help |
-| `Ctrl` + `Q` | quit (the M5 launcher comes back) |
+| `Ctrl` + `Q` | quit (the M5 launcher comes back), the same as holding `ESC` for 3 s |
 
 In a text field, on the PIN screen and in Lua apps that read the keyboard, every key types
 what's printed on it: `F` is an F, `1` is a 1. Outside them, the shortcuts above apply.
@@ -246,7 +301,9 @@ Press **`1`**. The HUD covers the UI with everything you'd otherwise SSH in to c
 | `mesh` | the companion link and your node |
 | `radio` | frequency, spreading factor, bandwidth, TX power |
 | `batt` | charge, voltage, current, charging |
-| `gps` | position and satellites, or "searching sky" |
+| `gps` | position and satellites, "searching sky", or where it reads from (gpsd, the port) |
+| `rf` | Wi-Fi (signal when connected) and Bluetooth: on, off or connected devices |
+| `hw` | sensor readings and the number of USB devices |
 | `cpu` | temperature, load, uptime |
 | `mem` | memory in use and free disk |
 | `logs` | the GPX and Wi-Fi loggers, recording or off |
@@ -275,10 +332,10 @@ fine for `htop`, `ping`, `nmcli` and `journalctl -f`, less so for a text editor.
 > welcome.
 
 Plug a monitor or TV into the HDMI port and log in to the desktop. Open **WADAMESH** from
-the desktop menu (the Raspberry icon, top left). It opens as a desktop app with WADAMESH's
-own look (your theme, its fonts and icons), in a window you can resize, maximize or make
-full screen (`F11`). It starts at 1024x640, or 1280x800 on a screen 1000 pixels or more
-tall, where everything is a quarter bigger. It has:
+the desktop menu (the Raspberry icon, top left, under **Internet**). It opens as a desktop
+app with WADAMESH's own look (your theme, its fonts and icons), in a window you can resize,
+maximize or make full screen (`F11`). It starts at 1024x640, or 1280x800 on a screen 1000
+pixels or more tall, where everything is a quarter bigger. It has:
 
 - **Chats, Contacts, Home, Map and Settings** along the bottom: `Ctrl` + `1` to `5`
   (`Ctrl` + `,` is Settings), `Esc` goes back, `Ctrl` + `Q` closes it,
@@ -378,6 +435,12 @@ battery  100%  4.18 V  +120 mA  charging
 gps      38.58160, -121.4944  11 sats
 net      wlan0 10.0.0.69 home-wifi
 system   CardputerZero  up 3h02m11s  load 0.31  48 C  mem 214/352 MB
+gps src  /dev/serial0
+wi-fi    home-wifi (-45 dBm)
+bluetooth On
+usb      USB 10/100 LAN
+motion   bmi270, bmm150
+sensors  none found
 
 $ wadamesh-cli send "#public" "hello from the Cardputer Zero"
 sent
@@ -393,7 +456,7 @@ dm  Alice: see you at 8
 
 | Command | |
 |---|---|
-| `status` | node, link, radio, battery, GPS, network, system |
+| `status` | node, link, radio, battery, GPS, network, system, and the hardware (Wi-Fi, Bluetooth, USB, sensors) |
 | `contacts` | every contact with its type (chat, repeater, room, sensor) |
 | `channels` | channel slots and names |
 | `send #channel text` | post to a channel (`#public` matches `Public`) |
@@ -452,11 +515,17 @@ without the service's extra permissions.
   <img src="web/zero/docs/img/home-city.png" width="400" alt="City on Home">
 </p>
 
-**GPS.** WADAMESH reads the Cap LoRa-1262's GPS straight from the EXT UART
-(`/dev/serial0`), working out the speed (115200, 9600 or 38400) by itself. Turn it on in
-**Settings > GPS**. The first fix outdoors takes a few minutes from cold; after that it's
-quick. If another program already reads that port (gpsd, a MeshCore build using the GPS),
-WADAMESH leaves it alone and says so in the log.
+**GPS.** WADAMESH uses the system's GPS. When **gpsd** is running and has a receiver (a USB
+GPS it picked up, or a port you listed in its `DEVICES`), WADAMESH reads the fix from gpsd,
+so other programs can share it. Otherwise it reads the Cap LoRa-1262's GPS straight from the
+EXT UART (`/dev/serial0`), working out the speed (115200, 9600 or 38400) by itself. The
+Zero's stock gpsd has no receiver (`DEVICES=""`), so out of the box that's the Cap's port.
+
+**Settings > GPS** is the switch: off closes the port and the gpsd connection, so another
+program can have them. The first fix outdoors takes a few minutes from cold; after that it's
+quick. If another program already reads the port (a MeshCore build using the GPS), WADAMESH
+leaves it alone and says so in the HUD and the log. Settings > Device > Hardware shows where
+the GPS comes from.
 
 **City locator.** "Now in Sacramento", and the city's name in Home's corner instead of your
 node name, from US Census place boundaries, entirely offline. Nothing is sent. To set it up:
@@ -501,15 +570,22 @@ the full terminal feel, also set **Background** to none.
 
 ## Sound, battery and the rest of the hardware
 
+The brightness, the screen timeout and the volume belong to the system, like Wi-Fi and
+Bluetooth. Set them in the launcher's Settings app (it keeps them in
+`~/.config/cardputerzero/config.json`, `brightness`, `dark_time` and `volume`); WADAMESH reads
+them when it starts. Its own Brightness, Screen timeout and Volume controls only show them.
+
 | Part | Used for |
 |---|---|
-| ST7789V3 1.9" LCD (`/dev/fb0`) | the UI, scaled from WADAMESH's 480x222 Pager layout with an area-averaging filter so text stays crisp; backlight on `fn`+`U`/`I` |
+| ST7789V3 1.9" LCD (`/dev/fb0`) | the UI, scaled from WADAMESH's 480x222 Pager layout with an area-averaging filter so text stays crisp. Lit at the system's brightness, dark after the system's screen timeout, and back at the system's level when WADAMESH quits |
 | TCA8418 keyboard | every key, read from evdev; M5Stack's `fn` and `sym` layers come from the kernel driver |
-| ES8389 codec + AW8737A amp + speaker | notification tones. With the desktop's PipeWire running (it holds the card) they go through PipeWire to the ES8389 output by name, so HDMI being the default sink doesn't matter |
+| ES8389 codec + AW8737A amp + speaker | notification tones, at the system's volume (muted when the system is). With the desktop's PipeWire running (it holds the card) they go through PipeWire to the ES8389 output by name, so HDMI being the default sink doesn't matter |
 | BQ27220 fuel gauge | the battery percentage, voltage, current and charging state |
 | Cap LoRa-1262: SX1262 | the mesh, through MeshCoreRPI |
 | Cap LoRa-1262: GPS | position, map, city locator, GPX and Wi-Fi logs |
-| Wi-Fi / Ethernet | SSH, the Store, map tiles; WADAMESH's own Wi-Fi and Bluetooth pages explain that Linux owns them |
+| Wi-Fi / Ethernet | SSH, the Store, map tiles. Linux owns them: WADAMESH's Wi-Fi page and the Control Center show the network and signal, and say where to change it |
+| Bluetooth | Linux owns it: the Bluetooth page shows on/off and the connected devices |
+| USB devices, sensors | listed in Settings > Device > Hardware, the HUD and `wadamesh-cli status`: USB devices (no hubs), the IIO and hwmon temperature, humidity, pressure and light sensors, and the motion sensors present |
 | HDMI + USB-A | desktop mode with a mouse and keyboard |
 
 The WADAMESH settings that belong to the Pager's hardware (its charger, its motion sensor)
@@ -517,19 +593,20 @@ are hidden on this build.
 
 ## Boot mode or launcher mode
 
-**Boot mode** (`./install.sh`, the default): the `wadamesh-zero` service starts at power-on
+**Launcher mode** (`./install.sh`, the default): nothing starts at boot. You get M5Stack's
+launcher as usual, with a **WADAMESH** icon among the other apps. Open it to run WADAMESH;
+`Ctrl`+`Q`, or holding `ESC` for 3 s, takes you back.
+
+**Boot mode** (`./install.sh --boot`, opt-in): the `wadamesh-zero` service starts at power-on
 and owns the LCD. M5Stack's launcher (APPLaunch) is paused while WADAMESH runs and resumed
-when it stops. `Ctrl`+`Q` quits WADAMESH and gives you the launcher back; in the launcher,
+when it stops. `Ctrl`+`Q`, or holding `ESC` for 3 s, quits WADAMESH and gives you the launcher back; in the launcher,
 the **WADAMESH** icon starts it again.
 
-**Launcher mode** (`./install.sh --launcher`): nothing starts at boot. You get M5Stack's
-launcher as usual, with a **WADAMESH** icon among the other apps. Open it to run WADAMESH;
-`Ctrl`+`Q`, or holding `ESC` (the launcher's own rule for every app), takes you back.
-
-Switch any time by running the installer again with or without `--launcher`. Turn boot mode
-off by hand with `sudo systemctl disable --now wadamesh-zero`. With the `.deb`, launcher
-mode is the default and boot mode is `sudo systemctl enable --now wadamesh-zero@$USER`
-(`disable --now` to turn it off).
+Switch any time by running the installer again with or without `--boot`; running it
+without `--boot` turns boot mode off, so an update keeps WADAMESH out of the boot unless
+you ask again. Turn boot mode off by hand with `sudo systemctl disable --now wadamesh-zero`.
+The `.deb` is the same: launcher mode, and boot mode is
+`sudo systemctl enable --now wadamesh-zero@$USER` (`disable --now` to turn it off).
 
 ## Files and settings
 
@@ -540,6 +617,11 @@ mode is the default and boot mode is `sudo systemctl enable --now wadamesh-zero@
 | `/usr/local/bin/wadamesh-gtk`, `wadamesh-hdmi` | HDMI desktop mode: the desktop app and its launcher |
 | `/usr/local/share/wadamesh/fonts/` (`.deb`: `/usr/share/wadamesh/fonts/`) | the desktop app's fonts (Montserrat, Lucide icons) and their licenses |
 | `/usr/local/bin/wadamesh-cli` | the command line client |
+| `/usr/local/bin/wadamesh-zero-setup-radio` | sets up MeshCoreRPI's companion for the Cap |
+| `/usr/local/bin/wadamesh-radio` | starts the companion when a WADAMESH opens and stops it when the last one closes |
+| `/etc/polkit-1/rules.d/50-wadamesh-radio.rules` (`.deb`: `/usr/share/polkit-1/rules.d/`) | lets the `spi` group start and stop the companion without a password |
+| `/etc/raspberrypimc/companion.env`, `/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.conf` | the companion's Cap settings and power-up, written by `wadamesh-zero-setup-radio` |
+| `/var/lib/wadamesh-zero-setup-radio/stamp` | what that setup wrote and for which companion build, so `--auto` knows when to redo it |
 | `/etc/systemd/system/wadamesh-zero.service` (`.deb`: `/usr/lib/systemd/system/wadamesh-zero@.service`) | boot mode |
 | `/var/lib/wadamesh-zero/` | settings, chat history, `cities.bin`, screenshots, `wadamesh.sock`, `instance.lock` (which copy has WADAMESH) |
 | `/var/lib/wadamesh-zero/hooks/` | `on-message` and the example |
@@ -549,8 +631,10 @@ Environment variables (add them as `Environment=` lines in the service):
 
 | Variable | |
 |---|---|
-| `WADA_ZERO_GPS` | `off`, or another port than `/dev/serial0` |
+| `WADA_ZERO_GPS` | another port than `/dev/serial0`, `gpsd` for gpsd only, or `off` |
 | `WADA_ZERO_GPS_BAUD` | a fixed baud rate instead of auto |
+| `WADA_ZERO_GPS_FORCE=1` | read the port even if another program has it open |
+| `WADA_ZERO_GPSD` | gpsd's `host:port` (default `127.0.0.1:2947`), or `off` to skip gpsd |
 | `WADA_ZERO_AUDIO=off` | silence |
 | `WADA_ZERO_APLAY` | another player for tones (raw S16_LE mono on stdin) |
 | `WADA_ZERO_BOOTLOG=0` | skip the boot log |
@@ -564,12 +648,16 @@ Command-line options of `wadamesh-zero`: `--tcp HOST:PORT` (default in the servi
 
 | Symptom | Fix |
 |---|---|
-| Black screen, but the log shows the UI running | The backlight was left at 0 by another program; WADAMESH turns it on at start. Check `cat /sys/class/backlight/*/brightness` |
+| Black screen, but the log shows the UI running | The backlight was left at 0 by another program; WADAMESH sets it to the system's brightness at start. Check `cat /sys/class/backlight/*/brightness` |
 | Screen flickers between WADAMESH and the launcher | Something else draws on `/dev/fb0`. The service pauses `M5CardputerZero`; check `sudo fuser -v /dev/fb0` |
-| Radio receives but never transmits | `meshzero.service` (stock meshtasticd) is fighting MeshCoreRPI for the GPIOs: `sudo systemctl disable --now meshzero` |
-| "companion not answering" in the boot log | MeshCoreRPI isn't up yet, or not on port 5000. `systemctl status raspberrypimc-companion` |
-| No sound | `journalctl -u wadamesh-zero \| grep audio` should name a PipeWire sink or the ES8389 card. Check Settings > Sound isn't muted |
-| No GPS fix | Outdoors, a few minutes from cold. `journalctl -u wadamesh-zero \| grep gps` should say "NMEA at ... baud" |
+| Radio receives but never transmits | Something else holds the Cap's GPIOs, such as `meshzero.service` (stock meshtasticd) or another radio app. Close it, or `sudo systemctl disable --now meshzero` |
+| Another app can't use the Cap (camillia-mt: "TX failed") | MeshCoreRPI's companion still has it, or left its pins exported. `wadamesh-radio status` shows who holds GPIO22, 23 and 26; close WADAMESH, or `wadamesh-radio down` if it's closed. Older setups started the companion at boot and didn't free the pins: `wadamesh-zero-setup-radio` fixes both |
+| WADAMESH has no radio while another radio app is open | That app has the Cap; WADAMESH leaves it alone (`wadamesh-radio up` names it). Close the other app, then reopen WADAMESH |
+| "couldn't start raspberrypimc-companion" | Your user isn't in the `spi` group, or the polkit rule is missing: `sudo usermod -aG spi $USER` and log in again |
+| "companion not answering" in the boot log | MeshCoreRPI isn't up yet, or not on port 5000. `systemctl status raspberrypimc-companion`; `wadamesh-zero-setup-radio` sets it up and checks it |
+| Radio neither receives nor transmits | The TCXO voltage: the Cap needs 3.0 V (`"tcxo_voltage":6` in `journalctl -u raspberrypimc-companion \| grep radio-diag`). Run `wadamesh-zero-setup-radio`; it warns if your MeshCoreRPI build can't set it |
+| No sound | `journalctl -u wadamesh-zero \| grep audio` should name a PipeWire sink or the ES8389 card. Check Settings > Sound is on, and the system volume (launcher Settings, or `wpctl status`) isn't 0 or muted |
+| No GPS fix | Outdoors, a few minutes from cold. `journalctl -u wadamesh-zero \| grep gps` should say "NMEA at ... baud" or "gpsd has ..." |
 | `/dev/serial0 is in use` | Another program reads the GPS. Stop it, or set `WADA_ZERO_GPS=off` |
 | City name never shows | `cities.bin` in the data folder, GPS on, City on Home on, and a fix |
 | A key does the wrong thing | Run with `WADA_ZERO_KEYDEBUG=1` and open an issue with the keycodes |
@@ -609,7 +697,7 @@ The Cardputer Zero is a new board in that build:
 - `-DWADA_ZERO=ON` lays the UI out as the T-Lora Pager (480x222, keyboard-first, the
   closest shipping form factor) and replaces the SDL window with `web/zero/zero_main.cpp`:
   framebuffer output, evdev input, the overlays (boot log, HUD, key help), the shell, and
-  the board's hardware (`zero_battery.cpp`, `zero_gps.cpp`, `zero_audio.cpp`).
+  the board's hardware (`zero_battery.cpp`, `zero_gps.cpp`, `zero_hw.cpp`, `zero_audio.cpp`).
 - `wadamesh-gtk` (`-DWADA_GTK=ON -DWADA_GTK_ZERO=ON`) is the desktop app: the same host app
   with its LVGL screens kept off the display, under native GTK 3 screens (`web/gtk`) drawn
   with Cairo in WADAMESH's look, from `src/ui-touch/DesktopBridge.h`. It links gtkmm, so
@@ -660,9 +748,17 @@ listing (`app-builder.json`, icon, screenshots) is in `web/zero/packaging/`: pub
 release's `.deb` from there with `czdev publish --deb <path to wadamesh_N_arm64.deb>`.
 
 While developing, `scripts/build-upload-monitor.sh --cardputer-zero --cz-host pi@<zero-ip>`
-(any host ssh can reach, e.g. a Tailscale name; or set `ZERO_HOST`) builds the `.deb` of your checkout (versioned from `git describe`, e.g. `109+5.gabc1234`),
-installs it on the Zero over SSH, and follows the boot service's log if boot mode is on.
-`--erase` purges the package and `/var/lib/wadamesh-zero` first; `--just-build` only builds.
+(any host ssh can reach, e.g. a Tailscale name; there's no default) builds the `.deb` of
+your checkout (versioned from `git describe`, e.g. `109+5.gabc1234`), installs it on the
+Zero over SSH, and follows the boot service's log if boot mode is on. `--erase` purges the
+package and `/var/lib/wadamesh-zero` first; `--just-build` only builds. If Docker isn't
+running, the build starts it (`scripts/build/ensure-docker.sh`) and stops it again once the
+build is done, before the install (or when the build fails), unless other containers are
+running; Docker you had running is left alone. The build container is removed either way.
+The toolchain comes from a local `wadamesh-zero-builder` image, made on the first build from
+`web/zero/builder.Dockerfile`, and the build folders are kept in the `wadamesh-zero-build`
+volume, so later builds only compile what changed (`--fullclean`, or `ZERO_CLEAN=1` for
+`scripts/build/zero-release.sh`, starts from scratch).
 
 ## What's not here yet
 
@@ -670,7 +766,9 @@ installs it on the Zero over SSH, and follows the boot service's log if boot mod
 - **Signal, Discover, Spectrum, RF Monitor, Wardrive**: these need the radio itself, which
   MeshCoreRPI owns. A companion protocol extension could bring them over.
 - **Camera, IR, the Grove port and other Caps**: available to Lua apps and Linux programs,
-  not used by WADAMESH itself.
+  not used by WADAMESH itself. Sensors Linux knows about are shown, not used.
+- **Sensor telemetry over the mesh**: MeshCoreRPI answers telemetry requests itself, so the
+  sensors WADAMESH shows aren't sent; that needs MeshCoreRPI to read them.
 
 Issues and pull requests welcome.
 

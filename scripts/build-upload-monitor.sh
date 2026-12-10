@@ -42,6 +42,8 @@ TANMATSU_BUILD="$ROOT/tanmatsu/build.sh"
 # --cz-host pi@zero or a Tailscale name/IP when away from home.
 ZERO_ENV="cardputer_zero"
 ZERO_RELEASE="$ROOT/scripts/build/zero-release.sh"
+ENSURE_DOCKER="$ROOT/scripts/build/ensure-docker.sh"
+ZERO_DOCKER_STARTED=false
 
 PIO="${PIO:-$(command -v pio || true)}"
 ENV_NAME=""
@@ -69,37 +71,17 @@ is_tanmatsu_env() { [ "$1" = "$TANMATSU_ENV" ]; }
 
 is_zero_env() { [ "$1" = "$ZERO_ENV" ]; }
 
-# Docker running, or an arm64 Linux host told to build natively.
+# Docker running (started here if it isn't), or an arm64 Linux host told to build natively.
+# Docker started here is closed again by zero_docker_stop once the build is done (before the
+# install), or on exit; the EXIT trap also removes any build container left behind.
 zero_toolchain_ready() {
+  local state
   [ -n "${ZERO_NATIVE:-}" ] && return 0
-  command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
+  trap zero_docker_stop EXIT
+  state="$("$ENSURE_DOCKER")" || return 1
+  [ "$state" != started ] || ZERO_DOCKER_STARTED=true
 }
 
-# zero_docker_up: zero_toolchain_ready, starting Docker Desktop on a Mac when it isn't
-# open (as camillia-mt's script does). zero_docker_down closes it again, but only if this
-# script opened it and no containers are running. The EXIT trap also covers failures and
-# removes any build container left behind.
-ZERO_STARTED_DOCKER=false
-zero_docker_up() {
-  trap 'zero_docker_down' EXIT
-  zero_toolchain_ready && return 0
-  [ "$(uname)" = Darwin ] && command -v docker >/dev/null 2>&1 || return 1
-  local running i
-  running="$(osascript -e 'application "Docker" is running' 2>/dev/null)" || {
-    echo "[ZERO] Could not tell whether Docker is open." >&2; return 1; }
-  if [ "$running" = false ]; then
-    echo "[ZERO] Starting Docker..."
-    open -a Docker || return 1
-    ZERO_STARTED_DOCKER=true
-  else
-    echo "[ZERO] Waiting for Docker..."
-  fi
-  for i in $(seq 1 60); do
-    docker info >/dev/null 2>&1 && return 0
-    sleep 2
-  done
-  return 1
-}
 # Removes zero-release.sh build containers (labelled) that an interrupted build left.
 zero_rm_containers() {
   [ -n "${ZERO_NATIVE:-}" ] && return 0
@@ -111,18 +93,12 @@ zero_rm_containers() {
   # shellcheck disable=SC2086
   docker rm -f $ids >/dev/null 2>&1 || true
 }
-zero_docker_down() {
+
+zero_docker_stop() {
   zero_rm_containers
-  [ "$ZERO_STARTED_DOCKER" = true ] || return 0
-  ZERO_STARTED_DOCKER=false
-  local containers
-  containers="$(docker ps -q 2>/dev/null)" || { echo "[ZERO] Could not list containers; leaving Docker open." >&2; return 1; }
-  if [ -n "$containers" ]; then
-    echo "[ZERO] Other containers are running; leaving Docker open."
-    return 0
-  fi
-  echo "[ZERO] Closing Docker..."
-  osascript -e 'tell application "Docker" to quit' >/dev/null || { echo "[ZERO] Could not close Docker." >&2; return 1; }
+  [ "$ZERO_DOCKER_STARTED" = true ] || return 0
+  ZERO_DOCKER_STARTED=false
+  "$ENSURE_DOCKER" --stop || true
 }
 
 # zero_build: builds the .deb for this checkout and sets ZERO_DEB. The tag is
@@ -131,6 +107,7 @@ zero_build() {
   local tag="${WADA_FW_TAG:-$(git -C "$ROOT" describe --tags --match 'beta_*' --dirty 2>/dev/null || echo local)}"
   if [ "$FULLCLEAN" = true ]; then
     rm -rf "$ROOT/web/build-zero-arm64" "$ROOT/web/build-gtk-arm64" "$ROOT/web/zero/out"
+    export ZERO_CLEAN=1   # zero-release.sh: empty the cached build folders too
   fi
   echo "[ZERO] $(env_label "$ZERO_ENV"): building $tag"
   "$ZERO_RELEASE" "$tag" || return 1
@@ -536,19 +513,19 @@ if [ "$JUST_BUILD" = true ]; then
     echo "===================================================================="
     env_start="$(date +%s)"
     if is_zero_env "$ENV_NAME"; then
-      if ! zero_docker_up; then
-        results+=("skip  $ENV_NAME  (Docker not available; or ZERO_NATIVE=1 on arm64 Linux)")
+      if ! zero_toolchain_ready; then
+        results+=("skip  $ENV_NAME  (Docker couldn't be started; or ZERO_NATIVE=1 on arm64 Linux)")
         continue
       fi
       if zero_build; then
-        zero_docker_down
+        zero_docker_stop
         env_end="$(date +%s)"
         results+=("ok    $ENV_NAME  $(format_duration "$((env_end - env_start))")  $(( $(wc -c < "$ZERO_DEB") / 1024 )) KB .deb")
       else
         env_end="$(date +%s)"
         results+=("FAIL  $ENV_NAME  $(format_duration "$((env_end - env_start))")")
         failed=$((failed + 1))
-        zero_docker_down
+        zero_docker_stop
       fi
       continue
     fi
@@ -632,13 +609,13 @@ fi
 
 if is_zero_env "$ENV_NAME"; then
   [ -n "$CZ_HOST" ] || { echo "Give the Cardputer Zero's SSH host: --cz-host pi@<zero-ip>." >&2; exit 1; }
-  if ! zero_docker_up; then
-    echo "The Cardputer Zero builds in Docker: Docker could not be started (or ZERO_NATIVE=1 on arm64 Linux)." >&2
+  if ! zero_toolchain_ready; then
+    echo "The Cardputer Zero builds in Docker, which couldn't be started: start it (or ZERO_NATIVE=1 on arm64 Linux)." >&2
     exit 1
   fi
   start="$(date +%s)"
   zero_build || exit 1
-  zero_docker_down
+  zero_docker_stop
   zero_install || exit 1
   zero_rm_containers
   end="$(date +%s)"

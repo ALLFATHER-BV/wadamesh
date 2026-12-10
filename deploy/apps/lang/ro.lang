@@ -2559,6 +2559,11 @@ Searching…	Se caută…
 Position found	Poziție găsită
 Scrolling	Derulare
 Fixed	Fixă
+Set in the system Settings	Se setează în Setările sistemului
+These follow the system Settings.	Urmează Setările sistemului.
+Volume follows the system Settings.	Volumul urmează Setările sistemului.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi aparține sistemului: pornește-l și conectează-te la rețele din setările sistemului sau cu nmtui în shell.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth aparține sistemului: pornește-l și asociază dispozitive din setările sistemului sau cu bluetoothctl în shell.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	În fiecare zi, între aceste ore, mesajele sosesc fără sunet, vibrație sau ecran aprins.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Nu deranja până îl oprești. Butonul DND din panoul de control face același lucru.
 press the top BOOT button to unlock	apasă butonul BOOT de sus pentru deblocare

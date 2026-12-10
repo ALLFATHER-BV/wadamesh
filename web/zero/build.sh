@@ -28,7 +28,6 @@ aarch64-linux-gnu-strip -o "$OUT/wadamesh-gtk" "$WEB/build-gtk-arm64/wadamesh-gt
 cp "$WEB/build-gtk-arm64/fonts/"*.ttf "$WEB/build-gtk-arm64/fonts/FONT_LICENSES.txt" "$OUT/fonts/"
 cp -r "$ZERO/dist/." "$OUT/"
 cp "$WEB/../scripts/build/make_cities.py" "$OUT/"
-cp "$ZERO/packaging/store/icon.png" "$OUT/wadamesh.png"   # the desktop menu's icon
 (cd "$ZERO/out" && tar czf wadamesh-zero.tar.gz wadamesh-zero)
 echo "-> $ZERO/out/wadamesh-zero.tar.gz"
 "$ZERO/make-deb.sh"
