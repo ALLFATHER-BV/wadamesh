@@ -16,6 +16,7 @@ sudo rm -f /usr/local/bin/wadamesh-desktop   # the SDL2 desktop app older versio
 # The desktop app's fonts (it looks in ../share/wadamesh/fonts from its own folder).
 sudo mkdir -p /usr/local/share/wadamesh/fonts
 sudo install -m 644 fonts/* /usr/local/share/wadamesh/fonts/
+sudo install -m 644 wadamesh.png /usr/local/share/wadamesh/wadamesh.png   # the menu entry's icon
 # The service runs as the user who installs it (the image's default is pi).
 SVC=$(mktemp); sed "s/^User=pi$/User=$USER/" wadamesh-zero.service > "$SVC"
 sudo install -m 644 "$SVC" /etc/systemd/system/wadamesh-zero.service; rm -f "$SVC"

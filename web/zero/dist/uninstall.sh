@@ -26,7 +26,7 @@ sudo pkill -CONT -f M5CardputerZero 2>/dev/null || true
 for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-gtk wadamesh-hdmi wadamesh-cli wadamesh-launch; do
   sudo rm -f "/usr/local/bin/$f"
 done
-sudo rm -rf /usr/local/share/wadamesh/fonts
+sudo rm -rf /usr/local/share/wadamesh/fonts /usr/local/share/wadamesh/wadamesh.png
 sudo rmdir /usr/local/share/wadamesh 2>/dev/null || true
 sudo rm -f /usr/share/applications/wadamesh.desktop /etc/sudoers.d/wadamesh
 rm -f "$HOME/.config/autostart/wadamesh.desktop"
