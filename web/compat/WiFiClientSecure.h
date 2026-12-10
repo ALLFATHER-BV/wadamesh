@@ -1,7 +1,8 @@
 #pragma once
-// No TLS on the web board: a secure client never connects. Natively WiFiClient is a real
-// socket, and a caller that asked for TLS must not be given plaintext instead.
-// HTTPClient takes either client and ignores it (compat/HTTPClient.h).
+// No raw TLS socket on the web board: a secure client never connects. Natively WiFiClient
+// is a real socket, and a caller that asked for TLS must not be given plaintext instead.
+// HTTPClient takes either client and ignores it (compat/HTTPClient.h): natively its
+// https:// requests are TLS through libcurl, verified against the system's CA store.
 #include "WiFiClient.h"
 class WiFiClientSecure : public WiFiClient {
 public:

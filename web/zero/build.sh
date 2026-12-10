@@ -2,7 +2,7 @@
 # Builds wadamesh for the M5Stack Cardputer Zero on a 64-bit Linux PC (Debian/Ubuntu):
 #   sudo apt install cmake ninja-build g++-aarch64-linux-gnu python3 curl pkg-config
 #   and gtkmm for arm64, for the HDMI desktop app (wadamesh-gtk, #980): on Debian
-#   sudo dpkg --add-architecture arm64 && sudo apt update && sudo apt install libgtkmm-3.0-dev:arm64 libfontconfig-dev:arm64
+#   sudo dpkg --add-architecture arm64 && sudo apt update && sudo apt install libgtkmm-3.0-dev:arm64 libfontconfig-dev:arm64 libcurl4-openssl-dev:arm64
 #   (on an arm64 host, libgtkmm-3.0-dev; scripts/build/zero-release.sh builds it all in Docker)
 #   web/zero/build.sh            -> web/zero/out/wadamesh-zero.tar.gz (copy it to the Zero)
 #                                   and web/zero/out/wadamesh_<V>_arm64.deb (make-deb.sh; needs dpkg-deb)

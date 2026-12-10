@@ -125,7 +125,7 @@ Gtk::Box* toolHeader(const std::string& title, std::function<void()> back, Gtk::
 Page* makeSignalApp();
 Page* makeDiscoverApp();
 Page* makeStoreApp();
-Page* makeLuaApp(int act, const std::string& name);   // null when it would not start
+Page* makeLuaApp(int act, const std::string& name);   // a Lua app or Web; null when it would not start
 
 // A list that is rebuilt keeps its place: call before taking the rows down; the
 // value comes back once the new rows have their size.

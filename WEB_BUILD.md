@@ -57,7 +57,7 @@ The web build is a board like any other: `-DWADA_WEB` selects a block in
 | CAP_RADIO_TOOLS (new) | 1 | Signal / Discover tiles and the RF Monitor / Airtime / Wardrive apps, through the companion node |
 | CAP_SPECTRUM (new) | 0 | no Spectrum tile: the sweep needs the radio's own driver |
 | CAP_SCREEN_MIRROR (new) | 0 | it is the browser view: no Remote tile |
-| CAP_WEB_BROWSER | 0 | a page cannot fetch arbitrary sites (CORS) |
+| CAP_WEB_BROWSER | 0 | a page cannot fetch arbitrary sites (CORS). Native builds (the host app, `wadamesh-gtk`, `wadamesh-zero`) have it, and with it `CAP_LUA_HTTPS`: there http and https go through libcurl, certificates checked against the system's CA store. `wadamesh-gtk` opens Web from its drawer in the Lua apps' canvas |
 | CAP_BUILTIN_LANGS, CAP_BUILTIN_LUA_APPS | 1 | translations and catalog apps are baked in: the offline first load |
 | CAP_STORE_DOWNLOADS (new) | 1 | ...and the Store installs and updates anyway (Apps tab, language downloads) |
 | CAP_FW_UPDATE_CHECK (new) | 0 | a reload is the update: no firmware check, no beta report, no install count; the Store badge fetches the catalog itself |
@@ -354,9 +354,11 @@ The tile fetch task (`tile_fetch`, a pthread) downloads with the firmware's own 
   allow-list, identifying User-Agent, `Cache-Control: public, max-age=1209600`) and,
   for the public host, the `location ^~ /web/tiles/` block in
   `web/deploy/nginx-snippet.conf` (proxy_cache 14 days).
-- **Native**: plain HTTP/1.0 over a socket straight to the tile server; off in
-  `--headless` runs unless `WADA_NET=1` (the smoke tour stays offline).
-  `WADA_HTTP_DEBUG=1` logs every request.
+- **Native**: libcurl straight to the tile server (http and https; certificates checked
+  against the system's CA store, redirects followed when the caller asks, bodies capped at
+  4 MB); off in `--headless` runs unless `WADA_NET=1` (the smoke tour stays offline).
+  `WADA_HTTP_DEBUG=1` logs every request. A Linux build needs libcurl's headers
+  (`libcurl4-openssl-dev`); macOS has them in the SDK.
 - Tiles are cached as on a device, in the LittleFS "tiles" volume (here under the
   backend's data dir, so in IndexedDB: the map works offline afterwards), within the
   device's 4.75 MB budget.
@@ -427,7 +429,9 @@ the offline first load and turns the Store on; a downloaded copy wins, as everyw
   write counter, so the page persists after an install like after any write.
 - **wada.net** (HTTP from apps): no open proxy. A request to any other server is a
   direct browser fetch: it works when that server sends CORS headers and fails
-  cleanly otherwise (the app sees an error). No published app uses wada.net today.
+  cleanly otherwise (the app sees an error); `https://` URLs are refused in a page
+  (`CAP_LUA_HTTPS` 0). Natively it goes straight to the server, https included. No
+  published app uses wada.net today.
 - Apps that need the board's own radio are left out (below). The live catalog shows
   them greyed only once the `"radio"` field is published (deploy-apps).
 
@@ -582,10 +586,11 @@ Small and honest; what is faked says so in its header.
   (`localIP()` 0.0.0.0, so the version check, File Transfer and Remote stay off);
   `HTTPClient` goes through one hook, `wadaHttpRequest()` (`wada_http.h`): the
   tile server and the Store same-origin (see "Map tiles", "Store"), other servers
-  directly (CORS), never the update check, OTA images or reports. Natively,
-  `WiFiClient` is a POSIX TCP client (a bounded connect over every resolved
-  address, non-blocking reads, writes that wait at most 1 s) and
-  `WiFiClientSecure` never connects; with PubSubClient this runs the firmware's
+  directly (CORS), never the update check, OTA images or reports. Natively that hook
+  is libcurl, so `HTTPClient` over a `WiFiClientSecure` does https (the system's CA
+  store, not the client's `setCACert`); `WiFiClient` is a POSIX TCP client (a bounded
+  connect over every resolved address, non-blocking reads, writes that wait at most
+  1 s) and a raw `WiFiClientSecure` never connects; with PubSubClient this runs the firmware's
   MQTT bridge. In the browser the bridge is a no-op.
 - **Misc**: `mbedtls/md.h` (SHA-1/SHA-256 + HMAC for the PIN hash and the Lua
   crypto API; natively also `mbedtls/gcm.h` and `mbedtls/base64.h` for the MQTT

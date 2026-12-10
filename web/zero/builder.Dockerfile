@@ -6,5 +6,5 @@ FROM debian:trixie
 RUN apt-get update -qq \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
       cmake ninja-build g++ git ca-certificates python3 curl pkg-config \
-      libgtkmm-3.0-dev libfontconfig-dev \
+      libgtkmm-3.0-dev libfontconfig-dev libcurl4-openssl-dev \
  && rm -rf /var/lib/apt/lists/*

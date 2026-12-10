@@ -40174,7 +40174,11 @@ int luaStoreHttpRequestOpaque(void* client, void* http, const char* method, cons
 // Bluetooth on never started lwIP, and a TLS connect there asserts in the TCP/IP
 // task instead of failing.
 bool luaHostWifiUp() {
+#if defined(WADA_WEB) && !defined(__EMSCRIPTEN__)
+  return WiFi.status() == WL_CONNECTED;   // native host: its network, no address of its own (compat/WiFi.h)
+#else
   return WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0;
+#endif
 }
 
 // Lua's http_get / http_post / request run on the tile worker, which only exists
@@ -95072,11 +95076,17 @@ bool wadaDeskChime(bool mention, bool direct) {
 #endif
 }
 void wadaDeskGens(WadaDeskGens& out) { deskFoldGens(); out = s_desk_gens; }
-// A Lua app is open in the GTK window's canvas: LVGL draws again while it is.
+// A Lua app (or the Reader) is open in the GTK window's canvas: LVGL draws again while it is.
 static bool s_desk_lua_live = false;
+static bool deskCanvasOpen() {
+#if CAP_WEB_BROWSER
+  if (s_reader_root) return true;
+#endif
+  return luaAppIsOpen();
+}
 static void deskLuaRefresh() {
   static bool s_refr_paused = false;
-  if (s_desk_lua_live && !luaAppIsOpen()) s_desk_lua_live = false;   // it closed itself
+  if (s_desk_lua_live && !deskCanvasOpen()) s_desk_lua_live = false;   // it closed itself
   lv_disp_t* d = lv_disp_get_default();
   if (!d || !d->refr_timer) return;
   if (s_desk_lua_live && s_refr_paused) {
@@ -97274,7 +97284,8 @@ static_assert(WADA_DESK_APP_CHATS == APPACT_CHATS && WADA_DESK_APP_CONTACTS == A
               WADA_DESK_APP_ADVERT == APPACT_ADVERT && WADA_DESK_APP_POWER == APPACT_POWER &&
               WADA_DESK_APP_MENTIONS == APPACT_MENTIONS && WADA_DESK_APP_HOME == APPACT_CMDCENTER &&
               WADA_DESK_APP_SIGNAL == APPACT_SIGNAL && WADA_DESK_APP_DISCOVER == APPACT_DISCOVER &&
-              WADA_DESK_APP_STORE == APPACT_STORE && WADA_DESK_APP_LUA == APPACT_LUA_BASE,
+              WADA_DESK_APP_STORE == APPACT_STORE && WADA_DESK_APP_WEB == APPACT_READER &&
+              WADA_DESK_APP_LUA == APPACT_LUA_BASE,
               "the drawer's numbers");
 
 // luaAppIconGlyph's names, as the Lucide icons the GTK side draws (it has no LV_SYMBOLs).
@@ -97297,6 +97308,9 @@ static bool deskAppOnDesk(int act) {
     case APPACT_CHATS: case APPACT_CONTACTS: case APPACT_MENTIONS: case APPACT_MAP:
     case APPACT_ADVERT: case APPACT_SIGNAL: case APPACT_DISCOVER: case APPACT_SETTINGS:
     case APPACT_STORE: case APPACT_CMDCENTER: case APPACT_POWER:
+#if CAP_WEB_BROWSER
+    case APPACT_READER:   // in the Lua apps' canvas (wadaDeskLuaOpen)
+#endif
       return true;
     default:
       return false;   // Terminal, Files, Spectrum, Remote, ...: LVGL screens only
@@ -97777,9 +97791,19 @@ void wadaDeskStoreSetShown(uint32_t bit, bool shown) {   // luaStoreHideSwitchCb
 
 // ---- Lua apps -------------------------------------------------------------------
 bool wadaDeskLuaOpen(int act) {
+  if (deskCanvasOpen()) return false;
+#if CAP_WEB_BROWSER
+  if (act == APPACT_READER) {
+    openReaderPage();
+    s_desk_lua_live = s_reader_root != nullptr;
+    deskLuaRefresh();
+    display.takeDirty();
+    return s_desk_lua_live;
+  }
+#endif
 #if CAP_LUA_APPS
   const int i = act - APPACT_LUA_BASE;
-  if (luaAppIsOpen() || i < 0 || i >= s_lua_inst_n) return false;
+  if (i < 0 || i >= s_lua_inst_n) return false;
   const LuaInstApp& a = s_lua_inst[i];   // appLaunch
   const char* emb = luaBuiltinSrc(a.id);
   luaAppLaunchFile(a.id, a.name, emb, emb ? strlen(emb) : 0);
@@ -97792,17 +97816,25 @@ bool wadaDeskLuaOpen(int act) {
   return false;
 #endif
 }
-bool wadaDeskLuaIsOpen() { return luaAppIsOpen(); }
+bool wadaDeskLuaIsOpen() { return deskCanvasOpen(); }
 void wadaDeskLuaClose() {
-  luaAppDismiss();
-  if (!luaAppIsOpen()) s_desk_lua_live = false;
+#if CAP_WEB_BROWSER
+  if (s_reader_root) closeReaderPage();
+  else
+#endif
+    luaAppDismiss();
+  if (!deskCanvasOpen()) s_desk_lua_live = false;
   deskLuaRefresh();
 }
 bool wadaDeskLuaFrame(const uint16_t** fb, int* fw, int* x, int* y, int* w, int* h) {
   *fb = display.framebuffer();
   *fw = WADA_WEB_W;
   int x1 = 0, y1 = STATUSBAR_H, x2 = WADA_WEB_W - 1, y2 = WADA_WEB_H - 1;
-  if (lv_obj_t* body = luaAppBody()) {
+  lv_obj_t* body = luaAppBody();
+#if CAP_WEB_BROWSER
+  if (s_reader_root) body = s_reader_root;
+#endif
+  if (body) {
     lv_area_t a;
     lv_obj_get_coords(body, &a);
     x1 = LV_MAX(0, a.x1); y1 = LV_MAX(0, a.y1);

@@ -2,7 +2,8 @@
 // wadamesh-gtk (#980): an installed Lua app, run as on the device. The app builds its
 // LVGL page (LuaAppHost.cpp); while it is open LVGL draws again into the RGB565
 // framebuffer, and this page shows the app's part of it, scaled to fit, and hands
-// the mouse, the wheel and the keys back to LVGL's touch and CardKB input.
+// the mouse, the wheel and the keys back to LVGL's touch and CardKB input. The Web
+// tile (the Reader, an LVGL page too) is shown the same way.
 #include "pages.h"
 
 #include <algorithm>

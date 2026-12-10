@@ -79,7 +79,7 @@ Version: $VER
 Architecture: arm64
 Maintainer: ALLFATHER-BV <hey@allfather.io>
 Installed-Size: $SIZE
-Depends: libc6, libstdc++6, python3, libgtkmm-3.0-1t64, libfontconfig1
+Depends: libc6, libstdc++6, python3, libgtkmm-3.0-1t64, libfontconfig1, libcurl4t64, ca-certificates
 Recommends: raspberrypimc-native-companion, i2c-tools, polkitd, gpiod
 Section: hamradio
 Priority: optional

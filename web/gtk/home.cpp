@@ -633,6 +633,7 @@ private:
         case WADA_DESK_APP_SIGNAL: openTool(makeSignalApp()); break;
         case WADA_DESK_APP_DISCOVER: openTool(makeDiscoverApp()); break;
         case WADA_DESK_APP_STORE: openTool(makeStoreApp()); break;
+        case WADA_DESK_APP_WEB: openTool(makeLuaApp(act, name)); break;   // the Reader, in the LVGL canvas
         default:
           if (act >= WADA_DESK_APP_LUA) openTool(makeLuaApp(act, name));
           break;

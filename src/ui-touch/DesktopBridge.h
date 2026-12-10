@@ -610,11 +610,12 @@ bool        wadaDeskMqttListed();
 // Home's other face (renderAppDrawer): a grid of the tools, then the installed Lua
 // apps. `act` is the drawer's own number (AppDrawerAction): the built-ins below, or
 // WADA_DESK_APP_LUA + i for installed app i. Tiles only the LVGL screens can open
-// (Terminal, Files, Spectrum, Remote, ...) are left out.
+// (Terminal, Files, Spectrum, Remote, ...) are left out, but Web: the Reader runs in
+// the Lua apps' canvas (below).
 enum : int {
   WADA_DESK_APP_CHATS = 0, WADA_DESK_APP_CONTACTS = 1, WADA_DESK_APP_MAP = 2, WADA_DESK_APP_SETTINGS = 3,
   WADA_DESK_APP_ADVERT = 4, WADA_DESK_APP_POWER = 5, WADA_DESK_APP_MENTIONS = 6, WADA_DESK_APP_HOME = 7,
-  WADA_DESK_APP_SIGNAL = 8, WADA_DESK_APP_DISCOVER = 17, WADA_DESK_APP_STORE = 18,
+  WADA_DESK_APP_SIGNAL = 8, WADA_DESK_APP_WEB = 16, WADA_DESK_APP_DISCOVER = 17, WADA_DESK_APP_STORE = 18,
   WADA_DESK_APP_LUA = 100,
   WADA_DESK_MAX_APPS = 96,        // the tools and the most Lua apps the Store keeps (64)
 };
@@ -715,13 +716,14 @@ struct WadaDeskStoreBuiltin { char name[24]; uint32_t bit; bool shown; };
 int      wadaDeskStoreBuiltins(WadaDeskStoreBuiltin* out, int max);
 void     wadaDeskStoreSetShown(uint32_t bit, bool shown);
 
-// ---- Lua apps -------------------------------------------------------------------
+// ---- Lua apps (and Web) -----------------------------------------------------------
 // An installed app runs as on the device, in the LVGL screen: while it is open the
 // LVGL screen is drawn again (into the RGB565 framebuffer), and the GTK side shows
-// the app's part of it. Coordinates are the framebuffer's pixels.
-bool wadaDeskLuaOpen(int act);    // a WADA_DESK_APP_LUA + i tile
+// the app's part of it. Coordinates are the framebuffer's pixels. The Web tile (the
+// Reader, an LVGL page) is shown and closed the same way.
+bool wadaDeskLuaOpen(int act);    // a WADA_DESK_APP_LUA + i tile, or WADA_DESK_APP_WEB
 bool wadaDeskLuaIsOpen();         // false once the app closed itself
-void wadaDeskLuaClose();          // luaAppDismiss
+void wadaDeskLuaClose();          // luaAppDismiss (closeReaderPage)
 // The framebuffer (stride `fw` pixels) and the app's rect in it; true when it changed
 // since the last call.
 bool wadaDeskLuaFrame(const uint16_t** fb, int* fw, int* x, int* y, int* w, int* h);

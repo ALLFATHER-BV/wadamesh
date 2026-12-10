@@ -87,6 +87,8 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
 
 - The full WADAMESH UI: chats and channels with delivery receipts and hop counts, contacts
   and repeaters, the map, the Store with Lua apps, settings, 15 languages.
+- The **Web** app, the T-Deck's text browser, over http and https, and Lua apps that use
+  https. Certificates are checked against the system's CA store (`ca-certificates`).
 - The Cardputer Zero's own keyboard, mapped the way M5Stack's
   [key guide](https://cardputer.cc/#/documents/cp0-keys) asks: `F` `X` `Z` `C` are the arrows
   outside a text field, and the **4 5 6 7 8** keys under the screen pick the tabs above them.
@@ -346,8 +348,8 @@ pixels or more tall, where everything is a quarter bigger. It has:
 - the mouse and any USB keyboard, or a Bluetooth keyboard and mouse through a dongle on the
   USB-A port,
 - the app drawer: click **Home** again while on Home (as on the device). It has Signal,
-  Discover and the Store as desktop pages, and your installed Lua apps, which run in the
-  window as on the device (mouse, wheel and keyboard). `Esc` or the back arrow goes back to
+  Discover and the Store as desktop pages, and **Web** and your installed Lua apps, which
+  run in the window as on the device (mouse, wheel and keyboard). `Esc` or the back arrow goes back to
   the drawer. Right-click a tile to hide it or remove the app,
 - the same radio, chats and settings as the LCD version (same data folder). A theme or a
   display setting changed here applies at once, and the LCD version has it the next time it

@@ -43,6 +43,7 @@ if [ -d /usr/share/APPLaunch ]; then
   sudo install -m 644 wadamesh-icon.png /usr/share/APPLaunch/share/images/wadamesh.png
 fi
 dpkg -s libgtkmm-3.0-1t64 >/dev/null 2>&1 || sudo apt-get install -y libgtkmm-3.0-1t64
+dpkg -s libcurl4t64 >/dev/null 2>&1 || sudo apt-get install -y libcurl4t64 ca-certificates   # http/https
 sudo systemctl daemon-reload
 sudo /usr/local/bin/wadamesh-zero-setup-radio --auto || true   # MeshCoreRPI not set up yet, or out of date
 if [ "$MODE" = boot ]; then sudo systemctl enable wadamesh-zero; else sudo systemctl disable --now wadamesh-zero 2>/dev/null || true; sudo systemctl restart APPLaunch.service 2>/dev/null || true; fi

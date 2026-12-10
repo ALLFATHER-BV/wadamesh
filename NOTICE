@@ -150,5 +150,10 @@ src/ui-touch/spell_dict_en.h)
     Cleaned and extended (mesh vocabulary, contractions) by
     scripts/build/build_spell_wordlist.py; the list stays under CC-BY-SA-4.0.
 
+libcurl (HTTP and HTTPS for the native desktop and Cardputer Zero builds,
+web/compat/src/http_host.cpp; linked dynamically from the system, not vendored)
+    Copyright (c) Daniel Stenberg and many contributors
+    curl license (MIT/X derivative) — https://curl.se/docs/copyright.html
+
 This list is not exhaustive and is expanded as dependencies are vendored or
 added.

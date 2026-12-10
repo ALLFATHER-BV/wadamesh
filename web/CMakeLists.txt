@@ -273,6 +273,12 @@ target_include_directories(wadamesh-host PRIVATE
   $<$<NOT:$<BOOL:${EMSCRIPTEN}>>:${TP}/PubSubClient/src>)
 target_compile_definitions(wadamesh-host PRIVATE ${WADA_APP_DEFS} ${WADA_VERSION_DEFS})
 target_link_libraries(wadamesh-host PRIVATE wada_core wada_lvgl wada_lua wada_thirdparty ${SDL2_LIBS})
+if(NOT EMSCRIPTEN)
+  # Natively the HTTP hook is libcurl (compat/src/http_host.cpp): http:// and https://,
+  # verified against the system's CA store. Debian: libcurl4-openssl-dev.
+  find_package(CURL REQUIRED)
+  target_link_libraries(wadamesh-host PRIVATE CURL::libcurl)
+endif()
 if(WADA_SIM_PAGER)
   # The stubs come first so <driver/i2s.h>, "Es8311Codec.h", ... resolve to them.
   target_include_directories(wadamesh-host BEFORE PRIVATE ${WEB}/sim_pager)

@@ -43,7 +43,11 @@
   #define CAP_RADIO_TOOLS  1   // through the node (web/mesh/CompanionBackend.cpp)...
   #define CAP_SPECTRUM     0   // ...but no sweep: the SX1262's driver is the node's
   #define CAP_SCREEN_MIRROR 0
+#if defined(__EMSCRIPTEN__)
   #define CAP_WEB_BROWSER  0
+#else
+  #define CAP_WEB_BROWSER  1   // native (the Cardputer Zero): https over libcurl, as the web block below
+#endif
   #define CAP_WIFI_SETUP   0
   #define CAP_BT_SETUP     0
   #define CAP_USB_FLASH    0
@@ -81,7 +85,12 @@
   #define CAP_RADIO_TOOLS  1   // Signal / Discover / RF Monitor through the node it drives...
   #define CAP_SPECTRUM     0   // ...but no sweep: that needs the radio's own driver
   #define CAP_SCREEN_MIRROR 0  // it IS the browser view: no Remote / VNC
+#if defined(__EMSCRIPTEN__)
   #define CAP_WEB_BROWSER  0   // a page cannot fetch arbitrary sites (CORS)
+#else
+  #define CAP_WEB_BROWSER  1   // native (host, wadamesh-gtk): the Web app and Lua https over libcurl,
+                               // certificates checked against the system's CA store (compat/src/http_host.cpp)
+#endif
   #define CAP_WIFI_SETUP   0   // the page's bar picks the node and the link; the browser is online
   #define CAP_BT_SETUP     0
   #define CAP_USB_FLASH    0   // no bootloader to reboot into: no "Download mode"
@@ -751,7 +760,8 @@
 // UITask.cpp kLuaTlsRoots), because an app sends a password or a bearer token.
 // Off on the P4 boards: TLS runs on the C6 there and setCACert is a no-op, so the
 // chain is not checked before a password goes out. Off on the 2 MB Heltec V4: it
-// cannot fit the handshake (the V4-R8, 8 MB, keeps it).
+// cannot fit the handshake (the V4-R8, 8 MB, keeps it). The native host builds (web/,
+// not a browser) verify against the system's CA store instead of kLuaTlsRoots.
 #ifndef CAP_LUA_HTTPS
   #if defined(HAS_TDISPLAY_P4) || defined(HAS_CROWPANEL_P4_101) || \
       (defined(HELTEC_LORA_V4_TFT) && !defined(HELTEC_LORA_V4_R8))
