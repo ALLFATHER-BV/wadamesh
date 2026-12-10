@@ -293,6 +293,8 @@ struct WadaDeskHome {
   double lat, lon;
   int contacts, threads, unread;
   int mentions;                   // unread @mentions of me
+  int mqtt;                       // the MQTT bridge as the Links widget has it (hwLinksRead):
+                                  // 0 off or no bridge, 1 waiting for its broker, 2 connected
 };
 void wadaDeskHome(WadaDeskHome& out);
 const char* wadaDeskNodeName();

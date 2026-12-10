@@ -71902,6 +71902,13 @@ static bool hwSensorsAvail(uint8_t) { return sensorsUiWanted(); }
 // anyone reading the screen could pair with it.
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
 struct HwLinks { bool wifi_on, wifi_up, bt_on, app, app_bt, app_wifi; int rssi; int mqtt; char ssid[33]; };
+// The bridge: 0 off (or no bridge), 1 waiting for its broker, 2 connected. The
+// desktop's link card shows it too (wadaDeskHome).
+static int hwLinksMqtt() {
+  MqttBridgeStatus st;
+  mqtt_bridge.getStatus(st);
+  return !st.available || !st.requestedEnabled ? 0 : st.phase == MqttBridgePhase::Connected ? 2 : 1;
+}
 static void hwLinksRead(HwLinks& k) {
   k.wifi_on = wifiConfigGetRadioEnabled();
   k.wifi_up = WiFi.status() == WL_CONNECTED;
@@ -71913,9 +71920,7 @@ static void hwLinksRead(HwLinks& k) {
   char peer[20];
   k.app_bt = k.app && g_lv.task->getBlePeerAddress(peer, sizeof peer);
   k.app_wifi = k.app && !k.app_bt && g_lv.task->getWsConnectedCount() > 0;
-  MqttBridgeStatus st;
-  mqtt_bridge.getStatus(st);
-  k.mqtt = !st.available || !st.requestedEnabled ? 0 : st.phase == MqttBridgePhase::Connected ? 2 : 1;
+  k.mqtt = hwLinksMqtt();
 }
 static void hwLinksBuild(int i) {
   HwInst& w = hwI(i);
@@ -95816,6 +95821,9 @@ void wadaDeskHome(WadaDeskHome& h) {
     h.unread = task->getUnreadTotal();
     h.mentions = task->getUnreadMentionCount();
   }
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  h.mqtt = hwLinksMqtt();
+#endif
 }
 const char* wadaDeskNodeName() {
   const NodePrefs* p = the_mesh.getNodePrefs();

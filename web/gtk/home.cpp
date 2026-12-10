@@ -2,8 +2,8 @@
 // wadamesh-gtk (#980): Home, drawn as UITask.cpp's Home widgets are (hwStatSet,
 // hwCardSet, hwClockUpdate, hwAdvertBuild): cards four across and three down. A
 // desktop has no battery, RAM or GPS of its own, so its cards are the ones the
-// bridge fills: the clock, contacts, unread, the radio, the position, the link,
-// the version and the two adverts.
+// bridge fills: the clock, contacts, unread, the radio, the position, the link
+// (with the MQTT bridge, as Links has it), the version and the two adverts.
 #include "pages.h"
 
 #include <algorithm>
@@ -448,6 +448,8 @@ private:
       f.aCol = T.sub;
       f.c = tr("Waiting for the node");
     }
+    // hwLinksUpdate: the MQTT bridge last, while it is on.
+    if (h.mqtt) f.c += fmt(" \xC2\xB7 %s", h.mqtt == 2 ? TR("MQTT on") : TR("MQTT waiting"));
     link_->set(f);
 
     f = Face();
