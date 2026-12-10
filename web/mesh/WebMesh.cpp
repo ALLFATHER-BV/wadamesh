@@ -15,6 +15,7 @@ void zeroOnIncoming(int kind, const char* from, int channel_idx, const char* whe
 #include "helpers/UiRequestSlot.h"
 #include "helpers/esp32/MqttBridge.h"
 #include <ArduinoJson.h>
+#include <SHA256.h>
 #include <math.h>
 
 namespace {
@@ -84,6 +85,26 @@ RawView rawView(const uint8_t* raw, size_t len) {
 }
 }  // namespace
 
+// src/MyMesh.cpp setDefaultFloodScope: a region's flood-scope key is SHA-256 of its
+// "#name", trimmed. False (and a zero key) = unscoped.
+static bool scopeKeyFor(const char* region_name, uint8_t key[16]) {
+  memset(key, 0, 16);
+  if (!region_name) return false;
+  while (*region_name == ' ' || *region_name == '\t') region_name++;
+  size_t n = strlen(region_name);
+  while (n && (region_name[n-1] == ' ' || region_name[n-1] == '\t' ||
+               region_name[n-1] == '\n' || region_name[n-1] == '\r')) n--;
+  char tag[40] = {0};
+  size_t o = 0;
+  if (n && region_name[0] != '#') tag[o++] = '#';
+  for (size_t i = 0; i < n && o < sizeof(tag) - 1; ++i) tag[o++] = region_name[i];
+  if (tag[0] == '\0' || (tag[0] == '#' && tag[1] == '\0')) return false;
+  SHA256 sha;
+  sha.update(tag, strlen(tag));
+  sha.finalize(key, 16);
+  return true;
+}
+
 MyMesh::MyMesh(mesh::RTCClock& rtc, AbstractUITask* ui) : _rtc(&rtc), _ui(ui) {
   memset(_contacts, 0, sizeof _contacts);
   memset(_channels, 0, sizeof _channels);
@@ -108,6 +129,8 @@ void MyMesh::loadPrefs() {
     if (f.size() == sizeof p && f.read((uint8_t*)&p, sizeof p) == (int)sizeof p) _prefs = p;
     f.close();
   }
+  // Older saves kept only the region's name.
+  scopeKeyFor(_prefs.default_scope_name, _prefs.default_scope_key);
 }
 
 bool MyMesh::savePrefs() {
@@ -148,6 +171,7 @@ void MyMesh::begin(MeshBackend* backend) {
   const bool have_saved = (bool)f;
   if (f) f.close();
   if (!have_saved) _prefs = from_backend;
+  pushFloodScope();
   memcpy(self_id.pub_key, pub, PUB_KEY_SIZE);
   Serial.printf("[web] mesh backend: %s, %d contacts\n", _backend ? _backend->name() : "none", _num_contacts);
   // (A companion backend reports the node's identity and settings once its link is
@@ -581,6 +605,8 @@ bool MyMesh::uiImportBackup(Stream& in, uint8_t sections, bool replace_channels,
       const char* region = w["region_scope"].as<const char*>();
       if (region) {
         StrHelper::strncpy(_prefs.default_scope_name, region, sizeof(_prefs.default_scope_name));
+        scopeKeyFor(_prefs.default_scope_name, _prefs.default_scope_key);
+        pushFloodScope();
         touchPrefsSetRegionScope(region);
         if (region[0]) _region_reg.ensureRegion(region);
         dirty = true;
@@ -699,9 +725,30 @@ bool MyMesh::uiJoinPublicChannel() {
 }
 void MyMesh::setDefaultFloodScope(const char* region_name) {
   StrHelper::strncpy(_prefs.default_scope_name, region_name ? region_name : "", sizeof(_prefs.default_scope_name));
+  scopeKeyFor(_prefs.default_scope_name, _prefs.default_scope_key);
+  pushFloodScope();
   savePrefs();
 }
-bool MyMesh::pushChannelScope(const char* region_name) { return region_name && region_name[0]; }
+void MyMesh::setScopeDirectFloods(bool on) {
+  _scope_direct_floods = on;
+  pushFloodScope();
+}
+void MyMesh::pushFloodScope() {
+  if (_backend) _backend->setFloodScope(_prefs.default_scope_key, _scope_direct_floods);
+}
+// src/MyMesh.cpp: a channel's own region, for the channel send that follows.
+bool MyMesh::pushChannelScope(const char* region_name) {
+  uint8_t key[16];
+  if (!scopeKeyFor(region_name, key)) return false;
+  if (_backend) _backend->setChannelScope(key);
+  _chan_scope_pushed = true;
+  return true;
+}
+void MyMesh::popChannelScope() {
+  if (!_chan_scope_pushed) return;
+  _chan_scope_pushed = false;
+  if (_backend) _backend->setChannelScope(nullptr);
+}
 int MyMesh::channelIdxOf(const mesh::GroupChannel& ch) const {
   for (int i = 0; i < MAX_GROUP_CHANNELS; i++)
     if (_channels[i].name[0] && memcmp(ch.secret, _channels[i].channel.secret, sizeof(ch.secret)) == 0) return i;
@@ -1033,6 +1080,10 @@ void MyMesh::beSelfInfo(const NodePrefs& np, const uint8_t pub_key[32], int32_t 
   _prefs.telemetry_mode_env = np.telemetry_mode_env;
   _prefs.client_repeat = np.client_repeat;
   _prefs.path_hash_mode = np.path_hash_mode;
+  _prefs.airtime_factor = np.airtime_factor;
+  _prefs.rx_delay_base = np.rx_delay_base;
+  _prefs.autoadd_config = np.autoadd_config;
+  _prefs.autoadd_max_hops = np.autoadd_max_hops;
   _prefs.ble_pin = np.ble_pin;
   memcpy(self_id.pub_key, pub_key, PUB_KEY_SIZE);
   mqttBeginFor(pub_key);
@@ -1142,6 +1193,7 @@ void MyMesh::beRxRaw(int8_t snr_q4, int8_t rssi, const uint8_t* raw, size_t len)
 void MyMesh::stashRxMeta(bool for_channel, const uint8_t* key_or_hash, uint8_t path_len) {
   _last_rx_path_n = 0;
   _last_rx_has_scope = false;
+  _last_rx_scope_home = false;
   _last_rx_scope = 0;
   _last_rx_scope_slot = REGION_SLOT_NONE;
   if (!_last_msg_raw_ms || !key_or_hash || (uint32_t)(millis() - _last_msg_raw_ms) > 3000) return;
@@ -1167,6 +1219,12 @@ void MyMesh::stashRxMeta(bool for_channel, const uint8_t* key_or_hash, uint8_t p
       _last_rx_scope = pkt.transport_codes[0] ? pkt.transport_codes[0] : pkt.transport_codes[1];
       _last_rx_scope_slot = pkt.transport_codes[0] ? _region_reg.matchPacket(&pkt, pkt.transport_codes[0])
                                                    : REGION_SLOT_NONE;
+      static const uint8_t none[16] = {0};
+      if (pkt.transport_codes[0] && memcmp(_prefs.default_scope_key, none, 16) != 0) {
+        TransportKey home;
+        memcpy(home.key, _prefs.default_scope_key, sizeof(home.key));
+        _last_rx_scope_home = home.calcTransportCode(&pkt) == pkt.transport_codes[0];
+      }
     }
   }
 }
@@ -1212,4 +1270,78 @@ void MyMesh::beLinkState(bool up, const char* detail) {
 
 void MyMesh::beTerminalLine(const char* text) {
   if (s_terminal_sink && text) s_terminal_sink(text);
+}
+NodeRadioStats g_node_radio_stats;
+void MyMesh::beRadioStats(const NodeRadioStats& s) { g_node_radio_stats = s; }
+void wadaShowAlert(const char* text);   // platform/board.cpp
+
+// ---- node discovery (src/MyMesh.h uiSendSignalProbe / uiStartDiscoverScan) -------------
+// One zero-hop NODE_DISCOVER_REQ, sent by the node (SEND_CONTROL_DATA); neighbours answer
+// directly with NODE_DISCOVER_RESP, which the node passes on (beControlData).
+static const uint8_t k_ctl_discover_req = 0x80, k_ctl_discover_resp = 0x90;
+uint32_t MyMesh::sendDiscoverReq(uint8_t type_filter) {
+  if (!_backend) return 0;
+  uint32_t tag = 0;
+  while (!tag) tag = esp_random();
+  uint8_t data[10];
+  data[0] = k_ctl_discover_req;   // low bit (prefix_only) 0: full 32-byte keys
+  data[1] = type_filter;
+  memcpy(&data[2], &tag, 4);
+  memset(&data[6], 0, 4);         // since = 0: answer regardless of freshness
+  return _backend->sendControlData(data, sizeof data) ? tag : 0;
+}
+uint32_t MyMesh::uiSendSignalProbe() {
+  _ui_sig_probe_tag = sendDiscoverReq((uint8_t)(1 << ADV_TYPE_REPEATER));
+  return _ui_sig_probe_tag;
+}
+uint32_t MyMesh::uiStartDiscoverScan(uint8_t type_filter) {
+  if (!type_filter)
+    type_filter = (uint8_t)((1 << ADV_TYPE_CHAT) | (1 << ADV_TYPE_REPEATER) | (1 << ADV_TYPE_ROOM) | (1 << ADV_TYPE_SENSOR));
+  _discover_tag = sendDiscoverReq(type_filter);
+  return _discover_tag;
+}
+// src/MyMesh.cpp onControlDataRecv. RESP: [0x9<<4 | node type] [their SNR*4] [tag 4] [key 8 or 32].
+void MyMesh::beControlData(int8_t snr_q4, int8_t rssi, uint8_t path_len, const uint8_t* p, size_t len) {
+  if (len < 6 || (p[0] & 0xF0) != k_ctl_discover_resp) return;
+  uint32_t tag;
+  memcpy(&tag, &p[2], 4);
+  if (_ui_sig_probe_tag && tag == _ui_sig_probe_tag) {
+    _ui_sig_snr_q4 = snr_q4;
+    _ui_sig_rssi = rssi;
+    _ui_sig_ms = millis();
+    if (_ui_sig_ms == 0) _ui_sig_ms = 1;
+  }
+  if (_discover_tag && tag == _discover_tag && len >= 6 + 8)
+    discoverUpsert(&p[6], len >= 6 + 32 ? 32 : 8, p[0] & 0x0F, snr_q4, rssi, (int8_t)p[1], path_len);
+}
+void MyMesh::discoverUpsert(const uint8_t* pk, uint8_t pklen, uint8_t node_type,
+                            int8_t our_snr_q4, int8_t our_rssi, int8_t their_snr_q4, uint8_t path_len) {
+  const uint32_t now = millis();
+  int slot = -1;
+  for (uint8_t i = 0; i < _discover_cnt; i++)
+    if (memcmp(_discover[i].pubkey, pk, 8) == 0) { slot = i; break; }
+  if (slot < 0) {
+    if (_discover_cnt < DISCOVER_MAX) {
+      slot = _discover_cnt++;
+    } else {   // full: the least recently heard goes
+      uint32_t oldest = 0xFFFFFFFFu;
+      slot = 0;
+      for (uint8_t i = 0; i < _discover_cnt; i++)
+        if (_discover[i].last_ms < oldest) { oldest = _discover[i].last_ms; slot = i; }
+    }
+    memset(&_discover[slot], 0, sizeof(DiscoverHit));
+    memcpy(_discover[slot].pubkey, pk, pklen > 32 ? 32 : pklen);
+    _discover[slot].first_ms = now;
+  }
+  DiscoverHit& h = _discover[slot];
+  h.node_type = node_type;
+  h.our_snr_q4 = our_snr_q4;
+  h.our_rssi = our_rssi;
+  h.their_snr_q4 = their_snr_q4;
+  h.path_len = path_len;
+  h.last_ms = now;
+  if (h.heard < 0xFFFF) h.heard++;
+}
+void MyMesh::beSettingRefused(const char* why) {
+  if (why) wadaShowAlert(why);
 }

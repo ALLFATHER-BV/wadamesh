@@ -62,6 +62,7 @@ WiFiClass WiFi;
 UITask ui_task(&board, &s_serial);
 static MyMesh s_mesh(rtc_clock, &ui_task);
 MyMesh& the_mesh = s_mesh;
+void wadaShowAlert(const char* text) { ui_task.showAlert(text, 4000); }
 
 // src/main.cpp / DataStore.cpp / MultiTransportCompanionInterface.cpp symbols the UI reads.
 bool g_identity_restored_from_copy = false;

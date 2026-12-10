@@ -155,9 +155,9 @@ public:
   bool uiDeleteChannel(int idx);
   bool uiJoinPublicChannel();
   void setDefaultFloodScope(const char* region_name);
-  void setScopeDirectFloods(bool on) { _scope_direct_floods = on; }   // [unavailable] a node setting the protocol lacks
+  void setScopeDirectFloods(bool on);
   bool pushChannelScope(const char* region_name);
-  void popChannelScope() {}
+  void popChannelScope();
   RegionRegistry& regionRegistry() { return _region_reg; }
 
   // ---- sending ------------------------------------------------------------------
@@ -188,7 +188,7 @@ public:
   }
   uint16_t lastRxScope(bool* has) const { if (has) *has = _last_rx_has_scope; return _last_rx_scope; }
   uint8_t lastRxScopeSlot() const { return _last_rx_scope_slot; }
-  bool lastRxScopeIsHome() const { return false; }   // [unavailable] the node's region key is not reported
+  bool lastRxScopeIsHome() const { return _last_rx_scope_home; }
   uint32_t uiConsumeLastSenderTs() { uint32_t t = _last_sender_ts; _last_sender_ts = 0; return t; }
 
   // ---- live signal (status bar) ------------------------------------------------------
@@ -218,7 +218,7 @@ public:
   bool hasUIRequestPending() const { return _ui_pending_kind != UiReqKind::None; }
   uint32_t uiSendTracePing(const uint8_t pub_key[32]);
   uint32_t uiSendTraceRoute(const ContactInfo& c);
-  uint32_t uiSendSignalProbe() { return 0; }             // [unavailable] no own radio to probe with
+  uint32_t uiSendSignalProbe();
 
   // ---- Discover app (active node discovery) --------------------------------------------
   struct DiscoverHit {
@@ -233,10 +233,14 @@ public:
     uint16_t heard;
   };
   static const int DISCOVER_MAX = 64;
-  uint32_t uiStartDiscoverScan(uint8_t type_filter = 0) { (void)type_filter; return 0; }   // [unavailable]
-  uint8_t  discoverCount() const { return 0; }
-  bool     discoverGet(uint8_t i, DiscoverHit& out) const { (void)i; (void)out; return false; }
-  void     discoverClear() {}
+  uint32_t uiStartDiscoverScan(uint8_t type_filter = 0);
+  uint8_t  discoverCount() const { return _discover_cnt; }
+  bool     discoverGet(uint8_t i, DiscoverHit& out) const {
+    if (i >= _discover_cnt) return false;
+    out = _discover[i];
+    return true;
+  }
+  void     discoverClear() { _discover_cnt = 0; }
 
   // ---- RF monitor ring ------------------------------------------------------------------
   static const int UI_RXLOG_PATH_MAX = 64;   // as MyMesh.h
@@ -266,12 +270,13 @@ public:
   }
 
   // ---- radio counters (Dispatcher) ---------------------------------------------------------
-  uint32_t getNumSentFlood() const { return _n_sent_flood; }
-  uint32_t getNumSentDirect() const { return _n_sent_direct; }
-  uint32_t getNumRecvFlood() const { return _n_recv_flood; }
-  uint32_t getNumRecvDirect() const { return _n_recv_direct; }
-  unsigned long getTotalAirTime() const { return 0; }
-  unsigned long getReceiveAirTime() const { return 0; }
+  // The node's own counts once it reports them (GET_STATS); until then what passed here.
+  uint32_t getNumSentFlood() const { return g_node_radio_stats.valid ? g_node_radio_stats.sent_flood : _n_sent_flood; }
+  uint32_t getNumSentDirect() const { return g_node_radio_stats.valid ? g_node_radio_stats.sent_direct : _n_sent_direct; }
+  uint32_t getNumRecvFlood() const { return g_node_radio_stats.valid ? g_node_radio_stats.recv_flood : _n_recv_flood; }
+  uint32_t getNumRecvDirect() const { return g_node_radio_stats.valid ? g_node_radio_stats.recv_direct : _n_recv_direct; }
+  unsigned long getTotalAirTime() const { return g_node_radio_stats.tx_air_s * 1000UL; }     // ms, whole seconds
+  unsigned long getReceiveAirTime() const { return g_node_radio_stats.rx_air_s * 1000UL; }
   unsigned long getRemainingTxBudget() const { return 0; }
   bool isRadioReceiving() const { return false; }
   int getProtoNumClients() const { return 0; }
@@ -313,6 +318,13 @@ private:
   void beRegionsReply(const uint8_t pub_key[32], const uint8_t* data, size_t len) override;
   void beLinkState(bool up, const char* detail) override;
   void beTerminalLine(const char* text) override;
+  void beSettingRefused(const char* why) override;
+  void beRadioStats(const NodeRadioStats& s) override;
+  void beControlData(int8_t snr_q4, int8_t rssi, uint8_t path_len, const uint8_t* payload, size_t len) override;
+  void discoverUpsert(const uint8_t* pk, uint8_t pklen, uint8_t node_type,
+                      int8_t our_snr_q4, int8_t our_rssi, int8_t their_snr_q4, uint8_t path_len);
+  uint32_t sendDiscoverReq(uint8_t type_filter);
+  void pushFloodScope();
   void trackSentFp(uint32_t fp);
   void stashRxMeta(bool for_channel, const uint8_t* key_or_hash, uint8_t path_len);
 
@@ -334,6 +346,7 @@ private:
   ChannelDetails _channels[MAX_GROUP_CHANNELS];
   RegionRegistry _region_reg;
   bool _scope_direct_floods = false;
+  bool _chan_scope_pushed = false;
   bool _companion_retry_enabled = false;
 
   int _msgcount = 0;
@@ -361,6 +374,7 @@ private:
   uint16_t _last_msg_raw_len = 0;
   uint32_t _last_msg_raw_ms = 0;
   bool     _last_rx_has_scope = false;
+  bool     _last_rx_scope_home = false;   // that code verified against our region key
   uint16_t _last_rx_scope = 0;
   uint8_t  _last_rx_scope_slot = REGION_SLOT_NONE;
   static const int ADVERT_PATHS = 32;
@@ -369,6 +383,10 @@ private:
   int8_t   _last_rx_snr_q4 = 0;
   int8_t   _last_rx_rssi = 0;
 
+  DiscoverHit _discover[DISCOVER_MAX];
+  uint8_t  _discover_cnt = 0;
+  uint32_t _discover_tag = 0;     // the Discover sweep's tag (0 = none yet)
+  uint32_t _ui_sig_probe_tag = 0;
   int8_t   _ui_sig_snr_q4 = -128;
   int8_t   _ui_sig_rssi = 0;
   uint32_t _ui_sig_ms = 0;
