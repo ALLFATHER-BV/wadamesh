@@ -110,7 +110,7 @@ Every change is behaviour-neutral for the device builds (they never define
 | `src/ui-touch/device_caps.h:561-565` (new) | `CAP_NATIVE_KEYBOARD` default 0 | every device board's value |
 | `src/ui-touch/device_caps.h:507` (CAP_WEB_BROWSER) | wrapped in `#ifndef` so a board block can preset it | like CAP_LUA_APPS |
 | `src/ui-touch/device_caps.h:519-555, 657-675` (new) | `CAP_RADIO_TOOLS`, `CAP_SCREEN_MIRROR`, `CAP_WIFI_SETUP`, `CAP_BT_SETUP`, `CAP_USB_FLASH`, `CAP_GPS_RECEIVER`, `CAP_FW_UPDATE_CHECK` default 1; `CAP_FILE_HANDOFF` default 0; `CAP_STORE_DOWNLOADS` default `!CAP_BUILTIN_LUA_APPS` | each a board's value today (behaviour-neutral) |
-| `src/helpers/esp32/MqttBridge.h:32` | `|| defined(WADA_WEB)` on the P4 no-op bridge | no sockets of its own yet |
+| `src/helpers/esp32/MqttBridge.h:32-33` | `|| (defined(WADA_WEB) && defined(__EMSCRIPTEN__))` on the P4 no-op bridge; native builds run the real bridge | a page has no sockets |
 | `src/ui-touch/ui_font_18.c`, `_20.c`, `_24.c` (guard lines) + `scripts/build/gen-touch-fonts.sh:418` | `|| defined(WADA_WEB)` in the big-font board list | an 800x480 board carries the UI-size fonts; the generator and its output stay in step |
 
 That is five `WADA_WEB` sites in UITask.cpp, all at places where every board
@@ -578,9 +578,14 @@ Small and honest; what is faked says so in its header.
   (`localIP()` 0.0.0.0, so the version check, File Transfer and Remote stay off);
   `HTTPClient` goes through one hook, `wadaHttpRequest()` (`wada_http.h`): the
   tile server and the Store same-origin (see "Map tiles", "Store"), other servers
-  directly (CORS), never the update check, OTA images or reports.
+  directly (CORS), never the update check, OTA images or reports. Natively,
+  `WiFiClient` is a POSIX TCP client (a bounded connect over every resolved
+  address, non-blocking reads, writes that wait at most 1 s) and
+  `WiFiClientSecure` never connects; with PubSubClient this runs the firmware's
+  MQTT bridge. In the browser the bridge is a no-op.
 - **Misc**: `mbedtls/md.h` (SHA-1/SHA-256 + HMAC for the PIN hash and the Lua
-  crypto API), `rom/miniz.h` (upstream miniz's tinfl for the baked language
+  crypto API; natively also `mbedtls/gcm.h` and `mbedtls/base64.h` for the MQTT
+  bridge's sealed payloads), `rom/miniz.h` (upstream miniz's tinfl for the baked language
   and app blobs), `Wire`/`SPI` with nothing attached, rweather/Crypto's `RNG`
   on the OS CSPRNG.
 
