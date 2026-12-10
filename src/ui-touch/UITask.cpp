@@ -9988,6 +9988,21 @@ static bool      s_verchk_ran       = false;     // a check has completed (ok or
 static volatile bool s_verchk_request  = false;  // UI -> core-0 worker: please check
 static volatile bool s_verchk_done     = false;  // worker -> UI: result ready
 static bool          s_verchk_recheck  = false;  // force a fresh check now (e.g. update channel changed)
+// The Cardputer Zero (wadamesh-zero, the Zero's wadamesh-gtk): the check asks the
+// CardputerZero store for its newest wadamesh package instead, and only tells; the
+// store installs it. The worker fills the s_zero_w_* before it sets s_verchk_done;
+// the UI copies them over when it takes the result.
+#if CAP_FW_UPDATE_CHECK && (defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP))
+#define ZERO_STORE_UPDATES 1
+#include "zero_update.h"
+static char s_zero_have_ver[48]  = "";  // the installed package's version ("" unknown)
+static char s_zero_store_ver[48] = "";  // the store's newest
+static int  s_zero_result = 0;          // 1 listed, 0 not in the store, -1 failed, -2 nothing to compare
+static char s_zero_w_have[sizeof s_zero_have_ver], s_zero_w_store[sizeof s_zero_store_ver];
+static int  s_zero_w_result = 0;
+#else
+#define ZERO_STORE_UPDATES 0
+#endif
 
 // microSD size/free for the About page. usedBytes() scans the FAT (slow, and contends
 // with the worker's own SD writes) — doing it on the UI thread froze the About sheet and
@@ -10293,6 +10308,30 @@ static bool tabBarHiddenNow() {
 #endif
 }
 
+#if ZERO_STORE_UPDATES
+// The Zero's Firmware line: 1 an update waits, 2 up to date, 0 anything else.
+static int zeroUpdateText(char* b, size_t cap) {
+  const char* have = s_zero_have_ver[0] ? s_zero_have_ver : FIRMWARE_RELEASE_TAG[0] ? FIRMWARE_RELEASE_TAG : FIRMWARE_VERSION;
+  if (s_verchk_ran && s_zero_result == -2) {
+    snprintf(b, cap, TR("Firmware %s\nDevelopment build: the update check is off."), FIRMWARE_VERSION);
+  } else if (s_update_available) {
+    snprintf(b, cap, TR(LV_SYMBOL_DOWNLOAD "  Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store."),
+             s_zero_store_ver, have);
+    return 1;
+  } else if (s_verchk_ran && s_zero_result == 1) {
+    snprintf(b, cap, TR(LV_SYMBOL_OK "  Up to date (%s)"), have);
+    return 2;
+  } else if (s_verchk_ran && s_zero_result == 0) {
+    snprintf(b, cap, TR("Version %s\nNot in the CardputerZero store yet."), have);
+  } else if (s_verchk_ran) {
+    snprintf(b, cap, TR("Version %s\nCouldn't reach the CardputerZero store"), have);
+  } else {
+    snprintf(b, cap, TR("Version %s\nChecking the CardputerZero store…"), have);
+  }
+  return 0;
+}
+#endif
+
 static void versionCheckUpdateUi() {
   // Two badges: the bottom-bar gear (get the user into Settings) and the About
   // sub-tab (the actual update info lives there).
@@ -10304,6 +10343,18 @@ static void versionCheckUpdateUi() {
   }
   otaButtonRefreshState();   // enable/grey the OTA button to match the result
   if (!s_update_about_lbl) return;
+#if ZERO_STORE_UPDATES
+  {
+    char z[200];
+    const int k = zeroUpdateText(z, sizeof z);
+    lv_obj_set_style_text_color(s_update_about_lbl, k == 1 ? lightSurfaceTextColor(0xE2A23A)
+                                                  : k == 2 ? lightSurfaceTextColor(0x6FCF6F)
+                                                           : lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+    lv_label_set_text(s_update_about_lbl, z);
+    refitFixedFirmwareSettings();
+    return;
+  }
+#endif
   const int my_n = firmwareReleaseN();
   char b[140];
   if (my_n < 0) {
@@ -11068,6 +11119,29 @@ static void otaInstallLatestCb(lv_event_t* e) {
 static int s_store_updates = 0;
 static void storeUpdatesKick();
 static void storeUpdatesPoll();
+#if ZERO_STORE_UPDATES
+// On the worker: dpkg's version of the installed package (a tarball install: the
+// version its .deb would have, as web/zero/make-deb.sh makes it from the tag:
+// beta_N-K-gHASH -> N+K.gHASH), then the store's newest. -2: neither, a dev build.
+static void zeroUpdateCheckWork() {
+  char have[sizeof s_zero_w_have] = "", latest[sizeof s_zero_w_store] = "";
+  if (!zeroInstalledVersion("wadamesh", have, sizeof have) && firmwareReleaseN() >= 0) {
+    const char* rest = FIRMWARE_RELEASE_TAG + 5;   // past "beta_"
+    while (*rest >= '0' && *rest <= '9') rest++;
+    int n = snprintf(have, sizeof have, "%d", firmwareReleaseN());
+    if (*rest == '-' && rest[1] && n > 0 && (size_t)n < sizeof have) {
+      n += snprintf(have + n, sizeof have - n, "+%s", rest + 1);
+      for (char* p = have; *p; p++)
+        if (!isalnum((unsigned char)*p) && *p != '.' && *p != '+') *p = '.';
+    }
+  }
+  const int r = have[0] ? zeroStoreLatest("wadamesh", latest, sizeof latest) : -2;
+  memcpy(s_zero_w_have, have, sizeof have);
+  memcpy(s_zero_w_store, latest, sizeof latest);
+  s_zero_w_result = r;
+  __atomic_thread_fence(__ATOMIC_RELEASE);   // before the caller sets s_verchk_done
+}
+#endif
 static void versionCheckService(unsigned long now) {
 #if !CAP_FW_UPDATE_CHECK
   // No firmware update check on this board (the browser build: a reload is the update).
@@ -11079,6 +11153,41 @@ static void versionCheckService(unsigned long now) {
       s_store_next = now + 6UL * 60UL * 60UL * 1000UL;
       ensureTileFetchTaskRunning();
       storeUpdatesKick();
+    }
+    return;
+  }
+#endif
+#if ZERO_STORE_UPDATES
+  // The Cardputer Zero: the store's newest wadamesh, at start (after 20 s) and every
+  // 6 h, as the boards; the worker asks (zeroUpdateCheckWork). A failed fetch retries
+  // as the boards' does. Nothing to install from here: the store does that.
+  {
+    static unsigned long next_ms = 20000;
+    static uint8_t fail_streak = 0;
+    storeUpdatesPoll();
+    if (WiFi.status() == WL_CONNECTED && !s_verchk_request && !s_verchk_done &&
+        (s_verchk_recheck || (long)(now - next_ms) >= 0)) {
+      s_verchk_recheck = false;
+      next_ms = now + 6UL * 60UL * 60UL * 1000UL;
+      ensureTileFetchTaskRunning();
+      s_verchk_request = true;
+    }
+    if (s_verchk_done) {
+      __atomic_thread_fence(__ATOMIC_ACQUIRE);   // the worker's strings, written before the flag
+      memcpy(s_zero_have_ver, s_zero_w_have, sizeof s_zero_have_ver);
+      memcpy(s_zero_store_ver, s_zero_w_store, sizeof s_zero_store_ver);
+      s_zero_result = s_zero_w_result;
+      s_verchk_done = false;
+      s_verchk_ran  = true;
+      s_update_available = s_zero_result == 1 && zeroDebVersionCompare(s_zero_store_ver, s_zero_have_ver) > 0;
+      if (s_zero_result == -1) {
+        if (fail_streak < 10) fail_streak++;
+        next_ms = now + ((fail_streak <= 3) ? 60UL * 1000UL : 5UL * 60UL * 1000UL);
+      } else {
+        fail_streak = 0;
+        storeUpdatesKick();   // online: the Store's app updates too
+      }
+      versionCheckUpdateUi();
     }
     return;
   }
@@ -41337,7 +41446,11 @@ static void tileFetchTaskFn(void* arg) {
     // Firmware update check (one-shot, infrequent). Reuses this worker's stack.
     if (s_verchk_request) {
       s_verchk_request = false;
+#if ZERO_STORE_UPDATES
+      zeroUpdateCheckWork();
+#else
       s_verchk_latest_n = verchkFetchLatest(client, http);   // reuse the worker's client/http
+#endif
       s_verchk_done = true;
       continue;
     }
@@ -96886,10 +96999,20 @@ void wadaDeskDeviceSummary(char* out, size_t cap) {
 void wadaDeskHardware(char* out, size_t cap) {
   if (out && cap) deviceHardwareText(out, cap);
 }
+bool wadaDeskUpdateAvailable() { return s_update_available; }
 // A development build as the page says it; a release by its tag, without the update
-// check's news (the package manager updates this one).
+// check's news (the package manager updates this one). On the Zero, the store's news.
 void wadaDeskFirmware(char* out, size_t cap) {
   if (!out || !cap) return;
+#if ZERO_STORE_UPDATES
+  zeroUpdateText(out, cap);
+  if ((uint8_t)out[0] == 0xEF && out[1] && out[2]) {   // the LVGL symbol in front: not in the GTK fonts
+    const char* t = out + 3;
+    while (*t == ' ') t++;
+    memmove(out, t, strlen(t) + 1);
+  }
+  return;
+#endif
   const char* f = TR("Firmware %s\nDevelopment build: the update check is off.");
   if (firmwareReleaseN() < 0) {
     snprintf(out, cap, f, FIRMWARE_VERSION);

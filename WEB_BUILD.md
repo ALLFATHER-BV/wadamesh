@@ -61,7 +61,7 @@ The web build is a board like any other: `-DWADA_WEB` selects a block in
 | CAP_WEB_BROWSER | 0 | a page cannot fetch arbitrary sites (CORS). Native builds (the host app, `wadamesh-gtk`, `wadamesh-zero`) have it, and with it `CAP_LUA_HTTPS`: there http and https go through libcurl, certificates checked against the system's CA store. `wadamesh-gtk` opens Web from its drawer in the Lua apps' canvas |
 | CAP_BUILTIN_LANGS, CAP_BUILTIN_LUA_APPS | 1 | translations and catalog apps are baked in: the offline first load |
 | CAP_STORE_DOWNLOADS (new) | 1 | ...and the Store installs and updates anyway (Apps tab, language downloads) |
-| CAP_FW_UPDATE_CHECK (new) | 0 | a reload is the update: no firmware check, no beta report, no install count; the Store badge fetches the catalog itself |
+| CAP_FW_UPDATE_CHECK (new) | 0 | a reload is the update: no firmware check, no beta report, no install count; the Store badge fetches the catalog itself. On the Cardputer Zero (`wadamesh-zero`, and `wadamesh-gtk` with `WADA_ZERO_DESKTOP`) it is 1: the check compares the CardputerZero store's newest `wadamesh` (its APT index on `cardputerzero.github.io/packages`, `web/zero/zero_update.cpp`) with the installed package (`dpkg-query`) and shows the update badge and the Device page's line; it only tells, the store installs |
 | CAP_FILE_HANDOFF (new) | 1 | an exported backup is downloaded by the browser; "Import from this computer" opens its file picker |
 | CAP_EXT_KEYBOARD, CAP_KEYPAD_NAV | 1 (derived) | the computer keyboard is the UI's external keyboard (`HAS_CARDKB`) |
 

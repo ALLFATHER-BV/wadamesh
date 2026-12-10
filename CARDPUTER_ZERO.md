@@ -90,6 +90,11 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
   and repeaters, the map, the Store with Lua apps, settings, 15 languages.
 - The **Web** app, the T-Deck's text browser, over http and https, and Lua apps that use
   https. Certificates are checked against the system's CA store (`ca-certificates`).
+- **Update check**: at start and every 6 hours WADAMESH asks the CardputerZero app store for
+  its newest `wadamesh` and compares it with the installed package (Debian version order).
+  When the store has a newer one, Settings and the drawer's Settings tile get the update
+  badge and Settings > Device says which version to get; you update it in the store.
+  WADAMESH never installs anything itself.
 - The Cardputer Zero's own keyboard, mapped the way M5Stack's
   [key guide](https://cardputer.cc/#/documents/cp0-keys) asks: `F` `X` `Z` `C` are the arrows
   outside a text field, and the **4 5 6 7 8** keys under the screen pick the tabs above them.
@@ -233,7 +238,8 @@ sudo systemctl disable --now wadamesh-zero@$USER   # and off again
 The programs go in `/usr/bin`, the boot service is `wadamesh-zero@.service`, and your
 data folder `/var/lib/wadamesh-zero` is made for you. The HDMI desktop menu entry appears
 the first time WADAMESH starts; `wadamesh-hdmi --autostart on` opens it at every login.
-Updating is installing the newer package (or updating it in the store). `sudo apt remove
+Updating is installing the newer package (or updating it in the store; WADAMESH tells you
+when the store has one). `sudo apt remove
 wadamesh` removes it and keeps your data.
 
 Coming from the tarball? Remove that install first, from its folder: `./uninstall.sh`

@@ -60,7 +60,11 @@
   #define CAP_BUILTIN_LANGS    1
   #define CAP_BUILTIN_LUA_APPS 1
   #define CAP_STORE_DOWNLOADS  1
+#if defined(WADA_ZERO)
+  #define CAP_FW_UPDATE_CHECK  1   // the Cardputer Zero: the CardputerZero store's newest package (web/zero/zero_update.h)
+#else
   #define CAP_FW_UPDATE_CHECK  0
+#endif
 
 #elif defined(WADA_WEB)                  // ===== Browser / desktop host build (web/, WEB_BUILD.md) =====
   // A virtual touch panel whose size the page picks at boot (WEB_BUILD.md "Phones and
@@ -108,7 +112,12 @@
   #define CAP_BUILTIN_LANGS    1   // the translations and the catalog's apps ship in the
   #define CAP_BUILTIN_LUA_APPS 1   // build (offline, first load), and...
   #define CAP_STORE_DOWNLOADS  1   // ...the Store still installs and updates (same-origin proxy)
+#if defined(WADA_ZERO_DESKTOP)
+  #define CAP_FW_UPDATE_CHECK  1   // the Zero's desktop app: the CardputerZero store's newest package
+                               // (web/zero/zero_update.h); news only, the store installs it
+#else
   #define CAP_FW_UPDATE_CHECK  0   // a reload is the update: no firmware check, no reports
+#endif
   #define CAP_FIXED_NAVIGATION 1   // the V4-R8's fixed menus, to try them in the browser (#924)
 
 #elif defined(HAS_CROWPANEL_35)          // ===== Elecrow CrowPanel Advance 3.5 (ESP32-S3) =====
@@ -1021,8 +1030,9 @@
 // board that bakes them in (CAP_BUILTIN_*) shows a picker instead, unless it can also
 // reach the Store (the browser build: CAP_STORE_DOWNLOADS 1, the baked copies are the
 // offline first load and a download wins, as everywhere). CAP_FW_UPDATE_CHECK: the
-// firmware version check (and the beta report / install count it carries); off, the
-// Store's update badge fetches the catalog on its own. Defined after
+// firmware version check (and the beta report / install count it carries); on the
+// Cardputer Zero, the CardputerZero store's newest package instead (news only, no
+// reports); off, the Store's update badge fetches the catalog on its own. Defined after
 // CAP_BUILTIN_LUA_APPS, which it reads: above it, an undefined macro reads 0 and the
 // 2 MB V4 would get the downloading Store instead of its picker.
 #ifndef CAP_STORE_DOWNLOADS

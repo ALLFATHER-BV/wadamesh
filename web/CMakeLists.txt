@@ -219,7 +219,7 @@ if(WADA_ZERO)
   set(WADA_SIM_PAGER ON)
   list(APPEND WADA_APP_DEFS WADA_ZERO=1)
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")
-  list(APPEND WEB_SRCS ${WEB}/zero/zero_main.cpp ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_hw.cpp ${WEB}/zero/zero_audio.cpp ${WEB}/zero/zero_term.cpp ${WEB}/zero/zero_sys.cpp ${WEB}/zero/zero_ctl.cpp ${WEB}/zero/zero_settings.cpp ${WEB}/zero/instance_lock.cpp ${SRC}/helpers/CityLocator.cpp)
+  list(APPEND WEB_SRCS ${WEB}/zero/zero_main.cpp ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_hw.cpp ${WEB}/zero/zero_audio.cpp ${WEB}/zero/zero_term.cpp ${WEB}/zero/zero_sys.cpp ${WEB}/zero/zero_ctl.cpp ${WEB}/zero/zero_settings.cpp ${WEB}/zero/zero_update.cpp ${WEB}/zero/instance_lock.cpp ${SRC}/helpers/CityLocator.cpp)
 endif()
 if(WADA_SIM_PAGER)
   list(APPEND WADA_APP_DEFS WADA_SIM_PAGER=1 TLORA_PAGER=1 HAS_PAGER_KEYBOARD=1 HAS_PAGER_ENCODER=1)
@@ -247,11 +247,11 @@ if(WADA_GTK)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
       message(FATAL_ERROR "WADA_GTK_ZERO is the Cardputer Zero's (Linux) build")
     endif()
-    # The board's name (platform/WebBoard.h), and the Zero's battery, GPS, sound and city
-    # locator, as wadamesh-zero has them (only one of the two runs at a time).
+    # The board's name (platform/WebBoard.h), and the Zero's battery, GPS, sound, city
+    # locator and store update check, as wadamesh-zero has them (only one of the two runs at a time).
     list(APPEND WADA_APP_DEFS WADA_ZERO_DESKTOP=1)
     list(APPEND WEB_SRCS ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_audio.cpp
-                         ${WEB}/zero/zero_settings.cpp ${SRC}/helpers/CityLocator.cpp)
+                         ${WEB}/zero/zero_settings.cpp ${WEB}/zero/zero_update.cpp ${SRC}/helpers/CityLocator.cpp)
   endif()
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")   # web/gtk/main_gtk.cpp is main()
 endif()

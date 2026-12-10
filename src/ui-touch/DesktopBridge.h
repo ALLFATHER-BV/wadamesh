@@ -495,6 +495,8 @@ void     wadaDeskAvatarAs(const char* name, bool square, bool initials, WadaDesk
 void     wadaDeskDeviceSummary(char* out, size_t cap);
 void     wadaDeskHardware(char* out, size_t cap);
 void     wadaDeskFirmware(char* out, size_t cap);
+// The update check found a newer release (the Zero: in the CardputerZero store).
+bool     wadaDeskUpdateAvailable();
 // Settings > Profile (buildProfileSettings): the node's name, its advert position as
 // the fields show it ("%.6f"), whether adverts carry it, and the public key in hex.
 struct WadaDeskProfile { char name[32]; char lat[24]; char lon[24]; bool share_loc; char key[65]; };

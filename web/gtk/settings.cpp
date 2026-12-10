@@ -816,7 +816,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   wadaDeskGps(gps);
   auto value = [&](int p) -> std::string {
     switch (p) {
-      case SET_DEVICE: return utf8(dev);
+      case SET_DEVICE: return wadaDeskUpdateAvailable() ? tr("Update available") : utf8(dev);
       case SET_PROFILE: return utf8(prof.name);
       case SET_RADIO: return std::string(radio.freq) + " MHz";
       case SET_GPS: return utf8(gps.state);
