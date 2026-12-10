@@ -24,6 +24,7 @@ CAYENNE_TAG="1.6.1"          # electroniccats/CayenneLPP @ 1.6.1
 AJSON_TAG="v7.4.3"           # bblanchon/ArduinoJson (CayenneLPP.h includes it)
 MINIZ_TAG="3.0.2"            # richgel999/miniz: host stand-in for the ESP ROM's tinfl
 PUBSUB_TAG="v2.8"            # knolleary/PubSubClient @ ^2.8.0: the MQTT bridge (native builds)
+BASE64_REF="ac168f5fa2865de855384f6a2d61444ce7d92c27"   # densaugeo/base64 @ ~1.4.0 (1.4.0 is untagged): the core's BaseChatMesh (web/node)
 
 clone() {  # clone <dir> <url> <ref>
   local dir="$1" url="$2" ref="$3"
@@ -52,6 +53,7 @@ clone CayenneLPP   https://github.com/ElectronicCats/CayenneLPP.git "$CAYENNE_TA
 clone ArduinoJson  https://github.com/bblanchon/ArduinoJson.git  "$AJSON_TAG"
 clone miniz        https://github.com/richgel999/miniz.git       "$MINIZ_TAG"
 clone PubSubClient https://github.com/knolleary/PubSubClient.git "$PUBSUB_TAG"
+clone base64       https://github.com/Densaugeo/base64_arduino.git "$BASE64_REF"
 
 case " $FRESH " in *" lvgl "*)
   # the same LVGL source patches the firmware builds apply (fail-closed scripts)

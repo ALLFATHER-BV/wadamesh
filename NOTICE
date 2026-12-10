@@ -155,5 +155,18 @@ web/compat/src/http_host.cpp; linked dynamically from the system, not vendored)
     Copyright (c) Daniel Stenberg and many contributors
     curl license (MIT/X derivative) — https://curl.se/docs/copyright.html
 
+MeshCoreRPI (wadamesh-node's TCP companion server and SX1262 Linux driver,
+web/node/LinuxTcpSerialInterface.* and web/node/SX1262LinuxRadio.*)
+    Copyright (c) 2025 Scott Powell / rippleradios.com, with modifications by
+    Bernhard Marker to run the base code on a native Raspberry Pi
+    MIT License — https://github.com/engperini/MeshCoreRPI
+    Adapted from host/rpi_native_cli/src at commit f68e48d; the adapted files
+    keep the MIT license notice.
+
+base64 (densaugeo/base64_arduino; MeshCore's BaseChatMesh uses it, fetched by
+web/fetch-deps.sh for the native wadamesh-node build)
+    Copyright (c) 2016 Densaugeo
+    MIT License — https://github.com/Densaugeo/base64_arduino
+
 This list is not exhaustive and is expanded as dependencies are vendored or
 added.

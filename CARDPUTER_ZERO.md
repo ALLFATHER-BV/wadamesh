@@ -822,6 +822,35 @@ The toolchain comes from a local `wadamesh-zero-builder` image, made on the firs
 volume, so later builds only compile what changed (`--fullclean`, or `ZERO_CLEAN=1` for
 `scripts/build/zero-release.sh`, starts from scratch).
 
+### wadamesh-node (experimental)
+
+`web/node/` builds `wadamesh-node`, WADAMESH's own companion node (`src/MyMesh.cpp` and
+`src/DataStore.cpp` on the pinned MeshCore core) as a Linux or macOS program. It serves the
+companion protocol over TCP like MeshCoreRPI does, so `wadamesh-zero --tcp 127.0.0.1:5000`
+and `wadamesh-gtk` drive it unchanged. It is not packaged yet: the `.deb`, `wadamesh-radio`
+and the services still use MeshCoreRPI.
+
+```sh
+web/fetch-deps.sh
+cmake -S web/node -B web/build-node -G Ninja && cmake --build web/build-node
+web/build-node/wadamesh-node --radio sim   # 127.0.0.1:5000, data in ./wadamesh-node-data
+python3 web/node/test/test_node.py web/build-node/wadamesh-node
+```
+
+- `--data DIR` holds the identity, prefs, contacts and channels; `--listen [HOST:]PORT`
+  (default `127.0.0.1:5000`); `--freq/--bw/--sf/--cr/--tx` change the saved radio settings.
+  `-h` lists the rest.
+- `--radio sim` (the default) is a simulated radio: every node started with the same
+  `--sim-port` (default 47100, up to 16 nodes on UDP ports from there, localhost only)
+  hears the others on the same frequency, bandwidth and SF, with LoRa airtimes.
+- `--radio sx1262` (Linux only) drives the SX1262 over spidev and sysfs GPIO, with the
+  Cap LoRa-1262's pins as defaults (SPI0 CE1, RESET 26, BUSY 22, IRQ 23, DIO2 RF switch,
+  TCXO 3.0 V); MeshCoreRPI's `RPI_*` environment settings are read too. Not yet tested on
+  the hardware.
+- `test_node.py` starts two sim nodes and checks the handshake, contacts, settings, a
+  channel post and an advert from one node reaching the other, reconnecting, and that the
+  identity survives a restart.
+
 ## What's not here yet
 
 - **Compass** on the map from the BMI270/BMM150: needs a calibration step first.
