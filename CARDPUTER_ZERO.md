@@ -60,6 +60,7 @@ try one of them, please report how it went.
 - [GPS, the city locator and the loggers](#gps-the-city-locator-and-the-loggers)
 - [Themes](#themes)
 - [Sound, battery and the rest of the hardware](#sound-battery-and-the-rest-of-the-hardware)
+- [The card folder](#the-card-folder)
 - [Boot mode or launcher mode](#boot-mode-or-launcher-mode)
 - [Files and settings](#files-and-settings)
 - [Troubleshooting](#troubleshooting)
@@ -119,6 +120,9 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
   boundaries.
 - **GPX track logging** and **Wi-Fi logging** in WiGLE's CSV format, both off until you turn
   them on.
+- **A folder is the SD card**: `/var/lib/wadamesh-zero/card`. The Files app, **offline maps**
+  (PMTiles and tile folders) and Lua apps' `sd.list` / `sd.read` use it as they use the card
+  on the ESP32 boards. See [The card folder](#the-card-folder).
 - The device calls itself **M5Stack Cardputer Zero** everywhere (Settings > Device, reports).
   There may also be something hidden in it.
 
@@ -605,6 +609,30 @@ them when it starts. Its own Brightness, Screen timeout and Volume controls only
 The WADAMESH settings that belong to the Pager's hardware (its charger, its motion sensor)
 are hidden on this build.
 
+## The card folder
+
+The Zero has no SD slot, so a folder stands in for the card: `/var/lib/wadamesh-zero/card`
+(made by the `.deb`, and by WADAMESH if it's missing), or the folder in `WADA_CARD_DIR`.
+Everything that uses the card on the ESP32 boards uses it: the Files app shows it as
+**SD card**, the map reads its offline maps from it, and Lua apps get it through `sd.list`
+and `sd.read`. The size shown is the disk it's on.
+
+**Offline maps.** Copy a raster PMTiles file (PNG tiles, PMTiles v3) as
+`card/maps/<name>/<name>.pmtiles`, e.g. `card/maps/osm/osm.pmtiles`, or plain tiles as
+`card/maps/osm/<z>/<x>/<y>.png` or `card/tiles/<z>/<x>/<y>.png`:
+
+```sh
+scp norcal.pmtiles pi@<zero-ip>:/var/lib/wadamesh-zero/card/maps/norcal/norcal.pmtiles
+```
+
+Then in the map's options turn on **Tiles from SD card** and pick it under **Map file**
+(the desktop app's map has the same two options). With it on, tiles downloaded over Wi-Fi
+are kept in `card/tiles` too. Use `maps` in lowercase: Linux tells `MAPS` and `maps` apart,
+and a `MAPS` folder is looked in first.
+
+Card-only things don't apply to a folder: there's no format, eject or "store data on the
+SD card" here.
+
 ## Boot mode or launcher mode
 
 **Launcher mode** (`./install.sh`, the default): nothing starts at boot. You get M5Stack's
@@ -640,6 +668,7 @@ The `.deb` is the same: launcher mode, and boot mode is
 | `/var/lib/wadamesh-zero/` | settings, chat history, `cities.bin`, screenshots, `wadamesh.sock`, `instance.lock` (which copy has WADAMESH) |
 | `/var/lib/wadamesh-zero/hooks/` | `on-message` and the example |
 | `/var/lib/wadamesh-zero/logs/` | GPX tracks, WiGLE CSVs |
+| `/var/lib/wadamesh-zero/card/` | the SD card: `maps/` for offline maps, and anything you want in the Files app |
 
 Environment variables (add them as `Environment=` lines in the service):
 
@@ -653,6 +682,7 @@ Environment variables (add them as `Environment=` lines in the service):
 | `WADA_ZERO_APLAY` | another player for tones (raw S16_LE mono on stdin) |
 | `WADA_ZERO_BOOTLOG=0` | skip the boot log |
 | `WADA_ZERO_KEYDEBUG=1` | log every keycode (for new keyboards or keymaps) |
+| `WADA_CARD_DIR` | another folder as the SD card (default `<data folder>/card`; made if missing) |
 
 Command-line options of `wadamesh-zero`: `--tcp HOST:PORT` (default in the service
 `127.0.0.1:5000`), `--serial /dev/ttyX` for a USB companion, `--read-only`, `--fb`,
@@ -682,6 +712,7 @@ including ones plugged in or paired later), `--rotate 180`.
 | HDMI or the launcher icon leaves the LCD version running | The service is from an older install without `/run/wadamesh-zero`: run `./install.sh` again (or reinstall the `.deb`) |
 | Two copies fight over the LCD after switching to the `.deb` | The tarball's service is still enabled: `sudo systemctl disable --now wadamesh-zero`, then `./uninstall.sh` from the tarball folder |
 | `wadamesh-cli: can't reach ...` | WADAMESH isn't running, or set `WADA_DATA_DIR` |
+| An offline map doesn't show | It must be `card/maps/<name>/<name>.pmtiles` (PNG raster, PMTiles v3), lowercase `maps` with no `MAPS` beside it, and readable by the user WADAMESH runs as. In the map's options, **Tiles from SD card** on, Topographic off, then pick it under **Map file** |
 
 Logs: `journalctl -u wadamesh-zero -f`.
 

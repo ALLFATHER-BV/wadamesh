@@ -33,7 +33,11 @@
   #define CAP_TOUCH        0   // keyboard + rotary encoder only, as on the device
   #define CAP_ROTATABLE    0
   #define CAP_LARGE_SCREEN 0   // native 480x222
-  #define CAP_SD           0   // no card in the simulator
+#if defined(__EMSCRIPTEN__)
+  #define CAP_SD           0   // no card in a browser
+#else
+  #define CAP_SD           1   // natively (the Cardputer Zero): a folder is the card (web/compat/SD.h)
+#endif
   #define CAP_FILESYSTEM   0
   #define CAP_GPS          1
   #define CAP_GPS_RECEIVER 0
@@ -70,7 +74,12 @@
   #define CAP_ROTATABLE    0   // no rotation setting: the page follows the window, and a turn
                                // of the phone restarts the UI in the other layout (data kept)
   #define CAP_LARGE_SCREEN 1   // large-panel layouts and the UI-size fonts at every size
+#if defined(__EMSCRIPTEN__)
   #define CAP_SD           0   // no card; storage is the host directory behind SPIFFS
+#else
+  #define CAP_SD           1   // natively (host, wadamesh-gtk): a folder is the card, <data>/card or
+                               // $WADA_CARD_DIR (web/compat/SD.h): offline maps, Lua wada.sd, backups
+#endif
   #define CAP_FILESYSTEM   0
   #define CAP_GPS          1   // the computer's / phone's location (web/platform/WebLocation.h)
   #define CAP_GPS_RECEIVER 0   // ...not a serial receiver: no baud rate, no rest between checks

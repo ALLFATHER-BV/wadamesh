@@ -48,7 +48,8 @@ The web build is a board like any other: `-DWADA_WEB` selects a block in
 | CAP_LARGE_SCREEN | 1 | the large-panel layouts and UI-size fonts, at every size the page picks (800x480 on a computer, the screen's own size on a phone or tablet) |
 | CAP_ROTATABLE | 0 | no rotation setting: the page picks portrait or landscape from the window, and a turn restarts the UI in the other layout |
 | CAP_NATIVE_KEYBOARD (new) | 1 | on a touch device the phone's own keyboard types (`boardNativeKeyboard()`): the UI's on-screen keys, focus ring and tab hotkeys stay away |
-| CAP_SD, CAP_FILESYSTEM | 0 | storage is the host directory behind SPIFFS |
+| CAP_SD | 0 in a browser, 1 native | in a browser storage is the host directory behind SPIFFS. Native builds (the host app, `wadamesh-gtk`, `wadamesh-zero`) have a folder as the card (`web/compat/SD.h`): `<data dir>/card`, or `$WADA_CARD_DIR`, made if missing. With it come `CAP_MICROSD`, `CAP_MAP_PMTILES` (offline maps from `card/maps/<name>/<name>.pmtiles`, read with `pread`; `wadamesh-gtk`'s map has the same Tiles from SD card and Map file options) and Lua's `sd.list` / `sd.read`. Nothing formats, ejects or moves the device's data to that folder |
+| CAP_FILESYSTEM | 0 | no Files app (`wadamesh-zero` has the Pager's, which shows the card folder as SD card) |
 | CAP_GPS | 1 | the computer's or phone's location (see "Location") |
 | CAP_GPS_RECEIVER (new) | 0 | not a serial receiver: Settings > GPS has no baud rate and no rest-between-checks saver |
 | CAP_BATTERY, CAP_LOCK_SCREEN, CAP_OTA, CAP_USB_FILES | 0 | no such hardware; a page updates by reloading. The Cardputer Zero's HDMI desktop app (`wadamesh-gtk` built with `-DWADA_GTK_ZERO=ON`, which defines `WADA_ZERO_DESKTOP`) is the exception: it has `CAP_BATTERY`, `CAP_SOUND` and `CAP_CITY_LOCATOR` on, and its GPS is the Zero's (gpsd or the Cap's receiver), as `wadamesh-zero` has them. `CAP_LOCK_SCREEN` stays off there: the desktop locks |

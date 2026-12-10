@@ -113,6 +113,14 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
   #ifndef PIN_SD_CS
     #define PIN_SD_CS 39      // T-Deck microSD chip-select (M9 sets its own via build flags)
   #endif
+#elif defined(WADA_WEB) && CAP_SD && !defined(TLORA_PAGER)
+  #include <SD.h>             // the native web board's card: a folder (web/compat/SD.h)
+  #include "SdFastClock.h"    // a no-op here, as on every board without SD_SPI_FAST_HZ
+  #define PIN_SD_CS 0
+#endif
+#if defined(WADA_WEB) && CAP_SD
+  #include <sys/stat.h>
+  #include "wada_host.h"      // wadaHostCardDir(): the folder that is the card
 #endif
 #if defined(HAS_THINKNODE_M9)
   extern SPIClass* m9SharedSPI();
@@ -22124,7 +22132,7 @@ static void buildGeneralPage() {
     setChoiceRow(c, "Save in the foreground after", "After this many failed background saves the chat is saved straight away, which can stutter the screen for a moment. Off keeps retrying in the background.",
                  tries, 6, sel, histSyncPickCb);
   }
-#if CAP_SD || defined(TLORA_PAGER)
+#if (CAP_SD || defined(TLORA_PAGER)) && !defined(WADA_WEB)   // the web board's card is a folder beside its data
   {
     // Everything (identity, settings, contacts, channels) on the card under /meshcomod
     // instead of internal flash. Read at boot, so it applies after a restart.
@@ -31042,6 +31050,8 @@ static inline SPIClass* sdSharedSPI() { return tloraPagerSharedSPI(); }
 static inline SPIClass* sdSharedSPI() { return heltecV4R8SharedSPI(); }   // V4-R8: micro-SD shares the TFT FSPI bus (CS=3)
 #elif defined(HAS_THINKNODE_M9)
 static inline SPIClass* sdSharedSPI() { return m9SharedSPI(); }
+#elif defined(WADA_WEB)
+static inline SPIClass* sdSharedSPI() { return nullptr; }   // no bus: SD.cardType() mounts the folder (sdAdoptLiveMount)
 #else
 static inline SPIClass* sdSharedSPI() { return tdeckSharedSPI(); }
 #endif
@@ -44709,23 +44719,19 @@ static void mapOptZoomButtonsCb(lv_event_t* e) {
 // Map tile source toggle (in the map options popup): ON = tiles live on the microSD
 // card — read the user's SD library AND cache Wi-Fi-fetched gaps there (#20), so the
 // library grows and downloads survive; OFF = tile server + internal LittleFS cache.
-static void mapOptTilesSdCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+// 1 switched, 0 the card is unavailable (left off), -1 a tile transfer is busy (unchanged).
+static int mapApplyTilesFromSd(bool on) {
   // Pause at a request boundary before repointing the cache. A queued backlog is
   // harmless and resumes on the new backend; only the request currently owning
   // a File must finish. Do not steal a pause already owned by remount/removal.
   const bool pause_owned_elsewhere = tileBackendSwapRequested();
   const bool pause_ready = !pause_owned_elsewhere && tileBackendSwapTryBegin();
   if (!pause_ready) {
-    // If this callback asserted the pause but found an active request, cancel
-    // only its own request. Lifecycle-owned pauses stay asserted for their retry.
+    // If this asserted the pause but found an active request, cancel only its own
+    // request. Lifecycle-owned pauses stay asserted for their retry.
     if (!pause_owned_elsewhere) tileBackendSwapFinish();
-    if (s_tiles_from_sd) lv_obj_add_state(lv_event_get_target(e), LV_STATE_CHECKED);
-    else                 lv_obj_clear_state(lv_event_get_target(e), LV_STATE_CHECKED);
-    if (g_lv.task) g_lv.task->showAlert(TR("Current tile transfer is busy - retry"), 1800);
-    return;
+    return -1;
   }
-  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
   touchPrefsSetTilesFromSd(on);
   s_tiles_from_sd = on;
   // Re-point the download cache: ON -> the SD card ROOT (/tiles/<z>/<x>/<y>.jpg, where
@@ -44743,7 +44749,6 @@ static void mapOptTilesSdCb(lv_event_t* e) {
     } else {
       s_tiles_from_sd = false;
       touchPrefsSetTilesFromSd(false);
-      lv_obj_clear_state(lv_event_get_target(e), LV_STATE_CHECKED);
     }
   } else {
     s_tile_fs = s_tile_fs_default;
@@ -44752,6 +44757,19 @@ static void mapOptTilesSdCb(lv_event_t* e) {
   freeMapTiles();                // drop stale tile widgets → reload from the new source
   renderMapTiles();
   tileBackendSwapFinish();       // queued requests resume against the selected backend
+  return on && !s_tiles_from_sd ? 0 : 1;
+}
+
+static void mapOptTilesSdCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+  if (mapApplyTilesFromSd(on) < 0) {
+    if (s_tiles_from_sd) lv_obj_add_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    else                 lv_obj_clear_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    if (g_lv.task) g_lv.task->showAlert(TR("Current tile transfer is busy - retry"), 1800);
+    return;
+  }
+  if (!s_tiles_from_sd) lv_obj_clear_state(lv_event_get_target(e), LV_STATE_CHECKED);
 #if CAP_MAP_PMTILES
   // Rebuild the section in place: the Map file + zoom rows only show with SD tiles.
   openMapOptionControls(fixedNavigationEnabled() ? MapOptionsView::Tiles : MapOptionsView::All);
@@ -81680,6 +81698,17 @@ bool luaHostSdReadFailed() { return sdReadFailedCardDead(); }
 // through the standard pointer-to-member route rather than by guessing drive 0.
 // Declared by hand like f_mkfs above: ff.h drags FatFs' BYTE/WORD typedefs into
 // this file. FRESULT is an int-sized enum and FR_OK is 0.
+#if defined(WADA_WEB)
+// The native web board's card is a folder (web/compat/SD.h), where a read-only file is
+// what a worm leaves behind: the owner gets write permission back.
+bool luaHostSdClearAttributes(const char* path) {
+  if (!s_sd_mounted || !path || path[0] != '/' || strstr(path, "..")) return false;
+  const std::string host = wadaHostCardDir() + path;
+  struct stat st;
+  if (stat(host.c_str(), &st) != 0) return false;
+  return chmod(host.c_str(), (st.st_mode & 07777) | S_IWUSR) == 0;
+}
+#else
 extern "C" int f_chmod(const char* path, uint8_t attr, uint8_t mask);
 bool luaHostSdClearAttributes(const char* path) {
   if (!s_sd_mounted || !path || path[0] != '/') return false;
@@ -81690,6 +81719,7 @@ bool luaHostSdClearAttributes(const char* path) {
   constexpr uint8_t kAmRdo = 0x01, kAmHid = 0x02, kAmSys = 0x04;   // FatFs AM_RDO/AM_HID/AM_SYS
   return f_chmod(ffpath, 0, kAmRdo | kAmHid | kAmSys) == 0;
 }
+#endif  // WADA_WEB
 #endif
 // ---- wada.mesh read-only bridges (no mesh types cross into the host TU) ----
 // Hex-encode the first n bytes of a public key. 4 bytes (8 hex chars) is what the
@@ -90433,7 +90463,7 @@ static void sdHealthTick() {
   static uint8_t  s_absent_samples   = 0;
 #endif
   const uint32_t now = (uint32_t)millis();
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(WADA_WEB)   // web: the card folder came back
   if (!s_sd_mounted && !sdRuntimeLifecycleBusy() && sdAdoptLiveMount()) {
 #if defined(TLORA_PAGER)
     s_sd_data_warn_next_ms = 0;
@@ -96215,6 +96245,9 @@ uint32_t wadaDeskMapOption(uint8_t which) {
     case WADA_DESK_MAP_TOPO:         return s_map_style == 1;
     case WADA_DESK_MAP_ZOOM_BUTTONS: return s_map_zoom_buttons;
     case WADA_DESK_MAP_MARKER_CAP:   return touchPrefsGetMapMarkerCap();
+#if CAP_MICROSD
+    case WADA_DESK_MAP_TILES_SD:     return s_tiles_from_sd;
+#endif
     default:                         return 0;
   }
 }
@@ -96244,8 +96277,60 @@ void wadaDeskSetMapOption(uint8_t which, uint32_t v) {
     case WADA_DESK_MAP_MARKER_CAP:
       touchPrefsSetMapMarkerCap((uint16_t)(v > (uint32_t)(k_map_markers_max - 1) ? 0 : v));
       break;
+#if CAP_MICROSD
+    case WADA_DESK_MAP_TILES_SD: {
+      const int r = mapApplyTilesFromSd(on);
+      if (g_lv.task) {
+        if (r < 0)       g_lv.task->showAlert(TR("Current tile transfer is busy - retry"), 1800);
+        else if (r == 0) g_lv.task->showAlert(TR("SD card unavailable"), 1600);
+        else             g_lv.task->showAlert(on ? TR("Map tiles: microSD") : TR("Map tiles: server"), 1400);
+      }
+      break;
+    }
+#endif
     default: break;
   }
+}
+static_assert(WADA_DESK_MAP_FILE_NAME == TOUCH_MAP_PMTILES_MAXLEN, "a map file's name is the saved choice's");
+int wadaDeskMapFiles(char (*names)[WADA_DESK_MAP_FILE_NAME], int max, int* selected) {
+  if (selected) *selected = -1;
+#if CAP_MAP_PMTILES
+  if (!mapSdStorageReady()) return -1;
+  pmTilesScan();
+  const int n = s_pmtiles_count < max ? s_pmtiles_count : max;
+  for (int i = 0; i < n; ++i) strlcpy(names[i], s_pmtiles[i].name, WADA_DESK_MAP_FILE_NAME);
+  if (selected) *selected = s_pmtiles_sel < n ? s_pmtiles_sel : -1;
+  return n;
+#else
+  (void)names; (void)max;
+  return -1;
+#endif
+}
+// mapPmTilesPickCb, without its LVGL.
+void wadaDeskMapSelectFile(int index) {
+#if CAP_MAP_PMTILES
+  if (index >= s_pmtiles_count) return;   // the card changed under the menu
+  pmTilesSelect(index);
+  if (index >= 0 && s_tiles_from_sd && s_map_style == 0) {
+    const PmTiles::Header& h = s_pmtiles[index].header;
+    const uint8_t lo = h.min_zoom > k_map_zoom_min ? h.min_zoom : k_map_zoom_min;
+    const uint8_t hi = h.max_zoom < k_map_zoom_max ? h.max_zoom : k_map_zoom_max;
+    if (lo <= hi && (s_map_zoom < lo || s_map_zoom > hi)) {
+      s_map_zoom = s_map_zoom < lo ? lo : hi;
+      touchPrefsSetMapZoom(s_map_zoom);
+    }
+  }
+  freeMapTiles();
+  renderMapTiles();
+  if (g_lv.task) {
+    char m[64];
+    snprintf(m, sizeof m, "%s: %s", TR("Map file"),
+             index < 0 ? TR("Folder tiles only") : s_pmtiles[index].name);
+    g_lv.task->showAlert(m, 1400);
+  }
+#else
+  (void)index;
+#endif
 }
 // onMapTabActivated's first look: on this node, once it has a position.
 void wadaDeskMapView(WadaDeskMapView& out) {

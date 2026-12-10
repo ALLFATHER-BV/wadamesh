@@ -10,7 +10,8 @@
 // FatFs (exFAT enabled, 64-bit file sizes) they are fine, but the POSIX/VFS
 // layer and Arduino's File stop at 2 GiB: off_t is a 32-bit long here and
 // File::seek takes a uint32_t. So archives are opened by FatFs path, with
-// the drive in front: "0:/maps/osm/osm.pmtiles".
+// the drive in front: "0:/maps/osm/osm.pmtiles". On the native web builds the card is a
+// folder (web/compat/SD.h): the same path, without the drive, under it, read with pread.
 //
 // The handle is opaque so FatFs' BYTE/WORD typedefs stay out of UITask.cpp.
 namespace PmTilesCard {

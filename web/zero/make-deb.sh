@@ -9,7 +9,8 @@
 #                                               sudo systemctl enable --now wadamesh-zero@$USER
 #   /usr/share/wadamesh/                        desktop menu entry and icon, the desktop app's fonts,
 #                                               example hook, make_cities.py
-#   /var/lib/wadamesh-zero                      data (made by postinst, kept on removal)
+#   /var/lib/wadamesh-zero                      data (made by postinst, kept on removal); its
+#                                               card/ is the SD card (maps in card/maps)
 # Version: WADA_FW_TAG=beta_N -> N; a dev build's git describe (beta_N-K-gHASH[-dirty])
 # -> N+K.gHASH[.dirty], after N and before N+1; anything else -> 0~<tag>, none -> 0~local.
 set -e
@@ -107,7 +108,7 @@ if [ "$1" = configure ]; then
   [ -n "$U" ] && id "$U" >/dev/null 2>&1 || U=pi
   if id "$U" >/dev/null 2>&1; then
     G=$(id -gn "$U"); D=/var/lib/wadamesh-zero
-    install -d -o "$U" -g "$G" "$D" "$D/hooks" "$D/logs"
+    install -d -o "$U" -g "$G" "$D" "$D/hooks" "$D/logs" "$D/card" "$D/card/maps"
     [ -e "$D/hooks/on-message.example" ] ||
       install -m 755 -o "$U" -g "$G" /usr/share/wadamesh/hooks/on-message.example "$D/hooks/"
   fi

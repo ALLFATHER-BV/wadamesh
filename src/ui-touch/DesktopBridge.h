@@ -331,6 +331,7 @@ enum : uint8_t {
   WADA_DESK_MAP_TOPO,             // Topographic map
   WADA_DESK_MAP_ZOOM_BUTTONS,     // Zoom: +/- buttons (else the slider)
   WADA_DESK_MAP_MARKER_CAP,       // Max dots: 0 all, else at most that many
+  WADA_DESK_MAP_TILES_SD,         // Tiles from SD card: its maps and tiles, the download cache on it
   WADA_DESK_MAP_OPTIONS
 };
 constexpr int WADA_DESK_MAP_ZOOM_MIN = 3, WADA_DESK_MAP_ZOOM_MAX = 19;
@@ -338,6 +339,13 @@ constexpr int WADA_DESK_MAP_NAMES_ZOOM = 15;   // names beside the dots from thi
 constexpr int WADA_DESK_MAP_LINKS_MAX = 32;    // link lines, at most
 uint32_t wadaDeskMapOption(uint8_t which);
 void     wadaDeskSetMapOption(uint8_t which, uint32_t value);
+// The card's map files (/maps/<name>/<name>.pmtiles), looked for anew: up to `max` names
+// into `names`, and in *selected the one drawn (-1: the folder tiles only). How many there
+// are; -1 when there is no card. Used with Tiles from SD card on, in the OSM style.
+constexpr int WADA_DESK_MAP_FILES_MAX = 16, WADA_DESK_MAP_FILE_NAME = 32;
+int  wadaDeskMapFiles(char (*names)[WADA_DESK_MAP_FILE_NAME], int max, int* selected);
+// Draw that one (-1: the folder tiles only), the view moved into its zoom range.
+void wadaDeskMapSelectFile(int index);
 // Where the map looks: the LVGL map's own view, so a "Show on map" lands on either. The
 // first time it is asked for it centres on this node, as the LVGL map does when first
 // opened; 0,0 while there is nowhere to look.

@@ -1095,6 +1095,43 @@ private:
     check(WADA_DESK_MAP_TOPO, "Topographic map");
     check(WADA_DESK_MAP_NIGHT, "Night mode (invert)");
     check(WADA_DESK_MAP_ZOOM_BUTTONS, "Zoom: +/- buttons");
+    // The card's tiles (on a native build the card is a folder, WADA_CARD_DIR). The
+    // tiles are dropped either way: the same z/x/y comes from somewhere else now.
+    MenuItem sd;
+    sd.text = tr("Tiles from SD card");
+    sd.check = true;
+    sd.checked = opt_[WADA_DESK_MAP_TILES_SD] != 0;
+    sd.fn = [this] {
+      wadaDeskSetMapOption(WADA_DESK_MAP_TILES_SD, opt_[WADA_DESK_MAP_TILES_SD] ? 0 : 1);
+      dropTiles();
+      optionChanged();
+    };
+    items.push_back(sd);
+    if (opt_[WADA_DESK_MAP_TILES_SD] && !opt_[WADA_DESK_MAP_TOPO]) {
+      char names[WADA_DESK_MAP_FILES_MAX][WADA_DESK_MAP_FILE_NAME];
+      int sel = -1;
+      const int n = wadaDeskMapFiles(names, WADA_DESK_MAP_FILES_MAX, &sel);
+      if (n >= 0) {
+        MenuItem files;
+        char t[96];
+        snprintf(t, sizeof t, "%s: %s", TR("Map file"), sel >= 0 ? names[sel] : TR("Folder tiles only"));
+        files.text = utf8(t);
+        for (int i = -1; i < n; ++i) {
+          MenuItem it;
+          it.text = i < 0 ? tr("Folder tiles only") : utf8(names[i]);
+          it.radio = i == sel ? 1 : 0;
+          it.fn = [this, i] {
+            wadaDeskMapSelectFile(i);
+            wadaDeskMapView(v_);   // into the file's zoom range
+            syncSlider();
+            dropTiles();
+            optionChanged();
+          };
+          files.sub.push_back(it);
+        }
+        items.push_back(files);
+      }
+    }
     MenuItem sep;
     sep.separator = true;
     items.push_back(sep);
