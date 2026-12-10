@@ -29,7 +29,13 @@ else
   command -v docker >/dev/null || { echo "zero-release: docker not found (or run on arm64 Linux with ZERO_NATIVE=1)" >&2; exit 1; }
   # The tree is copied into the container (read-only mount), so the host's web/build-*
   # dirs and fetched deps never mix with a Linux build. third_party is cached in a volume.
-  docker run --rm --platform linux/arm64 -e WADA_FW_TAG="$TAG" \
+  # Named and labelled so an interrupted build's container is removed too: Ctrl-C reaches
+  # only the docker client, as sh (PID 1) ignores it (build-upload-monitor uses the label).
+  CONTAINER="wadamesh-zero-release-$$"
+  trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  docker run --rm --name "$CONTAINER" --label wadamesh.zero-release=1 --platform linux/arm64 -e WADA_FW_TAG="$TAG" \
     -v "$ROOT":/src:ro -v "$OUT":/out -v wadamesh-zero-deps:/deps debian:trixie sh -c '
       set -e
       apt-get update -qq >/dev/null
@@ -43,6 +49,8 @@ else
       web/zero/build.sh
       cp web/zero/out/wadamesh-zero.tar.gz web/zero/out/wadamesh_*_arm64.deb /out/
     '
+  docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  trap - EXIT INT TERM
 fi
 
 # Firmware data gate: the programs inside must name this tag (About, test reports).

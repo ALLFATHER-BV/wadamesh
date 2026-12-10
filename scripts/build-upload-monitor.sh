@@ -38,8 +38,8 @@ TANMATSU_ENV="tanmatsu_standalone"
 TANMATSU_BUILD="$ROOT/tanmatsu/build.sh"
 # The M5Stack Cardputer Zero is a Linux computer, not a firmware target: this handle
 # builds its .deb (scripts/build/zero-release.sh: Docker on a Mac, ZERO_NATIVE=1 on arm64
-# Linux) and "uploads" it by installing it over SSH on --host (or ZERO_HOST), e.g.
-# --host pi@zero or a Tailscale name/IP when away from home.
+# Linux) and "uploads" it by installing it over SSH on --cz-host (no default), e.g.
+# --cz-host pi@zero or a Tailscale name/IP when away from home.
 ZERO_ENV="cardputer_zero"
 ZERO_RELEASE="$ROOT/scripts/build/zero-release.sh"
 
@@ -49,6 +49,7 @@ ENV_EXPLICIT=false
 ERASE_FIRST=false
 FULLCLEAN=false
 JUST_BUILD=false
+CZ_HOST=""   # --cz-host only: never a default, never the environment
 
 has_env() {
   is_p4_env "$1" && return 0
@@ -74,6 +75,56 @@ zero_toolchain_ready() {
   command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
 }
 
+# zero_docker_up: zero_toolchain_ready, starting Docker Desktop on a Mac when it isn't
+# open (as camillia-mt's script does). zero_docker_down closes it again, but only if this
+# script opened it and no containers are running. The EXIT trap also covers failures and
+# removes any build container left behind.
+ZERO_STARTED_DOCKER=false
+zero_docker_up() {
+  trap 'zero_docker_down' EXIT
+  zero_toolchain_ready && return 0
+  [ "$(uname)" = Darwin ] && command -v docker >/dev/null 2>&1 || return 1
+  local running i
+  running="$(osascript -e 'application "Docker" is running' 2>/dev/null)" || {
+    echo "[ZERO] Could not tell whether Docker is open." >&2; return 1; }
+  if [ "$running" = false ]; then
+    echo "[ZERO] Starting Docker..."
+    open -a Docker || return 1
+    ZERO_STARTED_DOCKER=true
+  else
+    echo "[ZERO] Waiting for Docker..."
+  fi
+  for i in $(seq 1 60); do
+    docker info >/dev/null 2>&1 && return 0
+    sleep 2
+  done
+  return 1
+}
+# Removes zero-release.sh build containers (labelled) that an interrupted build left.
+zero_rm_containers() {
+  [ -n "${ZERO_NATIVE:-}" ] && return 0
+  docker info >/dev/null 2>&1 || return 0
+  local ids
+  ids="$(docker ps -aq --filter label=wadamesh.zero-release=1 2>/dev/null)"
+  [ -n "$ids" ] || return 0
+  echo "[ZERO] Removing build container(s)..."
+  # shellcheck disable=SC2086
+  docker rm -f $ids >/dev/null 2>&1 || true
+}
+zero_docker_down() {
+  zero_rm_containers
+  [ "$ZERO_STARTED_DOCKER" = true ] || return 0
+  ZERO_STARTED_DOCKER=false
+  local containers
+  containers="$(docker ps -q 2>/dev/null)" || { echo "[ZERO] Could not list containers; leaving Docker open." >&2; return 1; }
+  if [ -n "$containers" ]; then
+    echo "[ZERO] Other containers are running; leaving Docker open."
+    return 0
+  fi
+  echo "[ZERO] Closing Docker..."
+  osascript -e 'tell application "Docker" to quit' >/dev/null || { echo "[ZERO] Could not close Docker." >&2; return 1; }
+}
+
 # zero_build: builds the .deb for this checkout and sets ZERO_DEB. The tag is
 # WADA_FW_TAG, else git describe (beta_N-K-gHASH -> package version N+K.gHASH).
 zero_build() {
@@ -88,13 +139,13 @@ zero_build() {
   echo "[ZERO] $ZERO_DEB"
 }
 
-# zero_install: copies ZERO_DEB to ZERO_HOST and installs it with apt, step by step with
+# zero_install: copies ZERO_DEB to CZ_HOST and installs it with apt, step by step with
 # scp's transfer meter and apt's progress bar. --erase purges the package and the data
 # folder first (chats, settings, identity: a clean device).
 zero_install() {
-  local host="${ZERO_HOST:-}" deb_name want got bytes t0 t1 tty=() steps=4 n=0
+  local host="$CZ_HOST" deb_name want got bytes t0 t1 tty=() steps=4 n=0
   if [ -z "$host" ]; then
-    echo "[ZERO] Give the Cardputer Zero's SSH host: --host pi@<zero-ip> (or ZERO_HOST=...)." >&2
+    echo "[ZERO] Give the Cardputer Zero's SSH host: --cz-host pi@<zero-ip>." >&2
     return 1
   fi
   [ -t 1 ] && tty=(-t)   # a terminal on the far side: apt draws its bar, sudo can ask
@@ -140,7 +191,7 @@ zero_install() {
 # zero_monitor: the boot service's log when boot mode is on; in launcher mode nothing
 # runs until WADAMESH is opened from the launcher, so there is nothing to follow.
 zero_monitor() {
-  local host="$ZERO_HOST"
+  local host="$CZ_HOST"
   if ssh "$host" 'systemctl is-enabled --quiet "wadamesh-zero@$(id -un)"'; then
     echo "[ZERO] Restarting boot mode and following its log (Ctrl+C stops following)"
     ssh -t "$host" 'u=$(id -un); sudo systemctl restart "wadamesh-zero@$u" && journalctl -f -u "wadamesh-zero@$u"'
@@ -269,7 +320,7 @@ Devices:
                              badge.team launcher; needs PORT= (its ESP32-P4)
   --cardputer-zero           M5Stack Cardputer Zero: builds the .deb (Docker, or
                              ZERO_NATIVE=1 on arm64 Linux) and installs it over SSH
-                             on --host; --erase purges it and its data first
+                             on --cz-host; --erase purges it and its data first
 
 Options:
   --erase, -E             Erase flash before upload
@@ -278,8 +329,8 @@ Options:
                           With no device, build every PlatformIO environment
                           plus all four T-Display P4 variants and the Tanmatsu
                           standalone image (skipped if ESP-IDF is not installed)
-  --host USER@HOST        Cardputer Zero only: the SSH host to install on (any name
-                          or IP ssh accepts, e.g. a Tailscale one); default ZERO_HOST
+  --cz-host USER@HOST     Cardputer Zero only: the SSH host to install on (any name
+                          or IP ssh accepts, e.g. a Tailscale one); no default
   --help, -h              Show this help
 
 With no device flag, an interactive shell prompts for a target. A non-interactive
@@ -287,7 +338,7 @@ upload defaults to --tdeck. Set PIO=/path/to/pio to override the CLI executable.
 For the T-Display P4, set PORT=/dev/cu.usbmodemXXXX to pick the serial port
 (idf.py auto-detects otherwise). The Tanmatsu needs PORT: it shows two USB serial
 ports (ESP32-P4 and ESP32-C6), and flashing another P4 board by mistake replaces it.
-The Cardputer Zero needs --host user@host or ZERO_HOST (SSH, with sudo there). Its .deb is
+The Cardputer Zero needs --cz-host user@host (SSH, with sudo there). Its .deb is
 versioned from git describe (WADA_FW_TAG=beta_N overrides).
 EOF
 }
@@ -420,10 +471,10 @@ while [ $# -gt 0 ]; do
     --erase|-E)     ERASE_FIRST=true ;;
     --fullclean|-F) FULLCLEAN=true ;;
     --just-build|-B) JUST_BUILD=true ;;
-    --host)
-      [ $# -ge 2 ] || { echo "--host needs USER@HOST" >&2; exit 2; }
-      ZERO_HOST="$2"; shift ;;
-    --host=*)       ZERO_HOST="${1#--host=}" ;;
+    --cz-host)
+      [ $# -ge 2 ] || { echo "--cz-host needs USER@HOST" >&2; exit 2; }
+      CZ_HOST="$2"; shift ;;
+    --cz-host=*)    CZ_HOST="${1#--cz-host=}" ;;
     --help|-h)      show_usage; exit 0 ;;
     *)
       echo "Unknown argument: $1" >&2
@@ -485,17 +536,19 @@ if [ "$JUST_BUILD" = true ]; then
     echo "===================================================================="
     env_start="$(date +%s)"
     if is_zero_env "$ENV_NAME"; then
-      if ! zero_toolchain_ready; then
-        results+=("skip  $ENV_NAME  (Docker not running; or ZERO_NATIVE=1 on arm64 Linux)")
+      if ! zero_docker_up; then
+        results+=("skip  $ENV_NAME  (Docker not available; or ZERO_NATIVE=1 on arm64 Linux)")
         continue
       fi
       if zero_build; then
+        zero_docker_down
         env_end="$(date +%s)"
         results+=("ok    $ENV_NAME  $(format_duration "$((env_end - env_start))")  $(( $(wc -c < "$ZERO_DEB") / 1024 )) KB .deb")
       else
         env_end="$(date +%s)"
         results+=("FAIL  $ENV_NAME  $(format_duration "$((env_end - env_start))")")
         failed=$((failed + 1))
+        zero_docker_down
       fi
       continue
     fi
@@ -578,14 +631,16 @@ if [ "$ENV_EXPLICIT" = false ]; then
 fi
 
 if is_zero_env "$ENV_NAME"; then
-  if ! zero_toolchain_ready; then
-    echo "The Cardputer Zero builds in Docker: start Docker (or ZERO_NATIVE=1 on arm64 Linux)." >&2
+  [ -n "$CZ_HOST" ] || { echo "Give the Cardputer Zero's SSH host: --cz-host pi@<zero-ip>." >&2; exit 1; }
+  if ! zero_docker_up; then
+    echo "The Cardputer Zero builds in Docker: Docker could not be started (or ZERO_NATIVE=1 on arm64 Linux)." >&2
     exit 1
   fi
-  [ -n "${ZERO_HOST:-}" ] || { echo "Give the Cardputer Zero's SSH host: --host pi@<zero-ip> (or ZERO_HOST=...)." >&2; exit 1; }
   start="$(date +%s)"
   zero_build || exit 1
+  zero_docker_down
   zero_install || exit 1
+  zero_rm_containers
   end="$(date +%s)"
   echo "[ZERO] Build/install completed in $(format_duration "$((end - start))")."
   zero_monitor

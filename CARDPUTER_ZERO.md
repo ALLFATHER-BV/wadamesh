@@ -659,7 +659,7 @@ the `.deb` (`WADA_FW_TAG=beta_N` sets its version to `N`). The CardputerZero app
 listing (`app-builder.json`, icon, screenshots) is in `web/zero/packaging/`: publish a
 release's `.deb` from there with `czdev publish --deb <path to wadamesh_N_arm64.deb>`.
 
-While developing, `scripts/build-upload-monitor.sh --cardputer-zero --host pi@<zero-ip>`
+While developing, `scripts/build-upload-monitor.sh --cardputer-zero --cz-host pi@<zero-ip>`
 (any host ssh can reach, e.g. a Tailscale name; or set `ZERO_HOST`) builds the `.deb` of your checkout (versioned from `git describe`, e.g. `109+5.gabc1234`),
 installs it on the Zero over SSH, and follows the boot service's log if boot mode is on.
 `--erase` purges the package and `/var/lib/wadamesh-zero` first; `--just-build` only builds.
