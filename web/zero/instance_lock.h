@@ -37,8 +37,8 @@ bool wadaInstanceHeld(const char* data_dir, WadaInstanceHolder* holder);
 // Before an execv of the program itself (a restart): the lock stays held across it.
 void wadaInstanceLockKeepOnExec(int fd);
 
-// Copies that don't hold the lock (the SDL2 wadamesh-desktop, a copy with a data folder
-// of its own on the same radio) show up in the process table. Linux only: elsewhere
+// Copies that don't hold the lock (a copy with a data folder of its own on the same
+// radio) show up in the process table. Linux only: elsewhere
 // these find nothing.
 // A process's command line; empty once it's gone (a zombie has none).
 std::vector<std::string> wadaProcArgv(long pid);
@@ -50,7 +50,7 @@ std::string wadaProcProg(long pid);
 long wadaProcParent(long pid);
 // The data folder a running desktop copy uses (canonical), from its environment, as it
 // picks it: WADA_DATA_DIR, else wadamesh-gtk's $XDG_DATA_HOME/wadamesh (default
-// ~/.local/share/wadamesh), or the SDL2 wadamesh-desktop's wadamesh-data where it runs.
+// ~/.local/share/wadamesh).
 // "" when its environment can't be read.
 std::string wadaProcDataDir(long pid);
 // Whether a running wadamesh-gtk has WADAMESH: it holds the lock on its data folder.

@@ -79,7 +79,7 @@ zero_toolchain_ready() {
 zero_build() {
   local tag="${WADA_FW_TAG:-$(git -C "$ROOT" describe --tags --match 'beta_*' --dirty 2>/dev/null || echo local)}"
   if [ "$FULLCLEAN" = true ]; then
-    rm -rf "$ROOT/web/build-zero-arm64" "$ROOT/web/build-desktop-arm64" "$ROOT/web/build-gtk-arm64" "$ROOT/web/zero/out"
+    rm -rf "$ROOT/web/build-zero-arm64" "$ROOT/web/build-gtk-arm64" "$ROOT/web/zero/out"
   fi
   echo "[ZERO] $(env_label "$ZERO_ENV"): building $tag"
   "$ZERO_RELEASE" "$tag" || return 1

@@ -226,11 +226,6 @@ if(WADA_SIM_PAGER)
   list(REMOVE_ITEM WADA_APP_DEFS HAS_CARDKB=1)   # keys arrive through the Pager keyboard's queue
 endif()
 
-# wadamesh-desktop for the Cardputer Zero's HDMI (-DWADA_DESKTOP_DLSDL=ON): the normal SDL2
-# host app, with SDL2 loaded at run time (desktop/sdl2_dlshim.c) so it cross-compiles
-# with only the SDL2 headers.
-option(WADA_DESKTOP_DLSDL "load SDL2 with dlopen at run time (cross builds)" OFF)
-
 # wadamesh-gtk (-DWADA_GTK=ON, #980): the same host app with its LVGL screens kept off the
 # display, under native GTK3 screens (web/gtk) drawn from src/ui-touch/DesktopBridge.h.
 # The Cardputer Zero's HDMI desktop (-DWADA_GTK_ZERO=ON names the board as such), and any
@@ -238,8 +233,8 @@ option(WADA_DESKTOP_DLSDL "load SDL2 with dlopen at run time (cross builds)" OFF
 option(WADA_GTK "build wadamesh-gtk, the GTK3 desktop app (gtkmm-3.0)" OFF)
 option(WADA_GTK_ZERO "wadamesh-gtk for the Cardputer Zero's HDMI desktop" OFF)
 if(WADA_GTK)
-  if(EMSCRIPTEN OR WADA_ZERO OR WADA_SIM_PAGER OR WADA_DESKTOP_DLSDL OR WADA_HOST_BOARD)
-    message(FATAL_ERROR "WADA_GTK is a build of its own: not with EMSCRIPTEN, WADA_ZERO, WADA_SIM_PAGER, WADA_DESKTOP_DLSDL or WADA_HOST_BOARD")
+  if(EMSCRIPTEN OR WADA_ZERO OR WADA_SIM_PAGER OR WADA_HOST_BOARD)
+    message(FATAL_ERROR "WADA_GTK is a build of its own: not with EMSCRIPTEN, WADA_ZERO, WADA_SIM_PAGER or WADA_HOST_BOARD")
   endif()
   if(NOT EXISTS ${TP}/fonts/Montserrat-Medium.ttf OR NOT EXISTS ${TP}/fonts/lucide.ttf)
     message(FATAL_ERROR "the GTK app's fonts are missing: run web/gtk/fetch-fonts.sh")
@@ -255,11 +250,6 @@ if(WADA_GTK)
 endif()
 if(EMSCRIPTEN OR WADA_ZERO OR WADA_GTK)
   set(SDL2_LIBS "")   # the page / the framebuffer is the window: no SDL
-elseif(WADA_DESKTOP_DLSDL)
-  set(SDL2_LIBS dl)
-  include_directories(${WADA_SDL2_INCLUDE})
-  list(APPEND WADA_APP_DEFS WADA_ZERO_DESKTOP=1)
-  list(APPEND WEB_SRCS ${WEB}/desktop/sdl2_dlshim.c)
 else()
   find_package(SDL2 REQUIRED)
   set(SDL2_LIBS SDL2::SDL2)

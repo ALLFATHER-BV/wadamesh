@@ -19,4 +19,4 @@ WADAMESH on the Cardputer Zero (Raspberry Pi CM0, Linux): the user guide is
 | `docs/img/` | screenshots and the device picture |
 
 Build: `web/zero/build.sh` (see the guide). CMake: `-DWADA_ZERO=ON` for the LCD program,
-`-DWADA_DESKTOP_DLSDL=ON -DWADA_SDL2_INCLUDE=...` for the HDMI desktop program.
+`-DWADA_GTK=ON -DWADA_GTK_ZERO=ON` for the HDMI desktop program (`wadamesh-gtk`).

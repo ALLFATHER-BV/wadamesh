@@ -200,7 +200,6 @@ std::string wadaProcDataDir(long pid) {
     take(s, "HOME=", seen_home, home);
   }
   if (!any) return {};
-  if (dir.empty() && wadaProcProg(pid) == "wadamesh-desktop") dir = "wadamesh-data";
   if (dir.empty()) dir = (!xdg.empty() && xdg[0] == '/' ? xdg : home + "/.local/share") + "/wadamesh";
   return wadaRealPath(dir[0] == '/' ? dir : proc + "/cwd/" + dir);
 #else

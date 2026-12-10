@@ -28,7 +28,7 @@ B="$PKG/usr/bin"; S="$PKG/usr/share/wadamesh"; A="$PKG/usr/share/APPLaunch"
 mkdir -p "$B" "$S/hooks" "$S/fonts" "$A/applications" "$A/share/images" "$PKG/usr/lib/systemd/system" \
          "$PKG/usr/share/doc/wadamesh" "$PKG/DEBIAN"
 
-for f in wadamesh-zero wadamesh-desktop wadamesh-gtk; do install -m 755 "$SRC/$f" "$B/$f"; done
+for f in wadamesh-zero wadamesh-gtk; do install -m 755 "$SRC/$f" "$B/$f"; done
 for f in wadamesh-zero-run wadamesh-hdmi wadamesh-cli wadamesh-launch; do
   sed 's#/usr/local/bin/#/usr/bin/#g' "$SRC/$f" > "$B/$f"; chmod 755 "$B/$f"
 done
@@ -74,7 +74,7 @@ Version: $VER
 Architecture: arm64
 Maintainer: ALLFATHER-BV <hey@allfather.io>
 Installed-Size: $SIZE
-Depends: libc6, libstdc++6, libsdl2-2.0-0, python3, libgtkmm-3.0-1t64, libfontconfig1
+Depends: libc6, libstdc++6, python3, libgtkmm-3.0-1t64, libfontconfig1
 Section: hamradio
 Priority: optional
 Homepage: https://github.com/ALLFATHER-BV/wadamesh

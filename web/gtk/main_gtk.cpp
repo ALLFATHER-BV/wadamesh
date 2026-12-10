@@ -372,12 +372,11 @@ bool preferX11(const Env& env) {
 }
 
 // The display a copy with this environment is on, as "x11 :10" or "wayland
-// /run/user/1000/wayland-0": the one GDK picks (with preferX11), or SDL2 for the
-// SDL2 wadamesh-desktop.
-std::string displayKey(const Env& env, bool sdl) {
-  std::string be = env(sdl ? "SDL_VIDEODRIVER" : "GDK_BACKEND");
+// /run/user/1000/wayland-0": the one GDK picks (with preferX11).
+std::string displayKey(const Env& env) {
+  std::string be = env("GDK_BACKEND");
   be = be.substr(0, be.find(','));
-  if (be != "x11" && be != "wayland") be = (sdl ? !env("DISPLAY").empty() : preferX11(env)) ? "x11" : "wayland";
+  if (be != "x11" && be != "wayland") be = preferX11(env) ? "x11" : "wayland";
   if (be == "x11") {
     std::string d = env("DISPLAY");
     const size_t c = d.rfind(':');
@@ -404,10 +403,9 @@ Peer peerOf(long pid) {
     return it == e.end() ? std::string() : it->second;
   };
   p.prog = wadaProcProg(a);
-  const bool sdl = p.prog == "wadamesh-desktop";
-  p.display = displayKey(env, sdl);
+  p.display = displayKey(env);
   p.link = wadaLinkOf(a);
-  p.dataDir = wadaProcDataDir(pid);   // main()'s default here, the SDL2 app's own
+  p.dataDir = wadaProcDataDir(pid);   // main()'s default here
   p.raisable = p.prog == "wadamesh-gtk" && catches(pid, SIGUSR1);
   const long parent = wadaProcParent(pid);
   if (wadaProcProg(parent).compare(0, 9, "wadamesh-") == 0) p.launcher = parent;
@@ -434,7 +432,7 @@ Peer peerOf(long pid) {   // from the lock: a wadamesh-gtk on this display, on t
 // The display this copy opens.
 std::string ownDisplay() {
 #if defined(__linux__)
-  return displayKey(ownEnv, false);
+  return displayKey(ownEnv);
 #else
   return {};
 #endif
@@ -472,10 +470,10 @@ Survey survey(const std::string& dir, bool shared, const std::string& link) {
     } else if (prog == "wadamesh-zero") {
       if (wadaProcProg(wadaProcParent(pid)) == "wadamesh-zero-run") s.service.push_back(pid);
       else s.lcd = true;   // the launcher's copy, or one started by hand
-    } else if (prog == "wadamesh-gtk" || prog == "wadamesh-desktop") {
+    } else if (prog == "wadamesh-gtk") {
       // A wadamesh-gtk has it once it holds its folder's lock: not while it starts, says
-      // why it doesn't open or asks to take over. The SDL2 app takes no lock.
-      if (prog == "wadamesh-gtk" && !wadaProcHoldsLock(pid)) continue;
+      // why it doesn't open or asks to take over.
+      if (!wadaProcHoldsLock(pid)) continue;
       Peer p = peerOf(pid);
       if (p.dataDir == dir || (!link.empty() && p.link == link)) add(std::move(p));
     }

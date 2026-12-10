@@ -817,10 +817,9 @@ std::string instanceKind() {
   return "lcd";
 }
 
-// A desktop copy on the same radio that has WADAMESH without holding this folder's lock
-// (the SDL2 wadamesh-desktop, which takes no lock, or a wadamesh-gtk holding the lock on
-// a data folder of its own): its pid, or 0. A wadamesh-gtk that holds no lock has not
-// opened: it is starting, saying why it doesn't open, or asking to take over.
+// A wadamesh-gtk on the same radio that has WADAMESH without holding this folder's lock
+// (it holds the lock on a data folder of its own): its pid, or 0. One that holds no lock
+// has not opened: it is starting, saying why it doesn't open, or asking to take over.
 long desktopOnLink(const std::string& link) {
   DIR* dp = link.empty() ? nullptr : opendir("/proc");
   if (!dp) return 0;
@@ -831,8 +830,7 @@ long desktopOnLink(const std::string& link) {
     if (!end || *end || pid <= 0 || pid == (long)getpid()) continue;
     const std::vector<std::string> a = wadaProcArgv(pid);
     const std::string prog = wadaProcProg(a);
-    if ((prog == "wadamesh-gtk" || prog == "wadamesh-desktop") && wadaLinkOf(a) == link &&
-        (prog == "wadamesh-desktop" || wadaProcHoldsLock(pid)))
+    if (prog == "wadamesh-gtk" && wadaLinkOf(a) == link && wadaProcHoldsLock(pid))
       found = pid;
   }
   closedir(dp);

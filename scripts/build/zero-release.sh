@@ -33,11 +33,11 @@ else
     -v "$ROOT":/src:ro -v "$OUT":/out -v wadamesh-zero-deps:/deps debian:trixie sh -c '
       set -e
       apt-get update -qq >/dev/null
-      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake ninja-build g++ git ca-certificates libsdl2-dev python3 \
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake ninja-build g++ git ca-certificates python3 \
         curl pkg-config libgtkmm-3.0-dev libfontconfig-dev >/dev/null
       mkdir -p /w && cd /src
       tar cf - --exclude=./.pio --exclude="./web/build*" --exclude=./web/third_party --exclude=./web/node_modules \
-               --exclude=./.git --exclude=./out --exclude=./web/zero/out --exclude=./web/desktop/sdl2-include . | (cd /w && tar xf -)
+               --exclude=./.git --exclude=./out --exclude=./web/zero/out . | (cd /w && tar xf -)
       cd /w && git init -q . && git config --global --add safe.directory "*"
       ln -s /deps web/third_party
       web/zero/build.sh
