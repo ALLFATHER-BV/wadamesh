@@ -911,7 +911,7 @@ void pairSession(const std::string& mac, PairIo& io, const std::function<void(in
     }
     if (!p.pump(100, raw, none)) {
       ok = paired;
-      if (!paired) result = "bluetoothctl ended";
+      if (!paired) result = tr("bluetoothctl ended");
       break;
     }
     text = stripAnsi(raw);
@@ -923,7 +923,7 @@ void pairSession(const std::string& mac, PairIo& io, const std::function<void(in
         st = PAIRING;
         emit(PE_STATUS, tr("Pairing…"));
       } else if (nowMs() > waitEnd) {
-        result = mac + " not available";
+        result = subst(tr("%s not available"), mac);
         break;
       }
       continue;

@@ -29,17 +29,18 @@ static uint8_t s_ui_lang = LANG_EN;
 // sorted pair index into them (~50 KB for one language; the V4 has 2 MB of PSRAM).
 // Only one language is ever resident: switching frees the previous one. A failed
 // allocation or inflate leaves the table empty, so the UI simply stays English.
-static I18nPair* s_bi_pairs = nullptr;
-static char*     s_bi_text  = nullptr;
-static int       s_bi_n     = 0;
+// The desktop builds carry a second, small table (I18N_BUILTIN_EXTRA: web/gtk's own
+// labels), looked at when the main one has no row.
+struct I18nBiTab { I18nPair* pairs; char* text; int n; };
+static I18nBiTab s_bi       = { nullptr, nullptr, 0 };
+#ifdef I18N_BUILTIN_EXTRA
+static I18nBiTab s_bi_extra = { nullptr, nullptr, 0 };
+#endif
 static uint8_t   s_bi_lang  = 0xFF;
-static void i18nBuiltinLoad(uint8_t lang) {
-  if (lang == s_bi_lang) return;
-  s_bi_lang = lang;
-  s_bi_n = 0;
-  if (s_bi_pairs) { heap_caps_free(s_bi_pairs); s_bi_pairs = nullptr; }
-  if (s_bi_text)  { heap_caps_free(s_bi_text);  s_bi_text  = nullptr; }
-  const I18nBlob& b = kBuiltinBlob[lang];
+static void i18nBlobLoad(I18nBiTab& t, const I18nBlob& b) {
+  t.n = 0;
+  if (t.pairs) { heap_caps_free(t.pairs); t.pairs = nullptr; }
+  if (t.text)  { heap_caps_free(t.text);  t.text  = nullptr; }
   if (!b.z || !b.count) return;
   char* text = (char*)heap_caps_malloc(b.len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   I18nPair* pairs = (I18nPair*)heap_caps_malloc(b.count * sizeof(I18nPair), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -70,7 +71,25 @@ static void i18nBuiltinLoad(uint8_t lang) {
     if (pairs) heap_caps_free(pairs);
     return;
   }
-  s_bi_text = text; s_bi_pairs = pairs; s_bi_n = n;
+  t.text = text; t.pairs = pairs; t.n = n;
+}
+static void i18nBuiltinLoad(uint8_t lang) {
+  if (lang == s_bi_lang) return;
+  s_bi_lang = lang;
+  i18nBlobLoad(s_bi, kBuiltinBlob[lang]);
+#ifdef I18N_BUILTIN_EXTRA
+  i18nBlobLoad(s_bi_extra, kBuiltinExtra[lang]);
+#endif
+}
+static const char* i18nBiFind(const I18nBiTab& t, const char* key) {
+  int lo = 0, hi = t.n - 1;
+  while (lo <= hi) {                       // sorted by the generator
+    const int mid = (lo + hi) / 2;
+    const int c = strcmp(key, t.pairs[mid].key);
+    if (c == 0) return t.pairs[mid].val;
+    if (c < 0) hi = mid - 1; else lo = mid + 1;
+  }
+  return nullptr;
 }
 #endif
 
@@ -191,14 +210,10 @@ const char* TR(const char* en) {
 #if CAP_BUILTIN_LANGS
   if (!v && s_ui_lang != LANG_EN) {
     if (s_bi_lang != s_ui_lang) i18nBuiltinLoad(s_ui_lang);   // first use without i18nSetLang
-    const I18nPair* tab = s_bi_pairs;
-    int lo = 0, hi = s_bi_n - 1;
-    while (lo <= hi) {                     // sorted by the generator
-      const int mid = (lo + hi) / 2;
-      const int c = strcmp(base, tab[mid].key);
-      if (c == 0) { v = tab[mid].val; break; }
-      if (c < 0) hi = mid - 1; else lo = mid + 1;
-    }
+    v = i18nBiFind(s_bi, base);
+#ifdef I18N_BUILTIN_EXTRA
+    if (!v) v = i18nBiFind(s_bi_extra, base);
+#endif
   }
 #endif
   if (!v) return en;                       // untranslated: original, prefix intact

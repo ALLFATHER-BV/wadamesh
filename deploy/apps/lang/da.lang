@@ -2878,3 +2878,35 @@ s	s
 this radio	denne radio
 waiting for the answer	venter på svaret
 yes	ja
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Opdatering tilgængelig: %s\nDu har %s. Opdater WADAMESH i CardputerZero-butikken.
+Up to date (%s)	Opdateret (%s)
+Version %s\nNot in the CardputerZero store yet.	Version %s\nIkke i CardputerZero-butikken endnu.
+Version %s\nCouldn't reach the CardputerZero store	Version %s\nKunne ikke nå CardputerZero-butikken
+Version %s\nChecking the CardputerZero store…	Version %s\nTjekker CardputerZero-butikken…
+Add to contacts	Føj til kontakter
+Quit	Afslut
+%dh %02dm left	%dt %02dm tilbage
+%dm left	%dm tilbage
+Update available	Opdatering tilgængelig
+not found	ikke fundet
+timed out	tiden løb ud
+Show password	Vis adgangskode
+This network needs a user name (802.1X): set it up in the system's network settings.	Dette netværk kræver et brugernavn (802.1X): sæt det op i systemets netværksindstillinger.
+No Wi-Fi adapter found.	Ingen Wi-Fi-adapter fundet.
+Turned off by a hardware switch	Slået fra med en hardwarekontakt
+Not connected	Ikke forbundet
+NetworkManager does not let this user change the network.	NetworkManager lader ikke denne bruger ændre netværket.
+Disconnect	Afbryd
+Forget %s?	Glem %s?
+Pairing…	Parrer…
+bluetoothctl ended	bluetoothctl stoppede
+%s not available	%s ikke tilgængelig
+Paired, but not connected	Parret, men ikke forbundet
+Does the other device show this code?	Viser den anden enhed denne kode?
+Enter the device's PIN:	Indtast enhedens PIN:
+Enter the passkey the device shows:	Indtast den adgangsnøgle, enheden viser:
+Keyboards paired here work in the WADAMESH app too.	Tastaturer parret her virker også i WADAMESH-appen.
+Devices	Enheder
+Other devices	Andre enheder
+No devices found	Ingen enheder fundet
+connected	forbundet

@@ -2840,3 +2840,35 @@ s	s
 this radio	deze radio
 waiting for the answer	wachten op antwoord
 yes	ja
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Update beschikbaar: %s\nJe hebt %s. Werk WADAMESH bij in de CardputerZero-store.
+Up to date (%s)	Bijgewerkt (%s)
+Version %s\nNot in the CardputerZero store yet.	Versie %s\nNog niet in de CardputerZero-store.
+Version %s\nCouldn't reach the CardputerZero store	Versie %s\nCardputerZero-store niet bereikbaar
+Version %s\nChecking the CardputerZero store…	Versie %s\nCardputerZero-store controleren…
+Add to contacts	Aan contacten toevoegen
+Quit	Afsluiten
+%dh %02dm left	nog %du %02dm
+%dm left	nog %dm
+Update available	Update beschikbaar
+not found	niet gevonden
+timed out	time-out
+Show password	Wachtwoord tonen
+This network needs a user name (802.1X): set it up in the system's network settings.	Dit netwerk vraagt een gebruikersnaam (802.1X): stel het in via de netwerkinstellingen van het systeem.
+No Wi-Fi adapter found.	Geen Wi-Fi-adapter gevonden.
+Turned off by a hardware switch	Uitgezet met een hardwareschakelaar
+Not connected	Niet verbonden
+NetworkManager does not let this user change the network.	NetworkManager laat deze gebruiker het netwerk niet wijzigen.
+Disconnect	Verbreken
+Forget %s?	%s vergeten?
+Pairing…	Koppelen…
+bluetoothctl ended	bluetoothctl gestopt
+%s not available	%s niet beschikbaar
+Paired, but not connected	Gekoppeld, maar niet verbonden
+Does the other device show this code?	Toont het andere apparaat deze code?
+Enter the device's PIN:	Voer de pincode van het apparaat in:
+Enter the passkey the device shows:	Voer de toegangscode in die het apparaat toont:
+Keyboards paired here work in the WADAMESH app too.	Toetsenborden die hier gekoppeld zijn, werken ook in de WADAMESH-app.
+Devices	Apparaten
+Other devices	Andere apparaten
+No devices found	Geen apparaten gevonden
+connected	verbonden

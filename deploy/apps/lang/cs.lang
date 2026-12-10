@@ -2854,3 +2854,35 @@ s	s
 this radio	toto rádio
 waiting for the answer	čekám na odpověď
 yes	ano
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Dostupná aktualizace: %s\nMáte %s. Aktualizujte WADAMESH v obchodě CardputerZero.
+Up to date (%s)	Aktuální (%s)
+Version %s\nNot in the CardputerZero store yet.	Verze %s\nZatím není v obchodě CardputerZero.
+Version %s\nCouldn't reach the CardputerZero store	Verze %s\nObchod CardputerZero je nedostupný
+Version %s\nChecking the CardputerZero store…	Verze %s\nKontrola obchodu CardputerZero…
+Add to contacts	Přidat do kontaktů
+Quit	Ukončit
+%dh %02dm left	zbývá %d h %02d min
+%dm left	zbývá %d min
+Update available	Dostupná aktualizace
+not found	nenalezeno
+timed out	vypršel časový limit
+Show password	Zobrazit heslo
+This network needs a user name (802.1X): set it up in the system's network settings.	Tato síť vyžaduje uživatelské jméno (802.1X): nastavte ji v síťových nastaveních systému.
+No Wi-Fi adapter found.	Nenalezen žádný Wi-Fi adaptér.
+Turned off by a hardware switch	Vypnuto hardwarovým vypínačem
+Not connected	Nepřipojeno
+NetworkManager does not let this user change the network.	NetworkManager tomuto uživateli nedovolí měnit síť.
+Disconnect	Odpojit
+Forget %s?	Zapomenout %s?
+Pairing…	Párování…
+bluetoothctl ended	bluetoothctl skončil
+%s not available	%s není dostupné
+Paired, but not connected	Spárováno, ale nepřipojeno
+Does the other device show this code?	Zobrazuje druhé zařízení tento kód?
+Enter the device's PIN:	Zadejte PIN zařízení:
+Enter the passkey the device shows:	Zadejte přístupový klíč, který zařízení ukazuje:
+Keyboards paired here work in the WADAMESH app too.	Zde spárované klávesnice fungují i v aplikaci WADAMESH.
+Devices	Zařízení
+Other devices	Další zařízení
+No devices found	Nenalezena žádná zařízení
+connected	připojeno

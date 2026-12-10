@@ -2840,3 +2840,35 @@ s	с
 this radio	це радіо
 waiting for the answer	очікування відповіді
 yes	так
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Доступне оновлення: %s\nУ вас %s. Оновіть WADAMESH у магазині CardputerZero.
+Up to date (%s)	Актуально (%s)
+Version %s\nNot in the CardputerZero store yet.	Версія %s\nУ магазині CardputerZero ще немає.
+Version %s\nCouldn't reach the CardputerZero store	Версія %s\nМагазин CardputerZero недоступний
+Version %s\nChecking the CardputerZero store…	Версія %s\nПеревірка магазину CardputerZero…
+Add to contacts	Додати до контактів
+Quit	Вийти
+%dh %02dm left	лишилось %d год %02d хв
+%dm left	лишилось %d хв
+Update available	Доступне оновлення
+not found	не знайдено
+timed out	час вичерпано
+Show password	Показати пароль
+This network needs a user name (802.1X): set it up in the system's network settings.	Ця мережа потребує імені користувача (802.1X): налаштуйте її в мережевих налаштуваннях системи.
+No Wi-Fi adapter found.	Адаптер Wi-Fi не знайдено.
+Turned off by a hardware switch	Вимкнено апаратним перемикачем
+Not connected	Не підключено
+NetworkManager does not let this user change the network.	NetworkManager не дозволяє цьому користувачу змінювати мережу.
+Disconnect	Відключити
+Forget %s?	Забути %s?
+Pairing…	Сполучення…
+bluetoothctl ended	bluetoothctl завершився
+%s not available	%s недоступний
+Paired, but not connected	Сполучено, але не підключено
+Does the other device show this code?	Інший пристрій показує цей код?
+Enter the device's PIN:	Введіть PIN-код пристрою:
+Enter the passkey the device shows:	Введіть ключ, який показує пристрій:
+Keyboards paired here work in the WADAMESH app too.	Клавіатури, сполучені тут, працюють і в застосунку WADAMESH.
+Devices	Пристрої
+Other devices	Інші пристрої
+No devices found	Пристроїв не знайдено
+connected	підключено

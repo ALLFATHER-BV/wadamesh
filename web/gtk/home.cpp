@@ -798,8 +798,8 @@ private:
       f.a = fmt("%d%%", bat.pct);
       f.aCol = T.text;
       if (bat.charging) f.b = tr("Charging");
-      else if (bat.minutes_left >= 60) f.b = fmt("%dh %02dm left", bat.minutes_left / 60, bat.minutes_left % 60);
-      else if (bat.minutes_left > 0) f.b = fmt("%dm left", bat.minutes_left);
+      else if (bat.minutes_left >= 60) f.b = fmt(tr("%dh %02dm left").c_str(), bat.minutes_left / 60, bat.minutes_left % 60);
+      else if (bat.minutes_left > 0) f.b = fmt(tr("%dm left").c_str(), bat.minutes_left);
       else f.b = fmt("%u.%02u V", bat.mv / 1000u, (bat.mv % 1000u) / 10u);
       about_->set(f);
       return;

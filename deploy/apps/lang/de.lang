@@ -2840,3 +2840,35 @@ s	s
 this radio	dieses Funkgerät
 waiting for the answer	warte auf Antwort
 yes	ja
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Update verfügbar: %s\nDu hast %s. Aktualisiere WADAMESH im CardputerZero-Store.
+Up to date (%s)	Aktuell (%s)
+Version %s\nNot in the CardputerZero store yet.	Version %s\nNoch nicht im CardputerZero-Store.
+Version %s\nCouldn't reach the CardputerZero store	Version %s\nCardputerZero-Store nicht erreichbar
+Version %s\nChecking the CardputerZero store…	Version %s\nPrüfe den CardputerZero-Store…
+Add to contacts	Zu Kontakten hinzufügen
+Quit	Beenden
+%dh %02dm left	noch %dh %02dm
+%dm left	noch %dm
+Update available	Update verfügbar
+not found	nicht gefunden
+timed out	Zeitüberschreitung
+Show password	Passwort anzeigen
+This network needs a user name (802.1X): set it up in the system's network settings.	Dieses Netzwerk braucht einen Benutzernamen (802.1X): richte es in den Netzwerkeinstellungen des Systems ein.
+No Wi-Fi adapter found.	Kein WLAN-Adapter gefunden.
+Turned off by a hardware switch	Per Hardwareschalter ausgeschaltet
+Not connected	Nicht verbunden
+NetworkManager does not let this user change the network.	NetworkManager erlaubt diesem Benutzer keine Netzwerkänderungen.
+Disconnect	Trennen
+Forget %s?	%s vergessen?
+Pairing…	Koppeln…
+bluetoothctl ended	bluetoothctl beendet
+%s not available	%s nicht verfügbar
+Paired, but not connected	Gekoppelt, aber nicht verbunden
+Does the other device show this code?	Zeigt das andere Gerät diesen Code?
+Enter the device's PIN:	PIN des Geräts eingeben:
+Enter the passkey the device shows:	Passkey eingeben, den das Gerät zeigt:
+Keyboards paired here work in the WADAMESH app too.	Hier gekoppelte Tastaturen funktionieren auch in der WADAMESH-App.
+Devices	Geräte
+Other devices	Andere Geräte
+No devices found	Keine Geräte gefunden
+connected	verbunden

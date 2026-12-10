@@ -2841,3 +2841,35 @@ s	s
 this radio	questa radio
 waiting for the answer	in attesa di risposta
 yes	sì
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Aggiornamento disponibile: %s\nHai %s. Aggiorna WADAMESH dallo store CardputerZero.
+Up to date (%s)	Aggiornato (%s)
+Version %s\nNot in the CardputerZero store yet.	Versione %s\nNon ancora nello store CardputerZero.
+Version %s\nCouldn't reach the CardputerZero store	Versione %s\nStore CardputerZero non raggiungibile
+Version %s\nChecking the CardputerZero store…	Versione %s\nControllo dello store CardputerZero…
+Add to contacts	Aggiungi ai contatti
+Quit	Esci
+%dh %02dm left	%dh %02dm rimanenti
+%dm left	%dm rimanenti
+Update available	Aggiornamento disponibile
+not found	non trovato
+timed out	tempo scaduto
+Show password	Mostra password
+This network needs a user name (802.1X): set it up in the system's network settings.	Questa rete richiede un nome utente (802.1X): configurala nelle impostazioni di rete del sistema.
+No Wi-Fi adapter found.	Nessun adattatore Wi-Fi trovato.
+Turned off by a hardware switch	Spento da un interruttore hardware
+Not connected	Non connesso
+NetworkManager does not let this user change the network.	NetworkManager non consente a questo utente di modificare la rete.
+Disconnect	Disconnetti
+Forget %s?	Dimenticare %s?
+Pairing…	Accoppiamento…
+bluetoothctl ended	bluetoothctl terminato
+%s not available	%s non disponibile
+Paired, but not connected	Accoppiato, ma non connesso
+Does the other device show this code?	L'altro dispositivo mostra questo codice?
+Enter the device's PIN:	Inserisci il PIN del dispositivo:
+Enter the passkey the device shows:	Inserisci la passkey mostrata dal dispositivo:
+Keyboards paired here work in the WADAMESH app too.	Le tastiere accoppiate qui funzionano anche nell'app WADAMESH.
+Devices	Dispositivi
+Other devices	Altri dispositivi
+No devices found	Nessun dispositivo trovato
+connected	connessi

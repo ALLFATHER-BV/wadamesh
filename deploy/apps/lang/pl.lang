@@ -2853,3 +2853,35 @@ s	s
 this radio	to radio
 waiting for the answer	czekam na odpowiedź
 yes	tak
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Dostępna aktualizacja: %s\nMasz %s. Zaktualizuj WADAMESH w sklepie CardputerZero.
+Up to date (%s)	Aktualny (%s)
+Version %s\nNot in the CardputerZero store yet.	Wersja %s\nJeszcze nie ma jej w sklepie CardputerZero.
+Version %s\nCouldn't reach the CardputerZero store	Wersja %s\nBrak połączenia ze sklepem CardputerZero
+Version %s\nChecking the CardputerZero store…	Wersja %s\nSprawdzanie sklepu CardputerZero…
+Add to contacts	Dodaj do kontaktów
+Quit	Zakończ
+%dh %02dm left	zostało %d h %02d min
+%dm left	zostało %d min
+Update available	Dostępna aktualizacja
+not found	nie znaleziono
+timed out	przekroczono czas
+Show password	Pokaż hasło
+This network needs a user name (802.1X): set it up in the system's network settings.	Ta sieć wymaga nazwy użytkownika (802.1X): skonfiguruj ją w ustawieniach sieci systemu.
+No Wi-Fi adapter found.	Nie znaleziono karty Wi-Fi.
+Turned off by a hardware switch	Wyłączone przełącznikiem sprzętowym
+Not connected	Nie połączono
+NetworkManager does not let this user change the network.	NetworkManager nie pozwala temu użytkownikowi zmieniać sieci.
+Disconnect	Rozłącz
+Forget %s?	Zapomnieć %s?
+Pairing…	Parowanie…
+bluetoothctl ended	bluetoothctl zakończył działanie
+%s not available	%s niedostępne
+Paired, but not connected	Sparowano, ale nie połączono
+Does the other device show this code?	Czy drugie urządzenie pokazuje ten kod?
+Enter the device's PIN:	Wpisz PIN urządzenia:
+Enter the passkey the device shows:	Wpisz klucz pokazany przez urządzenie:
+Keyboards paired here work in the WADAMESH app too.	Sparowane tu klawiatury działają też w aplikacji WADAMESH.
+Devices	Urządzenia
+Other devices	Inne urządzenia
+No devices found	Nie znaleziono urządzeń
+connected	połączone
