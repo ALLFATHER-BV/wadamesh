@@ -3,7 +3,8 @@
 // TCA8418 keyboard), driving a MeshCore companion (e.g. MeshCoreRPI on the same Pi)
 // over TCP or serial. No SDL, no desktop: the UI renders at the T-LoRa Pager's
 // 480x222 layout (keyboard-only, the closest shipping wadamesh form factor) and is
-// scaled straight into the Linux framebuffer; keys come from evdev.
+// scaled straight into the Linux framebuffer; keys come from evdev: the Zero's own
+// keyboard and any USB or Bluetooth keyboard (--kbd reads just one device).
 //
 //   wadamesh-zero [--tcp HOST[:PORT] | --serial PATH] [--read-only]
 //                 [--fb /dev/fb0] [--kbd /dev/input/eventN] [--size 480x222]
@@ -23,6 +24,8 @@
 //   2                  drop to a Linux shell on the LCD; `exit` comes back
 //   fn+H key help      fn+J screenshot      fn+U/I brightness (shown)  Ctrl+Q quit
 //   (1, 2, F X Z C and 4-8 type normally in a text field, the PIN pad and Lua apps)
+// Other keyboards (USB, Bluetooth) type as on a PC: real arrows, Esc, Enter, Tab, and
+// letters and digits always type; Home backs out to Home, Ctrl+Q quits.
 #include <Arduino.h>
 #include "WebDisplay.h"
 #include "WebInput.h"
@@ -240,33 +243,82 @@ void ttyGraphics(bool on) {
   ioctl(s_tty, KDSETMODE, on ? KD_GRAPHICS : KD_TEXT);
 }
 
-// ---- keyboard (evdev) ----------------------------------------------------------------
-int s_kbd = -1;
+// ---- keyboards (evdev) ---------------------------------------------------------------
+// Every keyboard is read: the Zero's own TCA8418 matrix, and USB or Bluetooth keyboards,
+// also ones plugged in or paired later (/dev/input is rescanned every 2 s). The Zero's
+// keyboard gets its key guide's shortcuts (F X Z C arrows, 4-8 tabs, 1 and 2); the others
+// type as on a PC.
+struct Kbd { int fd; std::string path; bool zero, arrows; };
+std::vector<Kbd> s_kbds;
+std::string s_kbd_pin;            // --kbd: only this device
+uint32_t s_kbd_scan_ms = 0;
+bool s_kbd_zero = true, s_kbd_arrows = true;   // the device of the key being handled
 bool s_shift = false, s_ctrl = false, s_alt = false, s_caps = false, s_fn = false;
+bool s_grab = true;
+pid_t s_shell_pid = -1;
+uint32_t s_esc_down_ms = 0;   // ESC: short press = Back, long press (guide) = Home, 3 s = quit
+constexpr uint32_t kKbdScanMs = 2000;
 
-std::string findKeyboard() {
-  // Prefer the Cardputer Zero's own TCA8418 matrix; else the first device with letter keys.
-  std::string fallback;
+bool kbdOpened(const std::string& p) {
+  for (const auto& k : s_kbds) if (k.path == p) return true;
+  return false;
+}
+
+// Opens `p` if it is a keyboard (letter keys; `any` takes whatever it is) and adds it.
+bool kbdAdd(const std::string& p, bool any) {
+  const int fd = open(p.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+  if (fd < 0) {
+    if (any && errno != ENOENT) fprintf(stderr, "[zero] open %s: %s\n", p.c_str(), strerror(errno));
+    return false;
+  }
+  char name[128] = {0};
+  ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+  unsigned long keys[(KEY_MAX + 8 * sizeof(long)) / (8 * sizeof(long))] = {0};
+  ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
+  auto has = [&](int k) { return (keys[k / (8 * sizeof(long))] >> (k % (8 * sizeof(long)))) & 1; };
+  const bool zero = strstr(name, "tca8418") != nullptr;
+  if (!any && !zero && !(has(KEY_A) && has(KEY_Z) && has(KEY_ENTER) && has(KEY_SPACE))) { close(fd); return false; }
+  if (s_grab && s_shell_pid <= 0 && ioctl(fd, EVIOCGRAB, 1))
+    fprintf(stderr, "[zero] EVIOCGRAB %s: %s\n", p.c_str(), strerror(errno));
+  s_kbds.push_back({fd, p, zero, has(KEY_UP) && has(KEY_DOWN) && has(KEY_LEFT) && has(KEY_RIGHT)});
+  fprintf(stderr, "[zero] keyboard %s (%s)%s\n", p.c_str(), name, zero ? ": the Zero's own" : "");
+  return true;
+}
+
+void kbdScan() {
+  s_kbd_scan_ms = millis();
+  if (!s_kbd_pin.empty()) {
+    if (s_kbds.empty()) kbdAdd(s_kbd_pin, true);
+    return;
+  }
   DIR* d = opendir("/dev/input");
-  if (!d) return "";
+  if (!d) return;
   std::vector<std::string> names;
   for (dirent* e; (e = readdir(d));) if (!strncmp(e->d_name, "event", 5)) names.push_back(e->d_name);
   closedir(d);
   for (auto& n : names) {
-    std::string p = "/dev/input/" + n;
-    int fd = open(p.c_str(), O_RDONLY | O_NONBLOCK);
-    if (fd < 0) continue;
-    char name[128] = {0};
-    ioctl(fd, EVIOCGNAME(sizeof name), name);
-    unsigned long keys[(KEY_MAX + 8 * sizeof(long)) / (8 * sizeof(long))] = {0};
-    ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
-    close(fd);
-    auto has = [&](int k) { return (keys[k / (8 * sizeof(long))] >> (k % (8 * sizeof(long)))) & 1; };
-    if (strstr(name, "tca8418")) { fprintf(stderr, "[zero] keyboard %s (%s)\n", p.c_str(), name); return p; }
-    if (fallback.empty() && has(KEY_A) && has(KEY_Z) && has(KEY_ENTER)) fallback = p;
+    const std::string p = "/dev/input/" + n;
+    if (!kbdOpened(p)) kbdAdd(p, false);
   }
-  if (!fallback.empty()) fprintf(stderr, "[zero] keyboard %s\n", fallback.c_str());
-  return fallback;
+}
+
+void kbdGrabAll(bool on) {
+  if (!s_grab) return;
+  for (const auto& k : s_kbds) ioctl(k.fd, EVIOCGRAB, on ? 1 : 0);
+}
+
+void kbdCloseAll() {
+  for (const auto& k : s_kbds) { ioctl(k.fd, EVIOCGRAB, 0); close(k.fd); }
+  s_kbds.clear();
+}
+
+std::string kbdSummary() {
+  std::string out;
+  for (const auto& k : s_kbds) {
+    if (!out.empty()) out += ", ";
+    out += (k.zero ? "tca8418 " : "") + k.path;
+  }
+  return out;
 }
 
 // US layout: keycode -> {plain, shifted}
@@ -375,7 +427,7 @@ void bootProbe(const std::string& kbd) {
   s_ov = OV_BOOT; s_boot_start = millis();
   char b[160];
   snprintf(b, sizeof b, "lcd: fb0 %dx%d %d bpp", s_fb.w, s_fb.h, s_fb.bpp); bootAdd(0, b);
-  bootAdd(kbd.empty() ? 2 : 0, kbd.empty() ? "kbd: none found" : "kbd: tca8418 " + kbd);
+  bootAdd(kbd.empty() ? 2 : 0, kbd.empty() ? "kbd: none found" : "kbd: " + kbd);
   const ZeroBattery& bat = zeroBattery();
   if (bat.valid) { snprintf(b, sizeof b, "bat: bq27220 %d%% %.2fV %s", bat.soc, bat.mv / 1000.0, bat.charging ? "charging" : ""); bootAdd(0, b); }
   else bootAdd(1, "bat: no gauge");
@@ -561,10 +613,8 @@ bool konamiFeed(char tok) {   // true: the key was the code's B or A (swallow it
 }
 
 // ---- a Linux shell on the LCD (key 2), back with `exit` ---------------------------------
-pid_t s_shell_pid = -1;
 int s_shell_vt = -1, s_home_vt = -1, s_shell_fd = -1;
 uint32_t s_shell_esc_down = 0;
-bool s_grab = true;
 
 bool fbconOnLcd() {
   // The kernel's text console must be drawing on fb0, or the shell would be invisible.
@@ -618,7 +668,7 @@ bool startShell(std::string& err) {
     _exit(127);
   }
   s_shell_pid = pid; s_shell_fd = fd; s_shell_vt = freevt; s_home_vt = st.v_active;
-  if (s_kbd >= 0 && s_grab) ioctl(s_kbd, EVIOCGRAB, 0);   // the console reads the keyboard now
+  kbdGrabAll(false);   // the console reads the keyboards now
   ioctl(tty0, VT_ACTIVATE, freevt);
   ioctl(tty0, VT_WAITACTIVE, freevt);
   close(tty0);
@@ -636,7 +686,7 @@ void endShell() {
   }
   if (s_shell_fd >= 0) { close(s_shell_fd); s_shell_fd = -1; }
   ttyGraphics(true);
-  if (s_kbd >= 0 && s_grab) ioctl(s_kbd, EVIOCGRAB, 1);
+  kbdGrabAll(true);
   s_ov = OV_NONE;
   fbPresent(true);
   fprintf(stderr, "[zero] back from the shell\n");
@@ -654,8 +704,6 @@ void openShell() {
 std::string ctlScreenshot();   // below
 void ctlHud() { openHud(); }
 void ctlSac() { eggStart(); }
-
-uint32_t s_esc_down_ms = 0;   // ESC: short press = Back, long press (guide) = Home, 3 s = quit
 
 // Holding ESC quits WADAMESH (as Ctrl+Q), like the other Cardputer Zero apps. From 1 s a
 // countdown says so; letting go before 3 s is still the long press (Home).
@@ -765,9 +813,9 @@ void keyEvent(int code, int value) {
     case KEY_RIGHT: konamiFeed('R'); wadaZeroNavArrow(3); return;
     default: break;
   }
-  // Cardputer-style arrows if the keyboard has none of its own: Fn (or Alt) + ; . , /
-  // (the keys printed with arrows), Fn + ` = Esc, Fn + Backspace = Delete (as Backspace).
-  if (s_alt) {
+  // Cardputer-style arrows on the Zero, or a keyboard with none of its own: Alt + ; . , /
+  // (the keys printed with arrows), Alt + ` = Esc.
+  if (s_alt && (s_kbd_zero || !s_kbd_arrows)) {
     switch (code) {
       case KEY_SEMICOLON: wadaZeroNavArrow(0); return;
       case KEY_DOT:       wadaZeroNavArrow(1); return;
@@ -777,9 +825,10 @@ void keyEvent(int code, int value) {
       default: break;
     }
   }
-  // Outside a text field (CardputerZero key guide): F Z X C are the arrows without fn,
-  // and 4 5 6 7 8 (the keys right under the screen) pick the five tabs along its bottom.
-  if (!s_shift && !s_ctrl && !s_alt && !typingNow()) {
+  // Outside a text field (CardputerZero key guide, the Zero's own keyboard only): F Z X C
+  // are the arrows without fn, and 4 5 6 7 8 (the keys right under the screen) pick the
+  // five tabs along its bottom.
+  if (s_kbd_zero && !s_shift && !s_ctrl && !s_alt && !typingNow()) {
     switch (code) {
       case KEY_F: konamiFeed('U'); wadaZeroNavArrow(0); return;   // up
       case KEY_X: konamiFeed('D'); wadaZeroNavArrow(1); return;   // down
@@ -809,16 +858,26 @@ void keyEvent(int code, int value) {
 }
 
 void pumpKeys() {
-  if (s_kbd < 0) return;
+  if (millis() - s_kbd_scan_ms >= kKbdScanMs) kbdScan();
   input_event ev[32];
-  for (;;) {
-    const ssize_t n = read(s_kbd, ev, sizeof ev);
-    if (n <= 0) break;
-    for (size_t i = 0; i < (size_t)n / sizeof(input_event); ++i) {
-      if (ev[i].type != EV_KEY) continue;
-      if (getenv("WADA_ZERO_KEYDEBUG")) fprintf(stderr, "[zero] key %d %d\n", ev[i].code, ev[i].value);
-      keyEvent(ev[i].code, ev[i].value);
+  for (size_t k = 0; k < s_kbds.size();) {
+    ssize_t n;
+    while ((n = read(s_kbds[k].fd, ev, sizeof ev)) > 0) {
+      s_kbd_zero = s_kbds[k].zero; s_kbd_arrows = s_kbds[k].arrows;
+      for (size_t i = 0; i < (size_t)n / sizeof(input_event); ++i) {
+        if (ev[i].type != EV_KEY) continue;
+        if (getenv("WADA_ZERO_KEYDEBUG")) fprintf(stderr, "[zero] key %d %d (%s)\n", ev[i].code, ev[i].value, s_kbds[k].path.c_str());
+        keyEvent(ev[i].code, ev[i].value);
+      }
     }
+    if (n < 0 && (errno == EAGAIN || errno == EINTR)) { ++k; continue; }
+    // Unplugged or unpaired (ENODEV): drop it, and let go of anything it held down.
+    fprintf(stderr, "[zero] keyboard %s gone (%s)\n", s_kbds[k].path.c_str(), n < 0 ? strerror(errno) : "EOF");
+    close(s_kbds[k].fd);
+    s_kbds.erase(s_kbds.begin() + k);
+    s_shift = s_ctrl = s_alt = s_fn = false;
+    s_esc_down_ms = 0; s_shell_esc_down = 0;
+    if (s_ov == OV_QUIT) { s_quit_shown = -1; closeOverlay(); }
   }
 }
 std::string ctlScreenshot() { return saveScreenshot(); }
@@ -932,7 +991,7 @@ void zeroRestart() {
   zeroCtlShutdown();
   zeroGpsShutdown();
   zeroHwShutdown();
-  if (s_kbd >= 0) { ioctl(s_kbd, EVIOCGRAB, 0); close(s_kbd); s_kbd = -1; }
+  kbdCloseAll();
   if (s_fb.mem) { munmap(s_fb.mem, s_fb.len); s_fb.mem = nullptr; }
   if (s_fb.fd >= 0) close(s_fb.fd);
   if (s_tty >= 0) close(s_tty);
@@ -1009,19 +1068,14 @@ int main(int argc, char** argv) {
   }
 
   s_grab = grab;
-  if (kbd_path.empty()) kbd_path = findKeyboard();
-  if (!kbd_path.empty()) {
-    s_kbd = open(kbd_path.c_str(), O_RDONLY | O_NONBLOCK);
-    if (s_kbd < 0) fprintf(stderr, "[zero] open %s: %s\n", kbd_path.c_str(), strerror(errno));
-    else if (grab && ioctl(s_kbd, EVIOCGRAB, 1)) fprintf(stderr, "[zero] EVIOCGRAB: %s\n", strerror(errno));
-  } else {
-    fprintf(stderr, "[zero] no keyboard found (use --kbd /dev/input/eventN)\n");
-  }
+  s_kbd_pin = kbd_path;
+  kbdScan();
+  if (s_kbds.empty()) fprintf(stderr, "[zero] no keyboard yet (one plugged in or paired is picked up; --kbd /dev/input/eventN for one device)\n");
 
   const char* bl = getenv("WADA_ZERO_BOOTLOG");
   const bool bootlog = !(bl && !strcmp(bl, "0"));
   zeroHwBegin();   // before the UI, so its Wi-Fi / Bluetooth / Hardware pages have the state
-  if (bootlog) { bootProbe(kbd_path); bootTick(); fbPresent(true); }
+  if (bootlog) { bootProbe(kbdSummary()); bootTick(); fbPresent(true); }
   g_wada_link_hook = [](int state, const char* name, const char* via, const char*) {
     s_link_up = state != 0;
     s_link_name = s_link_up ? std::string(name) + " via " + via : "";
@@ -1044,7 +1098,7 @@ int main(int argc, char** argv) {
   zeroGpsShutdown();
   zeroHwShutdown();
   wadaBoardFlush();
-  if (s_kbd >= 0) { ioctl(s_kbd, EVIOCGRAB, 0); close(s_kbd); }
+  kbdCloseAll();
   if (s_fb.mem) memset(s_fb.mem, 0, s_fb.len);
   zeroSysRestoreBacklight();   // lit at the system's level for the launcher, even if we quit asleep
   ttyGraphics(false);

@@ -90,6 +90,9 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
 - The Cardputer Zero's own keyboard, mapped the way M5Stack's
   [key guide](https://cardputer.cc/#/documents/cp0-keys) asks: `F` `X` `Z` `C` are the arrows
   outside a text field, and the **4 5 6 7 8** keys under the screen pick the tabs above them.
+- **USB and Bluetooth keyboards** too, alongside the built-in one: plug one into the USB-A
+  port or pair it in Linux, even while WADAMESH runs. They type as on a PC: the arrow keys
+  move, `Esc` goes back, `Enter` selects, `Home` goes Home, `Ctrl` + `Q` quits.
 - 2D navigation: the arrows move to whatever is really above, below, left or right, like
   the T-Deck's trackball (the Pager's knob only goes forwards and backwards).
 - A terminal **boot log** with real probe results: LCD, keyboard, battery, network, city
@@ -582,7 +585,7 @@ them when it starts. Its own Brightness, Screen timeout and Volume controls only
 | Part | Used for |
 |---|---|
 | ST7789V3 1.9" LCD (`/dev/fb0`) | the UI, scaled from WADAMESH's 480x222 Pager layout with an area-averaging filter so text stays crisp. Lit at the system's brightness, dark after the system's screen timeout, and back at the system's level when WADAMESH quits |
-| TCA8418 keyboard | every key, read from evdev; M5Stack's `fn` and `sym` layers come from the kernel driver |
+| TCA8418 keyboard | every key, read from evdev; M5Stack's `fn` and `sym` layers come from the kernel driver. USB and Bluetooth keyboards work as well, with PC keys |
 | ES8389 codec + AW8737A amp + speaker | notification tones, at the system's volume (muted when the system is). With the desktop's PipeWire running (it holds the card) they go through PipeWire to the ES8389 output by name, so HDMI being the default sink doesn't matter |
 | BQ27220 fuel gauge | the battery percentage, voltage, current and charging state |
 | Cap LoRa-1262: SX1262 | the mesh, through MeshCoreRPI |
@@ -646,7 +649,8 @@ Environment variables (add them as `Environment=` lines in the service):
 
 Command-line options of `wadamesh-zero`: `--tcp HOST:PORT` (default in the service
 `127.0.0.1:5000`), `--serial /dev/ttyX` for a USB companion, `--read-only`, `--fb`,
-`--kbd`, `--rotate 180`.
+`--kbd /dev/input/eventN` (read only that keyboard; without it every keyboard is read,
+including ones plugged in or paired later), `--rotate 180`.
 
 ## Troubleshooting
 
