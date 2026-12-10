@@ -89,12 +89,12 @@ Gtk::Label* lockNote(bool hc) {
 // A category's colour on the landing page and in its page's title.
 uint32_t catHue(int p, const ThemeState& ts) {
   if (ts.rainbow) {
-    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7, 18, 19, 19, 20, 8};
+    static const int at[SET_PAGES] = {0, 0, 4, 9, 10, 12, 13, 14, 15, 1, 3, 2, 2, 2, 7, 18, 19, 19, 20, 8, 5, 6};
     return wadaDeskRainbow(at[p], 21);
   }
   if (p == SET_REPLIES || p == SET_PROFILE || p == SET_AUTOADD) return T.hue[HUE_MSG];
   if (p == SET_RADIO || p == SET_REGIONS || p == SET_ADVERT) return T.hue[HUE_RADIO];
-  if (p == SET_GPS || p == SET_MQTT) return T.hue[HUE_PLACE];
+  if (p == SET_GPS || p == SET_MQTT || p == SET_WIFI || p == SET_BLUETOOTH) return T.hue[HUE_PLACE];
   if (p == SET_DEVICE || p == SET_GENERAL || p == SET_BACKUPS || p == SET_BACKUP_PICK || p == SET_APPPERMS)
     return ts.more ? T.hue[HUE_SYS] : (ts.day || ts.hc ? T.sub : 0xC3CBCF);
   return T.hue[HUE_DEVICE];
@@ -601,12 +601,13 @@ const char* const kTitles[SET_PAGES] = {"Settings", "Device",   "Quick replies",
                                         "Sound",    "Keyboard", "Language",      "Clock & time",  "Profile",
                                         "Contact Management",   "Radio & Mesh",  "Known regions", "Send advert",
                                         "GPS",      "General",  "Backups",       "Import settings",
-                                        "App permissions",      "MQTT bridge"};
+                                        "App permissions",      "MQTT bridge",   "Wi-Fi",         "Bluetooth"};
 const char* const kGlyphs[SET_PAGES] = {nullptr,          UI_ICON_INFO,     UI_ICON_REPLY,     UI_ICON_SUN,
                                         UI_ICON_PALETTE,  UI_ICON_BELL,     UI_ICON_KEYBOARD,  UI_ICON_LANGUAGES,
                                         UI_ICON_TIMER,    UI_ICON_USER,     UI_ICON_USER_PLUS, UI_ICON_RADIO_TOWER,
                                         UI_ICON_HASH,     UI_ICON_RADIO_TOWER, UI_ICON_SATELLITE, UI_ICON_SETTINGS,
-                                        UI_ICON_HISTORY,  UI_ICON_HISTORY,  UI_ICON_SHIELD_CHECK, UI_ICON_SHARE_2};
+                                        UI_ICON_HISTORY,  UI_ICON_HISTORY,  UI_ICON_SHIELD_CHECK, UI_ICON_SHARE_2,
+                                        UI_ICON_WIFI,     UI_ICON_BLUETOOTH};
 // Where a page's Back goes: Known regions and Send advert open from Radio & Mesh, Import
 // settings from Backups.
 int parentOf(int p) {
@@ -737,6 +738,7 @@ public:
   ~SettingsTab() override {
     regionsPoll_.disconnect();
     gpsPoll_.disconnect();
+    netPoll_.disconnect();
   }
   void build() override;
   bool back() override {
@@ -752,6 +754,7 @@ public:
   }
   void open(int p) {
     if (p < 0 || p >= SET_PAGES) p = SET_LANDING;
+    if (!pageShown(p)) p = SET_LANDING;
     if (p == cur_ && sw_) return;
     from_ = cur_;
     cur_ = p;
@@ -772,6 +775,18 @@ private:
   uint32_t regionsGen_ = 0;
   sigc::connection regionsPoll_;
   sigc::connection gpsPoll_;   // the GPS page's line, or the landing's GPS row, kept up with the GPS
+  sigc::connection netPoll_;   // the landing's Wi-Fi and Bluetooth rows, kept up with the system's
+
+  // Wi-Fi and Bluetooth are the system's, on the Cardputer Zero alone.
+  static bool pageShown(int p) {
+#if defined(WADA_GTK_ZERO)
+    if (p == SET_WIFI) return sysWifiAvailable();
+    if (p == SET_BLUETOOTH) return sysBtAvailable();
+    return true;
+#else
+    return p != SET_WIFI && p != SET_BLUETOOTH;
+#endif
+  }
 
   static std::string linkKey() { return std::string(g_link.up ? "1" : "0") + g_link.node + "|" + g_link.via; }
   void landing(Gtk::Box& col, const ThemeState& ts);
@@ -820,6 +835,10 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
       case SET_PROFILE: return utf8(prof.name);
       case SET_RADIO: return std::string(radio.freq) + " MHz";
       case SET_GPS: return utf8(gps.state);
+#if defined(WADA_GTK_ZERO)
+      case SET_WIFI: return sysWifiBrief();
+      case SET_BLUETOOTH: return sysBtBrief();
+#endif
       case SET_THEME: return themeValue(ts);
       case SET_DISPLAY: {
         static const char* const kSizes[3] = {"Normal", "Large", "Huge"};
@@ -836,7 +855,10 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   struct Group { const char* title; std::vector<int> pages; };
   std::vector<int> system = {SET_GENERAL, SET_BACKUPS};
   if (wadaDeskAppPermsOnBoard()) system.push_back(SET_APPPERMS);
-  std::vector<int> connections = {SET_GPS};
+  std::vector<int> connections;
+  for (int p : {SET_WIFI, SET_BLUETOOTH})
+    if (pageShown(p)) connections.push_back(p);
+  connections.push_back(SET_GPS);
   if (wadaDeskMqttListed()) connections.push_back(SET_MQTT);
   const std::vector<Group> groups = {
       {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
@@ -844,6 +866,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
       {"System", system},
   };
+  std::vector<std::pair<int, CatRow*>> live;   // Wi-Fi and Bluetooth, kept up with the system
   auto rows = [&](Gtk::Box& into, const char* title, const std::vector<int>& pages) {
     if (title) {
       Gtk::Label* t = sectionLabel(into, title);
@@ -870,6 +893,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
               return true;
             },
             1000);
+      if (p == SET_WIFI || p == SET_BLUETOOTH) live.emplace_back(p, r);
     }
   };
   // Device on its own across the top, as LVGL's untitled group spans both columns. Below
@@ -899,6 +923,16 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   for (int i = 0; i < n; ++i)
     rows(i < split ? cols->left() : cols->right(), groups[(size_t)i].title, groups[(size_t)i].pages);
   col.pack_start(*cols, false, false);
+#if defined(WADA_GTK_ZERO)
+  if (!live.empty())
+    netPoll_ = Glib::signal_timeout().connect(
+        [live] {
+          for (const auto& l : live)
+            if (l.second->get_mapped()) l.second->setValue(l.first == SET_WIFI ? sysWifiBrief() : sysBtBrief());
+          return true;
+        },
+        2000);
+#endif
 }
 
 // ---- Device, Profile, Contact Management, Quick replies -----------------------------
@@ -2123,6 +2157,8 @@ void SettingsTab::general(Gtk::Box& col) {
 }
 
 // ---- Backups, Import settings ---------------------------------------------------------
+}  // namespace
+
 // A full-width button with its glyph and name centred on it (setButton): "primary", the
 // page's one main action, in the glow; "dangerbtn", in red letters.
 Gtk::Button* wideButton(Gtk::Box& card, const char* glyph, const std::string& name, const char* cls) {
@@ -2141,6 +2177,8 @@ Gtk::Button* wideButton(Gtk::Box& card, const char* glyph, const std::string& na
 }
 
 void note(Gtk::Box& card, const std::string& text) { card.pack_start(*label(text, "sub", true), false, false); }
+
+namespace {
 
 // The import, once asked (confirmBackupImport). It restarts the app a moment later, with
 // the counts up meanwhile, so the window takes nothing more till then.
@@ -2558,6 +2596,7 @@ void SettingsTab::build() {
   // it and leaving it both stop one. Rebuilding it in place lets it run on.
   regionsPoll_.disconnect();
   gpsPoll_.disconnect();
+  netPoll_.disconnect();
   regionList_ = nullptr;
   scanBtn_ = nullptr;
   scanStatus_ = nullptr;
@@ -2616,6 +2655,10 @@ void SettingsTab::build() {
     case SET_BACKUP_PICK: backupPick(*body); break;
     case SET_APPPERMS: appPerms(*body); break;
     case SET_MQTT: mqtt(*body); break;
+#if defined(WADA_GTK_ZERO)
+    case SET_WIFI: sysWifiPage(*body); break;
+    case SET_BLUETOOTH: sysBtPage(*body); break;
+#endif
     default: landing(*body, ts); break;
   }
   sw_->add(*body);

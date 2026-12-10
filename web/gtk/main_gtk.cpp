@@ -63,6 +63,7 @@
 #include "pages.h"
 #if defined(WADA_GTK_ZERO)
 #include "zero_gps.h"
+#include "zero_hw.h"
 #endif
 
 #ifdef GDK_WINDOWING_X11   // last: Xlib's macros (None, Bool, Status...) stay out of the headers above
@@ -115,6 +116,7 @@ void unpause() {
       wadaBoardFlush();
 #if defined(WADA_GTK_ZERO)
       zeroGpsShutdown();   // the GPX track and Wi-Fi log closed whole
+      zeroHwShutdown();
 #endif
     }
     unpause();
@@ -538,7 +540,10 @@ void restart() {
   if (s_lock >= 0) wadaInstanceLockKeepOnExec(s_lock);
   if (s_paused) setenv("WADA_GTK_PAUSED", "1", 1);
 #if defined(WADA_GTK_ZERO)
-  if (s_begun) zeroGpsShutdown();
+  if (s_begun) {
+    zeroGpsShutdown();
+    zeroHwShutdown();
+  }
 #endif
   fflush(stdout);
   fflush(stderr);
@@ -659,6 +664,7 @@ int main(int argc, char** argv) {
     wadaBoardBegin(choice);
 #if defined(WADA_GTK_ZERO)
     zeroGpsBegin();   // the Zero's GPS (gpsd or the Cap's receiver), as wadamesh-zero reads it
+    zeroHwBegin();    // Wi-Fi and Bluetooth as Linux has them, for Settings' pages
 #endif
     s_begun = true;
     if (choice.kind == "demo") onLink(1, wadaDeskNodeName(), "demo", "");   // no link to wait for

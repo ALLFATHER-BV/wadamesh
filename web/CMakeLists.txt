@@ -248,10 +248,11 @@ if(WADA_GTK)
       message(FATAL_ERROR "WADA_GTK_ZERO is the Cardputer Zero's (Linux) build")
     endif()
     # The board's name (platform/WebBoard.h), and the Zero's battery, GPS, sound, city
-    # locator and store update check, as wadamesh-zero has them (only one of the two runs at a time).
+    # locator, store update check and Wi-Fi / Bluetooth state, as wadamesh-zero has them (only one of the two runs at a time).
     list(APPEND WADA_APP_DEFS WADA_ZERO_DESKTOP=1)
     list(APPEND WEB_SRCS ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_audio.cpp
-                         ${WEB}/zero/zero_settings.cpp ${WEB}/zero/zero_update.cpp ${SRC}/helpers/CityLocator.cpp)
+                         ${WEB}/zero/zero_settings.cpp ${WEB}/zero/zero_update.cpp ${WEB}/zero/zero_hw.cpp
+                         ${SRC}/helpers/CityLocator.cpp)
   endif()
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")   # web/gtk/main_gtk.cpp is main()
 endif()

@@ -34,6 +34,7 @@ namespace {
 std::mutex s_mu;
 ZeroHw s_hw;
 std::atomic<bool> s_run{false};
+std::atomic<bool> s_poke{false};   // zeroHwPoke: a full refresh now
 std::thread s_thread;
 bool s_nm_wifi_off = false;   // the worker's: NetworkManager's radio switch, read every ~10 s
 
@@ -285,10 +286,12 @@ void loop() {
   int n = 0;
   while (s_run) {
     const ZeroHw prev = zeroHw();
-    ZeroHw h = refresh(n % 3 == 0 || !prev.valid, prev);   // the process runs every ~10 s
+    const bool poked = s_poke.exchange(false);
+    const bool slow = poked || n % 3 == 0 || !prev.valid;   // the process runs every ~10 s
+    ZeroHw h = refresh(slow, prev);
     { std::lock_guard<std::mutex> l(s_mu); s_hw = std::move(h); }
-    ++n;
-    for (int i = 0; i < 30 && s_run; ++i) usleep(100 * 1000);
+    n = slow ? 1 : n + 1;
+    for (int i = 0; i < 30 && s_run && !s_poke; ++i) usleep(100 * 1000);
   }
 }
 
@@ -310,6 +313,7 @@ void zeroHwShutdown() {
   if (s_thread.joinable()) s_thread.join();
 }
 ZeroHw zeroHw() { std::lock_guard<std::mutex> l(s_mu); return s_hw; }
+void zeroHwPoke() { s_poke = true; }
 
 // ---- the UI's texts ----------------------------------------------------------------------
 bool wadaZeroWifiUp() { return zeroHw().wifi.connected; }

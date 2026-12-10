@@ -369,6 +369,16 @@ pixels or more tall, where everything is a quarter bigger. It has:
   Home), the GPS (gpsd or the Cap's receiver, Settings > GPS), the message sounds on the
   Zero's speaker at the system's volume, and **City on Home** with `cities.bin` in the data
   folder. The screen lock is the desktop's own.
+- **Settings > Wi-Fi** and **Settings > Bluetooth**, which change the system's own settings
+  (NetworkManager and BlueZ, through `nmcli` and `bluetoothctl`; they show only when those
+  are installed). Wi-Fi: turn it on or off, what it's connected to (signal, address), the
+  saved networks (connect, disconnect, Auto-Join, forget) and the others in range (join, with
+  a password for a locked one), a hidden network, and scan again. Bluetooth: turn it on or
+  off, the paired devices (connect, disconnect, forget), and **Scan** to find others and pair
+  them. Pairing shows the code to type on a keyboard, or asks you to confirm or enter one. A
+  keyboard paired here works in the LCD version too. What NetworkManager or BlueZ says when
+  something fails is shown as it is: changing the network needs the desktop's logged-in user
+  (an SSH session may not be allowed).
 
 It's an ordinary desktop program, so it also works in a remote desktop (VNC) on the Zero:
 open it from that desktop's menu. WADAMESH also has its own web link for running it in a

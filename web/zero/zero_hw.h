@@ -37,6 +37,7 @@ struct ZeroHw {
 void zeroHwBegin();
 void zeroHwShutdown();
 ZeroHw zeroHw();   // a copy of the latest snapshot
+void zeroHwPoke();  // something was just changed (wadamesh-gtk's Wi-Fi / Bluetooth pages): refresh it all now
 
 // For the UI (src/ui-touch/UITask.cpp, WADA_ZERO): one-line states and the page texts.
 void wadaZeroWifiBrief(char* out, size_t cap);      // "rhinohome", "Off", "Not connected"

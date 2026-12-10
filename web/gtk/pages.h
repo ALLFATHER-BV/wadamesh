@@ -62,7 +62,7 @@ Page* makeSettings();
 enum SettingsPage {
   SET_LANDING = 0, SET_DEVICE, SET_REPLIES, SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD,
   SET_LANGUAGE, SET_CLOCK, SET_PROFILE, SET_AUTOADD, SET_RADIO, SET_REGIONS, SET_ADVERT, SET_GPS,
-  SET_GENERAL, SET_BACKUPS, SET_BACKUP_PICK, SET_APPPERMS, SET_MQTT,
+  SET_GENERAL, SET_BACKUPS, SET_BACKUP_PICK, SET_APPPERMS, SET_MQTT, SET_WIFI, SET_BLUETOOTH,
   SET_PAGES
 };
 void openSettings(int page);   // shows the Settings tab at that page (settings.cpp)
@@ -113,6 +113,20 @@ void stepperRow(Gtk::Box& card, const char* title, const char* help, const char*
 Gtk::Button* actionRow(Gtk::Box& card, const char* glyph, const std::string& name, const std::string& value,
                        bool chevron = true);
 Gtk::Entry* numFieldRow(Gtk::Box& card, const char* title, const char* help, int max);
+// A full-width button (setButton): cls "primary" or "dangerbtn".
+Gtk::Button* wideButton(Gtk::Box& card, const char* glyph, const std::string& name, const char* cls);
+void note(Gtk::Box& card, const std::string& text);   // a line of help, wrapped
+
+#if defined(WADA_GTK_ZERO)
+// Settings > Wi-Fi and Bluetooth on the Cardputer Zero (sysnet.cpp): NetworkManager and
+// BlueZ, through nmcli and bluetoothctl. Available when the tool is installed.
+bool sysWifiAvailable();
+bool sysBtAvailable();
+std::string sysWifiBrief();   // the landing rows' values
+std::string sysBtBrief();
+void sysWifiPage(Gtk::Box& col);
+void sysBtPage(Gtk::Box& col);
+#endif
 
 // ---- Home's app drawer (home.cpp) and the apps it opens (apps.cpp, luacanvas.cpp) ----
 // The Home tab tapped again while on Home: the widgets and the drawer change places
