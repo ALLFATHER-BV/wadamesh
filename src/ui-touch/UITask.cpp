@@ -216,6 +216,11 @@ static void wadaDeskNoteLoop(bool contacts, bool threads, bool timeline);
 #include "zero_hw.h"         // the Cardputer Zero's system hardware (web/zero)
 #include "zero_settings.h"   // ... and its system settings: brightness, screen timeout, volume
 #endif
+#if defined(WADA_ZERO_DESKTOP)
+#include "zero_audio.h"      // the Cardputer Zero's HDMI desktop app: its speaker (web/zero)
+#include "zero_battery.h"    // ... its fuel gauge
+#include "zero_settings.h"   // ... and the system's volume
+#endif
 #if defined(WADA_ZERO)
 static void zeroTimeoutText(uint32_t secs, char* out, size_t cap);
 #endif
@@ -2879,6 +2884,18 @@ static void v4BuzzerBeep(bool mention) {
 #if defined(HAS_TANMATSU)
 static void tanBeep();   // I2S notification tick; defined far below (with the CC volume slider)
 #endif
+#if defined(WADA_ZERO_DESKTOP)
+// The Cardputer Zero's HDMI desktop app: the T-Deck's three chimes on the Zero's speaker
+// (web/zero/zero_audio.cpp), at the system's volume as wadamesh-zero plays them.
+static void zeroDeskPlayNotifySlot(int slot) {
+  static const uint16_t kMsgHz[] = { 880, 1318 }, kMsgMs[] = { 90, 110 };          // A5 E6
+  static const uint16_t kDmHz[] = { 1047, 1568 }, kDmMs[] = { 90, 120 };           // C6 G6
+  static const uint16_t kMenHz[] = { 1318, 1760, 2349 }, kMenMs[] = { 70, 70, 130 };   // E6 A6 D7
+  if (slot == TOUCH_SND_MEN)     zeroAudioTones(kMenHz, kMenMs, 3);
+  else if (slot == TOUCH_SND_DM) zeroAudioTones(kDmHz, kDmMs, 2);
+  else                           zeroAudioTones(kMsgHz, kMsgMs, 2);
+}
+#endif
 // Play the platform's notification chime. Caller checks the buzzer/sound pref.
 static inline void uiPlaySlot(int slot) {
 #if CAP_LUA_AUDIO
@@ -2898,6 +2915,8 @@ static inline void uiPlaySlot(int slot) {
   v4BuzzerBeep(slot == TOUCH_SND_MEN);   // mention = higher trill; msg/DM = the lower chime
 #elif defined(HAS_TANMATSU)
   tanBeep();   // single codec tick on these boards (no per-slot sounds)
+#elif defined(WADA_ZERO_DESKTOP)
+  zeroDeskPlayNotifySlot(slot);
 #endif
   (void)slot;
 }
@@ -5265,7 +5284,7 @@ static uint32_t s_lua_gps_seen_ms = 0;   // millis() a Lua app last read the GPS
 // Cardputer Zero's Cap has one too), allow the browser's prompt, or, on a computer
 // with no receiver, set the advert position by hand.
 static const char* gpsSearchHint() {
-#if CAP_GPS_RECEIVER || defined(WADA_ZERO)
+#if CAP_GPS_RECEIVER || defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
   return TR("No position yet. A cold start needs a clear view of the sky and can take several minutes.");
 #elif defined(__EMSCRIPTEN__)
   return TR("No position yet. Allow this page to use your location when the browser asks.");
@@ -21627,7 +21646,7 @@ static void buildGpsPage() {
     lv_obj_t* gps_sw = setSwitchRow(c, "GPS", nullptr, g_lv.task && g_lv.task->getGPSState(), toggleGpsCb);
 #if CAP_CITY_LOCATOR
     setSwitchRow(c, "City on Home",
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
                  "With cities.bin in /var/lib/wadamesh-zero, Home shows the city you are in instead of the node name.",
 #else
                  "With a cities.bin boundary file on the SD card, Home shows the city you are in instead of the node name.",
@@ -28211,7 +28230,7 @@ static bool batteryIsCharging(uint16_t mv) {
     const int chg = board.isCharging();
     if (chg >= 0) return chg == 1;
   }
-#elif defined(TLORA_PAGER)
+#elif defined(TLORA_PAGER) || defined(WADA_ZERO_DESKTOP)
   // The Pager's BQ25896 charger knows whether USB power is in, and its gauge reads
   // the CELL voltage, which never rises past the charger's target: the voltage test
   // below could not report charging on this board at all. Fall back to it only
@@ -28255,7 +28274,7 @@ static uint16_t batteryMvSmoothed() {
   // Normally hold for 20 s to kill jitter — BUT publish at once when the charge
   // state flips, so plugging/unplugging the charger is recognized immediately
   // instead of waiting out the hold window.
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(WADA_ZERO_DESKTOP)
   // The verdict above is the charger's, not a function of the reading, so comparing
   // two readings never sees it change: watch the charger's own state instead.
   static int s_ext_prev = -2;
@@ -28300,7 +28319,7 @@ static const char* batteryGlyphForMv(uint16_t mv) {
 }
 
 static int batteryPercentFromMv(uint16_t mv) {
-#if defined(HAS_TDISPLAY_P4) || defined(TLORA_PAGER)
+#if defined(HAS_TDISPLAY_P4) || defined(TLORA_PAGER) || defined(WADA_ZERO_DESKTOP)
   // This board has a BQ27220 fuel gauge, which coulomb-counts against its learned
   // pack profile and therefore knows the actual state of charge. Ask it, and only
   // fall back to the voltage curve below if it does not answer. Terminal voltage is
@@ -89775,8 +89794,10 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
     }
   }
 
-#if defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)
-  // Notification chime (T-Deck I2S speaker / Heltec V4 piezo / Tanmatsu I2S codec).
+#if (defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)) && !defined(WADA_GTK)
+  // Notification chime (T-Deck I2S speaker / Heltec V4 piezo / Tanmatsu I2S codec). The
+  // GTK app chimes from its own notification below (wadaDeskChime), which knows whether
+  // the chat is open in front of you.
   // @-mentions get a distinct sound + their own enable, so an operator can mute message
   // sounds but still hear @-mentions. Each respects the per-channel mute flags.
   {
@@ -90255,6 +90276,7 @@ static bool sdRuntimeLifecycleBusy() {
 #endif
   return busy;
 }
+#endif   // CAP_SD || TLORA_PAGER: the city locator also runs without a card layer (the Zero's desktop app)
 
 #if CAP_CITY_LOCATOR
 // City locator: every 10 s with a GPS fix, look up which Census place (city,
@@ -90318,7 +90340,7 @@ static void cityLocatorTick(unsigned long now) {
   }
   s_nofix_since = 0;
 
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
   // Cardputer Zero: no SD card layer; cities.bin sits in the data folder ($WADA_DATA_DIR)
   // and a plain read of a few MB is instant on Linux.
   if (!city::loaded()) {
@@ -90338,6 +90360,7 @@ static void cityLocatorTick(unsigned long now) {
     fprintf(stderr, "[city] loaded %s (%ld bytes)\n", path, len);
   }
 #endif
+#if CAP_SD || defined(TLORA_PAGER)
   if (!city::loaded()) {
     if (s_buf || s_gave_up || !s_sd_mounted || (long)(now - s_retry_at) < 0) return;
     s_retry_at = now + 60000;                       // no card / no file yet: look again in a minute
@@ -90357,12 +90380,15 @@ static void cityLocatorTick(unsigned long now) {
     if (!s_buf || !s_bounce) loadFailed(false);
     return;   // the slices follow on the next loop passes
   }
+#else
+  if (!city::loaded()) return;
+#endif
 
   const int32_t lat = (int32_t)llround(g_lv.task->getNodeLat() * 1.0e6);
   const int32_t lon = (int32_t)llround(g_lv.task->getNodeLon() * 1.0e6);
   const char* found = city::lookup(lat, lon);
   const char* name = found ? found : "";
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
   if (getenv("WADA_CITY_DEBUG")) fprintf(stderr, "[city] %d,%d -> '%s'\n", (int)lat, (int)lon, name);
 #endif
   if (strcmp(name, s_city_now) == 0) { s_pending_hits = 0; s_first = false; return; }
@@ -90386,6 +90412,7 @@ static void cityLocatorTick(unsigned long now) {
 }
 #endif
 
+#if CAP_SD || defined(TLORA_PAGER)
 // Runtime SD wedge detect + recover. Some writer saw an SD write fail while the
 // card was supposedly mounted (sdNoteIoFailure) — verify with real I/O and,
 // if the card stopped answering, drop and remount it once all SD consumers are
@@ -91824,6 +91851,8 @@ void UITask::loop() {
       }
     }
   }
+#elif CAP_CITY_LOCATOR
+  cityLocatorTick(now);   // the Cardputer Zero's desktop app: cities.bin from its data folder
 #endif
 
   uiCp("ui:threads");
@@ -95033,6 +95062,15 @@ bool wadaDeskTakeIncoming(WadaDeskIncoming& out) {
   --s_desk_in_n;
   return true;
 }
+bool wadaDeskChime(bool mention, bool direct) {
+#if defined(HAS_UI_SOUND)
+  uiPlaySlot(mention ? TOUCH_SND_MEN : direct ? TOUCH_SND_DM : TOUCH_SND_MSG);
+  return true;
+#else
+  (void)mention; (void)direct;
+  return false;
+#endif
+}
 void wadaDeskGens(WadaDeskGens& out) { deskFoldGens(); out = s_desk_gens; }
 // A Lua app is open in the GTK window's canvas: LVGL draws again while it is.
 static bool s_desk_lua_live = false;
@@ -96069,6 +96107,25 @@ void wadaDeskHome(WadaDeskHome& h) {
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
   h.mqtt = hwLinksMqtt();
 #endif
+#if CAP_CITY_LOCATOR
+  if (touchPrefsGetCityOnHome() && s_city_now[0]) snprintf(h.city, sizeof h.city, "%s", s_city_now);
+#endif
+}
+void wadaDeskBattery(WadaDeskBattery& b) {
+  memset(&b, 0, sizeof b);
+  b.minutes_left = -1;
+#if CAP_BATTERY
+  const uint16_t mv = batteryMvSmoothed();
+  if (mv == 0) return;
+  b.present = true;
+  b.mv = mv;
+  b.pct = batteryPercentFromMv(mv);
+  if (b.pct < 0) b.pct = 0;
+  b.charging = batteryIsCharging(mv);
+#if defined(WADA_ZERO_DESKTOP)
+  if (!b.charging && zeroBattery().to_empty_min > 0) b.minutes_left = zeroBattery().to_empty_min;
+#endif
+#endif
 }
 const char* wadaDeskNodeName() {
   const NodePrefs* p = the_mesh.getNodePrefs();
@@ -96481,6 +96538,9 @@ uint32_t wadaDeskSetting(uint8_t which) {
         if (k_hist_sync_opts[i] == touchPrefsGetHistSyncAfter()) return i;
       return 2;
     case WADA_DESK_SET_BACKUP_STAMP:     return s_backup_append_timestamp;
+#if CAP_CITY_LOCATOR
+    case WADA_DESK_SET_CITY_ON_HOME:     return touchPrefsGetCityOnHome();
+#endif
     default:                             return 0;
   }
 }
@@ -96542,6 +96602,9 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
     case WADA_DESK_SET_ENTER_SENDS:    touchPrefsSetEnterSends(on); return;
     case WADA_DESK_SET_SOUND:
       if (g_lv.task && g_lv.task->isBuzzerQuiet() == on) g_lv.task->toggleBuzzer();
+#if defined(HAS_UI_SOUND)
+      if (on) uiPlayNotify();   // a preview, as toggleBuzzerCb plays one
+#endif
       return;
     case WADA_DESK_SET_SOUND_MESSAGES: touchPrefsSetSoundMessages(on); return;
     case WADA_DESK_SET_SOUND_DIRECT:   touchPrefsSetSoundDirect(on); return;
@@ -96695,6 +96758,13 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
     case WADA_DESK_SET_BACKUP_STAMP:   // backupAppendTimestampCb
       s_backup_append_timestamp = on;
       return;
+#if CAP_CITY_LOCATOR
+    case WADA_DESK_SET_CITY_ON_HOME:   // as the LVGL page's switch
+      s_city_on_home = on;
+      touchPrefsSetCityOnHome(on);
+      deskBumpAll();
+      return;
+#endif
     default: return;
   }
   wadaDeskThemeReload();
@@ -97025,6 +97095,15 @@ void wadaDeskGps(WadaDeskGps& out) {
   snprintf(out.probe_search, sizeof out.probe_search, "%s 00m00s\n%s", TR("GPS: searching"), gpsSearchHint());
   snprintf(out.probe_fix, sizeof out.probe_fix, "%s \xc2\xb7 00 sats \xc2\xb7 0000 m\n00.00000, 000.00000",
            TR("GPS: fix"));
+}
+bool wadaDeskHasCityLocator() { return CAP_CITY_LOCATOR != 0; }
+int wadaDeskSystemVolume(bool* muted) {
+  if (muted) *muted = false;
+#if defined(WADA_ZERO_DESKTOP)
+  return zeroSysVolumePct(muted);
+#else
+  return -2;
+#endif
 }
 
 // Settings > Backups (buildBackupsSettings): the saved backups as its list labels

@@ -71,8 +71,12 @@
   #define CAP_GPS          1   // the computer's / phone's location (web/platform/WebLocation.h)
   #define CAP_GPS_RECEIVER 0   // ...not a serial receiver: no baud rate, no rest between checks
   #define CAP_OTA          0   // updated by reloading the page
-  #define CAP_LOCK_SCREEN  0   // no unlock button
+  #define CAP_LOCK_SCREEN  0   // no unlock button (the Cardputer Zero's desktop locks itself)
+#if defined(WADA_ZERO_DESKTOP)
+  #define CAP_BATTERY      1   // the Cardputer Zero's HDMI desktop app: its fuel gauge (web/zero)
+#else
   #define CAP_BATTERY      0
+#endif
   #define CAP_USB_FILES    0
   #define CAP_RADIO_TOOLS  1   // Signal / Discover / RF Monitor through the node it drives...
   #define CAP_SPECTRUM     0   // ...but no sweep: that needs the radio's own driver
@@ -368,7 +372,7 @@
 // "Now in <city>" (CITY_LOCATOR.md): the GPS fix looked up in a boundary file from the
 // SD card, held in PSRAM. Not the T-LoRa Pager: its app slot is full.
 #if (CAP_SD && CAP_GPS && defined(BOARD_HAS_PSRAM) && defined(ESP32) && !defined(TLORA_PAGER)) || \
-    defined(WADA_ZERO)   // Cardputer Zero: Linux, cities.bin from the data folder (web/zero)
+    defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)   // Cardputer Zero: cities.bin from the data folder (web/zero)
   #define CAP_CITY_LOCATOR 1
 #else
   #define CAP_CITY_LOCATOR 0
@@ -695,7 +699,7 @@
 // compiler command line, so they are all genuinely visible at this point.
 #if defined(HAS_TDECK_GT911) || defined(HELTEC_V4_BUZZER_PIN) || defined(TLORA_PAGER) || \
     defined(THINKNODE_M9_BUZZER_PIN) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
-    defined(HAS_WIO_TRACKER_L2)
+    defined(HAS_WIO_TRACKER_L2) || defined(WADA_ZERO_DESKTOP)
   #define CAP_SOUND 1
 #else
   #define CAP_SOUND 0
@@ -1057,7 +1061,7 @@
 // 3.6 V), for packs that brown out early. Not where a fuel gauge gives the charge
 // (the Pager, the T-Display P4).
 #ifndef CAP_BATT_EMPTY_PICK
-  #if CAP_BATTERY && !defined(TLORA_PAGER) && !defined(HAS_TDISPLAY_P4)
+  #if CAP_BATTERY && !defined(TLORA_PAGER) && !defined(HAS_TDISPLAY_P4) && !defined(WADA_ZERO_DESKTOP)
     #define CAP_BATT_EMPTY_PICK 1
   #else
     #define CAP_BATT_EMPTY_PICK 0

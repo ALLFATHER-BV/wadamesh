@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
 #include "zero_gps.h"
 #endif
 #if defined(__EMSCRIPTEN__)
@@ -83,7 +83,7 @@ void WebLocationProvider::begin() {
 #if defined(__EMSCRIPTEN__)
   wada_js_geo_start();
 #else
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
   zeroGpsSetEnabled(true);   // the system's GPS: gpsd or the Cap's port
 #endif
   // Native: a fixed position for development, e.g. WADA_GPS="51.05,3.72".
@@ -98,7 +98,7 @@ void WebLocationProvider::stop() {
   _enabled = false;
 #if defined(__EMSCRIPTEN__)
   wada_js_geo_stop();
-#elif defined(WADA_ZERO)
+#elif defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
   zeroGpsSetEnabled(false);
 #endif
 }

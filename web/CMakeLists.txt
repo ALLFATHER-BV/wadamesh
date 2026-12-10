@@ -244,7 +244,14 @@ if(WADA_GTK)
   pkg_check_modules(FONTCONFIG REQUIRED fontconfig)
   list(APPEND WADA_APP_DEFS WADA_GTK=1)
   if(WADA_GTK_ZERO)
-    list(APPEND WADA_APP_DEFS WADA_ZERO_DESKTOP=1)   # the board's name (platform/WebBoard.h)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      message(FATAL_ERROR "WADA_GTK_ZERO is the Cardputer Zero's (Linux) build")
+    endif()
+    # The board's name (platform/WebBoard.h), and the Zero's battery, GPS, sound and city
+    # locator, as wadamesh-zero has them (only one of the two runs at a time).
+    list(APPEND WADA_APP_DEFS WADA_ZERO_DESKTOP=1)
+    list(APPEND WEB_SRCS ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_audio.cpp
+                         ${WEB}/zero/zero_settings.cpp ${SRC}/helpers/CityLocator.cpp)
   endif()
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")   # web/gtk/main_gtk.cpp is main()
 endif()
@@ -273,6 +280,9 @@ if(WADA_SIM_PAGER)
     target_include_directories(wadamesh-host PRIVATE ${WEB}/zero)
   endif()
   target_sources(wadamesh-host PRIVATE ${WEB}/sim_pager/SimPager.cpp ${SRC}/helpers/HardwareRtcClock.cpp ${SRC}/helpers/esp32/WebFileTransfer.cpp)
+endif()
+if(WADA_GTK_ZERO)
+  target_include_directories(wadamesh-host PRIVATE ${WEB}/zero)
 endif()
 # The UI is warning-clean under the firmware's GCC flags, not under clang -Wall; keep
 # the host build readable. Errors are what matter here (they are the drift alarm).

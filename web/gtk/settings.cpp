@@ -1636,8 +1636,9 @@ private:
   WadaDeskGps g_;
 };
 
-// A computer has no receiver of its own (a position comes from WADA_GPS; the Cap's is
-// #984), so of buildGpsPage there are the switch, its line and Location privacy.
+// A computer has no receiver of its own (a position comes from WADA_GPS), so of
+// buildGpsPage there are the switch, its line and Location privacy; on the Cardputer
+// Zero the line is its receiver's (gpsd or the Cap's), and City on Home is there too.
 void SettingsTab::gps(Gtk::Box& col) {
   WadaDeskGps g;
   wadaDeskGps(g);
@@ -1656,6 +1657,10 @@ void SettingsTab::gps(Gtk::Box& col) {
                               nullptr);
   line->on_click = [sw] { sw->set_active(!sw->get_active()); };
   c->pack_start(*line, false, false);
+  if (wadaDeskHasCityLocator())
+    switchRow(*c, "City on Home",
+              "With cities.bin in /var/lib/wadamesh-zero, Home shows the city you are in instead of the node name.",
+              on(WADA_DESK_SET_CITY_ON_HOME), true, setter(WADA_DESK_SET_CITY_ON_HOME), nullptr);
   // Re-texted every second while the page is open (refreshSettingsSectionSubtitles),
   // and the switch kept with the GPS should something else turn it on or off.
   gpsPoll_ = Glib::signal_timeout().connect(
@@ -1711,6 +1716,12 @@ void SettingsTab::sound(Gtk::Box& col) {
               later([this] { build(); });   // the rows under it follow
             },
             nullptr);
+  bool muted = false;
+  const int vol = wadaDeskSystemVolume(&muted);
+  if (vol != -2) {   // the system's volume: set in the system's Settings, the chimes play at it
+    infoRow(*s, "Volume", muted ? tr("Off") : vol < 0 ? tr("System") : fmt("%d%%", vol));
+    s->pack_start(*label(tr("Volume follows the system Settings."), "sub", true), false, false);
+  }
   auto* c = cardBox(col, "Play a sound for");
   switchRow(*c, "Messages", nullptr, on(WADA_DESK_SET_SOUND_MESSAGES), snd, setter(WADA_DESK_SET_SOUND_MESSAGES),
             nullptr);

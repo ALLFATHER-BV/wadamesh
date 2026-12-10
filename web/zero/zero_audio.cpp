@@ -4,18 +4,27 @@
 // One `aplay` per tone/WAV, fed raw 16-bit mono PCM; the UI writes from its own
 // notification task, so a blocking pipe never stalls the screen. Played as is: the
 // system's volume and mute (the launcher's Settings) are the only level.
+// The HDMI desktop app (WADA_ZERO_DESKTOP) has no Pager audio path: it plays its chimes
+// through zeroAudioTones (zero_audio.h) to the same player.
 //   WADA_ZERO_AUDIO=off          silence
 //   WADA_ZERO_APLAY="aplay -D plughw:0,0"   another player / device
+#if defined(WADA_ZERO)
 #include "Es8311Codec.h"
 #include "driver/i2s.h"
+#endif
+#include "zero_audio.h"
 #include "zero_settings.h"
+#include <math.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
+#include <atomic>
 #include <mutex>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace {
 std::mutex s_mu;
@@ -132,6 +141,7 @@ bool openPipe() {
 }
 }  // namespace
 
+#if defined(WADA_ZERO)
 esp_err_t i2s_driver_install(i2s_port_t, const i2s_config_t* cfg, int, void*) {
   std::lock_guard<std::mutex> l(s_mu);
   closePipe();
@@ -160,6 +170,41 @@ esp_err_t i2s_write(i2s_port_t, const void* data, size_t n, size_t* written, uin
 
 void Es8311Codec::setMute(bool m) { std::lock_guard<std::mutex> l(s_mu); s_mute = m; }
 void Es8311Codec::setVolumePercent(uint8_t) {}   // the system's volume, not the app's
+#endif
+
+namespace {
+std::atomic<bool> s_tones_busy{false};
+}
+
+bool zeroAudioTones(const uint16_t* hz, const uint16_t* ms, int n) {
+  if (!hz || !ms || n <= 0 || s_tones_busy.exchange(true)) return false;
+  // The pager's tone shape (pagerPlayToneRaw): a sine with an eighth faded in and out.
+  constexpr uint32_t kRate = 16000;
+  std::vector<int16_t> pcm;
+  for (int t = 0; t < n; ++t) {
+    const int total = (int)(kRate * ms[t] / 1000), fade = total / 8 > 0 ? total / 8 : 1;
+    const double step = 2.0 * M_PI * hz[t] / kRate;
+    for (int i = 0; i < total; ++i) {
+      double amp = 22000.0;
+      if (i < fade) amp *= (double)i / fade;
+      else if (i > total - fade) amp *= (double)(total - i) / fade;
+      pcm.push_back((int16_t)(sin(step * i) * amp));
+    }
+  }
+  // Its own thread: opening the player and writing to it may block for a moment.
+  std::thread([pcm = std::move(pcm)] {
+    {
+      std::lock_guard<std::mutex> l(s_mu);
+      closePipe();
+      s_rate = kRate;
+      s_mute = false;
+      if (openPipe() && fwrite(pcm.data(), 2, pcm.size(), s_pipe) != pcm.size()) closePipe();
+      closePipe();   // the player plays what it has, then exits
+    }
+    s_tones_busy = false;
+  }).detach();
+  return true;
+}
 
 int zeroSysVolumePct(bool* muted) {
   if (muted) *muted = false;

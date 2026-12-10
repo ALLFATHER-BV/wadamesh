@@ -124,7 +124,8 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
 
 - **HDMI desktop mode** (experimental): plug in a monitor or TV, use a mouse and any USB or Bluetooth
   keyboard, and WADAMESH opens from the desktop menu as a desktop app, with your theme and
-  settings. It works in a remote desktop (VNC) too.
+  settings, and the Zero's battery, GPS, sounds and city locator. It works in a remote
+  desktop (VNC) too.
 - **wadamesh-cli** over SSH: status, contacts, channels, send to a channel or a person,
   advert, screenshot, and `tail` to watch the mesh live.
 - **Bots**: a script runs for every incoming message, and what it prints as `reply ...` goes
@@ -351,7 +352,11 @@ pixels or more tall, where everything is a quarter bigger. It has:
 - the same radio, chats and settings as the LCD version (same data folder). A theme or a
   display setting changed here applies at once, and the LCD version has it the next time it
   opens,
-- a desktop notification for a new message while the window is in the background.
+- a desktop notification for a new message while the window is in the background,
+- the Zero's own hardware, as the LCD version has it: the battery (on the status bar and on
+  Home), the GPS (gpsd or the Cap's receiver, Settings > GPS), the message sounds on the
+  Zero's speaker at the system's volume, and **City on Home** with `cities.bin` in the data
+  folder. The screen lock is the desktop's own.
 
 It's an ordinary desktop program, so it also works in a remote desktop (VNC) on the Zero:
 open it from that desktop's menu. WADAMESH also has its own web link for running it in a

@@ -3,7 +3,8 @@
 // hwCardSet, hwClockUpdate, hwAdvertBuild): cards four across and three down. A
 // desktop has no battery, RAM or GPS of its own, so its cards are the ones the
 // bridge fills: the clock, contacts, unread, the radio, the position, the link
-// (with the MQTT bridge, as Links has it), the version and the two adverts.
+// (with the MQTT bridge, as Links has it), the version and the two adverts. Where the
+// build has a battery (the Cardputer Zero's), its card takes the version's place.
 // Tapping the Home tab again swaps them for the app drawer (renderAppDrawer), and the
 // tools the drawer opens (Signal, Discover, the Store, a Lua app) show over it.
 #include "pages.h"
@@ -512,7 +513,7 @@ public:
         tr("Show or hide your position"));
     advert_->tap([this] { advert(false); }, tr("Send to nodes in range"));
     link_->tap([] { openSettings(SET_DEVICE); }, tr("Device"));
-    about_->tap([] { openSettings(SET_DEVICE); }, tr("About"));
+    about_->tap([] { openSettings(SET_DEVICE); }, tr("Device"));
     flood_->tap([this] { advert(true); }, tr("Send across the mesh"));
 
     rings_ = Gtk::manage(new Rings());
@@ -788,6 +789,20 @@ private:
     link_->set(f);
 
     f = Face();
+    WadaDeskBattery bat{};
+    wadaDeskBattery(bat);
+    if (bat.present) {   // hwBatteryUpdate: the charge, and charging or the time left
+      f.glyph = batteryGlyph(bat);
+      f.glyphCol = !bat.charging && bat.pct <= 15 ? T.danger : T.hue[HUE_DEVICE];
+      f.a = fmt("%d%%", bat.pct);
+      f.aCol = T.text;
+      if (bat.charging) f.b = tr("Charging");
+      else if (bat.minutes_left >= 60) f.b = fmt("%dh %02dm left", bat.minutes_left / 60, bat.minutes_left % 60);
+      else if (bat.minutes_left > 0) f.b = fmt("%dm left", bat.minutes_left);
+      else f.b = fmt("%u.%02u V", bat.mv / 1000u, (bat.mv % 1000u) / 10u);
+      about_->set(f);
+      return;
+    }
     f.glyph = UI_ICON_INFO;
     f.glyphCol = T.hue[HUE_SYS];
 #if defined(FIRMWARE_RELEASE_TAG)

@@ -51,7 +51,7 @@ The web build is a board like any other: `-DWADA_WEB` selects a block in
 | CAP_SD, CAP_FILESYSTEM | 0 | storage is the host directory behind SPIFFS |
 | CAP_GPS | 1 | the computer's or phone's location (see "Location") |
 | CAP_GPS_RECEIVER (new) | 0 | not a serial receiver: Settings > GPS has no baud rate and no rest-between-checks saver |
-| CAP_BATTERY, CAP_LOCK_SCREEN, CAP_OTA, CAP_USB_FILES | 0 | no such hardware; a page updates by reloading |
+| CAP_BATTERY, CAP_LOCK_SCREEN, CAP_OTA, CAP_USB_FILES | 0 | no such hardware; a page updates by reloading. The Cardputer Zero's HDMI desktop app (`wadamesh-gtk` built with `-DWADA_GTK_ZERO=ON`, which defines `WADA_ZERO_DESKTOP`) is the exception: it has `CAP_BATTERY`, `CAP_SOUND` and `CAP_CITY_LOCATOR` on, and its GPS is the Zero's (gpsd or the Cap's receiver), as `wadamesh-zero` has them. `CAP_LOCK_SCREEN` stays off there: the desktop locks |
 | CAP_WIFI_SETUP, CAP_BT_SETUP (new) | 0 | the page's bar picks the node and the link: Settings > Wi-Fi / Bluetooth explain that instead of showing switches that change nothing |
 | CAP_USB_FLASH (new) | 0 | no bootloader: the Power menu has no "Download mode" |
 | CAP_RADIO_TOOLS (new) | 1 | Signal / Discover tiles and the RF Monitor / Airtime / Wardrive apps, through the companion node |

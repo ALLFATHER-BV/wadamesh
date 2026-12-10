@@ -295,8 +295,14 @@ struct WadaDeskHome {
   int mentions;                   // unread @mentions of me
   int mqtt;                       // the MQTT bridge as the Links widget has it (hwLinksRead):
                                   // 0 off or no bridge, 1 waiting for its broker, 2 connected
+  char city[64];                  // Settings > GPS > City on Home: the city you are in, or ""
 };
 void wadaDeskHome(WadaDeskHome& out);
+// The battery, where the build has one (the Cardputer Zero's HDMI app: its fuel gauge).
+// present is false elsewhere, and while the gauge has not answered. minutes_left: on
+// battery, the gauge's time to empty; -1 when it has none.
+struct WadaDeskBattery { bool present; int pct; bool charging; uint16_t mv; int minutes_left; };
+void wadaDeskBattery(WadaDeskBattery& out);
 const char* wadaDeskNodeName();
 // The status bar's clock (12 or 24 hours, as set), or the uptime ("UP 5m") while the
 // clock is not set: then false, and it shows in the warning colour.
@@ -444,6 +450,7 @@ enum : uint8_t {
   WADA_DESK_SET_HIST_CAP,         // Settings > General > Keep per chat: its list's index (100 .. 2000, No limit)
   WADA_DESK_SET_HIST_SYNC,        // Save in the foreground after: its list's index (Off, 1, 2, 3, 5, 8)
   WADA_DESK_SET_BACKUP_STAMP,     // Settings > Backups > Append timestamp (this run only; on at each start)
+  WADA_DESK_SET_CITY_ON_HOME,     // Settings > GPS > City on Home (where wadaDeskHasCityLocator())
   WADA_DESK_SETTINGS
 };
 // Settings > Display > Navigation bar, as saved (TOUCH_NAV_*): along the bottom or the
@@ -555,6 +562,12 @@ bool        wadaDeskAdvertNow();
 // with its hint, a fix), which its height is pinned to so the rows below stay put.
 struct WadaDeskGps { char line[320]; char state[48]; char probe_search[400]; char probe_fix[96]; };
 void        wadaDeskGps(WadaDeskGps& out);
+// Settings > GPS > City on Home: the build looks the fix up in a cities.bin.
+bool        wadaDeskHasCityLocator();
+// Settings > Sound: the system's output volume in percent, where the app's chimes follow
+// it (the Cardputer Zero); -1 when it cannot be read, -2 where the app has no speaker of
+// its own. *muted: the system has it muted.
+int         wadaDeskSystemVolume(bool* muted);
 // Settings > Backups: the saved backups (24 at most), each with its list label (its
 // date, "Default", ...) and where it is ("int:/meshcore-backup.json"), the path the
 // rest take. Export, Delete and Import show their own toasts, as the page's do. A
@@ -732,6 +745,9 @@ struct WadaDeskIncoming {
   char text[WADA_DESK_TEXT];
 };
 bool wadaDeskTakeIncoming(WadaDeskIncoming& out);
+// Its chime on the build's own speaker (the Cardputer Zero's): the mention, direct or
+// channel one. False where the build has none, so the window beeps instead.
+bool wadaDeskChime(bool mention, bool direct);
 
 // ---- Housekeeping ----------------------------------------------------------------
 // Change counters: each goes up when its part of the app changed, so a screen

@@ -66,6 +66,8 @@ enum SettingsPage {
   SET_PAGES
 };
 void openSettings(int page);   // shows the Settings tab at that page (settings.cpp)
+// The battery's glyph, as the LVGL Home card picks it (window.cpp).
+const char* batteryGlyph(const WadaDeskBattery& b);
 void shareMine();              // the Share my contact dialog (chats.cpp); Profile's Share QR too
 
 // A contact's sheet, as a menu under `at` (or, with an event, at the pointer). From the

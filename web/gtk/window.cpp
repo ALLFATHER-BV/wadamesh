@@ -13,6 +13,9 @@
 #include "WebPlatform.h"
 #include "i18n.h"
 #include "ui_icons.h"
+#if defined(WADA_GTK_ZERO)
+#include "zero_gps.h"
+#endif
 
 namespace wd {
 
@@ -75,10 +78,16 @@ Gtk::Box* headerRow(const std::string& title, Gtk::Box** right) {
 // Display > Navigation bar): TABBAR_BOTTOM_H and TABBAR_RAIL_W (CAP_LARGE_SCREEN).
 constexpr int kBarH = 46, kRailW = 56;
 
+const char* batteryGlyph(const WadaDeskBattery& b) {
+  return b.charging ? UI_ICON_BATTERY_CHARGING : b.pct >= 70 ? UI_ICON_BATTERY_FULL
+       : b.pct >= 30 ? UI_ICON_BATTERY_MEDIUM : UI_ICON_BATTERY_LOW;
+}
+
 // ---- The status bar ----------------------------------------------------------------
-// As the LVGL one: on Home the node's name, on the Map its tiles' credit, on Contacts
-// and Settings the unread mail (a click goes to Chats), the clock in the middle (not on
-// Home, whose card has it) and the signal bars at the right. Transparent: the
+// As the LVGL one: on Home the node's name (or the city you are in, Settings > GPS >
+// City on Home), on the Map its tiles' credit, on Contacts and Settings the unread mail
+// (a click goes to Chats), the clock in the middle (not on Home, whose card has it), and
+// at the right the battery where there is one, then the signal bars. Transparent: the
 // background shows through, and on the Map the map does (its credit and the clock then
 // black or off-white, as its tiles need).
 class StatusBar : public Painted {
@@ -104,7 +113,12 @@ protected:
     const int pad = S.z(10);
     mail_x1_ = 0;
     if (tab == TAB_HOME) {
-      if (!wadaDeskSetting(WADA_DESK_SET_HIDE_NAME)) {   // Display > Hide device name: left empty
+      WadaDeskHome home{};
+      wadaDeskHome(home);
+      if (home.city[0]) {   // inside city limits: the city instead of the node name
+        Layout l = layout(*this, utf8(home.city), f12(SEMI), w / 3);
+        wd::draw(cr, l, pad, std::round(cy - layoutH(l) / 2.0), T.text);
+      } else if (!wadaDeskSetting(WADA_DESK_SET_HIDE_NAME)) {   // Display > Hide device name: left empty
         const char* nm = wadaDeskNodeName();
         Layout l = layout(*this, utf8(nm && nm[0] ? nm : "WADAMESH"), f12(SEMI), w / 3);
         wd::draw(cr, l, pad, std::round(cy - layoutH(l) / 2.0), T.text);
@@ -137,6 +151,16 @@ protected:
     const int bw = std::max(2, S.z(2)), gap = std::max(1, S.z(1));
     const double base = std::round(cy + S.z(10) / 2.0);
     double x = w - pad - (4 * bw + 3 * gap);
+    WadaDeskBattery bat{};
+    wadaDeskBattery(bat);
+    if (bat.present) {   // left of the bars: the glyph and its percent
+      const int ip = S.icon();
+      Layout l = layout(*this, std::to_string(bat.pct) + "%", f12(SEMI));
+      const double tx = x - S.z(8) - layoutW(l);
+      wd::draw(cr, l, tx, std::round(cy - layoutH(l) / 2.0), fgSub);
+      icon(cr, *this, batteryGlyph(bat), tx - S.z(3) - ip / 2.0, cy, ip,
+           !bat.charging && bat.pct <= 15 ? T.danger : fgSub);
+    }
     for (int i = 0; i < 4; ++i, x += bw + gap) {
       const int bh = S.z(4 + 2 * i);
       rrect(cr, x, base - bh, bw, bh, 1);
@@ -482,7 +506,7 @@ struct MainWindow::Impl {
     const bool active = w.is_active();
     const bool viewing = w.conv_open_ && wadaDeskActiveThread() == in.thread;
     if ((viewing && active) || in.quiet) return;
-    if (in.sound) {
+    if (in.sound && !wadaDeskChime(in.mention, !in.channel)) {
       if (auto d = w.get_display()) d->beep();
     }
     if (active) return;   // the app's own toast says it
@@ -531,6 +555,9 @@ struct MainWindow::Impl {
   }
 
   bool pump() {
+#if defined(WADA_GTK_ZERO)
+    zeroGpsPoll();
+#endif
     wadaBoardStep();
     wadaDeskTick();
     char text[256];
