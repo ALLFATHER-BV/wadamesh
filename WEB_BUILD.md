@@ -54,7 +54,8 @@ The web build is a board like any other: `-DWADA_WEB` selects a block in
 | CAP_BATTERY, CAP_LOCK_SCREEN, CAP_OTA, CAP_USB_FILES | 0 | no such hardware; a page updates by reloading |
 | CAP_WIFI_SETUP, CAP_BT_SETUP (new) | 0 | the page's bar picks the node and the link: Settings > Wi-Fi / Bluetooth explain that instead of showing switches that change nothing |
 | CAP_USB_FLASH (new) | 0 | no bootloader: the Power menu has no "Download mode" |
-| CAP_RADIO_TOOLS (new) | 0 | no own radio: no Signal / Discover / Spectrum tiles |
+| CAP_RADIO_TOOLS (new) | 1 | Signal / Discover tiles and the RF Monitor / Airtime / Wardrive apps, through the companion node |
+| CAP_SPECTRUM (new) | 0 | no Spectrum tile: the sweep needs the radio's own driver |
 | CAP_SCREEN_MIRROR (new) | 0 | it is the browser view: no Remote tile |
 | CAP_WEB_BROWSER | 0 | a page cannot fetch arbitrary sites (CORS) |
 | CAP_BUILTIN_LANGS, CAP_BUILTIN_LUA_APPS | 1 | translations and catalog apps are baked in: the offline first load |
@@ -93,7 +94,7 @@ Every change is behaviour-neutral for the device builds (they never define
 | `src/ui-touch/UITask.cpp:9855-9859` | `CAP_NATIVE_KEYBOARD`: a second tap on a field does not summon the UI's keys while the phone's keyboard types | the page reopens the phone keyboard instead |
 | `src/ui-touch/UITask.cpp:49627` | `cardKbUiKey` passes `BLE_KEY_TEXT \| code point` through | text in any script and emoji from the page (a CardKB only ever sends bytes, never that bit) |
 | `src/ui-touch/UITask.cpp:51733-51748` | `CAP_NATIVE_KEYBOARD`: the phone's keyboard counts as an external keyboard for typing, but turns on no focus ring and no tab hotkeys or their letters | a phone keyboard has no keys to navigate by |
-| `src/ui-touch/UITask.cpp:55254-55262` | Signal/Discover/Spectrum tiles under `CAP_RADIO_TOOLS`; Remote also under `CAP_SCREEN_MIRROR` | capability gates, not board names |
+| `src/ui-touch/UITask.cpp:55254-55262` | Signal/Discover tiles under `CAP_RADIO_TOOLS`, Spectrum under `CAP_SPECTRUM`; Remote also under `CAP_SCREEN_MIRROR` | capability gates, not board names |
 | `src/ui-touch/UITask.cpp:4189-4193` | the GPS "searching" hint: sky + cold start under `CAP_GPS_RECEIVER`, else "allow this page to use your location" | the browser's GPS has no sky |
 | `src/ui-touch/UITask.cpp:17639, 17679` | Settings > GPS: the Receiver (baud) and Battery (saver) cards under `CAP_GPS_RECEIVER` | settings of a serial receiver |
 | `src/ui-touch/UITask.cpp:19243-19251` | Settings > Bluetooth: `!CAP_BT_SETUP` shows where the connection is set | no switches that change nothing |
@@ -149,21 +150,20 @@ Everything that needs the network goes through one interface,
 - **CompanionBackend**: a real MeshCore companion node, over the protocol the
   phone apps use (next section).
 
-Of the 100 members, 77 have the device's semantics with a companion node behind
+Of the 100 members, 88 have the device's semantics with a companion node behind
 them (contacts, channels, sending, ACKs, repeats heard with the repeaters' names,
 RX metadata and route, signal, the RX log, advert routes, status / telemetry /
 trace / regions requests, admin login and CLI, room sessions, prefs, the node's
-CLI in the Terminal). The demo backend leaves the network-only ones (login, CLI,
-RX log, advert routes) unanswered. 23 are inert because nothing behind a
+CLI in the Terminal, Signal and Discover, airtime, region scopes). The demo backend
+leaves the network-only ones (login, CLI, RX log, advert routes, discovery, stats)
+unanswered. 12 are inert because nothing behind a
 companion link can answer them:
 
 | Unavailable / inert | Returns |
 |---|---|
 | private key in a backup | the export writes `"private_key": ""` and the import never sends one: the demo has no key, a node keeps its own (export it on the node, behind its own setting) |
-| `uiSendSignalProbe`, `uiStartDiscoverScan`, `discoverCount/Get/Clear` | 0 / empty (no own radio; `CMD_SEND_CONTROL_DATA` could carry discovery later) |
-| `getTotalAirTime`, `getReceiveAirTime`, `getRemainingTxBudget`, `isRadioReceiving`, `getProtoNumClients` | 0 / false |
+| `getRemainingTxBudget`, `isRadioReceiving`, `getProtoNumClients` | 0 / false |
 | `getStore`, `getOrphanedBlobs` | nullptr / 0 (no local DataStore) |
-| `lastRxScopeIsHome`, `pushChannelScope`, `popChannelScope`, `setScopeDirectFloods` | the node's region key and per-send scope are not in the protocol (a wadamesh node applies each channel's scope itself) |
 | `uiIsMeshcomodRecipient` | false |
 | `uiRegisterExpectedAck` | no-op (the backend matches its own ACKs) |
 | `getNextCompanionRetryWakeDelay`, `hasPendingWork`, `persistSyncHistoryNow` | false / no-op (no companion retry or sync ring here) |
@@ -222,7 +222,9 @@ once), keeps a per-client sync cursor (we send client id `wadamesh-web` in
 
 | On link up | Frames |
 |---|---|
-| identity, radio, node prefs | `DEVICE_QUERY(3)` -> 13, `APP_START` -> 5 (`beSelfInfo`: the node's settings replace the stand-in's) |
+| identity, radio, node prefs | `DEVICE_QUERY(3)` -> 13, `APP_START` -> 5, `GET_TUNING_PARAMS` -> 23, `GET_AUTOADD_CONFIG` -> 25 (`beSelfInfo`: the node's settings replace the stand-in's; a node without the last two keeps this app's) |
+| region scope | `SET_FLOOD_SCOPE` (SHA-256 of `#name`): the default region while idle if "scope direct msgs" is on, a channel's own region (else the default) around each channel post |
+| radio stats | `GET_STATS` 1 (noise floor, airtime) and 2 (packet counts) every 10 s while idle, for RF Monitor, Airtime and the noise floor |
 | clock | `GET_DEVICE_TIME`; an UNSET node clock is set from the computer (as the phone apps do) |
 | contacts | `GET_CONTACTS` -> 2, 3 x N, 4 (contacts the node no longer has are dropped) |
 | channels | `GET_CHANNEL i` for every slot `DEVICE_INFO` reports |
@@ -239,7 +241,8 @@ once), keeps a per-client sync cursor (we send client id `wadamesh-web` in
 | regions | `SEND_ANON_REQ [01 00]`, `PUSH 0x8C` with the request tag | `onRegionListReply` |
 | adverts | `PUSH 0x80/0x81` -> `GET_CONTACT_BY_KEY`; `0x8A` (not added) | `discoveredContact` (Discovered list), thread refresh |
 | raw RX | `PUSH 0x88` | RX log ring, 0-hop signal, advert routes, message route + scope, repeats heard |
-| edits | `ADD_UPDATE_CONTACT` (favourite, telemetry perms, position, manual add), `REMOVE_CONTACT`, `RESET_PATH`, `SHARE_CONTACT`, `SET_CHANNEL`, `SEND_SELF_ADVERT`, `SET_ADVERT_NAME` / `SET_RADIO_PARAMS` / `SET_RADIO_TX_POWER` / `SET_OTHER_PARAMS` (only fields that differ from the node's), `SET_DEVICE_PIN`, `RUN_CLI_COMMAND` (Terminal) | |
+| Signal probe, Discover | `SEND_CONTROL_DATA` (zero-hop `NODE_DISCOVER_REQ` with our tag), `PUSH 0x8E` | `beControlData`: the probe's SNR, the Discover list |
+| edits | `ADD_UPDATE_CONTACT` (favourite, telemetry perms, position, manual add), `REMOVE_CONTACT`, `RESET_PATH`, `SHARE_CONTACT`, `SET_CHANNEL`, `SEND_SELF_ADVERT`, `SET_ADVERT_NAME` / `SET_RADIO_PARAMS` (with client repeat; a node that refuses it on this frequency turns it back off) / `SET_RADIO_TX_POWER` / `SET_OTHER_PARAMS` / `SET_TUNING_PARAMS` / `SET_PATH_HASH_MODE` / `SET_AUTOADD_CONFIG` (only fields that differ from the node's), `SET_DEVICE_PIN`, `RUN_CLI_COMMAND` (Terminal) | |
 
 **Repeats heard** work as on a device: a channel post's flood payload is
 deterministic (`sendGroupMessage` + `createGroupDatagram`), so the backend
@@ -455,8 +458,9 @@ Settings > Backups works with the firmware's own code:
 ## Lua apps that need the board's own radio
 
 RF Monitor (noise floor, margin), Airtime (channel load) and Wardrive (discovery
-scans) read the device's own LoRa radio, which the browser does not have. They are
-left out through the catalog: `"radio": "own"` in `deploy/apps/apps.json`, baked under
+scans) read the mesh radio. The browser and host builds get those figures from the
+companion node (`GET_STATS`, `SEND_CONTROL_DATA`), so they have them (#984). A board
+with no radio at all would leave them out through the catalog: `"radio": "own"` in `deploy/apps/apps.json`, baked under
 `#if CAP_RADIO_TOOLS` by `gen-lua-builtin.py`, and greyed in the Store's Apps tab.
 A separate field, not a `"requires": "radio"` value, because `requires` holds one
 name and Wardrive already needs `sdk_ext`: older firmware compares it as a whole

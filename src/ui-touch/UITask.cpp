@@ -66056,6 +66056,8 @@ static const AppTileDef k_app_tiles[] = {
 #if CAP_RADIO_TOOLS
   { UI_ICON_SIGNAL,             "Signal",    APPACT_SIGNAL,    HUE_RADIO },
   { UI_ICON_RADAR,              "Discover",  APPACT_DISCOVER,  HUE_RADIO },   // active node-discovery sweep
+#endif
+#if CAP_SPECTRUM
   { UI_ICON_AUDIO_LINES,        "Spectrum",  APPACT_SPECTRUM,  HUE_RADIO },   // RF spectrum analyzer
 #endif
 #if defined(HAS_TOUCH_UI)

@@ -763,8 +763,9 @@ volume, so later builds only compile what changed (`--fullclean`, or `ZERO_CLEAN
 ## What's not here yet
 
 - **Compass** on the map from the BMI270/BMM150: needs a calibration step first.
-- **Signal, Discover, Spectrum, RF Monitor, Wardrive**: these need the radio itself, which
-  MeshCoreRPI owns. A companion protocol extension could bring them over.
+- **Spectrum, buffered receive, RX boosted gain and the retry train** (#207): these need the
+  SX1262's driver, which MeshCoreRPI owns. Signal, Discover, RF Monitor, Airtime and
+  Wardrive go through the companion link instead (#984).
 - **Camera, IR, the Grove port and other Caps**: available to Lua apps and Linux programs,
   not used by WADAMESH itself. Sensors Linux knows about are shown, not used.
 - **Sensor telemetry over the mesh**: MeshCoreRPI answers telemetry requests itself, so the

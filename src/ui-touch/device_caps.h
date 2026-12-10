@@ -40,7 +40,8 @@
   #define CAP_OTA          0
   #define CAP_LOCK_SCREEN  1
   #define CAP_USB_FILES    0
-  #define CAP_RADIO_TOOLS  0
+  #define CAP_RADIO_TOOLS  1   // through the node (web/mesh/CompanionBackend.cpp)...
+  #define CAP_SPECTRUM     0   // ...but no sweep: the SX1262's driver is the node's
   #define CAP_SCREEN_MIRROR 0
   #define CAP_WEB_BROWSER  0
   #define CAP_WIFI_SETUP   0
@@ -73,7 +74,8 @@
   #define CAP_LOCK_SCREEN  0   // no unlock button
   #define CAP_BATTERY      0
   #define CAP_USB_FILES    0
-  #define CAP_RADIO_TOOLS  0   // no radio of its own: no Signal / Discover / Spectrum
+  #define CAP_RADIO_TOOLS  1   // Signal / Discover / RF Monitor through the node it drives...
+  #define CAP_SPECTRUM     0   // ...but no sweep: that needs the radio's own driver
   #define CAP_SCREEN_MIRROR 0  // it IS the browser view: no Remote / VNC
   #define CAP_WEB_BROWSER  0   // a page cannot fetch arbitrary sites (CORS)
   #define CAP_WIFI_SETUP   0   // the page's bar picks the node and the link; the browser is online
@@ -756,11 +758,15 @@
 #endif
 
 // ---- Radio tools + screen mirror ----------------------------------------------
-// The drawer's Signal / Discover / Spectrum tiles drive the board's OWN LoRa radio,
-// and Remote / VNC serve this screen to a browser. Every radio board has both; a
-// board without its own radio (the browser build, WADA_WEB) opts out in its block.
+// The drawer's Signal / Discover tiles and the RF Monitor / Airtime / Wardrive apps
+// use the mesh radio: the board's own, or the companion node's (WADA_WEB builds).
+// Spectrum sweeps the SX1262 directly, so only a board with its own radio has it.
+// Remote / VNC serve this screen to a browser; the WADA_WEB builds opt out.
 #ifndef CAP_RADIO_TOOLS
   #define CAP_RADIO_TOOLS 1
+#endif
+#ifndef CAP_SPECTRUM
+  #define CAP_SPECTRUM CAP_RADIO_TOOLS
 #endif
 #ifndef CAP_SCREEN_MIRROR
   #define CAP_SCREEN_MIRROR 1
