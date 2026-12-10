@@ -96874,6 +96874,13 @@ void wadaDeskMqttSave(const WadaDeskMqttForm& f) {
   (void)f;
 #endif
 }
+bool wadaDeskMqttListed() {
+#if CAP_LUA_APPS
+  return !(touchPrefsGetAppHide() & APPHIDE_MQTT);   // as fixedSettingsLandingShow, settingsApplyHiddenCats
+#else
+  return true;
+#endif
+}
 
 void wadaDeskBackgroundImage(char* out, size_t cap) {
   if (!out || !cap) return;

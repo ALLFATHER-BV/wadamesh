@@ -587,6 +587,9 @@ struct WadaDeskMqtt {
 bool        wadaDeskMqtt(WadaDeskMqtt& out);
 struct WadaDeskMqttForm { const char *host, *port, *user, *pwd, *psk; bool consent, en, ch, dm; };
 void        wadaDeskMqttSave(const WadaDeskMqttForm& form);
+// Whether the landing lists the page: not while the Store's built-ins list hides it
+// (APPHIDE_MQTT), as the LVGL landing leaves it out. A new install starts it hidden.
+bool        wadaDeskMqttListed();
 
 // ---- Toasts and notifications ----------------------------------------------------
 // The app's toasts ("Delivered", "New DM", errors), for the GTK side to show. Takes

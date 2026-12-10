@@ -848,9 +848,11 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   struct Group { const char* title; std::vector<int> pages; };
   std::vector<int> system = {SET_GENERAL, SET_BACKUPS};
   if (wadaDeskAppPermsOnBoard()) system.push_back(SET_APPPERMS);
+  std::vector<int> connections = {SET_GPS};
+  if (wadaDeskMqttListed()) connections.push_back(SET_MQTT);
   const std::vector<Group> groups = {
       {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
-      {"Connections", {SET_GPS, SET_MQTT}},
+      {"Connections", connections},
       {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
       {"System", system},
   };
