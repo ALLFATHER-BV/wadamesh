@@ -75,6 +75,11 @@ void shareMine();              // the Share my contact dialog (chats.cpp); Profi
 // for a contact with a position (contacts.cpp).
 void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const GdkEvent* ev = nullptr);
 
+// A thread's sheet (openThreadActionSheet), as a menu: a chat row's and the open chat's
+// header's. A room's password prompt, whatever opened it (chats.cpp).
+void threadMenu(Gtk::Widget& at, int idx, const GdkEvent* ev = nullptr);
+void roomLogin(const WadaDeskLogin& l);
+
 // The open conversation, over the whole window as on the device.
 class ConvPage : public Page {
 public:

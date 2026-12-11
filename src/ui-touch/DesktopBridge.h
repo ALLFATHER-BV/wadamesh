@@ -143,6 +143,49 @@ void    wadaDeskSetChatsUnreadMode(uint8_t mode);
 int     wadaDeskUnreadTotal();
 bool    wadaDeskThreadName(int idx, bool* channel, char* name, size_t cap, char* shown, size_t shown_cap);
 
+// What a thread's long-press sheet offers (openThreadActionSheet).
+enum : uint8_t { WADA_DESK_MUTE_MSG = 1, WADA_DESK_MUTE_MEN = 2 };   // TOUCH_CHMUTE_*
+struct WadaDeskThreadMenu {
+  bool channel, room;
+  bool dismiss;                   // waiting on my reply, not dismissed yet
+  bool has_icon;                  // a chat icon was picked
+  uint8_t mute;                   // WADA_DESK_MUTE_*
+  char shown[WADA_DESK_SHOWN];    // the sheet's title
+};
+bool wadaDeskThreadMenu(int idx, WadaDeskThreadMenu& out);
+// Its plain actions, done as the sheet's rows do them, with their toasts. Delete history
+// and Delete chat / Remove channel go without asking: the caller has asked.
+enum : uint8_t {
+  WADA_DESK_TH_MARK_READ, WADA_DESK_TH_DISMISS, WADA_DESK_TH_MUTE_MSG, WADA_DESK_TH_MUTE_MEN,
+  WADA_DESK_TH_RELOGIN, WADA_DESK_TH_JOIN, WADA_DESK_TH_RESET_PATH, WADA_DESK_TH_ICON_RESET,
+  WADA_DESK_TH_CLEAR_HISTORY, WADA_DESK_TH_DELETE,
+};
+bool wadaDeskThreadAction(int idx, uint8_t action);
+bool wadaDeskThreadSetIcon(int idx, const char* emoji);    // threadSheetIconPicked
+int  wadaDeskEmojiChoices(const char* const** items);       // the emoji sheet's set
+// A channel thread's secret in hex (Share secret), and its region scope: as set ("" for
+// the default) and the default. Setting it takes what chanScopeSaveCb takes; false, with
+// a toast, when it is not a region name.
+bool wadaDeskChannelSecret(int idx, char hex[33]);
+bool wadaDeskChannelScope(int idx, char* cur, size_t cur_cap, char* def, size_t def_cap);
+bool wadaDeskChannelSetScope(int idx, const char* scope);
+// Blocked users (openBlockedUsersModal): blocked keys, then blocked names. Unblock takes
+// the entry and its twin, as the page's buttons do.
+struct WadaDeskBlocked { bool by_name; int index; char name[40]; };
+int  wadaDeskBlockedList(WadaDeskBlocked* out, int max);
+void wadaDeskUnblock(const WadaDeskBlocked& b);
+// A room's password prompt (openAdminLoginPrompt), wherever it was opened: its Join,
+// or a re-login the server refused. Take it to show it; submit or cancel it after.
+struct WadaDeskLogin {
+  char title[48];
+  char hint[96];                  // why it opened, or the stock hint
+  char saved[16];                 // a remembered password
+};
+bool wadaDeskTakeLogin(WadaDeskLogin& out);
+void wadaDeskLoginSubmit(const char* password, bool remember);
+void wadaDeskLoginCancel();
+int  wadaDeskTakeOpenThread();    // a thread to open (a room just joined), or -1
+
 // ---- A conversation ----------------------------------------------------------------
 // A contact shared in a message (ChatContactTuple), shown as a card under its text.
 struct WadaDeskCard {

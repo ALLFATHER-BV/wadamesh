@@ -26039,6 +26039,10 @@ static void adminPwCancelCb(lv_event_t* e) {
   closeAdminPwPrompt();
 }
 
+#if defined(WADA_ZERO_DESKTOP)
+static void deskLoginPrompt(const ContactInfo& c, const char* reason);   // the GTK app shows it
+static void deskOpenThread(int idx);
+#endif
 static void openAdminLoginPrompt(const ContactInfo& c) {
   closeAdminPwPrompt();
   closeAdminConsole();
@@ -26054,6 +26058,9 @@ static void openAdminLoginPrompt(const ContactInfo& c) {
   const char* const reason = s_admin_pw_reason;
   s_admin_pw_reason        = nullptr;
   const int         shift  = reason ? PSC(14) : 0;
+#if defined(WADA_ZERO_DESKTOP)
+  if (c.type == ADV_TYPE_ROOM) deskLoginPrompt(c, reason);
+#endif
 
   lv_coord_t sw = lv_disp_get_hor_res(nullptr);
   lv_coord_t sh = lv_disp_get_ver_res(nullptr);
@@ -80663,6 +80670,9 @@ void UITask::onAdminLoginResult(const ContactInfo& contact, bool success, uint8_
       snprintf(msg, sizeof(msg), TR("Joined %.40s"), contactShownName(contact.id.pub_key, contact.name));
       showAlert(msg, 1400);
       openMeshContactDm((uint32_t)idx);
+#if defined(WADA_ZERO_DESKTOP)
+      deskOpenThread(activeThreadIdx());
+#endif
     } else {
       // Repeater admin login → open the CLI console.
       s_room_join_idx = -1;
@@ -96191,6 +96201,211 @@ bool wadaDeskMsgBlockSender(int ring) {
   g_lv.dirty_timeline = true;
   ++s_desk_gens.timeline;
   return ok;
+}
+// ---- A thread's sheet ----------------------------------------------------------------
+static_assert(WADA_DESK_MUTE_MSG == TOUCH_CHMUTE_MSG && WADA_DESK_MUTE_MEN == TOUCH_CHMUTE_MEN,
+              "the desktop's mute bits are the prefs'");
+bool wadaDeskThreadMenu(int idx, WadaDeskThreadMenu& out) {
+  out = WadaDeskThreadMenu{};
+  bool ch; uint16_t un; uint32_t ts; char name[UITask::MAX_THREAD_NAME + 1] = "";
+  if (!g_lv.task || !g_lv.task->getThreadInfo(idx, ch, un, ts, name, sizeof name)) return false;
+  out.channel = ch;
+  if (!ch) {
+    uint8_t pub[32];
+    if (g_lv.task->getThreadContactPub(idx, pub)) {
+      ContactInfo* c = the_mesh.lookupContactByPubKey(pub, PUB_KEY_SIZE);
+      out.room = c && c->type == ADV_TYPE_ROOM;
+    }
+  }
+  uint32_t key = 0;
+  out.dismiss = g_lv.task->threadAwaitingReply(idx, &key) && touchPrefsGetReplyDismiss(name) != key;
+  char emoji[20] = "";
+  out.has_icon = touchPrefsGetChannelEmoji(name, emoji, sizeof emoji) && emoji[0];
+  out.mute = ch ? touchPrefsGetChannelMute(name) : 0;
+  snprintf(out.shown, sizeof out.shown, "%s", ch ? name : threadShownName(idx, name));
+  return true;
+}
+bool wadaDeskThreadAction(int idx, uint8_t action) {
+  bool ch; uint16_t un; uint32_t ts; char name[UITask::MAX_THREAD_NAME + 1] = "";
+  if (!g_lv.task || !g_lv.task->getThreadInfo(idx, ch, un, ts, name, sizeof name)) return false;
+  s_channel_long_idx = idx;
+  switch (action) {
+    case WADA_DESK_TH_MARK_READ:  threadSheetMarkReadDo(); break;
+    case WADA_DESK_TH_DISMISS:    threadSheetDismissReplyDo(); break;
+    case WADA_DESK_TH_MUTE_MSG:   channelMuteToggle(TOUCH_CHMUTE_MSG); break;
+    case WADA_DESK_TH_MUTE_MEN:   channelMuteToggle(TOUCH_CHMUTE_MEN); break;
+    case WADA_DESK_TH_RELOGIN:    threadSheetRoomLoginDo(); break;
+    case WADA_DESK_TH_JOIN:       threadSheetRoomJoinDo(); break;
+    case WADA_DESK_TH_RESET_PATH: threadSheetResetPathDo(); break;
+    case WADA_DESK_TH_ICON_RESET: threadSheetIconResetDo(); break;
+    case WADA_DESK_TH_CLEAR_HISTORY:
+      s_hist_clear_thread = idx;
+      histClearApply();
+      break;
+    case WADA_DESK_TH_DELETE:
+      s_chat_del_thread_idx = idx;
+      s_chat_del_is_channel = ch;
+      chatDeleteApply();
+      break;
+    default: return false;
+  }
+  g_lv.dirty_threads = true;
+  ++s_desk_gens.threads; ++s_desk_gens.timeline; ++s_desk_gens.contacts;
+  return true;
+}
+bool wadaDeskThreadSetIcon(int idx, const char* emoji) {
+  bool ch; uint16_t un; uint32_t ts; char name[UITask::MAX_THREAD_NAME + 1] = "";
+  if (!g_lv.task || !emoji || !g_lv.task->getThreadInfo(idx, ch, un, ts, name, sizeof name)) return false;
+  s_channel_long_idx = idx;
+  threadSheetIconPicked(emoji);
+  ++s_desk_gens.threads; ++s_desk_gens.contacts;
+  return true;
+}
+int wadaDeskEmojiChoices(const char* const** items) {
+  if (items) *items = k_emoji_items;
+  return k_emoji_count;
+}
+// The channel slot of a channel thread, by name as the sheet's rows find it; -1 if none.
+static int deskChannelSlot(int idx, ChannelDetails* out) {
+  bool ch; uint16_t un; uint32_t ts; char name[UITask::MAX_THREAD_NAME + 1] = "";
+  if (!g_lv.task || !g_lv.task->getThreadInfo(idx, ch, un, ts, name, sizeof name) || !ch) return -1;
+  ChannelDetails cd{};
+  for (int i = 0; i < MAX_GROUP_CHANNELS; ++i) {
+    if (the_mesh.getChannel(i, cd) && cd.name[0] && strncmp(cd.name, name, sizeof cd.name) == 0) {
+      if (out) *out = cd;
+      return i;
+    }
+  }
+  g_lv.task->showAlert(TR("Channel not found"), 1200);
+  return -1;
+}
+bool wadaDeskChannelSecret(int idx, char hex[33]) {
+  ChannelDetails cd{};
+  if (!hex || deskChannelSlot(idx, &cd) < 0) return false;
+  for (int i = 0; i < 16; ++i) snprintf(hex + i * 2, 3, "%02x", cd.channel.secret[i]);
+  return true;
+}
+bool wadaDeskChannelScope(int idx, char* cur, size_t cur_cap, char* def, size_t def_cap) {
+  const int slot = deskChannelSlot(idx, nullptr);
+  if (slot < 0) return false;
+  char c[TOUCH_REGION_SCOPE_MAXLEN] = "", d[TOUCH_REGION_SCOPE_MAXLEN] = "";
+  touchPrefsGetChannelScope(slot, c, sizeof c);
+  touchPrefsGetRegionScope(d, sizeof d);
+  if (cur && cur_cap) snprintf(cur, cur_cap, "%s", c);
+  if (def && def_cap) snprintf(def, def_cap, "%s", d);
+  return true;
+}
+bool wadaDeskChannelSetScope(int idx, const char* scope) {
+  const int slot = deskChannelSlot(idx, nullptr);
+  if (slot < 0) return false;
+  const char* t = scope ? scope : "";
+  if (!RegionDiscoveryResults::validPublicScope(t)) {   // chanScopeSaveCb
+    g_lv.task->showAlert(TR("Enter a region name"), 1400);
+    return false;
+  }
+  touchPrefsSetChannelScope(slot, t);
+  if (t[0]) the_mesh.regionRegistry().ensureRegion(t);
+  g_lv.task->showAlert(TR("Channel scope saved"), 1200);
+  return true;
+}
+int wadaDeskBlockedList(WadaDeskBlocked* out, int max) {
+  if (!out) return 0;
+  const int n  = touchPrefsCopyIgnored(s_blocked_snap);
+  const int nn = touchPrefsCopyIgnoredNames(s_blocked_names_snap);
+  int k = 0;
+  for (int i = 0; i < n && k < max; ++i) {   // named as openBlockedUsersModal names them
+    const uint8_t* pub6 = &s_blocked_snap[i * TOUCH_IGNORE_KEY_BYTES];
+    WadaDeskBlocked& b = out[k++];
+    b.by_name = false;
+    b.index = i;
+    snprintf(b.name, sizeof b.name, "%02X%02X%02X%02X%02X%02X", pub6[0], pub6[1], pub6[2], pub6[3], pub6[4], pub6[5]);
+    ContactInfo c;
+    const int nc = the_mesh.getNumContacts();
+    for (int j = 0; j < nc; ++j) {
+      if (the_mesh.getContactByIdx((uint32_t)j, c) && memcmp(c.id.pub_key, pub6, TOUCH_IGNORE_KEY_BYTES) == 0) {
+        snprintf(b.name, sizeof b.name, "%.31s", c.name);
+        break;
+      }
+    }
+  }
+  for (int i = 0; i < nn && k < max; ++i) {
+    const char* nm = &s_blocked_names_snap[i * TOUCH_IGNORED_NAME_LEN];
+    if (!nm[0]) continue;
+    WadaDeskBlocked& b = out[k++];
+    b.by_name = true;
+    b.index = i;
+    snprintf(b.name, sizeof b.name, "%.31s", nm);
+  }
+  return k;
+}
+void wadaDeskUnblock(const WadaDeskBlocked& b) {   // blockedUnblockCb / blockedUnblockNameCb
+  ContactInfo c;
+  const int nc = the_mesh.getNumContacts();
+  if (!b.by_name) {
+    if (b.index < 0 || b.index >= TOUCH_IGNORED_MAX) return;
+    uint8_t pub6[TOUCH_IGNORE_KEY_BYTES];
+    memcpy(pub6, &s_blocked_snap[b.index * TOUCH_IGNORE_KEY_BYTES], sizeof pub6);
+    touchPrefsSetIgnored(pub6, false);
+    for (int j = 0; j < nc; ++j) {
+      if (the_mesh.getContactByIdx((uint32_t)j, c) && memcmp(c.id.pub_key, pub6, TOUCH_IGNORE_KEY_BYTES) == 0) {
+        if (c.name[0]) touchPrefsSetNameIgnored(c.name, false);
+        break;
+      }
+    }
+  } else {
+    if (b.index < 0 || b.index >= TOUCH_IGNORED_NAMES_MAX) return;
+    char nm[TOUCH_IGNORED_NAME_LEN];
+    snprintf(nm, sizeof nm, "%s", &s_blocked_names_snap[b.index * TOUCH_IGNORED_NAME_LEN]);
+    touchPrefsSetNameIgnored(nm, false);
+    for (int j = 0; j < nc; ++j) {
+      if (the_mesh.getContactByIdx((uint32_t)j, c) && strcmp(c.name, nm) == 0) {
+        touchPrefsSetIgnored(c.id.pub_key, false);
+        break;
+      }
+    }
+  }
+  g_lv.dirty_threads = true;
+  g_lv.dirty_timeline = true;
+  ++s_desk_gens.threads; ++s_desk_gens.timeline; ++s_desk_gens.contacts;
+}
+static WadaDeskLogin s_desk_login;
+static bool s_desk_login_waiting = false;
+static int  s_desk_open_thread = -1;
+static void deskLoginPrompt(const ContactInfo& c, const char* reason) {
+  WadaDeskLogin& l = s_desk_login;
+  l = WadaDeskLogin{};
+  snprintf(l.title, sizeof l.title, "%s %.40s", "Join:", contactShownName(c.id.pub_key, c.name));
+  snprintf(l.hint, sizeof l.hint, "%s", reason ? reason : TR("Room password (blank = guest)"));
+  touchPrefsGetRepeaterPassword(c.id.pub_key, l.saved, sizeof l.saved);
+  s_desk_login_waiting = true;
+}
+static void deskOpenThread(int idx) { s_desk_open_thread = idx; }
+bool wadaDeskTakeLogin(WadaDeskLogin& out) {
+  if (!s_desk_login_waiting) return false;
+  s_desk_login_waiting = false;
+  out = s_desk_login;
+  return true;
+}
+void wadaDeskLoginSubmit(const char* password, bool remember) {
+  if (!s_admin_pw_ta) return;   // the prompt went (a reply, or another prompt)
+  lv_textarea_set_text(s_admin_pw_ta, password ? password : "");
+  if (s_admin_pw_remember) {
+    if (remember) lv_obj_add_state(s_admin_pw_remember, LV_STATE_CHECKED);
+    else lv_obj_clear_state(s_admin_pw_remember, LV_STATE_CHECKED);
+  }
+  lv_event_t synth{};
+  synth.code = LV_EVENT_CLICKED;
+  synth.target = synth.current_target = s_admin_pw_ta;
+  adminPwSubmitCb(&synth);
+}
+void wadaDeskLoginCancel() {
+  s_room_join_idx = -1;
+  closeAdminPwPrompt();
+}
+int wadaDeskTakeOpenThread() {
+  const int t = s_desk_open_thread;
+  s_desk_open_thread = -1;
+  return t;
 }
 static_assert(WADA_DESK_LINK_URL == CHAT_LINK_URL && WADA_DESK_LINK_HASHTAG == CHAT_LINK_HASHTAG &&
               WADA_DESK_LINK_COORD == CHAT_LINK_COORD && WADA_DESK_LINK_CONTACT == CHAT_LINK_CONTACT,

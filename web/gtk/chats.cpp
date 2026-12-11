@@ -282,6 +282,258 @@ void shareMine() {
   d->show_all();
 }
 
+// ---- A thread's sheet (openThreadActionSheet), and what its rows open -----------------
+static Gtk::Dialog* sheetDialog(const std::string& title) {
+  auto* d = new Gtk::Dialog(title, *win(), true);
+  d->set_default_size(S.z(380), -1);
+  Gtk::Box* box = d->get_content_area();
+  box->set_spacing(S.sc(8));
+  box->set_border_width(S.sc(12));
+  d->signal_response().connect([d](int) {
+    d->hide();
+    Glib::signal_idle().connect_once([d] { delete d; });
+  });
+  return d;
+}
+
+// openBlockedUsersModal: who is blocked, each with its Unblock.
+static void blockedUsers() {
+  if (!win()) return;
+  auto* d = sheetDialog(tr("Blocked users"));
+  d->set_default_size(S.z(380), S.z(360));
+  d->add_button(tr("Close"), Gtk::RESPONSE_CLOSE);
+  auto* sw = Gtk::manage(new Gtk::ScrolledWindow());
+  sw->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  sw->set_vexpand(true);
+  auto* list = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, S.sc(6)));
+  sw->add(*list);
+  d->get_content_area()->pack_start(*sw, true, true);
+  auto fill = std::make_shared<std::function<void()>>();
+  *fill = [list, fill] {
+    for (Gtk::Widget* c : list->get_children()) {
+      list->remove(*c);
+      delete c;
+    }
+    std::vector<WadaDeskBlocked> b(64);
+    b.resize((size_t)wadaDeskBlockedList(b.data(), (int)b.size()));
+    if (b.empty()) {
+      list->pack_start(*Gtk::manage(label(tr("No blocked users.\n\nLong-press a message and tap\nBlock to add one."),
+                                          "sub", true)),
+                       false, false);
+    }
+    for (const WadaDeskBlocked& e : b) {
+      auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
+      auto* nm = label(utf8(e.name), "f14");
+      nm->set_ellipsize(Pango::ELLIPSIZE_END);
+      nm->set_halign(Gtk::ALIGN_START);
+      row->pack_start(*nm, true, true);
+      auto* unb = Gtk::manage(new Gtk::Button(tr("Unblock")));
+      unb->signal_clicked().connect([e, fill] {
+        wadaDeskUnblock(e);
+        if (win()) win()->poke();
+        later([fill] { (*fill)(); });   // not under the button that asked
+      });
+      row->pack_end(*unb, false, false);
+      list->pack_start(*row, false, false);
+    }
+    list->show_all();
+  };
+  (*fill)();
+  d->signal_response().connect([fill](int) { *fill = nullptr; });
+  d->show_all();
+}
+
+// openChannelScopeModal: the channel's region scope, its mute, and Blocked users.
+static void channelScope(int idx, const std::string& shown) {
+  char cur[64] = "", def[64] = "";
+  if (!win() || !wadaDeskChannelScope(idx, cur, sizeof cur, def, sizeof def)) return;
+  auto* d = sheetDialog(tr("Channel settings"));
+  d->add_button(tr("Blocked users"), 1);
+  d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
+  if (Gtk::Widget* ok = d->add_button(tr("Save"), Gtk::RESPONSE_OK)) addClass(*ok, "accent");
+  d->set_default_response(Gtk::RESPONSE_OK);
+  Gtk::Box* box = d->get_content_area();
+  box->pack_start(*label(shown, "sub"), false, false);
+  box->pack_start(*label(tr("Region scope (#tag), blank = default."), "sub", true), false, false);
+  auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(6)));
+  auto* e = Gtk::manage(new Gtk::Entry());
+  e->set_max_length(sizeof cur - 1);
+  e->set_text(cur);
+  e->set_placeholder_text(def[0] ? std::string(def) : tr("(no default)"));
+  e->set_activates_default(true);
+  row->pack_start(*e, true, true);
+  std::vector<WadaDeskRegion> reg(32);
+  reg.resize((size_t)wadaDeskRegions(reg.data(), (int)reg.size()));
+  auto* pick = Gtk::manage(new Gtk::ComboBoxText());
+  pick->append(tr("Known regions"));
+  for (const WadaDeskRegion& r : reg) pick->append(utf8(r.name));
+  pick->set_active(0);
+  pick->set_sensitive(!reg.empty());
+  pick->signal_changed().connect([pick, e] {
+    if (pick->get_active_row_number() <= 0) return;
+    e->set_text(pick->get_active_text());
+    pick->set_active(0);
+  });
+  row->pack_start(*pick, false, false);
+  box->pack_start(*row, false, false);
+  WadaDeskThreadMenu tm{};
+  wadaDeskThreadMenu(idx, tm);
+  auto* mrow = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
+  mrow->pack_start(*label(tr("Mute notification sound"), "f14"), false, false);
+  auto* mute = Gtk::manage(new Gtk::Switch());
+  mute->set_active((tm.mute & WADA_DESK_MUTE_MSG) != 0);
+  mute->set_valign(Gtk::ALIGN_CENTER);
+  mute->property_active().signal_changed().connect([idx, mute] {   // chanScopeMuteCb: no toast
+    WadaDeskThreadMenu now{};
+    if (wadaDeskThreadMenu(idx, now) && ((now.mute & WADA_DESK_MUTE_MSG) != 0) != mute->get_active())
+      wadaDeskThreadAction(idx, WADA_DESK_TH_MUTE_MSG);
+  });
+  mrow->pack_end(*mute, false, false);
+  box->pack_start(*mrow, false, false);
+  d->signal_response().connect([idx, e](int r) {
+    if (r == Gtk::RESPONSE_OK) wadaDeskChannelSetScope(idx, e->get_text().c_str());
+    if (r == 1) later(blockedUsers);
+    if (win()) win()->poke();
+  }, false);
+  d->show_all();
+}
+
+// openChannelShareModal: the 32-hex secret, to copy.
+static void shareSecret(int idx, const std::string& shown) {
+  char hex[33] = "";
+  if (!win() || !wadaDeskChannelSecret(idx, hex)) return;
+  auto* d = sheetDialog(tr("Share channel"));
+  d->add_button(tr("Close"), Gtk::RESPONSE_CLOSE);
+  if (Gtk::Widget* ok = d->add_button(tr("Copy secret"), 1)) addClass(*ok, "accent");
+  Gtk::Box* box = d->get_content_area();
+  box->pack_start(*label(shown, "f14"), false, false);
+  box->pack_start(*label(tr("32-hex secret. Anyone with this can read the channel."), "sub", true), false, false);
+  auto* sec = label("", "f14");
+  sec->set_markup("<span foreground=\"" + wd::hex(T.accent) + "\">" + esc(hex) + "</span>");
+  sec->set_selectable(true);
+  sec->set_halign(Gtk::ALIGN_START);
+  box->pack_start(*sec, false, false);
+  d->signal_response().connect([s = std::string(hex)](int r) {
+    if (r != 1) return;
+    Gtk::Clipboard::get()->set_text(s);
+    if (win()) win()->toast(tr("Copied"), false);
+  }, false);
+  d->show_all();
+}
+
+// openEmojiPickerPick: the emoji sheet's set, one tap to pick.
+static void chatIcon(int idx) {
+  if (!win()) return;
+  const char* const* items = nullptr;
+  const int n = wadaDeskEmojiChoices(&items);
+  auto* d = sheetDialog(tr("Chat icon"));
+  d->set_default_size(S.z(380), S.z(360));
+  d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
+  auto* sw = Gtk::manage(new Gtk::ScrolledWindow());
+  sw->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  sw->set_vexpand(true);
+  auto* grid = Gtk::manage(new Gtk::FlowBox());
+  grid->set_selection_mode(Gtk::SELECTION_NONE);
+  grid->set_homogeneous(true);
+  grid->set_max_children_per_line(8);
+  for (int i = 0; i < n; ++i) {
+    auto* b = Gtk::manage(new Gtk::Button(items[i]));
+    addClass(*b, "flat");
+    addClass(*b, "f16");
+    b->signal_clicked().connect([d, idx, g = std::string(items[i])] {
+      wadaDeskThreadSetIcon(idx, g.c_str());
+      if (win()) win()->poke();
+      d->response(Gtk::RESPONSE_OK);
+    });
+    grid->add(*b);
+  }
+  sw->add(*grid);
+  d->get_content_area()->pack_start(*sw, true, true);
+  d->show_all();
+}
+
+void roomLogin(const WadaDeskLogin& l) {
+  if (!win()) return;
+  auto* d = sheetDialog(utf8(l.title));
+  d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
+  if (Gtk::Widget* ok = d->add_button(tr("Join"), Gtk::RESPONSE_OK)) addClass(*ok, "accent");
+  d->set_default_response(Gtk::RESPONSE_OK);
+  Gtk::Box* box = d->get_content_area();
+  box->pack_start(*label(tr(l.hint), "sub", true), false, false);
+  auto* pw = Gtk::manage(new Gtk::Entry());
+  pw->set_max_length(15);   // MeshCore's own limit
+  pw->set_visibility(false);
+  pw->set_input_purpose(Gtk::INPUT_PURPOSE_PASSWORD);
+  pw->set_placeholder_text(tr("Up to 15 characters"));
+  pw->set_text(l.saved);
+  pw->set_activates_default(true);
+  box->pack_start(*pw, false, false);
+  auto* rem = Gtk::manage(new Gtk::CheckButton(tr("Remember password")));
+  rem->set_active(true);
+  box->pack_start(*rem, false, false);
+  d->signal_response().connect([pw, rem](int r) {
+    if (r == Gtk::RESPONSE_OK) wadaDeskLoginSubmit(pw->get_text().c_str(), rem->get_active());
+    else wadaDeskLoginCancel();
+    if (win()) win()->poke();
+  }, false);
+  d->show_all();
+}
+
+void threadMenu(Gtk::Widget& at, int idx, const GdkEvent* ev) {
+  WadaDeskThreadMenu m{};
+  if (!wadaDeskThreadMenu(idx, m)) return;
+  auto act = [idx](uint8_t a) {
+    return [idx, a] {
+      wadaDeskThreadAction(idx, a);
+      if (win()) win()->poke();
+    };
+  };
+  const std::string shown = utf8(m.shown);
+  std::vector<MenuItem> items;
+  items.push_back({tr("Mark as read"), act(WADA_DESK_TH_MARK_READ)});
+  if (m.dismiss) items.push_back({tr("Dismiss"), act(WADA_DESK_TH_DISMISS)});
+  if (m.channel) {
+    items.push_back({tr("Region & scope"), [idx, shown] { channelScope(idx, shown); }});
+    items.push_back({tr((m.mute & WADA_DESK_MUTE_MSG) ? "Unmute messages" : "Mute messages"), act(WADA_DESK_TH_MUTE_MSG)});
+    items.push_back({tr((m.mute & WADA_DESK_MUTE_MEN) ? "Unmute mentions" : "Mute mentions"), act(WADA_DESK_TH_MUTE_MEN)});
+    items.push_back({tr("Share secret"), [idx, shown] { shareSecret(idx, shown); }});
+  } else {
+    if (m.room) {
+      items.push_back({tr("Log in again"), act(WADA_DESK_TH_RELOGIN)});
+      items.push_back({tr("Join w/ password"), act(WADA_DESK_TH_JOIN)});
+    }
+    items.push_back({tr("Reset path"), act(WADA_DESK_TH_RESET_PATH)});
+  }
+  items.push_back({tr("Blocked users"), [] { blockedUsers(); }});
+  items.push_back({tr("Chat icon"), [idx] { chatIcon(idx); }});
+  if (m.has_icon) items.push_back({tr("Reset chat icon"), act(WADA_DESK_TH_ICON_RESET)});
+  MenuItem sep;
+  sep.separator = true;
+  items.push_back(sep);
+  items.push_back({tr("Delete history"), [idx] {
+                     if (win())
+                       confirm(*win(), tr("Delete this chat's entire history?\nThe chat itself stays."), tr("Delete"),
+                               true, [idx] {
+                                 wadaDeskThreadAction(idx, WADA_DESK_TH_CLEAR_HISTORY);
+                                 if (win()) win()->poke();
+                               });
+                   }});
+  items.push_back({tr(m.channel ? "Remove channel" : "Delete chat"), [idx, shown, ch = m.channel] {
+                     if (!win()) return;
+                     char q[160];
+                     snprintf(q, sizeof q,
+                              ch ? TR("Remove channel \"%s\"?\nLeaves it on this device only.")
+                                 : TR("Delete chat with \"%s\"?\nMessage history will be cleared."),
+                              shown.c_str());
+                     confirm(*win(), q, tr(ch ? "Remove" : "Delete"), true, [idx] {
+                       if (win() && wadaDeskActiveThread() == idx) win()->closeConv();
+                       wadaDeskThreadAction(idx, WADA_DESK_TH_DELETE);
+                       if (win()) win()->poke();
+                     });
+                   }});
+  popupMenu(at, items, ev);
+}
+
 class ChatsPage : public Page {
 public:
   void build() override {
@@ -411,20 +663,7 @@ private:
       r->on_click = [r] {
         if (win()) win()->openThread(r->t.idx);
       };
-      r->on_menu = [r](GdkEventButton* e) {
-        MenuItem open, read;
-        open.text = tr("Open");
-        open.fn = [idx = r->t.idx] {
-          if (win()) win()->openThread(idx);
-        };
-        read.text = tr("Mark as read");
-        read.sensitive = r->t.unread > 0;
-        read.fn = [idx = r->t.idx] {
-          wadaDeskMarkRead(idx);
-          if (win()) win()->poke();
-        };
-        popupMenu(*r, {open, read}, (const GdkEvent*)e);
-      };
+      r->on_menu = [r](GdkEventButton* e) { threadMenu(*r, r->t.idx, (const GdkEvent*)e); };
       list_->pack_start(*r, false, false);
       r->show();
       rows_.push_back(r);
@@ -1094,6 +1333,10 @@ public:
       if (win()) win()->closeConv();
     });
     header_ = Gtk::manage(new ConvHeader());
+    header_->on_menu = [h = header_](GdkEventButton* e) {   // the in-chat cog: the same sheet
+      const int idx = wadaDeskActiveThread();
+      if (idx >= 0) threadMenu(*h, idx, (const GdkEvent*)e);
+    };
     hdr->pack_start(*back, false, false);
     hdr->pack_start(*header_, true, true);
     pack_start(*hdr, false, false);

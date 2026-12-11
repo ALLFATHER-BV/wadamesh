@@ -568,6 +568,13 @@ struct MainWindow::Impl {
     while (wadaDeskTakeAlert(text, sizeof text, &ms, &subtle)) w.toast(utf8(text), !subtle, ms ? ms : 2200);
     WadaDeskIncoming in{};
     while (wadaDeskTakeIncoming(in)) notify(in);
+    WadaDeskLogin login{};
+    if (wadaDeskTakeLogin(login)) roomLogin(login);
+    const int open = wadaDeskTakeOpenThread();
+    if (open >= 0) {
+      w.closeConv();
+      w.openThread(open);
+    }
     const gint64 now = g_get_monotonic_time();
     if (pokeNow || now - lastGens >= 250000) {
       pokeNow = false;
