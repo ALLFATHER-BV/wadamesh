@@ -199,6 +199,8 @@ void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const 
     items.push_back({tr("Admin"), [idx] { adminWindow(idx); }});
   }
   items.push_back({tr("Range test"), act(WADA_DESK_ACT_RANGE_TEST)});
+  if (c.has_gps && wadaDeskSelfPosition(nullptr, nullptr))   // has_los: both have a fix
+    items.push_back({tr("Sightline"), [idx] { losWindow(idx); }});
   it = MenuItem();
   it.text = c.fav ? tr("Unfavorite") : tr("Favorite");
   it.fn = act(WADA_DESK_ACT_FAVOURITE);

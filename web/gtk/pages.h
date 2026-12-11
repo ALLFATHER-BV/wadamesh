@@ -74,6 +74,7 @@ void shareMine();              // the Share my contact dialog (chats.cpp); Profi
 void telemetryWindow(int meshIdx);
 // A repeater's or room server's admin app: login, status, settings, console (contactpages.cpp).
 void adminWindow(int meshIdx);
+void losWindow(int meshIdx);       // Sightline: the terrain between us
 
 // A contact's sheet, as a menu under `at` (or, with an event, at the pointer). From the
 // map it is the map's shorter sheet, as on the device; elsewhere it adds "Show on map"

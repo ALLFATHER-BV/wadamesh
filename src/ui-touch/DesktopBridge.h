@@ -358,6 +358,36 @@ void wadaDeskTelemRequest();      // telemetryRequestNow
 void wadaDeskTelemSetPoll(int minutes, int requests);   // telemPollApplyCb (0 minutes: off)
 void wadaDeskTelemClear();        // telemClearConfirmed (GTK confirms first)
 
+// A contact's Sightline (openLosModal): the terrain between us from the tile server's
+// /elev, checked against a straight antenna-to-antenna line and its Fresnel zone.
+enum : uint8_t {
+  WADA_DESK_LOS_ANALYZING = 0, WADA_DESK_LOS_READY, WADA_DESK_LOS_FAILED,
+  WADA_DESK_LOS_NO_SELF, WADA_DESK_LOS_NO_PEER, WADA_DESK_LOS_NO_WIFI,
+  WADA_DESK_LOS_BUSY, WADA_DESK_LOS_NO_WORKER,
+};
+enum : uint8_t { WADA_DESK_LOS_CLEAR = 0, WADA_DESK_LOS_MARGINAL, WADA_DESK_LOS_BLOCKED };
+enum { WADA_DESK_LOS_SAMPLES = 24 };
+struct WadaDeskLos {
+  char name[WADA_DESK_SHOWN];
+  uint8_t state;                  // WADA_DESK_LOS_*
+  int attempt;                    // ANALYZING: the fetch's try (2, 3: retrying)
+  int ant_self, ant_peer;         // antenna heights above ground, metres
+  // READY:
+  float terrain[WADA_DESK_LOS_SAMPLES];   // metres, the earth's bulge added, us to them
+  float h0, hN;                   // the sight line's ends (ground + antenna)
+  int worst;                      // the sample that blocks or grazes; -1 when clear
+  uint8_t verdict;                // WADA_DESK_LOS_CLEAR / MARGINAL / BLOCKED
+  uint32_t verdict_fg, sight_fg;
+  char where[80];                 // "3.2 km · brg 041° NE"
+  char detail[80];                // "Clear by 12m at tightest"
+  char verdict_text[80];          // "LINE OF SIGHT"
+  char footer[80];                // "you 2m · peer 2m · 868 MHz"
+};
+bool wadaDeskLosStart(int mesh_idx);
+void wadaDeskLos(WadaDeskLos& out);
+void wadaDeskLosAntenna(bool self, int delta);   // ±1 m, 0..150; the result redraws
+void wadaDeskLosClose();
+
 // A repeater's or room server's admin app (RepeaterAdminApp.h), run without its LVGL
 // pages: its request queue, login and values, for the desktop to draw. One at a time.
 enum : uint8_t {   // its pages (RaView)

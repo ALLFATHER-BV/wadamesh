@@ -26605,6 +26605,83 @@ static void losModalCloseCb(lv_event_t* e) {
   closeLosModal();
 }
 
+// The analysis with the current antenna heights, from the fetched elevation
+// profile (no network): what losDrawPlot draws and the desktop shows.
+enum { LOS_V_CLEAR = 0, LOS_V_MARGINAL, LOS_V_BLOCKED };
+struct LosAnalysis {
+  double dist_km, brg, freq_mhz, h0, hN;
+  double terr[k_los_samples];   // the terrain plus the earth's bulge
+  double min_clear, worst_d1, worst_f1;
+  int worst_i;
+  int verdict;                  // LOS_V_*
+};
+static void losAnalyze(LosAnalysis& a) {
+  const double self_lat = s_los_self_lat, self_lon = s_los_self_lon;
+  const double peer_lat = s_los_peer_lat, peer_lon = s_los_peer_lon;
+  const float* elev = s_los_elev;
+
+  a.dist_km = contactDistanceKm(self_lat, self_lon, peer_lat, peer_lon);
+  const double D = a.dist_km * 1000.0;
+  a.brg = losBearingDeg(self_lat, self_lon, peer_lat, peer_lon);
+  NodePrefs* prefs = the_mesh.getNodePrefs();
+  a.freq_mhz = (prefs && prefs->freq > 1.0) ? prefs->freq : 868.0;
+  const double lambda = 300.0 / a.freq_mhz;
+  a.h0 = elev[0] + s_los_ant_self;
+  a.hN = elev[k_los_samples - 1] + s_los_ant_peer;
+
+  for (int i = 0; i < k_los_samples; ++i) {
+    const double f  = (double)i / (k_los_samples - 1);
+    const double d1 = f * D, d2 = (1.0 - f) * D;
+    a.terr[i] = (double)elev[i] + d1 * d2 / (2.0 * k_los_re_eff);
+  }
+  a.min_clear = 1e9; a.worst_i = -1; a.worst_d1 = 0; a.worst_f1 = 0;
+  double min_fres_margin = 1e9;
+  for (int i = 1; i < k_los_samples - 1; ++i) {
+    const double f  = (double)i / (k_los_samples - 1);
+    const double d1 = f * D, d2 = (1.0 - f) * D;
+    const double sight = a.h0 + f * (a.hN - a.h0);
+    const double clear = sight - a.terr[i];
+    const double F1    = sqrt(lambda * d1 * d2 / D);
+    if (clear < a.min_clear) { a.min_clear = clear; a.worst_i = i; a.worst_d1 = d1; }
+    const double fm = clear - 0.6 * F1;
+    if (fm < min_fres_margin) { min_fres_margin = fm; a.worst_f1 = F1; }
+  }
+  if (a.min_clear < 0)          a.verdict = LOS_V_BLOCKED;
+  else if (min_fres_margin < 0) a.verdict = LOS_V_MARGINAL;
+  else                          a.verdict = LOS_V_CLEAR;
+}
+static uint32_t losVerdictColor(int verdict) {
+  return verdict == LOS_V_BLOCKED ? 0xD7574E : verdict == LOS_V_MARGINAL ? 0xC8A030 : 0x6FBF73;
+}
+static uint32_t losSightColor(int verdict) {
+  return verdict == LOS_V_BLOCKED ? 0xD7574E : verdict == LOS_V_MARGINAL ? 0xC8A030 : 0x4DA8FF;
+}
+// The verdict's lines: distance and bearing, the detail, the verdict, the footer.
+static void losVerdictTexts(const LosAnalysis& a, char (*out)[80]) {
+#if defined(ESP32)
+  const bool miles = touchPrefsGetUseMiles();
+#else
+  const bool miles = false;
+#endif
+  char dist_s[16];
+  if (miles) snprintf(dist_s, sizeof(dist_s), "%.1f mi", a.dist_km * 0.621371);
+  else       snprintf(dist_s, sizeof(dist_s), "%.1f km", a.dist_km);
+  snprintf(out[0], 80, "%s  \xc2\xb7  brg %03d\xc2\xb0 %s",
+           dist_s, (int)(a.brg + 0.5), losCompass(a.brg));
+  if (a.verdict == LOS_V_BLOCKED)
+    snprintf(out[1], 80, "Blocked @ %.1f km, %dm over sight",
+             a.worst_d1 / 1000.0, (int)(-a.min_clear + 0.5));
+  else if (a.verdict == LOS_V_MARGINAL)
+    snprintf(out[1], 80, "Grazes terrain \xc2\xb7 F1=%dm", (int)(a.worst_f1 + 0.5));
+  else
+    snprintf(out[1], 80, "Clear by %dm at tightest", (int)(a.min_clear + 0.5));
+  snprintf(out[2], 80, "%s", a.verdict == LOS_V_BLOCKED  ? "NO LINE OF SIGHT"
+                           : a.verdict == LOS_V_MARGINAL ? "MARGINAL (Fresnel)"
+                                                         : "LINE OF SIGHT");
+  snprintf(out[3], 80, "you %dm \xc2\xb7 peer %dm \xc2\xb7 %.0f MHz",
+           (int)s_los_ant_self, (int)s_los_ant_peer, a.freq_mhz);
+}
+
 // (Re)compute the analysis with the current antenna heights and (re)draw
 // the cross-section + verdict. Cheap — uses the already-fetched elevation
 // profile, so the +/- height buttons call it directly (no network).
@@ -26617,38 +26694,11 @@ static void losDrawPlot() {
   // stays aligned with its axis labels / sliders / verdict at any board+scale.
   const int card_w = PCW(230);
 
-  const double self_lat = s_los_self_lat, self_lon = s_los_self_lon;
-  const double peer_lat = s_los_peer_lat, peer_lon = s_los_peer_lon;
-  const float* elev = s_los_elev;
-
-  const double dist_km = contactDistanceKm(self_lat, self_lon, peer_lat, peer_lon);
-  const double D = dist_km * 1000.0;
-  const double brg = losBearingDeg(self_lat, self_lon, peer_lat, peer_lon);
-  NodePrefs* prefs = the_mesh.getNodePrefs();
-  const double freq_mhz = (prefs && prefs->freq > 1.0) ? prefs->freq : 868.0;
-  const double lambda = 300.0 / freq_mhz;
-  const double h0 = elev[0] + s_los_ant_self;
-  const double hN = elev[k_los_samples - 1] + s_los_ant_peer;
-
-  double min_clear = 1e9; int worst_i = -1; double worst_d1 = 0;
-  double min_fres_margin = 1e9; double worst_f1 = 0;
-  for (int i = 1; i < k_los_samples - 1; ++i) {
-    const double f  = (double)i / (k_los_samples - 1);
-    const double d1 = f * D, d2 = (1.0 - f) * D;
-    const double bulge = d1 * d2 / (2.0 * k_los_re_eff);
-    const double terr  = (double)elev[i] + bulge;
-    const double sight = h0 + f * (hN - h0);
-    const double clear = sight - terr;
-    const double F1    = sqrt(lambda * d1 * d2 / D);
-    if (clear < min_clear) { min_clear = clear; worst_i = i; worst_d1 = d1; }
-    const double fm = clear - 0.6 * F1;
-    if (fm < min_fres_margin) { min_fres_margin = fm; worst_f1 = F1; }
-  }
-
-  enum { V_CLEAR, V_MARGINAL, V_BLOCKED } verdict;
-  if (min_clear < 0)            verdict = V_BLOCKED;
-  else if (min_fres_margin < 0) verdict = V_MARGINAL;
-  else                          verdict = V_CLEAR;
+  LosAnalysis a;
+  losAnalyze(a);
+  const double h0 = a.h0, hN = a.hN;
+  const int worst_i = a.worst_i;
+  const int verdict = a.verdict;
 
   // ---- Cross-section drawing area (recreated each draw) ----
   // Shorter graph in landscape so the antenna controls + verdict still fit the
@@ -26667,11 +26717,7 @@ static void losDrawPlot() {
 
   double vmin = 1e9, vmax = -1e9;
   auto bump = [&](double v){ if (v < vmin) vmin = v; if (v > vmax) vmax = v; };
-  for (int i = 0; i < k_los_samples; ++i) {
-    const double f  = (double)i / (k_los_samples - 1);
-    const double d1 = f * D, d2 = (1.0 - f) * D;
-    bump((double)elev[i] + d1 * d2 / (2.0 * k_los_re_eff));
-  }
+  for (int i = 0; i < k_los_samples; ++i) bump(a.terr[i]);
   bump(h0); bump(hN);
   if (vmax - vmin < 1.0) vmax = vmin + 1.0;
   const int pad = 6;
@@ -26681,11 +26727,8 @@ static void losDrawPlot() {
     return (lv_coord_t)(gh - pad - t * (gh - 2 * pad));
   };
   for (int i = 0; i < k_los_samples; ++i) {
-    const double f  = (double)i / (k_los_samples - 1);
-    const double d1 = f * D, d2 = (1.0 - f) * D;
-    const double terr = (double)elev[i] + d1 * d2 / (2.0 * k_los_re_eff);
     s_los_terrain_pts[i].x = X(i);
-    s_los_terrain_pts[i].y = Y(terr);
+    s_los_terrain_pts[i].y = Y(a.terr[i]);
   }
   lv_obj_t* tline = lv_line_create(graph);
   lv_line_set_points(tline, s_los_terrain_pts, k_los_samples);
@@ -26697,22 +26740,17 @@ static void losDrawPlot() {
   s_los_sight_pts[1] = { X(k_los_samples - 1), Y(hN) };
   lv_obj_t* sline = lv_line_create(graph);
   lv_line_set_points(sline, s_los_sight_pts, 2);
-  lv_obj_set_style_line_color(sline,
-      lv_color_hex(verdict == V_BLOCKED ? 0xD7574E :
-                   verdict == V_MARGINAL ? 0xC8A030 : 0x4DA8FF), LV_PART_MAIN);
+  lv_obj_set_style_line_color(sline, lv_color_hex(losSightColor(verdict)), LV_PART_MAIN);
   lv_obj_set_style_line_width(sline, 2, LV_PART_MAIN);
 
-  if (verdict != V_CLEAR && worst_i >= 0) {
+  if (verdict != LOS_V_CLEAR && worst_i >= 0) {
     lv_obj_t* dot = lv_obj_create(graph);
     lv_obj_remove_style_all(dot);
     lv_obj_set_size(dot, 6, 6);
     lv_obj_set_style_radius(dot, 3, LV_PART_MAIN);
     lv_obj_set_style_bg_color(dot, lv_color_hex(0xD7574E), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, LV_PART_MAIN);
-    const double f = (double)worst_i / (k_los_samples - 1);
-    const double d1 = f * D, d2 = (1.0 - f) * D;
-    lv_obj_set_pos(dot, X(worst_i) - 3,
-                   Y((double)elev[worst_i] + d1 * d2 / (2.0 * k_los_re_eff)) - 3);
+    lv_obj_set_pos(dot, X(worst_i) - 3, Y(a.terr[worst_i]) - 3);
   }
 
   // ---- Height value labels ----
@@ -26721,40 +26759,11 @@ static void losDrawPlot() {
 
   // ---- Verdict text ----
   if (s_los_verdict) {
-#if defined(ESP32)
-    const bool miles = touchPrefsGetUseMiles();
-#else
-    const bool miles = false;
-#endif
-    char dist_s[16];
-    if (miles) snprintf(dist_s, sizeof(dist_s), "%.1f mi", dist_km * 0.621371);
-    else       snprintf(dist_s, sizeof(dist_s), "%.1f km", dist_km);
-
-    const char* vstr = (verdict == V_BLOCKED)  ? "NO LINE OF SIGHT"
-                     : (verdict == V_MARGINAL) ? "MARGINAL (Fresnel)"
-                                               : "LINE OF SIGHT";
-    const uint32_t vcol = (verdict == V_BLOCKED)  ? 0xD7574E
-                        : (verdict == V_MARGINAL) ? 0xC8A030 : 0x6FBF73;
-
+    char t[4][80];
+    losVerdictTexts(a, t);
     char body[180];
-    int bo = snprintf(body, sizeof(body),
-        "#a0a6ad %s  \xc2\xb7  brg %03d\xc2\xb0 %s#\n",
-        dist_s, (int)(brg + 0.5), losCompass(brg));
-    if (verdict == V_BLOCKED) {
-      bo += snprintf(body + bo, sizeof(body) - bo,
-          "#a0a6ad Blocked @ %.1f km, %dm over sight#\n",
-          worst_d1 / 1000.0, (int)(-min_clear + 0.5));
-    } else if (verdict == V_MARGINAL) {
-      bo += snprintf(body + bo, sizeof(body) - bo,
-          "#a0a6ad Grazes terrain \xc2\xb7 F1=%dm#\n", (int)(worst_f1 + 0.5));
-    } else {
-      bo += snprintf(body + bo, sizeof(body) - bo,
-          "#a0a6ad Clear by %dm at tightest#\n", (int)(min_clear + 0.5));
-    }
-    snprintf(body + bo, sizeof(body) - bo,
-        "#%06x %s#\n#5b6168 you %dm \xc2\xb7 peer %dm \xc2\xb7 %.0f MHz#",
-        (unsigned)vcol, vstr,
-        (int)s_los_ant_self, (int)s_los_ant_peer, freq_mhz);
+    snprintf(body, sizeof(body), "#a0a6ad %s#\n#a0a6ad %s#\n#%06x %s#\n#5b6168 %s#",
+             t[0], t[1], (unsigned)losVerdictColor(verdict), t[2], t[3]);
     normalizeLightSurfaceRecolor(body);
     lv_label_set_text(s_los_verdict, body);
   }
@@ -26884,6 +26893,40 @@ static void losPoll() {
   if (s_los_root) losRenderResult();
 }
 
+// Checks what the analysis needs, then hands the path to the worker; losPoll()
+// picks the result up. The positions are set first (s_los_*_lat/lon).
+enum { LOS_BEGIN_STARTED = 0, LOS_BEGIN_NO_SELF, LOS_BEGIN_NO_PEER, LOS_BEGIN_NO_WIFI,
+       LOS_BEGIN_BUSY, LOS_BEGIN_NO_WORKER };
+static int losBegin() {
+  // Early outs that need no network.
+  if (s_los_self_lat == 0.0 && s_los_self_lon == 0.0) return LOS_BEGIN_NO_SELF;
+  if (s_los_peer_lat == 0.0 && s_los_peer_lon == 0.0) return LOS_BEGIN_NO_PEER;
+  if (WiFi.status() != WL_CONNECTED) return LOS_BEGIN_NO_WIFI;
+  // Busy-watchdog: only block a new request if a fetch genuinely started
+  // recently. If the worker has been "busy" too long (slow/hung fetch),
+  // treat it as stale and let this request proceed rather than locking the
+  // UI out indefinitely.
+  if (s_los_busy && (uint32_t)(millis() - s_los_req_ms) < 48000u) return LOS_BEGIN_BUSY;
+
+  // Sample the great circle (linear lat/lon interp is fine < 100 km).
+  for (int i = 0; i < k_los_samples; ++i) {
+    const double f = (double)i / (k_los_samples - 1);
+    s_los_slat[i] = s_los_self_lat + f * (s_los_peer_lat - s_los_self_lat);
+    s_los_slon[i] = s_los_self_lon + f * (s_los_peer_lon - s_los_self_lon);
+  }
+  s_los_result_ready = false;
+  // Hand off to the shared tile-fetch worker (core 0). It checks
+  // s_los_request between tile fetches and runs the elevation fetch on its
+  // own stack — no extra task/stack, so no "low memory" failure. losPoll()
+  // renders when it's done; the UI stays responsive meanwhile.
+  if (!ensureTileFetchTaskRunning()) return LOS_BEGIN_NO_WORKER;
+  s_los_req_ms  = millis();
+  s_los_attempt = 0;            // reset progress so losPoll shows "Analyzing…"
+  s_los_busy    = true;
+  s_los_request = true;
+  return LOS_BEGIN_STARTED;
+}
+
 static void openLosModal(uint32_t mesh_idx) {
   closeLosModal();
   ContactInfo c;
@@ -26944,48 +26987,26 @@ static void openLosModal(uint32_t mesh_idx) {
   lv_obj_set_style_text_color(msg, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
   lv_obj_set_pos(msg, 0, 24);
 
-  // Early outs that need no network.
-  if (s_los_self_lat == 0.0 && s_los_self_lon == 0.0) {
-    lv_label_set_text(msg, TR("Your location is unknown.\nSet GPS / position in\nSettings \xe2\x86\x92 Profile first."));
-    return;
+  switch (losBegin()) {
+    case LOS_BEGIN_NO_SELF:
+      lv_label_set_text(msg, TR("Your location is unknown.\nSet GPS / position in\nSettings \xe2\x86\x92 Profile first."));
+      break;
+    case LOS_BEGIN_NO_PEER:
+      lv_label_set_text(msg, TR("This contact hasn't shared\na GPS position."));
+      break;
+    case LOS_BEGIN_NO_WIFI:
+      lv_label_set_text(msg, TR("Wi-Fi needed to fetch the\nterrain profile for this path.\nConnect in Settings \xe2\x86\x92 Wi-Fi."));
+      break;
+    case LOS_BEGIN_BUSY:
+      lv_label_set_text(msg, TR("Still analyzing the previous\npath\xe2\x80\xa6 try again in a moment."));
+      break;
+    case LOS_BEGIN_NO_WORKER:
+      lv_label_set_text(msg, TR("Couldn't start the analyzer.\nTry again."));
+      break;
+    default:
+      lv_label_set_text(msg, TR("Analyzing terrain\xe2\x80\xa6"));
+      break;
   }
-  if (s_los_peer_lat == 0.0 && s_los_peer_lon == 0.0) {
-    lv_label_set_text(msg, TR("This contact hasn't shared\na GPS position."));
-    return;
-  }
-  if (WiFi.status() != WL_CONNECTED) {
-    lv_label_set_text(msg, TR("Wi-Fi needed to fetch the\nterrain profile for this path.\nConnect in Settings \xe2\x86\x92 Wi-Fi."));
-    return;
-  }
-  // Busy-watchdog: only block a new request if a fetch genuinely started
-  // recently. If the worker has been "busy" too long (slow/hung fetch),
-  // treat it as stale and let this request proceed rather than locking the
-  // UI out indefinitely.
-  if (s_los_busy && (uint32_t)(millis() - s_los_req_ms) < 48000u) {
-    lv_label_set_text(msg, TR("Still analyzing the previous\npath\xe2\x80\xa6 try again in a moment."));
-    return;
-  }
-
-  // Sample the great circle (linear lat/lon interp is fine < 100 km).
-  for (int i = 0; i < k_los_samples; ++i) {
-    const double f = (double)i / (k_los_samples - 1);
-    s_los_slat[i] = s_los_self_lat + f * (s_los_peer_lat - s_los_self_lat);
-    s_los_slon[i] = s_los_self_lon + f * (s_los_peer_lon - s_los_self_lon);
-  }
-  lv_label_set_text(msg, TR("Analyzing terrain\xe2\x80\xa6"));
-  s_los_result_ready = false;
-  // Hand off to the shared tile-fetch worker (core 0). It checks
-  // s_los_request between tile fetches and runs the elevation fetch on its
-  // own stack — no extra task/stack, so no "low memory" failure. losPoll()
-  // renders when it's done; the UI stays responsive meanwhile.
-  if (!ensureTileFetchTaskRunning()) {
-    lv_label_set_text(msg, TR("Couldn't start the analyzer.\nTry again."));
-    return;
-  }
-  s_los_req_ms  = millis();
-  s_los_attempt = 0;            // reset progress so losPoll shows "Analyzing…"
-  s_los_busy    = true;
-  s_los_request = true;
 }
 
 static void actionSheetLosCb(lv_event_t* e) {
@@ -96723,6 +96744,69 @@ void wadaDeskTelemClear() {
   telemetryNodePath(s_telem_node, path, sizeof path);
   if (SD.cardType() != CARD_NONE) { markSdIo(); SD.remove(path); }
 }
+#endif
+
+// ---- Sightline (the line-of-sight analyzer), without its LVGL modal -------------------
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+static bool s_los_desk = false;   // the desktop's analysis is the one in flight
+static int  s_los_desk_begin = LOS_BEGIN_STARTED;
+static char s_los_desk_name[WADA_DESK_SHOWN];
+bool wadaDeskLosStart(int mesh_idx) {   // openLosModal, minus the modal
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  closeLosModal();
+  s_los_self_lat = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
+  s_los_self_lon = g_lv.task ? g_lv.task->getNodeLon() : 0.0;
+  s_los_peer_lat = (double)c.gps_lat / 1.0e6;
+  s_los_peer_lon = (double)c.gps_lon / 1.0e6;
+  snprintf(s_los_desk_name, sizeof s_los_desk_name, "%s", contactShownName(c.id.pub_key, c.name));
+  s_los_desk = true;
+  s_los_desk_begin = losBegin();
+  return true;
+}
+void wadaDeskLos(WadaDeskLos& out) {
+  memset(&out, 0, sizeof out);
+  snprintf(out.name, sizeof out.name, "%s", s_los_desk_name);
+  out.ant_self = (int)s_los_ant_self;
+  out.ant_peer = (int)s_los_ant_peer;
+  switch (s_los_desk_begin) {
+    case LOS_BEGIN_NO_SELF:   out.state = WADA_DESK_LOS_NO_SELF; return;
+    case LOS_BEGIN_NO_PEER:   out.state = WADA_DESK_LOS_NO_PEER; return;
+    case LOS_BEGIN_NO_WIFI:   out.state = WADA_DESK_LOS_NO_WIFI; return;
+    case LOS_BEGIN_BUSY:      out.state = WADA_DESK_LOS_BUSY; return;
+    case LOS_BEGIN_NO_WORKER: out.state = WADA_DESK_LOS_NO_WORKER; return;
+    default: break;
+  }
+  if (!s_los_desk || s_los_busy) {
+    out.state = WADA_DESK_LOS_ANALYZING;
+    out.attempt = s_los_attempt;
+    return;
+  }
+  if (s_los_got < k_los_samples) { out.state = WADA_DESK_LOS_FAILED; return; }
+  out.state = WADA_DESK_LOS_READY;
+  LosAnalysis a;
+  losAnalyze(a);
+  static_assert(WADA_DESK_LOS_SAMPLES == k_los_samples, "the desktop's profile size");
+  for (int i = 0; i < k_los_samples; ++i) out.terrain[i] = (float)a.terr[i];
+  out.h0 = (float)a.h0;
+  out.hN = (float)a.hN;
+  out.worst = a.verdict != LOS_V_CLEAR ? a.worst_i : -1;
+  out.verdict = (uint8_t)a.verdict;
+  out.verdict_fg = losVerdictColor(a.verdict);
+  out.sight_fg = losSightColor(a.verdict);
+  char t[4][80];
+  losVerdictTexts(a, t);
+  snprintf(out.where, sizeof out.where, "%s", t[0]);
+  snprintf(out.detail, sizeof out.detail, "%s", t[1]);
+  snprintf(out.verdict_text, sizeof out.verdict_text, "%s", t[2]);
+  snprintf(out.footer, sizeof out.footer, "%s", t[3]);
+}
+void wadaDeskLosAntenna(bool self, int delta) {   // losSelf/PeerMinus/PlusCb: 0..150 m
+  float& h = self ? s_los_ant_self : s_los_ant_peer;
+  if (delta < 0 && h >= 1.0f) h -= 1.0f;
+  if (delta > 0 && h < 150.0f) h += 1.0f;
+}
+void wadaDeskLosClose() { s_los_desk = false; }
 #endif
 
 // ---- repeater / room admin, headless (RepeaterAdminApp.h) ----------------------------

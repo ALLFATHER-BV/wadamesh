@@ -1064,7 +1064,184 @@ private:
   sigc::connection tick_;
 };
 
+// ---- Sightline (openLosModal) ------------------------------------------------------
+// The path's cross-section: the terrain (with the earth's bulge), the straight sight
+// line between the antennas, and a dot where it blocks or grazes; as losDrawPlot.
+class LosChart : public Painted {
+public:
+  WadaDeskLos los{};
+
+protected:
+  int heightFor(int) override { return S.sc(150); }
+  void paint(const Cr& cr, int w, int h) override {
+    rrect(cr, 0.5, 0.5, w - 1, h - 1, S.z(4));
+    color(cr, T.panel);
+    cr->fill_preserve();
+    color(cr, T.border);
+    cr->set_line_width(1);
+    cr->stroke();
+    const int n = WADA_DESK_LOS_SAMPLES;
+    double lo = 1e9, hi = -1e9;
+    auto bump = [&](double v) { lo = std::min(lo, v); hi = std::max(hi, v); };
+    for (int i = 0; i < n; ++i) bump(los.terrain[i]);
+    bump(los.h0);
+    bump(los.hN);
+    if (hi - lo < 1.0) hi = lo + 1.0;
+    const double pad = S.z(6);
+    auto X = [&](int i) { return pad + (w - 2 * pad) * i / (n - 1.0); };
+    auto Y = [&](double v) { return h - pad - (v - lo) / (hi - lo) * (h - 2 * pad); };
+    cr->set_line_width(std::max(1.5, S.z(2) * 1.0));
+    cr->set_line_join(Cairo::LINE_JOIN_ROUND);
+    cr->set_line_cap(Cairo::LINE_CAP_ROUND);
+    for (int i = 0; i < n; ++i) {
+      if (i) cr->line_to(X(i), Y(los.terrain[i]));
+      else cr->move_to(X(i), Y(los.terrain[i]));
+    }
+    color(cr, 0x6FBF73);
+    cr->stroke();
+    cr->move_to(X(0), Y(los.h0));
+    cr->line_to(X(n - 1), Y(los.hN));
+    color(cr, los.sight_fg);
+    cr->stroke();
+    if (los.worst >= 0 && los.worst < n) {
+      cr->arc(X(los.worst), Y(los.terrain[los.worst]), S.z(3), 0, 2 * M_PI);
+      color(cr, 0xD7574E);
+      cr->fill();
+    }
+  }
+};
+
+class LosWindow;
+LosWindow* s_los = nullptr;
+
+class LosWindow {
+public:
+  LosWindow() {
+    s_los = this;
+    WadaDeskLos l;
+    wadaDeskLos(l);
+    d_ = pageDialog(tr("Sightline") + ": " + utf8(l.name), 420, 360);
+    d_->signal_hide().connect([this] {
+      tick_.disconnect();
+      wadaDeskLosClose();
+      if (s_los == this) s_los = nullptr;
+      Glib::signal_idle().connect_once([this] { delete this; });
+    });
+    Gtk::Box* box = d_->get_content_area();
+    msg_ = label("", "sub", true);
+    msg_->set_xalign(0);
+    box->pack_start(*msg_, false, false);
+    chart_ = Gtk::manage(new LosChart());
+    box->pack_start(*chart_, false, false);
+
+    // Antenna heights under each end of the graph: you on the left, them on the right.
+    ants_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(4)));
+    auto cluster = [&](bool self, Gtk::Label*& value) {
+      auto* minus = Gtk::manage(new Gtk::Button("−"));
+      minus->set_tooltip_text(self ? tr("Lower your antenna") : tr("Lower their antenna"));
+      minus->signal_clicked().connect([this, self] { antenna(self, -1); });
+      value = label("", "f14");
+      value->set_width_chars(5);
+      auto* plus = Gtk::manage(new Gtk::Button("+"));
+      plus->set_tooltip_text(self ? tr("Raise your antenna") : tr("Raise their antenna"));
+      plus->signal_clicked().connect([this, self] { antenna(self, 1); });
+      auto* c = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(2)));
+      c->pack_start(*minus, false, false);
+      c->pack_start(*value, false, false);
+      c->pack_start(*plus, false, false);
+      return c;
+    };
+    ants_->pack_start(*cluster(true, self_), false, false);
+    ants_->pack_end(*cluster(false, peer_), false, false);
+    box->pack_start(*ants_, false, false);
+    verdict_ = label("", "f14", true);
+    verdict_->set_xalign(0);
+    verdict_->set_selectable(true);
+    box->pack_start(*verdict_, false, false);
+
+    d_->add_button(tr("Close"), Gtk::RESPONSE_CLOSE);
+    d_->show_all();
+    sync(true);
+    tick_ = Glib::signal_timeout().connect([this] {
+      sync(false);
+      return true;
+    }, 300);
+  }
+  void close() { d_->hide(); }
+
+private:
+  void antenna(bool self, int delta) {
+    wadaDeskLosAntenna(self, delta);
+    sync(true);
+  }
+  void sync(bool force) {
+    WadaDeskLos l;
+    wadaDeskLos(l);
+    if (!force && l.state == state_ && l.attempt == attempt_) return;
+    state_ = l.state;
+    attempt_ = l.attempt;
+    const bool ready = l.state == WADA_DESK_LOS_READY;
+    std::string m;
+    switch (l.state) {
+      case WADA_DESK_LOS_ANALYZING: {
+        if (l.attempt >= 2) {
+          char b[96];
+          snprintf(b, sizeof b, tr("Analyzing terrain…\n(retry %d of 3)").c_str(), l.attempt);
+          m = b;
+        } else {
+          m = tr("Analyzing terrain…");
+        }
+        break;
+      }
+      case WADA_DESK_LOS_FAILED:
+        m = tr("Couldn't fetch terrain data.\nCheck the connection and the\nelevation server, then\ntry again.");
+        break;
+      case WADA_DESK_LOS_NO_SELF:
+        m = tr("Your location is unknown.\nSet GPS / position in\nSettings → Profile first.");
+        break;
+      case WADA_DESK_LOS_NO_PEER: m = tr("This contact hasn't shared\na GPS position."); break;
+      case WADA_DESK_LOS_NO_WIFI:
+        m = tr("Wi-Fi needed to fetch the\nterrain profile for this path.\nConnect in Settings → Wi-Fi.");
+        break;
+      case WADA_DESK_LOS_BUSY: m = tr("Still analyzing the previous\npath… try again in a moment."); break;
+      case WADA_DESK_LOS_NO_WORKER: m = tr("Couldn't start the analyzer.\nTry again."); break;
+      default: break;
+    }
+    // The device's strings wrap for its card; the window wraps for itself.
+    for (auto& ch : m)
+      if (ch == '\n') ch = ' ';
+    msg_->set_text(m);
+    msg_->set_visible(!ready);
+    chart_->set_visible(ready);
+    ants_->set_visible(ready);
+    verdict_->set_visible(ready);
+    if (!ready) return;
+    chart_->los = l;
+    chart_->queue_draw();
+    self_->set_text(std::to_string(l.ant_self) + "m");
+    peer_->set_text(std::to_string(l.ant_peer) + "m");
+    verdict_->set_markup("<span foreground=\"" + hex(T.sub) + "\">" + esc(l.where) + "\n" + esc(l.detail) +
+                         "</span>\n<b><span foreground=\"" + hex(l.verdict_fg) + "\">" +
+                         esc(l.verdict_text) + "</span></b>\n<span foreground=\"" + hex(T.sub) +
+                         "\" size=\"small\">" + esc(l.footer) + "</span>");
+  }
+
+  Gtk::Dialog* d_;
+  Gtk::Label *msg_, *verdict_, *self_ = nullptr, *peer_ = nullptr;
+  Gtk::Box* ants_;
+  LosChart* chart_;
+  int state_ = -1, attempt_ = -1;
+  sigc::connection tick_;
+};
+
 }  // namespace
+
+void losWindow(int meshIdx) {
+  if (!win()) return;
+  if (s_los) s_los->close();
+  if (!wadaDeskLosStart(meshIdx)) return;
+  new LosWindow();
+}
 
 void telemetryWindow(int meshIdx) {
   if (!win() || !wadaDeskTelemOpen(meshIdx)) return;
