@@ -531,6 +531,16 @@
       "desc": "Hourly, tomorrow and 7-day forecast for your GPS position, with a Home widget.",
       "icon": "gps",
       "seed": false
+    },
+    {
+      "id": "gps_tracker",
+      "name": "GPS Tracker",
+      "ver": "1.0",
+      "released": "2026-12-08",
+      "desc": "Local GPS logger with a live map, speed display, track recording and GPX export.",
+      "icon": "gps",
+      "requires": "sdk_ext",
+      "seed": false
     }
   ]
 }
