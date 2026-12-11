@@ -50238,6 +50238,162 @@ static const char* msgScopeRegionName(const UITask::UIMessage& m, char* home, si
   return nullptr;
 }
 
+// The Info popup's text, in LVGL recolor markup (each repeater tinted as its bubbles
+// are); runs wider than wrap_w go untinted (recolorWords). The desktop app shows it too.
+static void messageInfoBody(const UITask::UIMessage& m, char* body, int cap, lv_coord_t wrap_w) {
+  int blen = 0;
+  // Title is rendered as a separate label below — don't repeat it in body.
+  // Time
+  char tbuf[40];
+  formatFullTimestamp(m.ts, tbuf, sizeof(tbuf));
+  blen += snprintf(body + blen, (size_t)cap - blen, TR("Time   %s"), tbuf);
+  // From (incoming only — outgoing is obviously us)
+  if (!m.outgoing && m.sender[0]) {
+    blen += snprintf(body + blen, (size_t)cap - blen, "\nFrom   %s", m.sender);
+  }
+  // Direction / channel/dm
+  blen += snprintf(body + blen, (size_t)cap - blen, "\nDir    %s%s",
+                    m.outgoing ? "outgoing" : "incoming",
+                    m.channel  ? " (channel)" : " (DM)");
+  // RX metadata: only meaningful for incoming messages received post-v4.
+  const bool has_rx = (m.meta_flags & UITask::MSG_META_HAS_RX) != 0;
+  if (has_rx) {
+    const bool is_flood = (m.meta_flags & UITask::MSG_META_IS_FLOOD) != 0;
+    if (is_flood) {
+      blen += snprintf(body + blen, (size_t)cap - blen,
+                       "\nPath   flood, %u hops, %u-byte hash",
+                       (unsigned)(m.path_len & 0x3F), (unsigned)((m.path_len >> 6) + 1));
+    } else {
+      blen += snprintf(body + blen, (size_t)cap - blen,
+                       "\nPath   direct (routed)");
+    }
+    blen += snprintf(body + blen, (size_t)cap - blen,
+                     "\nSNR    %.2f dB", (double)m.snr_q4 / 4.0);
+    blen += snprintf(body + blen, (size_t)cap - blen,
+                     "\nRSSI   %d dBm", (int)m.rssi);
+    if (m.meta_flags & UITask::MSG_META_HAS_SCOPE) {
+      // The raw code is an HMAC of this packet under the sender's region key, so
+      // it is different on every message and means nothing on its own — showing
+      // the bare hex read as "the region", and people reasonably asked why it kept
+      // changing (#259). Report what was actually determined: whether it verified
+      // against our own region key. The hex stays, in parentheses, for anyone
+      // cross-checking a capture.
+      // #271: when the code verified against one of the registered regions we can
+      // name it outright. Fall back to the older my-region / another-region
+      // answer when nothing matched, which is still all we can honestly say.
+      char region[40];
+      char home[TOUCH_REGION_SCOPE_MAXLEN];
+      const char* rname = msgScopeRegionName(m, home, sizeof home);
+      if (UITask::metaScopeSlot(m.meta_flags) == REGION_SLOT_AMBIGUOUS) {
+        // Several registered regions produced this same 16-bit code. Naming any
+        // one of them would be a guess, and a confident wrong region reads worse
+        // than an honest "cannot tell". The tag is only 16 bits, so with N keys
+        // live a collision runs at about N/65534 per packet.
+        snprintf(region, sizeof region, "%s", TR("ambiguous (several regions matched)"));
+      } else if (rname) {
+        snprintf(region, sizeof region, "%s", rname);
+      } else if (m.meta_flags & UITask::MSG_META_SCOPE_HOME) {
+        snprintf(region, sizeof region, "%s", TR("my region"));
+      } else {
+        snprintf(region, sizeof region, "%s", TR("another region"));
+      }
+      // This body is a recolor label, and region names are "#tag": unescaped, LVGL
+      // read "#de-mitte" as a colour command and swallowed the name, leaving only
+      // "Scope (0000)" (#594).
+      char region_esc[2 * sizeof region];
+      recolorEscape(region_esc, sizeof region_esc, region);
+      // Key is "Scope" with no trailing space: TR() strips icon prefixes, NOT
+      // trailing whitespace, so "Scope " would never match its .lang row.
+      blen += snprintf(body + blen, (size_t)cap - blen, "\n%s  %s", TR("Scope"), region_esc);
+      // The raw code is RAM-only (UiHistoryMsg does not persist it), so after a reboot
+      // it reads back 0, a value calcTransportCode reserves and never emits. Omit it
+      // then rather than print a "0000" that was never on the air.
+      if (m.in_scope)
+        blen += snprintf(body + blen, (size_t)cap - blen, " (%04X)", (unsigned)m.in_scope);
+    }
+    // Full inbound route — the repeaters this flood traversed. Resolve each hop's
+    // hash to its repeater name when that contact is known. EVERY hop is listed
+    // (the popup body scrolls); a hard buffer guard is the only bound. When a hop
+    // resolves to a name we show just the name — appending the raw hash hex made
+    // long names wrap so the trailing hash ran into the next hop's number
+    // ("…Toenis 31" + "3." read as "313."). The hash is only shown as a fallback
+    // when the name is unknown. The name lookup is read-only so it's safe mid-RX.
+    if (is_flood && m.in_path_n > 0) {
+      const uint8_t hsz = (uint8_t)((m.path_len >> 6) + 1);
+      const uint8_t cnt = (uint8_t)(m.path_len & 0x3F);
+      blen += snprintf(body + blen, (size_t)cap - blen, "\nRoute");
+      int off = 0;
+      for (uint8_t h = 0; h < cnt && off + (int)hsz <= m.in_path_n; ++h, off += hsz) {
+        if (blen >= cap - 128) break;    // hard guard: never overflow body[]
+        // Always lead with the path-hash prefix, then the name when we know it.
+        // The hash is what the node is actually keyed by on the wire, so it is
+        // the part that stays true when a repeater is named misleadingly or two
+        // of them share a name -- which is exactly when you are reading a route
+        // (#348). Showing only the resolved name threw that away.
+        char hashstr[9] = {0};
+        for (uint8_t b = 0; b < hsz && b < 4; ++b)
+          snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", m.in_path[off + b]);
+        char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
+        blen += snprintf(body + blen, (size_t)cap - blen, "\n %u. ", (unsigned)(h + 1));
+        if (the_mesh.uiHopName(&m.in_path[off], hsz, nm, sizeof(nm))) {
+          char nm_c[33], words[48];
+          copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
+          snprintf(words, sizeof words, "%s %s", hashstr, nm_c);
+          blen = recolorWords(body, blen, cap, nodeSigColorHex(nm), words, &g_font_12, wrap_w);
+        } else {
+          blen = recolorWords(body, blen, cap, nodeSigColorHex(hashstr), hashstr, &g_font_12, wrap_w);
+        }
+      }
+    }
+  } else if (!m.outgoing) {
+    blen += snprintf(body + blen, (size_t)cap - blen,
+                     "\nPath   \xe2\x80\x94"
+                     "\nSNR    \xe2\x80\x94"
+                     "\nRSSI   \xe2\x80\x94");
+  }
+  // Delivery state (outgoing DMs only)
+  if (m.outgoing && !m.channel) {
+    const char* ds = "—";
+    switch (m.deliv_state) {
+      case UITask::DELIV_NONE:      ds = "queued";    break;
+      case UITask::DELIV_SENT:      ds = "sent";      break;
+      case UITask::DELIV_DELIVERED: ds = "delivered"; break;
+      case UITask::DELIV_FAILED:    ds = "failed";    break;
+    }
+    blen += snprintf(body + blen, (size_t)cap - blen, "\nStatus %s", ds);
+  }
+  // "Repeats heard": echoes of our sent flood re-broadcast by nearby repeaters,
+  // counted live this session. Shown for any tracked outgoing flood.
+  if (m.outgoing && m.sent_fp) {
+    blen += snprintf(body + blen, (size_t)cap - blen,
+                     "\nRepeats heard: %u", (unsigned)the_mesh.uiRepeatsForFp(m.sent_fp));
+    // List the repeaters we caught echoing it (name where known, else the hash).
+    // Bounded (<= ECHO_MAX_HOPS) + hard buffer guard + read-only lookup -> no risk.
+    uint8_t rhc = the_mesh.uiRepeatHopCount(m.sent_fp);
+    for (uint8_t r = 0; r < rhc; r++) {
+      if (blen >= cap - 128) break;  // the name's runs + markers must fit whole
+      uint8_t hh[4];
+      uint8_t hsz = the_mesh.uiRepeatHop(m.sent_fp, r, hh, sizeof(hh));
+      if (hsz == 0) continue;
+      char hashstr[9] = {0};
+      for (uint8_t b = 0; b < hsz && b < 4; ++b)
+        snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", hh[b]);
+      char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
+      blen += snprintf(body + blen, (size_t)cap - blen, "\n  ");
+      if (the_mesh.uiHopName(hh, hsz, nm, sizeof(nm))) {
+        // #223 class: a broken UTF-8 tail in a name desyncs every colour block after
+        // it; recolorWords() leaves a word with a '#' untinted (and escaped).
+        char nm_c[33];
+        copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
+        blen = recolorWords(body, blen, cap, nodeSigColorHex(nm), nm_c, &g_font_12, wrap_w);   // name resolved -> no redundant hash
+      } else
+        blen = recolorWords(body, blen, cap, nodeSigColorHex(hashstr), hashstr, &g_font_12, wrap_w);
+    }
+  }
+  if (blen >= cap) blen = (size_t)cap - 1;
+  body[blen] = '\0';
+}
+
 static void openMessageInfoPopup(int msg_idx) {
   if (!g_lv.task) return;
   UITask::UIMessage m;
@@ -50302,157 +50458,7 @@ static void openMessageInfoPopup(int msg_idx) {
   //   RSSI   -101 dBm            (or "—")
   //   Status sent / delivered / failed   (only when outgoing DM)
   char body[1400];  // headroom for the FULL per-hop route list + recolor markers (#RRGGBB ... #)
-  int blen = 0;
-  // Title is rendered as a separate label below — don't repeat it in body.
-  // Time
-  char tbuf[40];
-  formatFullTimestamp(m.ts, tbuf, sizeof(tbuf));
-  blen += snprintf(body + blen, sizeof(body) - blen, TR("Time   %s"), tbuf);
-  // From (incoming only — outgoing is obviously us)
-  if (!m.outgoing && m.sender[0]) {
-    blen += snprintf(body + blen, sizeof(body) - blen, "\nFrom   %s", m.sender);
-  }
-  // Direction / channel/dm
-  blen += snprintf(body + blen, sizeof(body) - blen, "\nDir    %s%s",
-                    m.outgoing ? "outgoing" : "incoming",
-                    m.channel  ? " (channel)" : " (DM)");
-  // RX metadata: only meaningful for incoming messages received post-v4.
-  const bool has_rx = (m.meta_flags & UITask::MSG_META_HAS_RX) != 0;
-  if (has_rx) {
-    const bool is_flood = (m.meta_flags & UITask::MSG_META_IS_FLOOD) != 0;
-    if (is_flood) {
-      blen += snprintf(body + blen, sizeof(body) - blen,
-                       "\nPath   flood, %u hops, %u-byte hash",
-                       (unsigned)(m.path_len & 0x3F), (unsigned)((m.path_len >> 6) + 1));
-    } else {
-      blen += snprintf(body + blen, sizeof(body) - blen,
-                       "\nPath   direct (routed)");
-    }
-    blen += snprintf(body + blen, sizeof(body) - blen,
-                     "\nSNR    %.2f dB", (double)m.snr_q4 / 4.0);
-    blen += snprintf(body + blen, sizeof(body) - blen,
-                     "\nRSSI   %d dBm", (int)m.rssi);
-    if (m.meta_flags & UITask::MSG_META_HAS_SCOPE) {
-      // The raw code is an HMAC of this packet under the sender's region key, so
-      // it is different on every message and means nothing on its own — showing
-      // the bare hex read as "the region", and people reasonably asked why it kept
-      // changing (#259). Report what was actually determined: whether it verified
-      // against our own region key. The hex stays, in parentheses, for anyone
-      // cross-checking a capture.
-      // #271: when the code verified against one of the registered regions we can
-      // name it outright. Fall back to the older my-region / another-region
-      // answer when nothing matched, which is still all we can honestly say.
-      char region[40];
-      char home[TOUCH_REGION_SCOPE_MAXLEN];
-      const char* rname = msgScopeRegionName(m, home, sizeof home);
-      if (UITask::metaScopeSlot(m.meta_flags) == REGION_SLOT_AMBIGUOUS) {
-        // Several registered regions produced this same 16-bit code. Naming any
-        // one of them would be a guess, and a confident wrong region reads worse
-        // than an honest "cannot tell". The tag is only 16 bits, so with N keys
-        // live a collision runs at about N/65534 per packet.
-        snprintf(region, sizeof region, "%s", TR("ambiguous (several regions matched)"));
-      } else if (rname) {
-        snprintf(region, sizeof region, "%s", rname);
-      } else if (m.meta_flags & UITask::MSG_META_SCOPE_HOME) {
-        snprintf(region, sizeof region, "%s", TR("my region"));
-      } else {
-        snprintf(region, sizeof region, "%s", TR("another region"));
-      }
-      // This body is a recolor label, and region names are "#tag": unescaped, LVGL
-      // read "#de-mitte" as a colour command and swallowed the name, leaving only
-      // "Scope (0000)" (#594).
-      char region_esc[2 * sizeof region];
-      recolorEscape(region_esc, sizeof region_esc, region);
-      // Key is "Scope" with no trailing space: TR() strips icon prefixes, NOT
-      // trailing whitespace, so "Scope " would never match its .lang row.
-      blen += snprintf(body + blen, sizeof(body) - blen, "\n%s  %s", TR("Scope"), region_esc);
-      // The raw code is RAM-only (UiHistoryMsg does not persist it), so after a reboot
-      // it reads back 0, a value calcTransportCode reserves and never emits. Omit it
-      // then rather than print a "0000" that was never on the air.
-      if (m.in_scope)
-        blen += snprintf(body + blen, sizeof(body) - blen, " (%04X)", (unsigned)m.in_scope);
-    }
-    // Full inbound route — the repeaters this flood traversed. Resolve each hop's
-    // hash to its repeater name when that contact is known. EVERY hop is listed
-    // (the popup body scrolls); a hard buffer guard is the only bound. When a hop
-    // resolves to a name we show just the name — appending the raw hash hex made
-    // long names wrap so the trailing hash ran into the next hop's number
-    // ("…Toenis 31" + "3." read as "313."). The hash is only shown as a fallback
-    // when the name is unknown. The name lookup is read-only so it's safe mid-RX.
-    if (is_flood && m.in_path_n > 0) {
-      const uint8_t hsz = (uint8_t)((m.path_len >> 6) + 1);
-      const uint8_t cnt = (uint8_t)(m.path_len & 0x3F);
-      blen += snprintf(body + blen, sizeof(body) - blen, "\nRoute");
-      int off = 0;
-      for (uint8_t h = 0; h < cnt && off + (int)hsz <= m.in_path_n; ++h, off += hsz) {
-        if (blen >= (int)sizeof(body) - 128) break;    // hard guard: never overflow body[]
-        // Always lead with the path-hash prefix, then the name when we know it.
-        // The hash is what the node is actually keyed by on the wire, so it is
-        // the part that stays true when a repeater is named misleadingly or two
-        // of them share a name -- which is exactly when you are reading a route
-        // (#348). Showing only the resolved name threw that away.
-        char hashstr[9] = {0};
-        for (uint8_t b = 0; b < hsz && b < 4; ++b)
-          snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", m.in_path[off + b]);
-        char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
-        blen += snprintf(body + blen, sizeof(body) - blen, "\n %u. ", (unsigned)(h + 1));
-        if (the_mesh.uiHopName(&m.in_path[off], hsz, nm, sizeof(nm))) {
-          char nm_c[33], words[48];
-          copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
-          snprintf(words, sizeof words, "%s %s", hashstr, nm_c);
-          blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(nm), words, &g_font_12, card_w - 28);
-        } else {
-          blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(hashstr), hashstr, &g_font_12, card_w - 28);
-        }
-      }
-    }
-  } else if (!m.outgoing) {
-    blen += snprintf(body + blen, sizeof(body) - blen,
-                     "\nPath   \xe2\x80\x94"
-                     "\nSNR    \xe2\x80\x94"
-                     "\nRSSI   \xe2\x80\x94");
-  }
-  // Delivery state (outgoing DMs only)
-  if (m.outgoing && !m.channel) {
-    const char* ds = "—";
-    switch (m.deliv_state) {
-      case UITask::DELIV_NONE:      ds = "queued";    break;
-      case UITask::DELIV_SENT:      ds = "sent";      break;
-      case UITask::DELIV_DELIVERED: ds = "delivered"; break;
-      case UITask::DELIV_FAILED:    ds = "failed";    break;
-    }
-    blen += snprintf(body + blen, sizeof(body) - blen, "\nStatus %s", ds);
-  }
-  // "Repeats heard": echoes of our sent flood re-broadcast by nearby repeaters,
-  // counted live this session. Shown for any tracked outgoing flood.
-  if (m.outgoing && m.sent_fp) {
-    blen += snprintf(body + blen, sizeof(body) - blen,
-                     "\nRepeats heard: %u", (unsigned)the_mesh.uiRepeatsForFp(m.sent_fp));
-    // List the repeaters we caught echoing it (name where known, else the hash).
-    // Bounded (<= ECHO_MAX_HOPS) + hard buffer guard + read-only lookup -> no risk.
-    uint8_t rhc = the_mesh.uiRepeatHopCount(m.sent_fp);
-    for (uint8_t r = 0; r < rhc; r++) {
-      if (blen >= (int)sizeof(body) - 128) break;  // the name's runs + markers must fit whole
-      uint8_t hh[4];
-      uint8_t hsz = the_mesh.uiRepeatHop(m.sent_fp, r, hh, sizeof(hh));
-      if (hsz == 0) continue;
-      char hashstr[9] = {0};
-      for (uint8_t b = 0; b < hsz && b < 4; ++b)
-        snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", hh[b]);
-      char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
-      blen += snprintf(body + blen, sizeof(body) - blen, "\n  ");
-      if (the_mesh.uiHopName(hh, hsz, nm, sizeof(nm))) {
-        // #223 class: a broken UTF-8 tail in a name desyncs every colour block after
-        // it; recolorWords() leaves a word with a '#' untinted (and escaped).
-        char nm_c[33];
-        copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
-        blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(nm), nm_c, &g_font_12, card_w - 28);   // name resolved -> no redundant hash
-      } else
-        blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(hashstr), hashstr, &g_font_12, card_w - 28);
-    }
-  }
-  if (blen >= (int)sizeof(body)) blen = sizeof(body) - 1;
-  body[blen] = '\0';
+  messageInfoBody(m, body, (int)sizeof(body), card_w - 28);
 
   // Title row at top-left, sized to clear the close-X (top-right 32 px). Pinned.
   lv_obj_t* title = lv_label_create(card);
@@ -96140,8 +96146,7 @@ bool wadaDeskResend(int ring) {
   UITask* task = g_lv.task;
   if (!task || wadaDeskActiveThread() < 0) return false;
   UITask::UIMessage m;
-  if (!task->getMessageByIndex(ring, m) || !m.outgoing || m.deliv_state != UITask::DELIV_FAILED || !m.text[0])
-    return false;
+  if (!task->getMessageByIndex(ring, m) || !m.outgoing || !m.text[0]) return false;
   const bool ok = task->composerSend(m.text);
   if (!ok) task->showAlert(TR("Resend failed"), 1400);
   g_lv.dirty_threads = true;
@@ -96156,6 +96161,36 @@ bool wadaDeskDeleteMessage(int ring) {
   task->persistHistoryNow();
   task->showAlert(TR("Message deleted"), 1100);
   return true;
+}
+bool wadaDeskMsgMenu(int ring, WadaDeskMsgMenu& out) {
+  memset(&out, 0, sizeof out);
+  UITask::UIMessage m;
+  if (!g_lv.task || !g_lv.task->getMessageByIndex(ring, m)) return false;
+  out.ack = !m.outgoing && m.sender[0];
+  out.mention = m.channel && !m.outgoing && m.sender[0];
+  out.block = !m.outgoing;
+  out.resend = m.outgoing && m.text[0];
+  out.trace = !m.channel;
+  out.replay = buildRouteFromMessage(m) >= 2;
+  if (out.ack) buildAckText(m, out.ack_text, sizeof out.ack_text);
+  if (out.mention) snprintf(out.mention_text, sizeof out.mention_text, "@[%s] ", m.sender);
+  return true;
+}
+bool wadaDeskMsgInfo(int ring, char* out, size_t cap) {
+  UITask::UIMessage m;
+  if (!out || cap < 2 || !g_lv.task || !g_lv.task->getMessageByIndex(ring, m)) return false;
+  messageInfoBody(m, out, (int)cap, 0x7FFF);   // a window wraps it, not a label: tint every word
+  return true;
+}
+bool wadaDeskMsgBlockSender(int ring) {
+  UITask::UIMessage m;
+  if (!g_lv.task || !g_lv.task->getMessageByIndex(ring, m) || m.outgoing) return false;
+  const bool ok = g_lv.task->ignoreSenderInActiveThread(m.sender);
+  g_lv.task->showAlert(ok ? TR("Sender blocked") : TR("Block list full"), 1500);
+  g_lv.dirty_threads = true;
+  g_lv.dirty_timeline = true;
+  ++s_desk_gens.timeline;
+  return ok;
 }
 static_assert(WADA_DESK_LINK_URL == CHAT_LINK_URL && WADA_DESK_LINK_HASHTAG == CHAT_LINK_HASHTAG &&
               WADA_DESK_LINK_COORD == CHAT_LINK_COORD && WADA_DESK_LINK_CONTACT == CHAT_LINK_CONTACT,

@@ -226,8 +226,21 @@ int  wadaDeskShareMine(int px, char* name, size_t name_cap, char* prefix, size_t
 int  wadaDeskMessages(WadaDeskMsg* out, int max);
 int  wadaDeskMsgCap();
 bool wadaDeskSend(const char* text);             // to the open thread; false if it could not go
-bool wadaDeskResend(int ring);                   // a failed direct message, again
+bool wadaDeskResend(int ring);                   // one of mine, again (msgMenuResendCb)
 bool wadaDeskDeleteMessage(int ring);
+// What a message's long-press menu offers (openMessageActionMenu), and the text its Ack
+// and @mention put in the composer.
+struct WadaDeskMsgMenu {
+  bool ack, mention, block, resend;
+  bool trace;                     // Info's "Trace route": a direct chat's
+  bool replay;                    // Info's "Replay": its repeaters are on the map
+  char ack_text[WADA_DESK_TEXT];
+  char mention_text[WADA_DESK_SHOWN + 8];
+};
+bool wadaDeskMsgMenu(int ring, WadaDeskMsgMenu& out);
+// Info's text, in LVGL recolor markup ("#RRGGBB word#", "##" a '#').
+bool wadaDeskMsgInfo(int ring, char* out, size_t cap);
+bool wadaDeskMsgBlockSender(int ring);           // msgMenuBlockCb, with its toast
 // The links in a message's text, in order, as the device underlines them
 // (nextChatLinkChoice): byte ranges of `text`, a coordinate's with its latitude and longitude.
 enum : uint8_t { WADA_DESK_LINK_URL = 0, WADA_DESK_LINK_HASHTAG, WADA_DESK_LINK_COORD, WADA_DESK_LINK_CONTACT };

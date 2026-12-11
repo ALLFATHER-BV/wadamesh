@@ -484,6 +484,73 @@ static void openHashtag(const std::string& tag) {
   if (idx == -1) joinHashtagForm(name, true);
 }
 
+// The open conversation's composer, for what a message's menu puts in it (Ack, @mention).
+static std::function<void(const std::string&)> s_composerInsert;
+
+// LVGL recolor markup ("#RRGGBB word#", "##" a '#') as Pango markup.
+static std::string recolorToMarkup(const char* s) {
+  auto hex = [](char c) { return isxdigit((unsigned char)c) != 0; };
+  std::string out, run;
+  bool open = false;
+  auto flush = [&] {
+    if (run.empty()) return;
+    char* e = g_markup_escape_text(run.c_str(), (gssize)run.size());
+    out += e;
+    g_free(e);
+    run.clear();
+  };
+  for (const char* p = s; *p;) {
+    if (*p != '#') {
+      run += *p++;
+      continue;
+    }
+    if (p[1] == '#') {
+      run += '#';
+      p += 2;
+    } else if (!open && hex(p[1]) && hex(p[2]) && hex(p[3]) && hex(p[4]) && hex(p[5]) && hex(p[6]) && p[7] == ' ') {
+      flush();
+      out += "<span foreground=\"#" + std::string(p + 1, 6) + "\">";
+      open = true;
+      p += 8;
+    } else if (open) {
+      flush();
+      out += "</span>";
+      open = false;
+      ++p;
+    } else {
+      run += *p++;
+    }
+  }
+  flush();
+  if (open) out += "</span>";
+  return out;
+}
+
+// openMessageInfoPopup: what is known of how a message travelled.
+static void messageInfo(int ring) {
+  char body[1400] = "";
+  if (!win() || !wadaDeskMsgInfo(ring, body, sizeof body)) return;
+  auto* d = new Gtk::Dialog(tr("Message info"), *win(), true);
+  d->set_default_size(S.z(340), S.z(360));
+  d->add_button(tr("Close"), Gtk::RESPONSE_CLOSE);
+  Gtk::Box* box = d->get_content_area();
+  box->set_border_width(S.sc(12));
+  auto* sw = Gtk::manage(new Gtk::ScrolledWindow());
+  sw->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
+  sw->set_vexpand(true);
+  auto* l = label("", "f14", true);
+  l->set_markup(recolorToMarkup(body));
+  l->set_selectable(true);   // the device copies it on a hold
+  l->set_valign(Gtk::ALIGN_START);
+  sw->add(*l);
+  box->pack_start(*sw, true, true);
+  d->signal_response().connect([d](int) {
+    d->hide();
+    Glib::signal_idle().connect_once([d] { delete d; });
+  });
+  d->show_all();
+}
+
 // openChatContactTuple: a contact shared in a message, to add.
 static void openCard(const WadaDeskCard& card) {
   if (!win()) return;
@@ -890,6 +957,19 @@ private:
 
   void menu(const GdkEvent* ev) {
     std::vector<MenuItem> items;
+    WadaDeskMsgMenu mm{};
+    wadaDeskMsgMenu(m.ring, mm);
+    auto insert = [](const char* t) {
+      return [s = std::string(t)] {
+        if (s_composerInsert) s_composerInsert(s);
+      };
+    };
+    if (mm.ack) items.push_back({tr("Ack"), insert(mm.ack_text)});
+    if (mm.mention) {
+      std::string who = utf8(mm.mention_text);
+      if (who.size() > 4) who = "@" + who.substr(2, who.size() - 4);   // "@[name] " -> "@name"
+      items.push_back({who, insert(mm.mention_text)});
+    }
     MenuItem copy;
     copy.text = tr("Copy");
     copy.fn = [text = utf8(m.text)] { Gtk::Clipboard::get()->set_text(text); };
@@ -923,7 +1003,14 @@ private:
       add.fn = [card = m.cards[c]] { openCard(card); };
       items.push_back(add);
     }
-    if (m.resend) {
+    items.push_back({tr("Info"), [ring = m.ring] { messageInfo(ring); }});
+    if (mm.block) {
+      items.push_back({tr("Block"), [ring = m.ring] {
+                         wadaDeskMsgBlockSender(ring);
+                         if (win()) win()->poke();
+                       }});
+    }
+    if (mm.resend) {
       MenuItem again;
       again.text = tr("Resend");
       again.fn = [ring = m.ring] {
@@ -985,7 +1072,10 @@ protected:
 
 class ConvPageImpl : public ConvPage {
 public:
-  ~ConvPageImpl() override { unpin(); }
+  ~ConvPageImpl() override {
+    unpin();
+    s_composerInsert = nullptr;
+  }
 
   void build() override {
     unpin();
@@ -1044,6 +1134,14 @@ public:
     tsw->set_max_content_height(4 * lineH(*this, f14()) + S.z(4));
     tsw->set_shadow_type(Gtk::SHADOW_NONE);
     tv_ = Gtk::manage(new Gtk::TextView());
+    s_composerInsert = [this](const std::string& t) {
+      if (!tv_) return;
+      auto buf = tv_->get_buffer();
+      const auto at = buf->get_insert()->get_iter();
+      buf->select_range(at, at);   // never replace a stray selection (taClearSelection)
+      buf->insert_at_cursor(t);
+      tv_->grab_focus();
+    };
     tv_->set_wrap_mode(Gtk::WRAP_WORD_CHAR);
     tv_->set_accepts_tab(false);
     tv_->set_hexpand(true);
