@@ -129,6 +129,34 @@ protected:
   }
 };
 
+// openNicknameEditor: a name of my own for them; empty puts back the one they advertise.
+static void nicknameDialog(int idx) {
+  char nick[40] = "", adv[40] = "";
+  if (!win() || !wadaDeskContactNick(idx, nick, sizeof nick, adv, sizeof adv)) return;
+  auto* d = new Gtk::Dialog(tr("Nickname"), *win(), true);
+  d->set_default_size(S.z(340), -1);
+  d->add_button(tr("Cancel"), Gtk::RESPONSE_CANCEL);
+  if (Gtk::Widget* ok = d->add_button(tr("OK"), Gtk::RESPONSE_OK)) addClass(*ok, "accent");
+  d->set_default_response(Gtk::RESPONSE_OK);
+  Gtk::Box* box = d->get_content_area();
+  box->set_border_width(S.sc(12));
+  auto* e = Gtk::manage(new Gtk::Entry());
+  e->set_max_length(31);   // the store keeps 31 bytes
+  e->set_text(utf8(nick));
+  e->set_placeholder_text(utf8(adv));
+  e->set_activates_default(true);
+  box->pack_start(*e, false, false);
+  d->signal_response().connect([d, e, idx](int r) {
+    if (r == Gtk::RESPONSE_OK) {
+      wadaDeskContactSetNick(idx, e->get_text().c_str());
+      if (win()) win()->poke();
+    }
+    d->hide();
+    Glib::signal_idle().connect_once([d] { delete d; });
+  });
+  d->show_all();
+}
+
 // A contact's sheet, as a menu: what openContactActionSheet offers here.
 void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const GdkEvent* ev) {
   const int idx = c.mesh_idx;
@@ -140,7 +168,12 @@ void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const 
   };
   std::vector<MenuItem> items;
   MenuItem it;
-  if (c.type == WADA_DESK_TYPE_CHAT || c.type == WADA_DESK_TYPE_ROOM) {
+  if (c.type == WADA_DESK_TYPE_ROOM) {   // Join first: the server takes posts once joined
+    items.push_back({tr("Join"), act(WADA_DESK_ACT_JOIN)});
+    items.push_back({tr("Open chat"), [idx] {
+                       if (wadaDeskOpenContactDm(idx) >= 0 && win()) win()->showConv();
+                     }});
+  } else if (c.type == WADA_DESK_TYPE_CHAT) {
     it.text = tr("Message");
     it.fn = [idx] {
       if (wadaDeskOpenContactDm(idx) >= 0 && win()) win()->showConv();
@@ -163,6 +196,11 @@ void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const 
   it.text = c.fav ? tr("Unfavorite") : tr("Favorite");
   it.fn = act(WADA_DESK_ACT_FAVOURITE);
   items.push_back(it);
+  if (!fromMap) {
+    items.push_back({tr("Nickname"), [idx] { nicknameDialog(idx); }});
+    items.push_back({tr(wadaDeskContactLocShared(idx) ? "Stop sharing loc" : "Share my loc"),
+                     act(WADA_DESK_ACT_SHARE_LOC)});
+  }
   it = MenuItem();
   it.text = tr("Reset path");
   it.fn = act(WADA_DESK_ACT_RESET_PATH);

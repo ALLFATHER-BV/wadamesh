@@ -96591,11 +96591,35 @@ bool wadaDeskContactAction(int mesh_idx, uint8_t action) {
     case WADA_DESK_ACT_SHARE:      actionSheetShareContactCb(&synth); break;
     case WADA_DESK_ACT_PING:       actionSheetPingCb(&synth); break;
     case WADA_DESK_ACT_DELETE:     actionSheetDeleteCb(&synth); break;
+    case WADA_DESK_ACT_SHARE_LOC:  actionSheetShareLocCb(&synth); break;
+    case WADA_DESK_ACT_JOIN:       actionSheetJoinRoomCb(&synth); break;
     default: return false;
   }
   // Blocking hides their messages, deleting renames their chat: everything redraws.
   ++s_desk_gens.contacts; ++s_desk_gens.threads; ++s_desk_gens.timeline;
   return true;
+}
+bool wadaDeskContactLocShared(int mesh_idx) {
+  ContactInfo c;
+  return mesh_idx >= 0 && the_mesh.getContactByIdx((uint32_t)mesh_idx, c) &&
+         the_mesh.uiGetContactTelemetryPerm(c.id.pub_key, TELEM_PERM_LOCATION);
+}
+bool wadaDeskContactNick(int mesh_idx, char* nick, size_t nick_cap, char* adv, size_t adv_cap) {
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  const char* cur = nickFor(c.id.pub_key);
+  if (nick && nick_cap) snprintf(nick, nick_cap, "%s", cur ? cur : "");
+  if (adv && adv_cap) snprintf(adv, adv_cap, "%s", c.name);
+  return true;
+}
+void wadaDeskContactSetNick(int mesh_idx, const char* nick) {
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return;
+  memcpy(s_nick_edit_key, c.id.pub_key, sizeof s_nick_edit_key);
+  s_nick_edit_live = true;
+  nickEditApply(nick ? nick : "");
+  g_lv.dirty_threads = true;
+  ++s_desk_gens.contacts; ++s_desk_gens.threads; ++s_desk_gens.timeline;
 }
 bool wadaDeskContactKey(int mesh_idx, char* out, size_t cap) {
   ContactInfo c;

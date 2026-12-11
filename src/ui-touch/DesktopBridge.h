@@ -319,8 +319,14 @@ int  wadaDeskOpenContactDm(int mesh_idx);
 enum : uint8_t {
   WADA_DESK_ACT_FAVOURITE = 0, WADA_DESK_ACT_BLOCK, WADA_DESK_ACT_RESET_PATH,
   WADA_DESK_ACT_SHARE, WADA_DESK_ACT_PING, WADA_DESK_ACT_DELETE,
+  WADA_DESK_ACT_SHARE_LOC,        // Share my loc / Stop sharing loc (toggles)
+  WADA_DESK_ACT_JOIN,             // a room's Join: its password prompt (wadaDeskTakeLogin)
 };
 bool wadaDeskContactAction(int mesh_idx, uint8_t action);
+bool wadaDeskContactLocShared(int mesh_idx);   // my position is shared with them
+// Its nickname ("" for none) and the name it advertises; setting "" puts that back.
+bool wadaDeskContactNick(int mesh_idx, char* nick, size_t nick_cap, char* adv, size_t adv_cap);
+void wadaDeskContactSetNick(int mesh_idx, const char* nick);   // nickEditApply, with its toast
 bool wadaDeskContactKey(int mesh_idx, char* out, size_t cap);   // its public key, in hex
 
 // Discovered: nodes heard that are not contacts yet, in the LVGL list's order.
