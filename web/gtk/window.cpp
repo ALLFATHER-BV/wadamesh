@@ -15,6 +15,7 @@
 #include "ui_icons.h"
 #if defined(WADA_GTK_ZERO)
 #include "zero_gps.h"
+#include "zero_phone.h"
 #endif
 
 namespace wd {
@@ -557,6 +558,7 @@ struct MainWindow::Impl {
   bool pump() {
 #if defined(WADA_GTK_ZERO)
     zeroGpsPoll();
+    wadaZeroPhoneLinkPoll();
 #endif
     wadaBoardStep();
     wadaDeskTick();

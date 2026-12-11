@@ -17,8 +17,10 @@ EXAMPLE=/usr/share/raspberrypimc/companion.env.example
 DROPIN=/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.conf
 PROGRAM=/usr/lib/raspberrypimc/companion/program
 STAMP=/var/lib/wadamesh-zero-setup-radio/stamp
+# The phone app link's port, written by wadamesh-radio (spi group) while the link is on.
+PORTDIR=/var/lib/wadamesh-radio
 # Bump when the files below or the setup steps change, so --auto applies them everywhere.
-SETUP_VERSION=3
+SETUP_VERSION=4
 
 AUTO=0
 case "${1:-}" in
@@ -57,7 +59,6 @@ RPI_RXEN_PIN=-1
 RPI_USE_DIO2_RF=1
 RPI_USE_TCXO=1
 RPI_TCXO_MV=3000
-RPI_COMPANION_TCP_PORT=5000
 RPI_COMPANION_BLE_ENABLE=0
 RPI_COMPANION_WEB_ENABLE=0
 RPI_ADVERT_INTERVAL_MIN=0
@@ -71,9 +72,16 @@ cat > "$TMPDROP" <<'EOF'
 # The companion exports its pins through /sys/class/gpio and never unexports them, which
 # keeps other apps (camillia-mt) off the radio after it stops: wadamesh-radio frees them
 # when it stops, and keeps it from starting while another app holds them.
+# Its TCP port is for this device only, unless the phone app link is on (wadamesh-radio phone on).
+# The port is 5000, or the phone app link's while it's on (companion-port.env); it's not
+# in companion.env, which would override both.
 [Unit]
 Conflicts=meshzero.service
 [Service]
+IPAddressDeny=any
+IPAddressAllow=localhost
+Environment=RPI_COMPANION_TCP_PORT=5000
+EnvironmentFile=-/var/lib/wadamesh-radio/companion-port.env
 ExecCondition=/bin/sh -c '[ ! -x @RADIO@ ] || @RADIO@ pins-free'
 ExecStopPost=-/bin/sh -c '[ ! -x @RADIO@ ] || @RADIO@ release-pins'
 ExecStartPre=/bin/sh -c 'echo 1 > /sys/class/leds/ext_5v_out/brightness; echo 0 > /sys/class/leds/ext_usb_gpio_fun/brightness; sleep 0.3'
@@ -151,6 +159,8 @@ chown --reference="$(dirname "$ENV")" "$ENV" 2>/dev/null || true
 
 mkdir -p "$(dirname "$DROPIN")"
 install -m 644 "$TMPDROP" "$DROPIN"
+install -d -m 2775 -g spi "$PORTDIR" 2>/dev/null || install -d -m 755 "$PORTDIR"
+rm -f "$PORTDIR/companion-port.env"
 # An earlier hand-made drop-in doing the same would run twice; drop it.
 rm -f /etc/systemd/system/raspberrypimc-companion.service.d/cap-power.conf
 write_stamp   # before starting: a radio that won't come up isn't retried at every boot

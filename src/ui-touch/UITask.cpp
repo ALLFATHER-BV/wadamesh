@@ -223,6 +223,7 @@ static void wadaDeskNoteLoop(bool contacts, bool threads, bool timeline);
 #if defined(WADA_ZERO)
 #include "zero_hw.h"         // the Cardputer Zero's system hardware (web/zero)
 #include "zero_settings.h"   // ... and its system settings: brightness, screen timeout, volume
+#include "zero_phone.h"      // ... and the phone app link (Remote)
 #endif
 #if defined(WADA_ZERO_DESKTOP)
 #include "zero_audio.h"      // the Cardputer Zero's HDMI desktop app: its speaker (web/zero)
@@ -36756,7 +36757,13 @@ static void remoteAddrText(char* u, size_t n) {
            code[0] ? "\n" : "", code);
 }
 
+#if defined(WADA_ZERO)
+static void remotePhoneClose();
+#endif
 static void closeRemotePage() {
+#if defined(WADA_ZERO)
+  remotePhoneClose();
+#endif
   s_remote_ipcard = nullptr;
   s_remote_ipval = nullptr;
   s_remote_trust_box = nullptr;
@@ -37198,6 +37205,161 @@ static void remoteFixedToggleCb(lv_event_t* e) {
 }
 #endif  // CAP_WEB_FIXED_CODE
 
+#if defined(WADA_ZERO)
+// ---- The phone app link (#984): the MeshCore phone app takes the radio over Wi-Fi ----
+static lv_obj_t* s_remote_phone_sw   = nullptr;
+static lv_obj_t* s_remote_phone_ta   = nullptr;   // the port
+static lv_obj_t* s_remote_phone_note = nullptr;
+static lv_timer_t* s_remote_phone_timer = nullptr;
+static uint32_t s_remote_phone_gen = 0;
+static std::string s_remote_phone_addr;
+
+static void remotePhoneRefresh() {
+  if (!s_remote_phone_sw || !lv_obj_is_valid(s_remote_phone_sw)) return;
+  const bool on = wadaZeroPhoneLinkOn(), busy = wadaZeroPhoneLinkBusy();
+  if (on) lv_obj_add_state(s_remote_phone_sw, LV_STATE_CHECKED);
+  else    lv_obj_clear_state(s_remote_phone_sw, LV_STATE_CHECKED);
+  if (busy) lv_obj_add_state(s_remote_phone_sw, LV_STATE_DISABLED);
+  else      lv_obj_clear_state(s_remote_phone_sw, LV_STATE_DISABLED);
+  if (s_remote_phone_ta) {
+    char pb[8];
+    snprintf(pb, sizeof pb, "%d", wadaZeroPhoneLinkPort());
+    lv_textarea_set_text(s_remote_phone_ta, "");
+    taSetPlaceholder(s_remote_phone_ta, pb);
+    if (on || busy) lv_obj_add_state(s_remote_phone_ta, LV_STATE_DISABLED);
+    else            lv_obj_clear_state(s_remote_phone_ta, LV_STATE_DISABLED);
+  }
+  if (s_remote_phone_note) {
+    char t[320];
+    if (busy) {
+      snprintf(t, sizeof t, "%s", on ? TR("Opening the port for the phone app\xE2\x80\xA6") : TR("Taking the radio back\xE2\x80\xA6"));
+    } else if (on) {
+      s_remote_phone_addr = wadaZeroPhoneLinkAddress();
+      snprintf(t, sizeof t, TR("In the phone app, add this device by IP: %s, TCP port %d. Switch off to use the radio here again."),
+               s_remote_phone_addr.empty() ? TR("(not on a network)") : s_remote_phone_addr.c_str(), wadaZeroPhoneLinkPort());
+    } else {
+      snprintf(t, sizeof t, "%s", TR("Lets the MeshCore phone app use this device's radio over Wi-Fi. While it's on, WADAMESH steps aside."));
+    }
+    lv_label_set_text(s_remote_phone_note, t);
+  }
+}
+
+static void remotePhoneTimerCb(lv_timer_t*) {
+  const uint32_t g = wadaZeroPhoneLinkGen();
+  // The address can change while it's on (Wi-Fi roams, DHCP renews).
+  if (g == s_remote_phone_gen && !(wadaZeroPhoneLinkOn() && wadaZeroPhoneLinkAddress() != s_remote_phone_addr)) return;
+  s_remote_phone_gen = g;
+  remotePhoneRefresh();
+}
+
+static void remotePhoneClose() {
+  if (s_remote_phone_timer) { lv_timer_del(s_remote_phone_timer); s_remote_phone_timer = nullptr; }
+  s_remote_phone_sw = s_remote_phone_ta = s_remote_phone_note = nullptr;
+}
+
+static void remotePhoneToggleCb(lv_event_t* e) {
+  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+  std::string err;
+  if (!wadaZeroPhoneLinkSet(on, err) && g_lv.task) g_lv.task->showAlert(err.c_str(), 2400);
+  remotePhoneRefresh();
+}
+
+// Saved on blur / Enter; empty keeps the saved port.
+static void remotePhonePortSaveCb(lv_event_t* e) {
+  if (blurFromDelete(e)) return;
+  if (!s_remote_phone_ta || !lv_obj_is_valid(s_remote_phone_ta)) return;
+  kbMirrorSyncToReal();
+  const char* txt = lv_textarea_get_text(s_remote_phone_ta);
+  if (!txt || !txt[0]) return;
+  std::string err;
+  if (!wadaZeroPhoneLinkSetPort(atoi(txt), err)) {
+    if (g_lv.task) g_lv.task->showAlert(err.c_str(), 2200);
+  } else if (g_lv.task) {
+    g_lv.task->showAlert(TR("Port saved"), 1400);
+  }
+  remotePhoneRefresh();
+}
+
+static void remotePhoneRow(lv_obj_t* parent, lv_coord_t cw, lv_obj_t** row_out, lv_coord_t h) {
+  lv_obj_t* row = lv_obj_create(parent);
+  lv_obj_remove_style_all(row);
+  lv_obj_set_size(row, cw, h);
+  lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_radius(row, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_left(row, 12, LV_PART_MAIN);
+  lv_obj_set_style_pad_right(row, 12, LV_PART_MAIN);
+  styleGlass(row);
+  lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+  *row_out = row;
+}
+
+// The Cardputer Zero's Remote page: the web console and Remote UI are the ESP32 boards'.
+static void remotePhoneSection(lv_obj_t* parent, lv_coord_t cw) {
+  lv_obj_t* h = lv_label_create(parent);
+  lv_label_set_text(h, TR("Phone app"));
+  lv_obj_set_style_text_font(h, &g_font_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(h, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN);
+  lv_obj_set_width(h, cw);
+  if (!wadaZeroPhoneLinkAvailable()) {
+    lv_obj_t* na = lv_label_create(parent);
+    lv_label_set_text(na, TR("Not available: WADAMESH isn't using the companion radio service (wadamesh-radio)."));
+    lv_obj_set_style_text_font(na, &g_font_12, LV_PART_MAIN);
+    lv_obj_set_style_text_color(na, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+    lv_label_set_long_mode(na, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(na, cw);
+    return;
+  }
+
+  lv_obj_t* row;
+  remotePhoneRow(parent, cw, &row, SC(42));
+  lv_obj_t* l = lv_label_create(row);
+  lv_label_set_text(l, TR("Phone app link"));
+  lv_obj_set_style_text_font(l, &g_font_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(l, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(l, cw - 84);
+  lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+  s_remote_phone_sw = lv_switch_create(row);
+  lv_obj_align(s_remote_phone_sw, LV_ALIGN_RIGHT_MID, 0, 0);
+  lv_obj_add_event_cb(s_remote_phone_sw, remotePhoneToggleCb, LV_EVENT_VALUE_CHANGED, nullptr);
+
+  lv_obj_t* prow;
+  remotePhoneRow(parent, cw, &prow, SC(48));
+  lv_obj_t* pl = lv_label_create(prow);
+  lv_label_set_text(pl, TR("TCP port"));
+  lv_obj_set_style_text_font(pl, &g_font_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(pl, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+  lv_obj_align(pl, LV_ALIGN_LEFT_MID, 0, 0);
+  s_remote_phone_ta = lv_textarea_create(prow);
+  lv_obj_set_size(s_remote_phone_ta, SC(96), SC(32));
+  lv_textarea_set_one_line(s_remote_phone_ta, true);
+  lv_textarea_set_accepted_chars(s_remote_phone_ta, "0123456789");
+  lv_textarea_set_max_length(s_remote_phone_ta, 5);
+  lv_obj_align(s_remote_phone_ta, LV_ALIGN_RIGHT_MID, 0, 0);
+  attachSettingsTaEvents(s_remote_phone_ta);
+  lv_obj_add_event_cb(s_remote_phone_ta, remotePhonePortSaveCb, LV_EVENT_DEFOCUSED, nullptr);
+  lv_obj_add_event_cb(s_remote_phone_ta, remotePhonePortSaveCb, LV_EVENT_READY, nullptr);
+
+  s_remote_phone_note = lv_label_create(parent);
+  lv_obj_set_style_text_font(s_remote_phone_note, &g_font_12, LV_PART_MAIN);
+  lv_obj_set_style_text_color(s_remote_phone_note, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+  lv_label_set_long_mode(s_remote_phone_note, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(s_remote_phone_note, cw);
+
+  lv_obj_t* warn = lv_label_create(parent);
+  lv_label_set_text(warn, TR("There's no pairing code over Wi-Fi: anyone on this network can connect while it's on. Port 1024 to 65535; change it while the link is off."));
+  lv_obj_set_style_text_font(warn, &g_font_12, LV_PART_MAIN);
+  lv_obj_set_style_text_color(warn, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+  lv_label_set_long_mode(warn, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(warn, cw);
+
+  s_remote_phone_gen = wadaZeroPhoneLinkGen();
+  remotePhoneRefresh();
+  s_remote_phone_timer = lv_timer_create(remotePhoneTimerCb, 500, nullptr);
+}
+#endif  // WADA_ZERO
+
 static void openRemotePage() {
   closeRemotePage();
   const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
@@ -37236,6 +37398,10 @@ static void openRemotePage() {
   lv_obj_set_style_text_color(head, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
   lv_label_set_long_mode(head, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(head, cw);
+#if defined(WADA_ZERO)
+  remotePhoneSection(s_remote_root, cw);
+  return;
+#endif
 
   // Connection address up top — the key info for BOTH modes.
   lv_obj_t* ipcard = lv_obj_create(s_remote_root);
@@ -66237,7 +66403,7 @@ static const AppTileDef k_app_tiles[] = {
 #if defined(HAS_TOUCH_UI)
   { UI_ICON_SQUARE_TERMINAL,    "Terminal",  APPACT_TERMINAL,  HUE_SYS },
 #endif
-#if CAP_REMOTE_ACCESS && CAP_SCREEN_MIRROR
+#if CAP_REMOTE_ACCESS && (CAP_SCREEN_MIRROR || defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP))   // the Zero: the phone app link
   { UI_ICON_MONITOR,            "Remote",    APPACT_REMOTE,    HUE_SYS },     // web console (incl. screen mirror) + Remote UI
 #endif
   { UI_ICON_SLIDERS_HORIZONTAL, "Settings",  APPACT_SETTINGS,  HUE_SYS },     // "!" when an update waits
@@ -97513,6 +97679,7 @@ static_assert(WADA_DESK_APP_CHATS == APPACT_CHATS && WADA_DESK_APP_CONTACTS == A
               WADA_DESK_APP_MENTIONS == APPACT_MENTIONS && WADA_DESK_APP_HOME == APPACT_CMDCENTER &&
               WADA_DESK_APP_SIGNAL == APPACT_SIGNAL && WADA_DESK_APP_DISCOVER == APPACT_DISCOVER &&
               WADA_DESK_APP_STORE == APPACT_STORE && WADA_DESK_APP_WEB == APPACT_READER &&
+              WADA_DESK_APP_REMOTE == APPACT_REMOTE &&
               WADA_DESK_APP_LUA == APPACT_LUA_BASE,
               "the drawer's numbers");
 
@@ -97536,6 +97703,9 @@ static bool deskAppOnDesk(int act) {
     case APPACT_CHATS: case APPACT_CONTACTS: case APPACT_MENTIONS: case APPACT_MAP:
     case APPACT_ADVERT: case APPACT_SIGNAL: case APPACT_DISCOVER: case APPACT_SETTINGS:
     case APPACT_STORE: case APPACT_CMDCENTER: case APPACT_POWER:
+#if defined(WADA_ZERO_DESKTOP)
+    case APPACT_REMOTE:   // the phone app link (web/gtk/apps.cpp)
+#endif
 #if CAP_WEB_BROWSER
     case APPACT_READER:   // in the Lua apps' canvas (wadaDeskLuaOpen)
 #endif

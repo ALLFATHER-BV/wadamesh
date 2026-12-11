@@ -2,12 +2,13 @@
 // wadamesh (Cardputer Zero): WADAMESH starts MeshCoreRPI's companion when it opens and stops
 // it when it closes (wadamesh-radio), so the Cap LoRa-1262 is free for other apps otherwise.
 // Users in the spi group, who can drive the radio anyway, may do that without a password,
-// and start meshzero.service again afterwards. Nothing else.
+// open its TCP port to the LAN for the phone app and close it again (set-property, see
+// wadamesh-radio phone), and start meshzero.service again afterwards. Nothing else.
 polkit.addRule(function(action, subject) {
   if (action.id != "org.freedesktop.systemd1.manage-units" || !subject.isInGroup("spi"))
     return polkit.Result.NOT_HANDLED;
   var unit = action.lookup("unit"), verb = action.lookup("verb");
-  if (unit == "raspberrypimc-companion.service" && (verb == "start" || verb == "stop"))
+  if (unit == "raspberrypimc-companion.service" && (verb == "start" || verb == "stop" || verb == "set-property"))
     return polkit.Result.YES;
   if (unit == "meshzero.service" && verb == "start")
     return polkit.Result.YES;

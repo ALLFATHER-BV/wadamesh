@@ -8,11 +8,15 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 
 #include "i18n.h"
 #include "ui_icons.h"
+#if defined(WADA_GTK_ZERO)
+#include "zero_phone.h"
+#endif
 
 namespace wd {
 
@@ -509,10 +513,98 @@ private:
   }
 };
 
+#if defined(WADA_GTK_ZERO)
+// ---- Remote: the phone app link (#984), as openRemotePage has it on wadamesh-zero -------
+class RemoteApp : public Page {
+public:
+  void build() override {
+    clear();
+    sw_ = nullptr;
+    port_ = nullptr;
+    note_ = nullptr;
+    pack_start(*toolHeader(tr("Remote"), [] { homeCloseTool(); }), false, false);
+    Gtk::Box* col = toolBody(*this);
+    auto* card = cardBox(*col, "Phone app");
+    if (!wadaZeroPhoneLinkAvailable()) {
+      note(*card, tr("Not available: WADAMESH isn't using the companion radio service (wadamesh-radio)."));
+      show_all();
+      return;
+    }
+    sw_ = switchRow(*card, "Phone app link", nullptr, wadaZeroPhoneLinkOn(), true, [this](bool on) {
+      if (syncing_) return;
+      std::string err;
+      if (!wadaZeroPhoneLinkSet(on, err))
+        if (MainWindow* w = win()) w->toast(err, true);
+      refresh();
+    }, nullptr);
+    port_ = numFieldRow(*card, "TCP port", "1024 to 65535. Change it while the link is off.", 5);
+    auto save = [this] {
+      const std::string t = port_->get_text();
+      if (!t.empty()) {
+        std::string err;
+        if (MainWindow* w = win())
+          w->toast(wadaZeroPhoneLinkSetPort(atoi(t.c_str()), err) ? tr("Port saved") : err, !err.empty());
+      }
+      refresh();
+    };
+    port_->signal_activate().connect(save);
+    port_->signal_focus_out_event().connect([save](GdkEventFocus*) {
+      save();
+      return false;
+    });
+    note_ = label("", "sub", true);
+    note_->set_xalign(0);
+    card->pack_start(*note_, false, false);
+    note(*card, tr("There's no pairing code over Wi-Fi: anyone on this network can connect while it's on."));
+    show_all();
+    refresh();
+  }
+  void tick() override {
+    if (!sw_) return;
+    const uint32_t g = wadaZeroPhoneLinkGen();
+    if (g != gen_ || (wadaZeroPhoneLinkOn() && wadaZeroPhoneLinkAddress() != addr_)) refresh();
+  }
+
+private:
+  Gtk::Switch* sw_ = nullptr;
+  Gtk::Entry* port_ = nullptr;
+  Gtk::Label* note_ = nullptr;
+  bool syncing_ = false;
+  uint32_t gen_ = 0;
+  std::string addr_;
+
+  void refresh() {
+    if (!sw_) return;
+    gen_ = wadaZeroPhoneLinkGen();
+    const bool on = wadaZeroPhoneLinkOn(), busy = wadaZeroPhoneLinkBusy();
+    syncing_ = true;
+    sw_->set_active(on);
+    syncing_ = false;
+    sw_->set_sensitive(!busy);
+    if (!port_->has_focus()) port_->set_text(std::to_string(wadaZeroPhoneLinkPort()));
+    port_->set_sensitive(!on && !busy);
+    char t[320];
+    if (busy) {
+      snprintf(t, sizeof t, "%s", on ? TR("Opening the port for the phone app\xE2\x80\xA6") : TR("Taking the radio back\xE2\x80\xA6"));
+    } else if (on) {
+      addr_ = wadaZeroPhoneLinkAddress();
+      snprintf(t, sizeof t, TR("In the phone app, add this device by IP: %s, TCP port %d. Switch off to use the radio here again."),
+               addr_.empty() ? TR("(not on a network)") : addr_.c_str(), wadaZeroPhoneLinkPort());
+    } else {
+      snprintf(t, sizeof t, "%s", TR("Lets the MeshCore phone app use this device's radio over Wi-Fi. While it's on, WADAMESH steps aside."));
+    }
+    note_->set_text(utf8(t));
+  }
+};
+#endif
+
 }  // namespace
 
 Page* makeSignalApp() { return Gtk::manage(new SignalApp()); }
 Page* makeDiscoverApp() { return Gtk::manage(new DiscoverApp()); }
 Page* makeStoreApp() { return Gtk::manage(new StoreApp()); }
+#if defined(WADA_GTK_ZERO)
+Page* makeRemoteApp() { return Gtk::manage(new RemoteApp()); }
+#endif
 
 }  // namespace wd

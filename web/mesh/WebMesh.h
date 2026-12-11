@@ -110,6 +110,9 @@ public:
   bool savePrefs();
   bool savePrefsOk() { return savePrefs(); }   // as src/MyMesh.h
   bool setBLEPin(uint32_t pin);                         // the node's PIN (companion); demo: false
+  // Hand the node to another client (the phone app) and back (MeshBackend::setLinkParked).
+  void setLinkParked(bool parked, const char* why) { if (_backend) _backend->setLinkParked(parked, why); }
+  const char* backendName() const { return _backend ? _backend->name() : ""; }   // "companion-tcp", "demo", ...
   uint32_t getOrphanedBlobs() const { return 0; }
   DataStore* getStore() { return nullptr; }             // no local DataStore: the About store lines hide
   mesh::RTCClock* getRTCClock() const { return _rtc; }

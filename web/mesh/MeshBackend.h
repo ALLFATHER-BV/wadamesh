@@ -151,6 +151,9 @@ public:
   virtual bool runNodeCli(const char* cmd) { (void)cmd; return false; }
   // The node's Bluetooth pairing PIN (0 = random per boot).
   virtual bool setBlePin(uint32_t pin) { (void)pin; return false; }
+  // Parked: drop the link to the node and don't reconnect (another client, the phone app,
+  // takes the node; `why` is the link state shown meanwhile). Unparked: connect again.
+  virtual void setLinkParked(bool parked, const char* why) { (void)parked; (void)why; }
 
   // ---- configuration pushed back to the node ----
   virtual void prefsChanged(const NodePrefs& p) { (void)p; }

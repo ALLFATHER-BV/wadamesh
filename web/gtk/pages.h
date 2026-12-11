@@ -139,6 +139,9 @@ Gtk::Box* toolHeader(const std::string& title, std::function<void()> back, Gtk::
 Page* makeSignalApp();
 Page* makeDiscoverApp();
 Page* makeStoreApp();
+#if defined(WADA_GTK_ZERO)
+Page* makeRemoteApp();   // the phone app link (zero_phone.h)
+#endif
 Page* makeLuaApp(int act, const std::string& name);   // a Lua app or Web; null when it would not start
 
 // A list that is rebuilt keeps its place: call before taking the rows down; the

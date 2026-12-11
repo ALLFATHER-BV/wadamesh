@@ -62,6 +62,7 @@ try one of them, please report how it went.
 - [Sound, battery and the rest of the hardware](#sound-battery-and-the-rest-of-the-hardware)
 - [The card folder](#the-card-folder)
 - [Boot mode or launcher mode](#boot-mode-or-launcher-mode)
+- [The phone app link](#the-phone-app-link)
 - [Files and settings](#files-and-settings)
 - [Troubleshooting](#troubleshooting)
 - [How it works](#how-it-works)
@@ -189,7 +190,8 @@ because values there would override the saved ones at every start.
 isn't started at boot: every WADAMESH (the launcher icon, boot mode, the HDMI desktop app)
 starts it when it opens and stops it when the last one closes, leaving the Cap free for
 other apps such as camillia-mt. `wadamesh-radio up | down | status` does the same by
-hand. A polkit rule (`50-wadamesh-radio.rules`) lets users in the `spi` group start and
+hand (and `wadamesh-radio phone on [PORT] | off | status`, [the phone app
+link](#the-phone-app-link)). A polkit rule (`50-wadamesh-radio.rules`) lets users in the `spi` group start and
 stop the companion without a password; the tarball installer adds you to that group.
 While WADAMESH is closed, no mesh messages are received.
 
@@ -666,6 +668,34 @@ you ask again. Turn boot mode off by hand with `sudo systemctl disable --now wad
 The `.deb` is the same: launcher mode, and boot mode is
 `sudo systemctl enable --now wadamesh-zero@$USER` (`disable --now` to turn it off).
 
+## The phone app link
+
+**Remote > Phone app link** (on the LCD and in the HDMI desktop app) lets the MeshCore
+phone app use the Cap's radio over Wi-Fi, through the companion's TCP server. Switched on,
+the companion's port opens to your network and WADAMESH steps aside: it drops its own
+connection and shows "Phone app has the radio". The page shows what to type in the phone
+app: this device's IP address and the TCP port. Switched off, the port closes again, the
+companion restarts (so a phone still connected can't keep it) and WADAMESH reconnects.
+It always starts off.
+
+- **Otherwise the port is for this device only.** The setup's drop-in limits the companion
+  to localhost (`IPAddressDeny=any`, `IPAddressAllow=localhost`); the switch runs
+  `wadamesh-radio phone on`, which allows any address for the running companion (`systemctl
+  set-property --runtime`, allowed for the `spi` group by the polkit rule). A reboot,
+  `wadamesh-radio up` or `down`, or closing WADAMESH closes it again.
+- **One owner at a time.** The companion answers only the first client connected to it;
+  the others get its replies but their commands are ignored. That's why WADAMESH lets go
+  while the phone app has the radio.
+- **No pairing code over TCP.** While it's on, anyone on your network can connect and use
+  the radio as you. Switch it off when you're done.
+- **The port** is 5000 unless you set another (1024 to 65535, saved) on the same page,
+  while the link is off. Another port restarts the companion there
+  (`/var/lib/wadamesh-radio/companion-port.env`) for as long as the link is on;
+  WADAMESH itself always uses 5000. A `RPI_COMPANION_TCP_PORT` line in `companion.env`
+  overrides both, so the setup leaves it out.
+
+A proxy in WADAMESH, so it and the phone app can use the radio at once, is planned.
+
 ## Files and settings
 
 | Path | |
@@ -677,11 +707,12 @@ The `.deb` is the same: launcher mode, and boot mode is
 | `/usr/local/bin/wadamesh-cli` | the command line client |
 | `/usr/local/bin/wadamesh-zero-setup-radio` | sets up MeshCoreRPI's companion for the Cap |
 | `/usr/local/bin/wadamesh-radio` | starts the companion when a WADAMESH opens and stops it when the last one closes |
-| `/etc/polkit-1/rules.d/50-wadamesh-radio.rules` (`.deb`: `/usr/share/polkit-1/rules.d/`) | lets the `spi` group start and stop the companion without a password |
+| `/etc/polkit-1/rules.d/50-wadamesh-radio.rules` (`.deb`: `/usr/share/polkit-1/rules.d/`) | lets the `spi` group start and stop the companion, and open its port for the phone app link, without a password |
 | `/etc/raspberrypimc/companion.env`, `/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.conf` | the companion's Cap settings and power-up, written by `wadamesh-zero-setup-radio` |
+| `/var/lib/wadamesh-radio/companion-port.env` | the phone app link's port while it's on and isn't 5000 (`wadamesh-radio phone on PORT`) |
 | `/var/lib/wadamesh-zero-setup-radio/stamp` | what that setup wrote and for which companion build, so `--auto` knows when to redo it |
 | `/etc/systemd/system/wadamesh-zero.service` (`.deb`: `/usr/lib/systemd/system/wadamesh-zero@.service`) | boot mode |
-| `/var/lib/wadamesh-zero/` | settings, chat history, `cities.bin`, screenshots, `wadamesh.sock`, `instance.lock` (which copy has WADAMESH) |
+| `/var/lib/wadamesh-zero/` | settings (`phone-link-port`: the phone app link's port), chat history, `cities.bin`, screenshots, `wadamesh.sock`, `instance.lock` (which copy has WADAMESH) |
 | `/var/lib/wadamesh-zero/hooks/` | `on-message` and the example |
 | `/var/lib/wadamesh-zero/logs/` | GPX tracks, WiGLE CSVs |
 | `/var/lib/wadamesh-zero/card/` | the SD card: `maps/` for offline maps, and anything you want in the Files app |
@@ -857,6 +888,8 @@ python3 web/node/test/test_node.py web/build-node/wadamesh-node
 
 ## What's not here yet
 
+- **WADAMESH and the phone app at once**: with [the phone app link](#the-phone-app-link) on,
+  the phone app has the radio and WADAMESH waits; a proxy that shares it is planned.
 - **Compass** on the map from the BMI270/BMM150: needs a calibration step first.
 - **Spectrum, buffered receive, RX boosted gain and the retry train** (#207): these need the
   SX1262's driver, which MeshCoreRPI owns. Signal, Discover, RF Monitor, Airtime and

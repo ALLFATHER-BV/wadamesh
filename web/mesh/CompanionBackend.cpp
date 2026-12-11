@@ -689,6 +689,12 @@ private:
     _scope_unsupported = _stats_unsupported = false;   // it may be another node
     startHandshake();
   }
+  void setLinkParked(bool parked, const char* why) override {
+    if (!_t) return;
+    if (!parked) { _t->open(); return; }
+    _t->close();   // (doesn't report a disconnect itself)
+    onTransportDisconnected(why);
+  }
   void onTransportDisconnected(const char* why) override {
     _link_up = false;
     _ready = false;

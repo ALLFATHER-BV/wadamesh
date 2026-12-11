@@ -40,6 +40,7 @@
 #include "zero_hw.h"
 #include "zero_term.h"
 #include "zero_sys.h"
+#include "zero_phone.h"
 #include "zero_ctl.h"
 #include "zero_battery.h"
 #include "zero_settings.h"
@@ -1007,6 +1008,7 @@ bool wadaHostStep() {
   pumpKeys();
   zeroGpsPoll();
   zeroCtlPoll();
+  wadaZeroPhoneLinkPoll();
   wadaBoardStep();
   shellTick();
   if (s_shell_pid > 0) {   // the shell owns the LCD; a 2 s ESC hold takes it back
