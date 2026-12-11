@@ -49777,6 +49777,10 @@ static void closeMsgInfoPopup() {
 // card (vs the compact "Trace SNR" toast used by the repeater action-sheet probe).
 static lv_obj_t* s_trace_result_root   = nullptr;
 static bool      s_trace_route_pending = false;
+// The desktop asked (wadaDeskMsgTrace): the result waits for it, not the LVGL card.
+static bool      s_trace_route_desk    = false;
+static char      s_trace_route_body[256];
+static bool      s_trace_route_ready   = false;
 
 static void closeTraceResultPopup() {
   if (s_trace_result_root) {
@@ -84992,6 +84996,12 @@ void UITask::onTracePingResult(uint32_t tag, int8_t their_snr, int8_t our_snr,
       p += snprintf(body + p, sizeof(body) - p, "\nHop %d   %+.1f dB", i + 2, (double)dB);
     }
     snprintf(body + p, sizeof(body) - p, "\nReturn  %+.1f dB  (us)", (double)our_dB);
+    if (s_trace_route_desk) {
+      s_trace_route_desk = false;
+      memcpy(s_trace_route_body, body, sizeof s_trace_route_body);
+      s_trace_route_ready = true;
+      return;
+    }
     openTraceResultPopup("Trace route", body);
     return;
   }
@@ -91453,7 +91463,7 @@ void UITask::loop() {
     s_ui_ping_deadline_ms = 0;
     the_mesh.cancelUIDeferredLogin();
     the_mesh.cancelUIPingPending();
-    if (s_ui_ping_trace_tag) { s_ui_ping_trace_tag = 0; s_trace_route_pending = false; }   // its trace went unanswered
+    if (s_ui_ping_trace_tag) { s_ui_ping_trace_tag = 0; s_trace_route_pending = false; s_trace_route_desk = false; }   // its trace went unanswered
     const uint32_t trace_tag = s_ui_ping_trace_due ? the_mesh.uiSendTraceRoute(s_ui_ping_trace_c) : 0;
     s_ui_ping_trace_due = false;
     if (trace_tag) {
@@ -96210,6 +96220,75 @@ bool wadaDeskMsgMenu(int ring, WadaDeskMsgMenu& out) {
   if (out.mention) snprintf(out.mention_text, sizeof out.mention_text, "@[%s] ", m.sender);
   return true;
 }
+bool wadaDeskMsgTrace(int ring) {   // msgInfoTraceCb
+  UITask::UIMessage m;
+  if (!g_lv.task || !g_lv.task->getMessageByIndex(ring, m) || m.channel) return false;
+  ContactInfo c;
+  if (!g_lv.task->lookupActiveContact(c)) {
+    g_lv.task->showAlert(TR("No contact to trace"), 1500);
+    return false;
+  }
+  s_trace_route_pending = true;
+  s_trace_route_desk = true;
+  s_trace_route_ready = false;
+  uint32_t tag = the_mesh.uiSendTraceRoute(c);
+  if (tag == 0) {
+    s_trace_route_pending = false;
+    s_trace_route_desk = false;
+    g_lv.task->showAlert(TR("Trace failed"), 1400);
+    return false;
+  }
+  g_lv.task->showAlert(TR("Tracing route\xe2\x80\xa6"), 1600);
+  return true;
+}
+bool wadaDeskTakeTraceRoute(char* out, size_t cap) {
+  if (!s_trace_route_ready) return false;
+  s_trace_route_ready = false;
+  if (out && cap) snprintf(out, cap, "%s", s_trace_route_body);
+  return true;
+}
+bool wadaDeskMsgReplay(int ring) {   // msgInfoReplayCb, minus the LVGL map and its HUD
+  UITask::UIMessage m;
+  if (!g_lv.task || !g_lv.task->getMessageByIndex(ring, m)) return false;
+  if (buildRouteFromMessage(m) < 2 || s_route_n < 2) {
+    g_lv.task->showAlert(TR("No mapped repeaters in this route"), 1600);
+    return false;
+  }
+  s_route_active = true;
+  s_route_reveal = 1;
+  fitMapToRoute();
+  if (s_route_timer) { lv_timer_del(s_route_timer); s_route_timer = nullptr; }
+  if (s_route_reveal < s_route_n) s_route_timer = lv_timer_create(routeReplayTick, 650, nullptr);
+  g_lv.task->showAlert(TR("Replaying route\xe2\x80\xa6"), 1200);
+  return true;
+}
+void wadaDeskRoute(WadaDeskRoute& out) {
+  memset(&out, 0, sizeof out);
+  out.active = s_route_active && s_route_n > 0;
+  if (!out.active) return;
+  out.n = s_route_n < WADA_DESK_ROUTE_MAX ? s_route_n : WADA_DESK_ROUTE_MAX;
+  out.reveal = s_route_reveal < out.n ? s_route_reveal : out.n;
+  out.star = s_route_mode == 1;
+  for (int i = 0; i < out.n; ++i) {
+    out.nodes[i].has_pos = s_route[i].has_pos;
+    out.nodes[i].lat = s_route[i].lat;
+    out.nodes[i].lon = s_route[i].lon;
+    snprintf(out.nodes[i].tag, sizeof out.nodes[i].tag, "%s", s_route[i].tag);
+  }
+  int idx = s_route_reveal - 1;   // routeHudUpdate: the hop most recently revealed
+  if (idx < 0) idx = 0;
+  if (idx >= s_route_n) idx = s_route_n - 1;
+  routeBannerText(idx, out.banner, sizeof out.banner);
+}
+void wadaDeskRouteRestart() {   // routeReplayRestartCb
+  if (s_route_n < 1) return;
+  s_route_active = true;
+  s_route_reveal = 1;
+  fitMapToRoute();
+  if (s_route_timer) { lv_timer_del(s_route_timer); s_route_timer = nullptr; }
+  if (s_route_reveal < s_route_n) s_route_timer = lv_timer_create(routeReplayTick, 650, nullptr);
+}
+void wadaDeskRouteClear() { clearRouteReplay(); }
 bool wadaDeskMsgInfo(int ring, char* out, size_t cap) {
   UITask::UIMessage m;
   if (!out || cap < 2 || !g_lv.task || !g_lv.task->getMessageByIndex(ring, m)) return false;
@@ -97395,7 +97474,7 @@ void wadaDeskMapSelectFile(int index) {
 // onMapTabActivated's first look: on this node, once it has a position.
 void wadaDeskMapView(WadaDeskMapView& out) {
   const bool have_center = !(s_map_center_lat == 0.0 && s_map_center_lon == 0.0);
-  if ((!s_map_view_inited || !have_center) && g_lv.task) {
+  if (!s_route_active && (!s_map_view_inited || !have_center) && g_lv.task) {   // a replay keeps its fit
     const double la = g_lv.task->getNodeLat(), lo = g_lv.task->getNodeLon();
     if (!(la == 0.0 && lo == 0.0)) {
       s_map_center_lat = la;

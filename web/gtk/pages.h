@@ -85,6 +85,7 @@ void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const 
 // header's. A room's password prompt, whatever opened it (chats.cpp).
 void threadMenu(Gtk::Widget& at, int idx, const GdkEvent* ev = nullptr);
 void roomLogin(const WadaDeskLogin& l);
+void traceRouteResult(const char* body);   // Info's Trace route came back (openTraceResultPopup)
 
 // The open conversation, over the whole window as on the device.
 class ConvPage : public Page {

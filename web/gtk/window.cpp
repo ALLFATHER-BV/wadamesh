@@ -596,6 +596,8 @@ struct MainWindow::Impl {
     while (wadaDeskTakeIncoming(in)) notify(in);
     WadaDeskLogin login{};
     if (wadaDeskTakeLogin(login)) roomLogin(login);
+    char trace[256];
+    if (wadaDeskTakeTraceRoute(trace, sizeof trace)) traceRouteResult(trace);
     const int open = wadaDeskTakeOpenThread();
     if (open >= 0) {
       w.closeConv();
@@ -724,6 +726,7 @@ void MainWindow::on_size_allocate(Gtk::Allocation& a) {
 void MainWindow::showTab(int t) {
   if (t < 0 || t >= TAB_COUNT) return;
   if (conv_open_) closeConv();
+  if (tab_ == TAB_MAP && t != TAB_MAP) wadaDeskRouteClear();   // goToTab drops the replay
   tab_ = t;
   m_->pages.set_visible_child(*m_->page[t]);
   m_->page[t]->update(m_->gens, false);
@@ -745,6 +748,7 @@ void MainWindow::openThreadFromNotification(int idx) {
 void MainWindow::showConv() {
   const int idx = wadaDeskActiveThread();
   if (idx < 0) return;
+  if (tab_ == TAB_MAP && !conv_open_) wadaDeskRouteClear();   // the map was left
   conv_open_ = true;
   m_->conv->opened();
   m_->root.set_visible_child("chat");

@@ -765,15 +765,58 @@ static std::string recolorToMarkup(const char* s) {
   return out;
 }
 
-// openMessageInfoPopup: what is known of how a message travelled.
+// openTraceResultPopup: the per-hop SNR of Info's Trace route.
+void traceRouteResult(const char* body) {
+  if (!win()) return;
+  auto* d = new Gtk::Dialog(tr("Trace route"), *win(), false);
+  d->set_default_size(S.z(280), -1);
+  d->add_button(tr("Close"), Gtk::RESPONSE_CLOSE);
+  Gtk::Box* box = d->get_content_area();
+  box->set_border_width(S.sc(12));
+  auto* l = label(utf8(body), "f14", true);
+  l->set_xalign(0);
+  l->set_selectable(true);
+  box->pack_start(*l, false, false);
+  d->signal_response().connect([d](int) {
+    d->hide();
+    Glib::signal_idle().connect_once([d] { delete d; });
+  });
+  d->show_all();
+}
+
+// openMessageInfoPopup: what is known of how a message travelled, with its Replay
+// (the repeaters on the map) and Trace route (a direct chat's) above it.
 static void messageInfo(int ring) {
   char body[1400] = "";
   if (!win() || !wadaDeskMsgInfo(ring, body, sizeof body)) return;
+  WadaDeskMsgMenu mm{};
+  wadaDeskMsgMenu(ring, mm);
   auto* d = new Gtk::Dialog(tr("Message info"), *win(), true);
   d->set_default_size(S.z(340), S.z(360));
   d->add_button(tr("Close"), Gtk::RESPONSE_CLOSE);
   Gtk::Box* box = d->get_content_area();
   box->set_border_width(S.sc(12));
+  box->set_spacing(S.sc(8));
+  if (mm.replay || mm.trace) {
+    auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(6)));
+    row->set_homogeneous(true);
+    auto button = [&](const std::string& text, std::function<void()> fn) {
+      auto* b = Gtk::manage(new Gtk::Button(text));
+      b->signal_clicked().connect([d, fn] {
+        d->response(Gtk::RESPONSE_CLOSE);
+        fn();
+      });
+      row->pack_start(*b, true, true);
+    };
+    const bool both = mm.replay && mm.trace;
+    if (mm.replay)
+      button(both ? tr("Replay") : tr("Replay route on map"), [ring] {
+        if (wadaDeskMsgReplay(ring) && win()) win()->showTab(TAB_MAP);
+      });
+    if (mm.trace)
+      button(both ? tr("Trace") : tr("Trace route"), [ring] { wadaDeskMsgTrace(ring); });
+    box->pack_start(*row, false, false);
+  }
   auto* sw = Gtk::manage(new Gtk::ScrolledWindow());
   sw->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_AUTOMATIC);
   sw->set_vexpand(true);

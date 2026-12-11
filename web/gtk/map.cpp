@@ -118,6 +118,8 @@ public:
     cursor_.clear();
     tilePoll_.disconnect();
     tileMore_.disconnect();
+    routePoll_.disconnect();
+    route_ = WadaDeskRoute{};
     dropTiles();
     readOptions();
     wadaDeskMapView(v_);
@@ -188,6 +190,37 @@ public:
       zoomTo((int)std::lround(scale_->get_value()));
     });
     ov->add_overlay(*scale_);
+
+    // A message's route replay: the hop last revealed, and the replay button
+    // (showRouteHud), top-left, clear of the button column.
+    hud_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(6)));
+    addClass(*hud_, "routehud");
+    hud_->set_halign(Gtk::ALIGN_START);
+    hud_->set_valign(Gtk::ALIGN_START);
+    hud_->set_margin_top(S.sc(4));
+    hud_->set_margin_start(S.sc(6));
+    hudText_ = label("", "f14");
+    hudText_->set_ellipsize(Pango::ELLIPSIZE_END);
+    hudText_->set_max_width_chars(36);
+    hudText_->set_xalign(0);
+    hud_->pack_start(*hudText_, true, true);
+    auto* again = mapButton(UI_ICON_REFRESH_CW, true, tr("Replay route"));
+    addClass(*again, "on");
+    again->signal_clicked().connect([this] {
+      wadaDeskRouteRestart();
+      wadaDeskMapView(v_);   // fitted to the route again
+      reanchor();
+      syncSlider();
+      pollRoute();
+      redraw();
+    });
+    hud_->pack_start(*again, false, false);
+    hud_->set_no_show_all(true);
+    ov->add_overlay(*hud_);
+    routePoll_ = Glib::signal_timeout().connect([this] {
+      pollRoute();
+      return true;
+    }, 200);
 
     pack_start(*ov, true, true);
     show_all();
@@ -356,6 +389,26 @@ private:
   gint64 missingAt_ = 0;                   // when missing_ was last emptied
   WadaDeskMapTiles ts_{};                  // the downloads, as last drawn
   sigc::connection tilePoll_, tileMore_;
+  // The route replay, as last polled, and its banner
+  WadaDeskRoute route_{};
+  Gtk::Box* hud_ = nullptr;
+  Gtk::Label* hudText_ = nullptr;
+  sigc::connection routePoll_;
+
+  void pollRoute() {
+    WadaDeskRoute r;
+    wadaDeskRoute(r);
+    const bool changed = r.active != route_.active || r.reveal != route_.reveal || r.n != route_.n ||
+                         strcmp(r.banner, route_.banner) != 0;
+    if (!changed) return;
+    route_ = r;
+    if (hud_) {
+      hudText_->set_text(utf8(r.banner));
+      hud_->set_visible(r.active);
+      if (r.active) hud_->show_all();
+    }
+    redraw();
+  }
 
   static Gtk::Button* mapButton(const char* glyph, bool isIcon, const std::string& tip) {
     auto* b = Gtk::manage(new Gtk::Button());
@@ -852,6 +905,42 @@ private:
           cr->fill();
           wd::draw(cr, l, lx + px, ly + py, 0xFFFFFF);
         }
+      }
+
+      // A message's route replay (drawRouteOverlay): amber segments, chain (each hop to
+      // the next) or star (me to each echo), and a numbered dot per repeater revealed.
+      if (route_.active && route_.n > 0) {
+        const int reveal = std::min(route_.reveal, route_.n);
+        double rx[WADA_DESK_ROUTE_MAX], ry[WADA_DESK_ROUTE_MAX];
+        for (int i = 0; i < route_.n; ++i)
+          if (route_.nodes[i].has_pos) screen(route_.nodes[i].lat, route_.nodes[i].lon, rx[i], ry[i]);
+        cr->save();
+        cr->set_line_width(S.z(3));
+        cr->set_line_cap(Cairo::LINE_CAP_ROUND);
+        color(cr, 0xFFC233);
+        for (int i = 1; i < reveal; ++i) {
+          const int a = route_.star ? 0 : i - 1;
+          if (!route_.nodes[a].has_pos || !route_.nodes[i].has_pos) continue;
+          cr->move_to(rx[a], ry[a]);
+          cr->line_to(rx[i], ry[i]);
+          cr->stroke();
+        }
+        for (int i = 0; i < reveal; ++i) {
+          const WadaDeskRouteNode& nd = route_.nodes[i];
+          if (!nd.has_pos || strcmp(nd.tag, "ME") == 0) continue;   // the crosshair marks me
+          if (!onScreen(rx[i], ry[i], S.z(24))) continue;
+          const bool latest = i == reveal - 1;
+          const double r = S.z(latest ? 9 : 7);
+          cr->arc(rx[i], ry[i], r, 0, 2 * M_PI);
+          color(cr, latest ? 0xFFE08A : 0xFFC233);
+          cr->fill_preserve();
+          cr->set_line_width(S.z(2));
+          color(cr, 0x000000);
+          cr->stroke();
+          Layout l = layout(*canvas_, nd.tag, f12());
+          wd::draw(cr, l, std::round(rx[i] - layoutW(l) / 2.0), std::round(ry[i] - layoutH(l) / 2.0), 0x000000);
+        }
+        cr->restore();
       }
 
       // A message's coordinates: the red pin, there with the contacts off or capped, and

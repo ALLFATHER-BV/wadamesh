@@ -262,6 +262,10 @@ static std::string buildCss() {
   c += "button.mapbtn:active { background-color: " + rgba(T.control_pressed, 0.9) + "; }\n";
   c += "button.mapbtn.on { background-color: " + accent + "; color: " + onacc + "; }\n";
   c += "button.mapbtn.on:hover { background-color: mix(" + accent + ", " + onacc + ", 0.1); }\n";
+  // The route replay's banner over the map (showRouteHud)
+  c += "box.routehud { background-color: " + rgba(T.panel, 0.9) + "; border: 1px solid " + rgba(T.accent, 0.5) +
+       "; border-radius: " + px(S.sc(12)) + "; padding: " + px(S.sc(4)) + " " + px(S.sc(4)) + " " + px(S.sc(4)) +
+       " " + px(S.sc(8)) + "; }\n";
   c += "scale.mapzoom { padding: " + px(S.z(6)) + " 0; }\n";
   c += "scale.mapzoom trough { background-image: none; background-color: " + rgba(T.track, 0.8) +
        "; border: none; border-radius: 999px; box-shadow: none; min-height: " + px(S.z(8)) + "; }\n";

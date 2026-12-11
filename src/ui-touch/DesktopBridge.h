@@ -284,6 +284,24 @@ bool wadaDeskMsgMenu(int ring, WadaDeskMsgMenu& out);
 // Info's text, in LVGL recolor markup ("#RRGGBB word#", "##" a '#').
 bool wadaDeskMsgInfo(int ring, char* out, size_t cap);
 bool wadaDeskMsgBlockSender(int ring);           // msgMenuBlockCb, with its toast
+// Info's buttons. Trace route: a full multi-hop trace to the chat's contact; its per-hop
+// SNR comes back once (wadaDeskTakeTraceRoute). Replay: the message's repeaters, revealed
+// one by one on the map (the map view is fitted to them; show the map).
+bool wadaDeskMsgTrace(int ring);
+bool wadaDeskTakeTraceRoute(char* out, size_t cap);
+bool wadaDeskMsgReplay(int ring);
+enum { WADA_DESK_ROUTE_MAX = 10 };
+struct WadaDeskRouteNode { double lat, lon; bool has_pos; char tag[6]; };
+struct WadaDeskRoute {
+  bool active;                    // a replay is on the map
+  bool star;                      // my sent flood: each echo links to me; else a chain
+  int n, reveal;                  // nodes, and how many are shown so far
+  WadaDeskRouteNode nodes[WADA_DESK_ROUTE_MAX];
+  char banner[60];                // the HUD: the hop last revealed ("Name · AB12")
+};
+void wadaDeskRoute(WadaDeskRoute& out);
+void wadaDeskRouteRestart();      // the HUD's replay button
+void wadaDeskRouteClear();        // the map was left
 // The links in a message's text, in order, as the device underlines them
 // (nextChatLinkChoice): byte ranges of `text`, a coordinate's with its latitude and longitude.
 enum : uint8_t { WADA_DESK_LINK_URL = 0, WADA_DESK_LINK_HASHTAG, WADA_DESK_LINK_COORD, WADA_DESK_LINK_CONTACT };
