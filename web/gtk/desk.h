@@ -125,7 +125,7 @@ private:
   void holdCancel();
   bool hover_ = false, press_ = false, clickable_ = false, held_ = false;
   sigc::connection hold_;
-  GdkEvent* holdEv_ = nullptr;   // the press the hold began with: where its menu opens
+  GdkEvent* holdEv_ = nullptr;   // the press a hold began with: how far it may wobble
 };
 
 // LVGL's long press time (LV_INDEV_DEF_LONG_PRESS_TIME).

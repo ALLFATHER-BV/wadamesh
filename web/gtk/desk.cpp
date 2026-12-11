@@ -654,20 +654,18 @@ bool Painted::on_button_press_event(GdkEventButton* e) {
   queue_draw();
   if (clickable_ && get_can_focus()) grab_focus();
   holdCancel();
-  if (on_menu) {   // held still as long as LVGL's long press: the menu, and no click
+  // Held still as long as LVGL's long press: the menu, and no click. It opens on
+  // the lift: a GTK menu popped mid-press takes that release and, coming over
+  // half a second after its trigger, closes again (or activates an item).
+  if (on_menu) {
     holdEv_ = gdk_event_copy((const GdkEvent*)e);
     hold_ = Glib::signal_timeout().connect(
         [this] {
-          GdkEvent* ev = holdEv_;
+          gdk_event_free(holdEv_);
           holdEv_ = nullptr;
           press_ = false;
           held_ = true;
           queue_draw();
-          if (on_menu) {
-            auto fn = on_menu;
-            fn(&ev->button);
-          }
-          gdk_event_free(ev);
           return false;
         },
         kHoldMs);
@@ -687,6 +685,10 @@ bool Painted::on_button_release_event(GdkEventButton* e) {
   holdCancel();
   if (held_) {
     held_ = false;
+    if (on_menu) {
+      auto fn = on_menu;
+      fn(e);
+    }
     return true;
   }
   const bool was = press_;
