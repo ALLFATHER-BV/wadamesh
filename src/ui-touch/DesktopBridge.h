@@ -321,6 +321,8 @@ enum : uint8_t {
   WADA_DESK_ACT_SHARE, WADA_DESK_ACT_PING, WADA_DESK_ACT_DELETE,
   WADA_DESK_ACT_SHARE_LOC,        // Share my loc / Stop sharing loc (toggles)
   WADA_DESK_ACT_JOIN,             // a room's Join: its password prompt (wadaDeskTakeLogin)
+  WADA_DESK_ACT_TRACE,            // a repeater's Trace SNR: the reply toasts
+  WADA_DESK_ACT_RANGE_TEST,       // Range test: a DM whose ACK toasts
 };
 bool wadaDeskContactAction(int mesh_idx, uint8_t action);
 bool wadaDeskContactLocShared(int mesh_idx);   // my position is shared with them
@@ -328,6 +330,33 @@ bool wadaDeskContactLocShared(int mesh_idx);   // my position is shared with the
 bool wadaDeskContactNick(int mesh_idx, char* nick, size_t nick_cap, char* adv, size_t adv_cap);
 void wadaDeskContactSetNick(int mesh_idx, const char* nick);   // nickEditApply, with its toast
 bool wadaDeskContactKey(int mesh_idx, char* out, size_t cap);   // its public key, in hex
+
+// A contact's Telemetry window (openTelemetryWindow): its log on the card, the reading
+// a request brought back, and the per-node auto-poll. Opening sends nothing.
+enum : uint8_t {
+  WADA_DESK_TELEM_REQUESTING = 0, WADA_DESK_TELEM_RECEIVED, WADA_DESK_TELEM_FAILED, WADA_DESK_TELEM_HISTORY
+};
+struct WadaDeskTelem {
+  char name[WADA_DESK_SHOWN];
+  uint8_t state;                  // WADA_DESK_TELEM_*
+  char reading[160];              // the decoded reply, when RECEIVED
+  char temp_unit[4];              // "C" or "F": the points' temperatures are in it
+  int poll_min;                   // Auto-poll every (0 off)
+  int poll_left;                  // Requests left
+};
+struct WadaDeskTelemPoint {
+  uint32_t epoch;                 // when (0 unknown)
+  int mv;                         // battery, millivolts (0 none)
+  float temp;                     // in temp_unit; NAN none
+  int hum;                        // %RH (-1 none)
+};
+bool wadaDeskTelemOpen(int mesh_idx);
+void wadaDeskTelem(WadaDeskTelem& out);
+// The log's points from past_h to now_h hours ago, oldest first (the window's 300 most).
+int  wadaDeskTelemHistory(int now_h, int past_h, WadaDeskTelemPoint* out, int max);
+void wadaDeskTelemRequest();      // telemetryRequestNow
+void wadaDeskTelemSetPoll(int minutes, int requests);   // telemPollApplyCb (0 minutes: off)
+void wadaDeskTelemClear();        // telemClearConfirmed (GTK confirms first)
 
 // Discovered: nodes heard that are not contacts yet, in the LVGL list's order.
 struct WadaDeskFound {

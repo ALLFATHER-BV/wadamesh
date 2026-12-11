@@ -184,6 +184,7 @@ void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const 
     it.fn = act(WADA_DESK_ACT_PING);
     items.push_back(it);
   }
+  items.push_back({tr("Telemetry"), [idx] { telemetryWindow(idx); }});
   if (c.has_gps && !fromMap) {
     it = MenuItem();
     it.text = tr("Show on map");
@@ -192,6 +193,8 @@ void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const 
     };
     items.push_back(it);
   }
+  if (c.type == WADA_DESK_TYPE_REPEATER) items.push_back({tr("Trace SNR"), act(WADA_DESK_ACT_TRACE)});
+  items.push_back({tr("Range test"), act(WADA_DESK_ACT_RANGE_TEST)});
   it = MenuItem();
   it.text = c.fav ? tr("Unfavorite") : tr("Favorite");
   it.fn = act(WADA_DESK_ACT_FAVOURITE);

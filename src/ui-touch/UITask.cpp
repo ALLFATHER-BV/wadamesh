@@ -80561,6 +80561,7 @@ done: {
     s_telem_reading[sizeof s_telem_reading - 1] = '\0';
     s_telem_manual_pending = false;
     s_telem_deadline_ms = 0;
+    s_telem_state = TELEM_RECEIVED;   // the desktop's window reads it
     if (s_telemetry_root) openTelemetryWindow(s_telem_node, s_telem_name, TELEM_RECEIVED);
   }
 #else
@@ -91522,6 +91523,7 @@ void UITask::loop() {
     s_telem_deadline_ms = 0;
     the_mesh.cancelUIDeferredLogin();   // drop a not-yet-acked LOGIN so a late OK can't fire a stale REQ
     the_mesh.cancelUIPingPending();     // drop the pending reply tag if the REQ was already sent
+    s_telem_state = TELEM_FAILED;
     if (s_telemetry_root) openTelemetryWindow(s_telem_node, s_telem_name, TELEM_FAILED);
   }
 #endif
@@ -96593,6 +96595,8 @@ bool wadaDeskContactAction(int mesh_idx, uint8_t action) {
     case WADA_DESK_ACT_DELETE:     actionSheetDeleteCb(&synth); break;
     case WADA_DESK_ACT_SHARE_LOC:  actionSheetShareLocCb(&synth); break;
     case WADA_DESK_ACT_JOIN:       actionSheetJoinRoomCb(&synth); break;
+    case WADA_DESK_ACT_TRACE:      actionSheetTracePingCb(&synth); break;
+    case WADA_DESK_ACT_RANGE_TEST: actionSheetRangeTestCb(&synth); break;
     default: return false;
   }
   // Blocking hides their messages, deleting renames their chat: everything redraws.
@@ -96628,6 +96632,97 @@ bool wadaDeskContactKey(int mesh_idx, char* out, size_t cap) {
   mesh::Utils::toHex(out, c.id.pub_key, PUB_KEY_SIZE);
   return true;
 }
+
+#if CAP_SD
+static char s_desk_telem_name[WADA_DESK_SHOWN];   // the whole name (s_telem_name fits the LVGL title)
+bool wadaDeskTelemOpen(int mesh_idx) {   // actionSheetTelemetryCb, minus the LVGL window
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  memcpy(s_telem_node, c.id.pub_key, 6);
+  const char* shown = c.name[0] ? contactShownName(c.id.pub_key, c.name) : "node";
+  copyUtf8ReplacingMissingGlyphs(&g_font_14, s_telem_name, sizeof s_telem_name, shown);
+  snprintf(s_desk_telem_name, sizeof s_desk_telem_name, "%s", shown);
+  s_telem_reading[0] = '\0';
+  s_telem_manual_pending = false;
+  s_telem_deadline_ms = 0;
+  s_telem_state = TELEM_HISTORY;
+  return true;
+}
+void wadaDeskTelem(WadaDeskTelem& out) {
+  memset(&out, 0, sizeof out);
+  snprintf(out.name, sizeof out.name, "%s", s_desk_telem_name);
+  out.state = s_telem_state == TELEM_IN_PROGRESS ? WADA_DESK_TELEM_REQUESTING
+            : s_telem_state == TELEM_RECEIVED    ? WADA_DESK_TELEM_RECEIVED
+            : s_telem_state == TELEM_FAILED      ? WADA_DESK_TELEM_FAILED : WADA_DESK_TELEM_HISTORY;
+  snprintf(out.reading, sizeof out.reading, "%s", s_telem_reading);
+  snprintf(out.temp_unit, sizeof out.temp_unit, "%s", tempUnit());
+  out.poll_min = telemetryPollGet(s_telem_node);
+  out.poll_left = telemetryPollRequestsLeft(s_telem_node);
+}
+int wadaDeskTelemHistory(int now_h, int past_h, WadaDeskTelemPoint* out, int max) {
+  if (!out || max <= 0 || SD.cardType() == CARD_NONE) return 0;
+  if (now_h < 0) now_h = 0;
+  if (past_h <= now_h) past_h = now_h + 1;
+  const uint32_t now = wallClockIsCurrent() ? (uint32_t)time(nullptr) : 0;
+  const uint32_t age_lo = (uint32_t)now_h * 3600u, age_hi = (uint32_t)past_h * 3600u;
+  markSdIo();
+  char path[40];
+  telemetryNodePath(s_telem_node, path, sizeof path);
+  File rf = SD.open(path, FILE_READ);
+  if (!rf) return 0;
+  int n = 0;
+  while (rf.available() && n < max) {   // as openTelemetryWindow reads it
+    String ln = rf.readStringUntil('\n');
+    if (ln.length() == 0) continue;
+    const uint32_t ep = (uint32_t)strtoul(ln.c_str(), nullptr, 10);
+    if (now > 1700000000 && ep != 0) {
+      const uint32_t age = now > ep ? now - ep : 0;
+      if (age < age_lo || age > age_hi) continue;
+    }
+    const int t1 = ln.indexOf('\t');
+    const int t2 = t1 >= 0 ? ln.indexOf('\t', t1 + 1) : -1;
+    const int t3 = t2 >= 0 ? ln.indexOf('\t', t2 + 1) : -1;
+    const int t4 = t3 >= 0 ? ln.indexOf('\t', t3 + 1) : -1;
+    if (t2 < 0 || t3 < 0 || t4 < 0) continue;
+    WadaDeskTelemPoint& p = out[n++];
+    p.epoch = ep;
+    p.mv = ln.substring(t2 + 1, t3).toInt();
+    const int t10 = ln.substring(t3 + 1, t4).toInt();
+    p.temp = t10 > -3000 ? (float)tempDisp(t10 / 10.0) : NAN;
+    p.hum = ln.substring(t4 + 1).toInt();
+    if (p.hum < 0) p.hum = -1;
+  }
+  rf.close();
+  return n;
+}
+void wadaDeskTelemRequest() {   // telemetryRequestNow, its state left for the desktop to read
+  if (!g_lv.task || s_telem_manual_pending) return;
+  ContactInfo c;
+  if (!telemetryFindContact(s_telem_node, &c)) { s_telem_state = TELEM_FAILED; return; }
+  const int r = the_mesh.uiSendRequestAfterGuestLogin(c, MyMesh::UiReqKind::Telemetry);
+  s_telem_reading[0] = '\0';
+  if (r == MSG_SEND_SENT_FLOOD || r == MSG_SEND_SENT_DIRECT) {
+    s_telem_manual_pending = true;
+    s_telem_deadline_ms = millis() + UI_PING_TIMEOUT_MS;
+    markMeshRequest();
+    s_telem_state = TELEM_IN_PROGRESS;
+  } else {
+    s_telem_state = TELEM_FAILED;
+  }
+}
+void wadaDeskTelemSetPoll(int mins, int requests) {   // telemPollApplyCb's clamps
+  if (mins < 0) mins = 0;
+  if (mins > 1440) mins = 1440;
+  if (requests < 1) requests = k_telem_poll_default_requests;
+  if (requests > k_telem_poll_max_requests) requests = k_telem_poll_max_requests;
+  telemetryPollSet(s_telem_node, mins, requests);
+}
+void wadaDeskTelemClear() {
+  char path[40];
+  telemetryNodePath(s_telem_node, path, sizeof path);
+  if (SD.cardType() != CARD_NONE) { markSdIo(); SD.remove(path); }
+}
+#endif
 
 int wadaDeskDiscoveredCount() { return discoveredCount(); }
 int wadaDeskDiscovered(WadaDeskFound* out, int max) {

@@ -70,6 +70,9 @@ void openSettings(int page);   // shows the Settings tab at that page (settings.
 const char* batteryGlyph(const WadaDeskBattery& b);
 void shareMine();              // the Share my contact dialog (chats.cpp); Profile's Share QR too
 
+// A contact's Telemetry window: its logged readings charted, and Request (contactpages.cpp).
+void telemetryWindow(int meshIdx);
+
 // A contact's sheet, as a menu under `at` (or, with an event, at the pointer). From the
 // map it is the map's shorter sheet, as on the device; elsewhere it adds "Show on map"
 // for a contact with a position (contacts.cpp).
