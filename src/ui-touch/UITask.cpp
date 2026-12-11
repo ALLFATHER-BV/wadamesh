@@ -18919,6 +18919,20 @@ static void radioRxQueueToggleCb(lv_event_t* e) {
   touchPrefsSetRxQueue(on);
   radio_driver.rxQueueEnable(on);
 }
+#if defined(WADA_RX_POWER_SAVING)
+static void radioRxDutyCycleToggleCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  lv_obj_t* sw = lv_event_get_target(e);
+  const bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+  if (!touchPrefsSetRxDutyCycle(on)) {
+    if (on) lv_obj_clear_state(sw, LV_STATE_CHECKED);
+    else lv_obj_add_state(sw, LV_STATE_CHECKED);
+    if (g_lv.task) g_lv.task->showAlert(TR("Save failed"), 1500);
+    return;
+  }
+  radio_driver.setRxDutyCycleEnabled(on);
+}
+#endif
 // Auto-retry sends until the mesh confirms them (echo/ACK) — mikecarper's #207 retry train.
 // Persists + applies live; OFF stops new trains, an in-flight one finishes its schedule.
 static void radioRetryEchoToggleCb(lv_event_t* e) {
@@ -19162,6 +19176,11 @@ static void buildRadioSettings() {
     if (board.femLnaControllable())
       setSwitchRow(c, "High-gain receiver (FEM LNA)", "~17 dB amp for quiet/remote areas; turn off in noisy spots.",
                    touchPrefsGetFemLna(), radioFemLnaToggleCb);
+#endif
+#if defined(WADA_RX_POWER_SAVING)
+    setSwitchRow(c, "LoRa RX power saving (experimental)",
+                 "Short preambles can be missed, and sending can interrupt reception. Incompatible radio settings use continuous receive.",
+                 touchPrefsGetRxDutyCycle(), radioRxDutyCycleToggleCb);
 #endif
     setSwitchRow(c, "Buffered receive (experimental)", "Reads packets on a background task so a busy screen can't drop them.",
                  touchPrefsGetRxQueue(), radioRxQueueToggleCb);
@@ -19524,10 +19543,16 @@ static void sysInfoTextLive(char* buf, size_t cap) {
   const uint32_t rx_err  = radio_driver.getPacketsRecvErrors();
   const uint32_t rx_lost = (rx_evt > rx_ok + rx_err) ? (rx_evt - rx_ok - rx_err) : 0;
   p += snprintf(buf + p, cap - p,
-                "LoRa RX\n  heard: %lu  read: %lu  err: %lu\n  late-lost: %lu  qdrop: %lu  buffered: %s\n\n",
+                "LoRa RX\n  heard: %lu  read: %lu  err: %lu\n  late-lost: %lu  qdrop: %lu  buffered: %s\n",
                 (unsigned long)rx_evt, (unsigned long)rx_ok, (unsigned long)rx_err,
                 (unsigned long)rx_lost, (unsigned long)radio_driver.getRxQueueDrops(),
                 radio_driver.rxQueueEnabled() ? "on" : "off");
+#if defined(WADA_RX_POWER_SAVING)
+  p += snprintf(buf + p, cap - p, "  RX power saving: %s\n",
+                !touchPrefsGetRxDutyCycle() ? "off" :
+                radio_driver.rxDutyCycleActive() ? "active" : "continuous RX");
+#endif
+  p += snprintf(buf + p, cap - p, "\n");
 
   // Chat-history store health. Two failure modes this exposes that are
   // otherwise invisible: (a) the "wrong backend" trap — a boot whose SD mount
@@ -34649,7 +34674,7 @@ static lv_color_t  s_spec_heat_lut[64];
 
 // The single source of truth the main loop reads to decide whether to skip
 // the_mesh.loop() (so the mesh stays off the radio while we sweep). Set true on
-// open, cleared in closeSpectrumPage() ONLY AFTER the mesh params are restored.
+// open, cleared in spectrumRestoreRadio() after RX is handed back to the mesh.
 static bool s_spectrum_active = false;
 
 // dBm -> RGB565 colour ramp (deep blue floor -> cyan -> green -> yellow -> red).
@@ -35173,7 +35198,7 @@ static void spectrumRestoreRadio() {
     radio_driver.setTxPower(p->tx_power_dbm);
     radio_driver.setRxBoostedGainMode(p->rx_boosted_gain != 0);
   }
-#if defined(RADIO_CLASS)
+#if defined(RADIO_CLASS) && !defined(WADA_RX_POWER_SAVING)
   // CRITICAL: the sweep drove the modem directly, so the wrapper's internal RX-state
   // is stale (it still thinks STATE_RX) while the chip is actually parked in standby on
   // the last swept frequency. If we just hand back, the mesh's recvRaw() sees STATE_RX,
@@ -35184,12 +35209,12 @@ static void spectrumRestoreRadio() {
   (void)radio_driver.isInRecvMode();  // drain any stale DIO1 flag latched during sweep
 #endif
 #endif
-  s_spectrum_active = false;          // hand the radio back; the mesh keeps RX armed
+  radio_driver.rxQueueSuspend(false); // RX power-saving builds re-arm through the wrapper here
+  s_spectrum_active = false;
 }
 
 static void closeSpectrumPage() {
   spectrumRestoreRadio();             // ALWAYS restore before tearing the page down
-  radio_driver.rxQueueSuspend(false); // resume the buffered-receive drain task (no-op if off)
   if (s_spec_timer) { lv_timer_del(s_spec_timer); s_spec_timer = nullptr; }
   if (s_spec_root)  { popupClose(&s_spec_root); }
   s_spec_chart = nullptr; s_spec_ser = nullptr; s_spec_wf = nullptr;
@@ -85874,6 +85899,9 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 
     // Buffered LoRa receive (experimental, default OFF): apply the saved opt-in.
     if (touchPrefsGetRxQueue()) radio_driver.rxQueueEnable(true);
+#if defined(WADA_RX_POWER_SAVING)
+    if (touchPrefsGetRxDutyCycle()) radio_driver.setRxDutyCycleEnabled(true);
+#endif
 
     buildUiTree();
   #if defined(HAS_TDECK_PRO)
