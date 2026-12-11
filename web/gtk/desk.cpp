@@ -575,6 +575,94 @@ Painted::Painted() {
 
 Painted::~Painted() { holdCancel(); }
 
+// ---- dragScroll ---------------------------------------------------------------
+static bool s_dragScrolled = false;   // the press now down scrolled: its release is no click
+
+namespace {
+struct DragScroll {
+  Glib::RefPtr<Gtk::GestureDrag> drag;
+  Glib::RefPtr<Gtk::Adjustment> adj;
+  Gtk::ScrolledWindow* sw = nullptr;
+  std::function<void()> onDrag;
+  bool active = false;
+  double from = 0, lastY = 0, vel = 0;   // vel: px per µs, the content's way
+  gint64 lastT = 0;
+  guint tick = 0;
+
+  void stopFling() {
+    if (tick) sw->remove_tick_callback(tick);
+    tick = 0;
+  }
+  void set(double v) { adj->set_value(std::clamp(v, adj->get_lower(), adj->get_upper() - adj->get_page_size())); }
+};
+}
+
+void dragScroll(Gtk::ScrolledWindow& sw, std::function<void()> onDrag) {
+  auto* d = new DragScroll();
+  d->sw = &sw;
+  d->adj = sw.get_vadjustment();
+  d->onDrag = std::move(onDrag);
+  if (Gtk::Widget* c = sw.get_child()) c->add_events(Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON1_MOTION_MASK);
+  d->drag = Gtk::GestureDrag::create(sw);
+  d->drag->set_button(GDK_BUTTON_PRIMARY);
+  // Ahead of the rows, which take the press for their click and hold; never claimed,
+  // so they still get every event.
+  d->drag->set_propagation_phase(Gtk::PHASE_CAPTURE);
+  d->drag->signal_drag_begin().connect([d](double, double y) {
+    d->stopFling();
+    d->active = false;
+    d->vel = 0;
+    d->lastY = y;
+    d->lastT = g_get_monotonic_time();
+    s_dragScrolled = false;
+  });
+  d->drag->signal_drag_update().connect([d](double, double dy) {
+    if (!d->active) {
+      const double slop = S.sc(10);   // Painted's hold slop: a scroll cancels the hold
+      if (std::abs(dy) <= slop) return;
+      d->active = true;
+      s_dragScrolled = true;
+      d->from = d->adj->get_value() + dy;   // no jump of the slop
+      if (d->onDrag) d->onDrag();
+    }
+    double x0 = 0, y0 = 0;
+    d->drag->get_start_point(x0, y0);
+    const double y = y0 + dy;
+    const gint64 t = g_get_monotonic_time();
+    if (t > d->lastT) d->vel = 0.7 * ((d->lastY - y) / (t - d->lastT)) + 0.3 * d->vel;
+    d->lastY = y;
+    d->lastT = t;
+    d->set(d->from - dy);
+  });
+  d->drag->signal_drag_end().connect([d](double, double) {
+    if (!d->active) return;
+    d->active = false;
+    if (g_get_monotonic_time() - d->lastT > 80000) return;   // held still before the lift
+    d->lastT = 0;
+    d->tick = d->sw->add_tick_callback([d](const Glib::RefPtr<Gdk::FrameClock>& clock) {
+      const gint64 t = clock->get_frame_time();
+      if (d->lastT) {
+        const double dt = (double)(t - d->lastT);
+        d->set(d->adj->get_value() + d->vel * dt);
+        d->vel *= std::exp(-dt / 325000.0);   // a phone's fling: 325 ms to lose 63%
+      }
+      d->lastT = t;
+      const double v = d->adj->get_value();
+      if (std::abs(d->vel) * 1e6 < 20 || v <= d->adj->get_lower() ||
+          v >= d->adj->get_upper() - d->adj->get_page_size()) {
+        d->tick = 0;
+        return false;
+      }
+      return true;
+    });
+  });
+  g_object_set_data_full(G_OBJECT(sw.gobj()), "wada-drag-scroll", d, [](gpointer p) {
+    auto* d = static_cast<DragScroll*>(p);
+    d->tick = 0;   // the widget, and its tick callbacks, are going
+    delete d;
+  });
+}
+
 void Painted::holdCancel() {
   hold_.disconnect();
   if (holdEv_) gdk_event_free(holdEv_);
@@ -649,6 +737,7 @@ bool Painted::on_button_press_event(GdkEventButton* e) {
     return true;
   }
   if (e->button != 1) return false;
+  s_dragScrolled = false;
   press_ = true;
   held_ = false;
   queue_draw();
@@ -694,6 +783,7 @@ bool Painted::on_button_release_event(GdkEventButton* e) {
   const bool was = press_;
   press_ = false;
   queue_draw();
+  if (s_dragScrolled) return true;   // the press scrolled its list: no click
   if (clickable_ && was && hover_ && on_click) {
     auto fn = on_click;
     fn();

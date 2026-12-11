@@ -1385,6 +1385,8 @@ public:
     pack_start(*hdr, false, false);
 
     sw_ = scroller();
+    // No bar over the bubbles: scrolled by wheel and touch drag, as the device's thread is.
+    sw_->set_policy(Gtk::POLICY_NEVER, Gtk::POLICY_EXTERNAL);
     list_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL, 0));
     list_->set_valign(Gtk::ALIGN_START);
     list_->set_margin_top(S.z(2));
@@ -1394,10 +1396,9 @@ public:
       unpin();
       return false;
     }, false);
-    sw_->get_vscrollbar()->signal_button_press_event().connect([this](GdkEventButton*) {
-      unpin();
-      return false;
-    }, false);
+    // ... and a drag of the content: the Pi's touch screens come as a mouse (labwc's
+    // mouseEmulation), whose drag GTK would not scroll by.
+    dragScroll(*sw_, [this] { unpin(); });
     pack_start(*sw_, true, true);
 
     // The composer: quick replies, the field, emoji, send

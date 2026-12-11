@@ -131,6 +131,12 @@ private:
 // LVGL's long press time (LV_INDEV_DEF_LONG_PRESS_TIME).
 constexpr int kHoldMs = 400;
 
+// The content of `sw` follows a drag of the primary button and flings on, as LVGL's
+// scroll does: the Pi's labwc hands a touch screen over as a mouse (mouseEmulation),
+// whose drag GTK would not scroll by. A drag that scrolled is no click on what it
+// began on. onDrag runs as a drag starts to scroll.
+void dragScroll(Gtk::ScrolledWindow& sw, std::function<void()> onDrag = nullptr);
+
 Gtk::Label* label(const std::string& text, const char* cls = nullptr, bool wrap = false);
 Gtk::Label* iconLabel(const char* glyph, const char* cls = nullptr);
 Gtk::Button* iconButton(const char* glyph, const std::string& tip, const char* cls = "flat");
