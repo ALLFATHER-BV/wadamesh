@@ -1,6 +1,7 @@
 // Adapted from MeshCoreRPI (https://github.com/engperini/MeshCoreRPI, commit f68e48d,
 // host/rpi_native_cli/src/SX1262LinuxRadio.cpp) for wadamesh-node: the
-// spidev + sysfs GPIO transport only, behind NodeRadioBackend. Original license (license.txt):
+// spidev transport only, behind NodeRadioBackend; control lines moved to the GPIO
+// character device. Original license (license.txt):
 //
 // MIT License
 //
@@ -25,8 +26,8 @@
 // THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #include "SX1262LinuxRadio.h"
 
-#include <dirent.h>
 #include <fcntl.h>
+#include <linux/gpio.h>
 #include <linux/spi/spidev.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
@@ -36,7 +37,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -49,9 +49,8 @@ constexpr uint16_t IRQ_TIMEOUT = 0x0200;
 constexpr uint16_t NUM_NOISE_FLOOR_SAMPLES = 64;
 constexpr int16_t DEFAULT_SAMPLING_THRESHOLD = 14;
 
-std::string gpioPath(int pin, const std::string& node) {
-  return "/sys/class/gpio/gpio" + std::to_string(pin) + "/" + node;
-}
+// The label `gpioinfo` and wadamesh-radio's pins-free show for the lines this holds.
+constexpr const char* GPIO_CONSUMER = "wadamesh-node";
 }
 
 SX1262LinuxRadio::SX1262LinuxRadio(const Config& cfg_) : cfg(cfg_) {}
@@ -61,47 +60,10 @@ SX1262LinuxRadio::~SX1262LinuxRadio() {
     close(spi_fd);
     spi_fd = -1;
   }
-}
-
-int SX1262LinuxRadio::toSysfsPin(int pin) {
-  if (pin < 0) return pin;
-
-  if (sysfs_gpio_base < 0) {
-    sysfs_gpio_base = 0;
-    int min_base = -1;
-    DIR* dir = opendir("/sys/class/gpio");
-    if (dir != nullptr) {
-      while (const dirent* ent = readdir(dir)) {
-        const std::string name(ent->d_name);
-        if (name.rfind("gpiochip", 0) != 0) continue;
-
-        std::ifstream base_file("/sys/class/gpio/" + name + "/base");
-        int base = -1;
-        if (!(base_file >> base)) continue;
-
-        if (base == 0) {
-          min_base = 0;
-          break;
-        }
-        if (base > 0 && (min_base < 0 || base < min_base)) {
-          min_base = base;
-        }
-      }
-      closedir(dir);
-    }
-    if (min_base > 0) {
-      sysfs_gpio_base = min_base;
-    }
-  }
-
-  if (sysfs_gpio_base > 0 && pin < sysfs_gpio_base) {
-    return sysfs_gpio_base + pin;
-  }
-  return pin;
-}
-
-std::string SX1262LinuxRadio::gpioNodePath(int pin, const std::string& node) {
-  return gpioPath(toSysfsPin(pin), node);
+  for (auto& l : gpio_lines) close(l.second);
+  gpio_lines.clear();
+  if (gpio_chip_fd >= 0) close(gpio_chip_fd);
+  gpio_chip_fd = -1;
 }
 
 void SX1262LinuxRadio::openSpi() {
@@ -141,38 +103,54 @@ void SX1262LinuxRadio::spiTransfer(const uint8_t* tx, uint8_t* rx, size_t len) {
   if (cfg.cs_pin >= 0) gpioWrite(cfg.cs_pin, 1);
 }
 
-void SX1262LinuxRadio::gpioExport(int pin) {
+// Each line is claimed on its own request, as Camillia-MT's LinuxHal does, so a line
+// another program holds fails here instead of being driven under it, and the kernel
+// frees them all when the node exits.
+void SX1262LinuxRadio::gpioRequest(int pin, bool output, int value) {
   if (pin < 0) return;
-
-  const int sysfs_pin = toSysfsPin(pin);
-  std::ofstream ex("/sys/class/gpio/export");
-  ex << sysfs_pin;
-
-  for (int i = 0; i < 50; ++i) {
-    std::ifstream probe(gpioPath(sysfs_pin, "direction"));
-    if (probe.good()) return;
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  if (gpio_chip_fd < 0) {
+    gpio_chip_fd = open(cfg.gpio_chip.c_str(), O_RDWR | O_CLOEXEC);
+    if (gpio_chip_fd < 0) throw std::runtime_error("failed to open " + cfg.gpio_chip + ": " + strerror(errno));
   }
-}
-
-void SX1262LinuxRadio::gpioDirection(int pin, const char* mode) {
-  if (pin < 0) return;
-  std::ofstream dir(gpioNodePath(pin, "direction"));
-  dir << mode;
+  gpio_v2_line_request req{};
+  req.offsets[0] = static_cast<uint32_t>(pin);
+  req.num_lines = 1;
+  std::strncpy(req.consumer, GPIO_CONSUMER, sizeof(req.consumer) - 1);
+  req.config.flags = output ? GPIO_V2_LINE_FLAG_OUTPUT : GPIO_V2_LINE_FLAG_INPUT;
+  if (output) {
+    req.config.num_attrs = 1;
+    req.config.attrs[0].attr.id = GPIO_V2_LINE_ATTR_ID_OUTPUT_VALUES;
+    req.config.attrs[0].attr.values = value ? 1 : 0;
+    req.config.attrs[0].mask = 1;
+  }
+  if (ioctl(gpio_chip_fd, GPIO_V2_GET_LINE_IOCTL, &req) < 0) {
+    const int err = errno;
+    std::string holder;
+    gpio_v2_line_info info{};
+    info.offset = static_cast<uint32_t>(pin);
+    if (ioctl(gpio_chip_fd, GPIO_V2_GET_LINEINFO_IOCTL, &info) == 0 && info.consumer[0])
+      holder = std::string(" by ") + info.consumer;
+    throw std::runtime_error("GPIO" + std::to_string(pin) + " is in use" + holder + " (" + strerror(err) + ")");
+  }
+  gpio_lines[pin] = req.fd;
 }
 
 void SX1262LinuxRadio::gpioWrite(int pin, int value) {
-  if (pin < 0) return;
-  std::ofstream v(gpioNodePath(pin, "value"));
-  v << (value ? "1" : "0");
+  auto it = gpio_lines.find(pin);
+  if (it == gpio_lines.end()) return;
+  gpio_v2_line_values v{};
+  v.mask = 1;
+  v.bits = value ? 1 : 0;
+  ioctl(it->second, GPIO_V2_LINE_SET_VALUES_IOCTL, &v);
 }
 
 int SX1262LinuxRadio::gpioRead(int pin) {
-  if (pin < 0) return 0;
-  std::ifstream v(gpioNodePath(pin, "value"));
-  int out = 0;
-  v >> out;
-  return out;
+  auto it = gpio_lines.find(pin);
+  if (it == gpio_lines.end()) return 0;
+  gpio_v2_line_values v{};
+  v.mask = 1;
+  if (ioctl(it->second, GPIO_V2_LINE_GET_VALUES_IOCTL, &v) < 0) return 0;
+  return static_cast<int>(v.bits & 1);
 }
 
 void SX1262LinuxRadio::gpioPulseReset() {
@@ -453,23 +431,13 @@ void SX1262LinuxRadio::sxUpdateSignalMetrics() {
 
 void SX1262LinuxRadio::begin() {
 
-  // GPIO setup (sysfs) for SX1262 control pins.
-  gpioExport(cfg.cs_pin);
-  gpioExport(cfg.reset_pin);
-  gpioExport(cfg.busy_pin);
-  gpioExport(cfg.irq_pin);
-  if (cfg.txen_pin >= 0) gpioExport(cfg.txen_pin);
-  if (cfg.rxen_pin >= 0) gpioExport(cfg.rxen_pin);
-
-  if (cfg.cs_pin >= 0) gpioDirection(cfg.cs_pin, "out");
-  gpioDirection(cfg.reset_pin, "out");
-  gpioDirection(cfg.busy_pin, "in");
-  gpioDirection(cfg.irq_pin, "in");
-  if (cfg.txen_pin >= 0) gpioDirection(cfg.txen_pin, "out");
-  if (cfg.rxen_pin >= 0) gpioDirection(cfg.rxen_pin, "out");
-
-  // Inactive high for manual CS.
-  if (cfg.cs_pin >= 0) gpioWrite(cfg.cs_pin, 1);
+  // Control lines; CS stays high (inactive) when it is driven by hand.
+  gpioRequest(cfg.cs_pin, true, 1);
+  gpioRequest(cfg.reset_pin, true, 1);
+  gpioRequest(cfg.busy_pin, false);
+  gpioRequest(cfg.irq_pin, false);
+  gpioRequest(cfg.txen_pin, true, 0);
+  gpioRequest(cfg.rxen_pin, true, 0);
 
   openSpi();
   gpioPulseReset();

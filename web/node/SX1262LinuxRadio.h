@@ -1,6 +1,7 @@
 // Adapted from MeshCoreRPI (https://github.com/engperini/MeshCoreRPI, commit f68e48d,
 // host/rpi_native_cli/src/SX1262LinuxRadio.h, LinuxRadioBase.h) for wadamesh-node: the
-// spidev + sysfs GPIO transport only, behind NodeRadioBackend. Original license (license.txt):
+// spidev transport only, behind NodeRadioBackend; control lines moved to the GPIO
+// character device. Original license (license.txt):
 //
 // MIT License
 //
@@ -28,6 +29,7 @@
 #include "NodeRadio.h"
 
 #include <cstdint>
+#include <map>
 #include <string>
 
 struct LinuxRadioConfig {
@@ -35,6 +37,7 @@ struct LinuxRadioConfig {
   int spi_bus = 0;
   int spi_cs = 0;
   int spi_speed_hz = 8000000;
+  std::string gpio_chip = "/dev/gpiochip0";  // pins are line offsets on it
   int cs_pin = 21;
   int reset_pin = 18;
   int busy_pin = 20;
@@ -56,7 +59,7 @@ struct LinuxRadioConfig {
   int preamble_len = 17;
 };
 
-// An SX1262 on Linux spidev, its control lines on sysfs GPIO.
+// An SX1262 on Linux spidev, its control lines on the GPIO character device.
 class SX1262LinuxRadio : public NodeRadioBackend {
 public:
   using Config = LinuxRadioConfig;
@@ -102,14 +105,12 @@ private:
   int16_t noise_threshold = 0;
   uint16_t floor_samples = 0;
   int32_t floor_sample_sum = 0;
-  int sysfs_gpio_base = -1;
+  int gpio_chip_fd = -1;
+  std::map<int, int> gpio_lines;  // pin -> line request fd
 
   void openSpi();
   void spiTransfer(const uint8_t* tx, uint8_t* rx, size_t len);
-  int toSysfsPin(int pin);
-  std::string gpioNodePath(int pin, const std::string& node);
-  void gpioExport(int pin);
-  void gpioDirection(int pin, const char* mode);
+  void gpioRequest(int pin, bool output, int value = 0);
   void gpioWrite(int pin, int value);
   int gpioRead(int pin);
   void gpioPulseReset();

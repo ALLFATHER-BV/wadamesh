@@ -78,8 +78,9 @@ const char* USAGE =
   "sx1262 radio (defaults: the M5Stack Cap LoRa-1262 on a Cardputer Zero):\n"
   "  --spi-dev-prefix P    default /dev/spidev\n"
   "  --spi-bus N --spi-cs N --spi-speed HZ   default 0, 1, 8000000\n"
+  "  --gpio-chip PATH      the GPIO character device the pins are on; default /dev/gpiochip0\n"
   "  --cs-pin N --reset-pin N --busy-pin N --irq-pin N --txen-pin N --rxen-pin N\n"
-  "                        GPIO numbers (-1 = none); default -1, 26, 22, 23, -1, -1\n"
+  "                        line offsets on it (-1 = none); default -1, 26, 22, 23, -1, -1\n"
   "  --tcxo-mv MV          DIO3 TCXO voltage, 0 = crystal; default 3000\n"
   "  --dio2-rf / --no-dio2-rf  DIO2 drives the RF switch; default on\n"
   "The RPI_* settings of MeshCoreRPI's environment file (RPI_SPI_BUS, RPI_RESET_PIN,\n"
@@ -149,6 +150,7 @@ void readEnvDefaults(Options& o) {
 #if NODE_HAS_SX1262
   LinuxRadioConfig& c = o.sx;
   if (const char* p = getenv("RPI_SPI_DEV_PREFIX")) c.spi_dev_prefix = p;
+  if (const char* p = getenv("RPI_GPIO_CHIP")) c.gpio_chip = p;
   c.spi_bus = envInt("RPI_SPI_BUS", c.spi_bus);
   c.spi_cs = envInt("RPI_SPI_CS", c.spi_cs);
   c.spi_speed_hz = envInt("RPI_SPI_SPEED_HZ", c.spi_speed_hz);
@@ -211,6 +213,7 @@ int parseArgs(int argc, char** argv, Options& o) {
     else if (a == "--sim-debug") o.sim.debug = true;
 #if NODE_HAS_SX1262
     else if (a == "--spi-dev-prefix" && val) { o.sx.spi_dev_prefix = val; i++; }
+    else if (a == "--gpio-chip" && val) { o.sx.gpio_chip = val; i++; }
     else if (a == "--spi-bus") { if (!needInt(o.sx.spi_bus)) return -1; }
     else if (a == "--spi-cs") { if (!needInt(o.sx.spi_cs)) return -1; }
     else if (a == "--spi-speed") { if (!needInt(o.sx.spi_speed_hz)) return -1; }

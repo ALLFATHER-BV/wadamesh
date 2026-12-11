@@ -843,10 +843,14 @@ python3 web/node/test/test_node.py web/build-node/wadamesh-node
 - `--radio sim` (the default) is a simulated radio: every node started with the same
   `--sim-port` (default 47100, up to 16 nodes on UDP ports from there, localhost only)
   hears the others on the same frequency, bandwidth and SF, with LoRa airtimes.
-- `--radio sx1262` (Linux only) drives the SX1262 over spidev and sysfs GPIO, with the
-  Cap LoRa-1262's pins as defaults (SPI0 CE1, RESET 26, BUSY 22, IRQ 23, DIO2 RF switch,
-  TCXO 3.0 V); MeshCoreRPI's `RPI_*` environment settings are read too. Not yet tested on
-  the hardware.
+- `--radio sx1262` (Linux only) drives the SX1262 over spidev, with the Cap LoRa-1262's
+  pins as defaults (SPI0 CE1, RESET 26, BUSY 22, IRQ 23, DIO2 RF switch, TCXO 3.0 V);
+  MeshCoreRPI's `RPI_*` environment settings are read too. The pins are claimed on
+  `/dev/gpiochip0` (`--gpio-chip`) as `wadamesh-node`, so it won't start while another
+  program has the radio, `wadamesh-radio pins-free` sees it, and they free when it exits.
+  The Cap must be powered and its RF switch armed first, as the companion's drop-in does.
+  Tested on a Cardputer Zero: a flood advert went out and came back from a nearby
+  repeater. MeshCoreRPI stays the default; the node is not packaged yet.
 - `test_node.py` starts two sim nodes and checks the handshake, contacts, settings, a
   channel post and an advert from one node reaching the other, reconnecting, and that the
   identity survives a restart.
