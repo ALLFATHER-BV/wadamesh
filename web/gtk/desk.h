@@ -95,7 +95,9 @@ double pill(const Cr& cr, Gtk::Widget& w, const std::string& text, double right,
 class Painted : public Gtk::DrawingArea {
 public:
   Painted();
+  ~Painted() override;
   std::function<void()> on_click;
+  // The right click, and a hold (touch or mouse) as LVGL's long press is one.
   std::function<void(GdkEventButton*)> on_menu;
   void setClickable(bool on);
   bool hovered() const { return hover_; }
@@ -117,10 +119,17 @@ protected:
   bool on_button_press_event(GdkEventButton* e) override;
   bool on_button_release_event(GdkEventButton* e) override;
   bool on_key_press_event(GdkEventKey* e) override;
+  bool on_motion_notify_event(GdkEventMotion* e) override;
 
 private:
-  bool hover_ = false, press_ = false, clickable_ = false;
+  void holdCancel();
+  bool hover_ = false, press_ = false, clickable_ = false, held_ = false;
+  sigc::connection hold_;
+  GdkEvent* holdEv_ = nullptr;   // the press the hold began with: where its menu opens
 };
+
+// LVGL's long press time (LV_INDEV_DEF_LONG_PRESS_TIME).
+constexpr int kHoldMs = 400;
 
 Gtk::Label* label(const std::string& text, const char* cls = nullptr, bool wrap = false);
 Gtk::Label* iconLabel(const char* glyph, const char* cls = nullptr);

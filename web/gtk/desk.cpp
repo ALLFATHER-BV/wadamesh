@@ -565,8 +565,16 @@ double pill(const Cr& cr, Gtk::Widget& w, const std::string& text, double right,
 // ---- Painted ------------------------------------------------------------------
 Painted::Painted() {
   add_events(Gdk::ENTER_NOTIFY_MASK | Gdk::LEAVE_NOTIFY_MASK | Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON_RELEASE_MASK |
-             Gdk::KEY_PRESS_MASK);
+             Gdk::BUTTON1_MOTION_MASK | Gdk::KEY_PRESS_MASK);
   set_hexpand(true);
+}
+
+Painted::~Painted() { holdCancel(); }
+
+void Painted::holdCancel() {
+  hold_.disconnect();
+  if (holdEv_) gdk_event_free(holdEv_);
+  holdEv_ = nullptr;
 }
 
 void Painted::setClickable(bool on) {
@@ -622,6 +630,7 @@ bool Painted::on_leave_notify_event(GdkEventCrossing* e) {
   if (e->detail != GDK_NOTIFY_INFERIOR) {
     hover_ = false;
     press_ = false;
+    holdCancel();
     queue_draw();
   }
   return false;
@@ -637,12 +646,45 @@ bool Painted::on_button_press_event(GdkEventButton* e) {
   }
   if (e->button != 1) return false;
   press_ = true;
+  held_ = false;
   queue_draw();
   if (clickable_ && get_can_focus()) grab_focus();
-  return clickable_;
+  holdCancel();
+  if (on_menu) {   // held still as long as LVGL's long press: the menu, and no click
+    holdEv_ = gdk_event_copy((const GdkEvent*)e);
+    hold_ = Glib::signal_timeout().connect(
+        [this] {
+          GdkEvent* ev = holdEv_;
+          holdEv_ = nullptr;
+          press_ = false;
+          held_ = true;
+          queue_draw();
+          if (on_menu) {
+            auto fn = on_menu;
+            fn(&ev->button);
+          }
+          gdk_event_free(ev);
+          return false;
+        },
+        kHoldMs);
+  }
+  return clickable_ || on_menu;
+}
+bool Painted::on_motion_notify_event(GdkEventMotion* e) {
+  if (holdEv_) {
+    const double dx = e->x - holdEv_->button.x, dy = e->y - holdEv_->button.y;
+    const double slop = S.sc(10);   // a finger's wobble; more is a drag or a scroll
+    if (dx * dx + dy * dy > slop * slop) holdCancel();
+  }
+  return false;
 }
 bool Painted::on_button_release_event(GdkEventButton* e) {
   if (e->button != 1) return false;
+  holdCancel();
+  if (held_) {
+    held_ = false;
+    return true;
+  }
   const bool was = press_;
   press_ = false;
   queue_draw();

@@ -25,6 +25,7 @@ public:
     set_hexpand(true);
     set_vexpand(true);
   }
+  ~LuaCanvas() override { longUp_.disconnect(); }
 
   // A new frame, when the framebuffer moved since the last look.
   void poll() {
@@ -78,12 +79,34 @@ protected:
 
   bool on_button_press_event(GdkEventButton* e) override {
     grab_focus();
-    if (e->button != 1 || e->type != GDK_BUTTON_PRESS) return true;
+    if (e->type != GDK_BUTTON_PRESS) return true;
+    if (e->button == 3 && !down_) {   // a right click is a long press: held down past its time
+      longUp_.disconnect();
+      if (!longDown_) pointer(true, e->x, e->y);
+      longDown_ = true;
+      longAt_ = g_get_monotonic_time();
+      return true;
+    }
+    if (e->button != 1) return true;
+    longUp_.disconnect();
+    longDown_ = false;
     down_ = true;
     pointer(true, e->x, e->y);
     return true;
   }
   bool on_button_release_event(GdkEventButton* e) override {
+    if (e->button == 3 && longDown_) {
+      const int left = kHoldMs + 150 - (int)((g_get_monotonic_time() - longAt_) / 1000);
+      const double x = e->x, y = e->y;
+      auto up = [this, x, y] {
+        longDown_ = false;
+        pointer(false, x, y);
+        return false;
+      };
+      if (left > 0) longUp_ = Glib::signal_timeout().connect(up, left);
+      else          up();
+      return true;
+    }
     if (e->button != 1) return true;
     down_ = false;
     pointer(false, e->x, e->y);
@@ -112,7 +135,9 @@ private:
   Cairo::RefPtr<Cairo::ImageSurface> img_;
   int rx_ = 0, ry_ = 0, rw_ = 1, rh_ = 1;
   double scale_ = 1, ox_ = 0, oy_ = 0, lastX_ = 0, lastY_ = 0;
-  bool down_ = false;
+  bool down_ = false, longDown_ = false;
+  gint64 longAt_ = 0;
+  sigc::connection longUp_;
 
   void fit(int w, int h) {
     scale_ = std::max(0.01, std::min(w / (double)rw_, h / (double)rh_));
