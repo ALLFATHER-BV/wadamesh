@@ -1,11 +1,10 @@
 #pragma once
 #include <stdint.h>
 
-// Idle power-save controller for the T-Deck (ESP32-S3). When the device is parked
+// Idle power-save controller for touch devices. When the device is parked
 // (screen off, on battery, standalone) it throttles the main loop with vTaskDelay
-// so the FreeRTOS idle task can halt the CPU between ticks. (Real esp_light_sleep
-// trips the Interrupt Watchdog in this dual-core / no-PM build — see TouchSleep.cpp
-// and .notes/2026-06-18-light-sleep-rx-design.md for the full story.)
+// so the FreeRTOS idle task can halt the CPU between ticks. The PM pilot can
+// also let ESP-IDF enter automatic light sleep during the park.
 //
 // Decoupled from UI/mesh by predicate hooks supplied by the integration layer
 // (UITask.cpp), so this module pulls in no UI/mesh/LVGL headers.
@@ -31,13 +30,17 @@ struct Hooks {
   // or UINT32_MAX when nothing must wake us:
   uint32_t (*nextWakeForcingDueMs)(uint32_t now_ms);
   uint32_t (*epochNow)();       // wall-clock epoch seconds (for the event log)
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+  bool     (*lightSleepAllowed)(); // radios off and no USB host
+  void     (*pollRadioAfterPark)(); // recover a packet whose DIO1 edge was missed
+#endif
 };
 
 // regime transition: entering==true  -> went to sleep      (moon)
 //                     entering==false -> woke to activity   (sun)
 using TransitionCb = void (*)(uint32_t epoch, bool entering);
 
-void begin(const Hooks& hooks);   // install hooks; arm static GPIO wake config once
+void begin(const Hooks& hooks);   // install hooks and configure automatic PM when available
 void onTransition(TransitionCb cb);
 void setEnabled(bool on);         // feature toggle (driven by the NVS pref)
 bool enabled();
@@ -48,7 +51,12 @@ void loopEnd(uint32_t now_ms);    // call at the very END of the main loop()
 bool       isSleeping();          // currently in the asleep regime
 uint32_t   wakeCount();           // cumulative meaningful wakes
 WakeReason lastWakeReason();
-uint8_t    pctAsleep();           // % wall-time asleep since boot (0..100)
+uint8_t    pctAsleep();           // % wall-time parked since boot (0..100)
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+bool       pmOwnsCpuClock();
+bool       pmReady();
+uint32_t   pmWindowCount();       // parks that allowed PM, independent of actual silicon sleep
+#endif
 // Share (0..100) of measured wall time each condition has held the gate shut, and
 // whichever has held it shut longest (Blocker::Count when nothing ever has).
 uint8_t    blockedPct(Blocker b);
