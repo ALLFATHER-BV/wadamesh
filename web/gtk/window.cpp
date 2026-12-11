@@ -206,6 +206,32 @@ public:
       if (t == TAB_HOME && w->tab() == TAB_HOME && !w->convOpen()) homeToggleDrawer();
       else w->showTab(t);
     };
+    // tabLongPressCb: Home's launcher options, Settings' control centre.
+    on_menu = [this](GdkEventButton* ev) {
+      const int t = cellAt(press_x_, press_y_);
+      if (t == TAB_SETTINGS) {
+        controlCentre();
+        return;
+      }
+      if (t != TAB_HOME) return;
+      const bool drawer = wadaDeskSetting(WADA_DESK_SET_HOME_DRAWER) != 0;
+      const bool large = wadaDeskSetting(WADA_DESK_SET_APP_GRID_LARGE) != 0;
+      std::vector<MenuItem> m;
+      MenuItem h{tr("Home button opens"), nullptr};
+      h.sensitive = false;
+      m.push_back(h);
+      m.push_back({tr("Widgets"), [] { homeOpensDrawer(false); }, drawer ? 0 : 1});
+      m.push_back({tr("App drawer"), [] { homeOpensDrawer(true); }, drawer ? 1 : 0});
+      MenuItem sep;
+      sep.separator = true;
+      m.push_back(sep);
+      MenuItem a{tr("App icons"), nullptr};
+      a.sensitive = false;
+      m.push_back(a);
+      m.push_back({tr("Compact"), [] { wadaDeskSetSetting(WADA_DESK_SET_APP_GRID_LARGE, 0); }, large ? 0 : 1});
+      m.push_back({tr("Large"), [] { wadaDeskSetSetting(WADA_DESK_SET_APP_GRID_LARGE, 1); }, large ? 1 : 0});
+      popupMenu(*this, m, (GdkEvent*)ev);
+    };
     signal_query_tooltip().connect([this](int x, int y, bool, const Glib::RefPtr<Gtk::Tooltip>& tip) {
       const int t = cellAt(x, y);
       tip->set_text(tabName(t) + "  (Ctrl+" + std::to_string(t + 1) + ")");

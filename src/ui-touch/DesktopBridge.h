@@ -521,6 +521,10 @@ enum : uint8_t {
   WADA_DESK_SET_HIST_SYNC,        // Save in the foreground after: its list's index (Off, 1, 2, 3, 5, 8)
   WADA_DESK_SET_BACKUP_STAMP,     // Settings > Backups > Append timestamp (this run only; on at each start)
   WADA_DESK_SET_CITY_ON_HOME,     // Settings > GPS > City on Home (where wadaDeskHasCityLocator())
+  // The Home tab's hold (openAppGridSheet) and the control centre's DND chip.
+  WADA_DESK_SET_HOME_DRAWER,      // Home button opens: 0 Widgets, 1 App drawer
+  WADA_DESK_SET_APP_GRID_LARGE,   // App icons: 0 Compact, 1 Large
+  WADA_DESK_SET_QUIET_NOW,        // Do Not Disturb now, until turned off (ccDndCb)
   WADA_DESK_SETTINGS
 };
 // Settings > Display > Navigation bar, as saved (TOUCH_NAV_*): along the bottom or the

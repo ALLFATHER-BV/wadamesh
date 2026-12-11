@@ -97209,6 +97209,9 @@ uint32_t wadaDeskSetting(uint8_t which) {
 #if CAP_CITY_LOCATOR
     case WADA_DESK_SET_CITY_ON_HOME:     return touchPrefsGetCityOnHome();
 #endif
+    case WADA_DESK_SET_HOME_DRAWER:      return s_home_is_drawer;
+    case WADA_DESK_SET_APP_GRID_LARGE:   return touchPrefsGetAppGridLarge();
+    case WADA_DESK_SET_QUIET_NOW:        return s_quiet_manual;
     default:                             return 0;
   }
 }
@@ -97433,6 +97436,20 @@ void wadaDeskSetSetting(uint8_t which, uint32_t v) {
       deskBumpAll();
       return;
 #endif
+    case WADA_DESK_SET_HOME_DRAWER:   // appGridHomeCb; the GTK Home turns itself
+#if defined(ESP32)
+      touchPrefsSetHomeIsDrawer(on);
+#endif
+      s_home_is_drawer = on;
+      if (on) s_home_drawer_mode = true;
+      return;
+    case WADA_DESK_SET_APP_GRID_LARGE: touchPrefsSetAppGridLarge(on); return;   // appGridChooseCb
+    case WADA_DESK_SET_QUIET_NOW:      // ccDndCb
+      s_quiet_manual = on;
+      if (g_lv.task) g_lv.task->showAlert(on ? TR("Do Not Disturb on") : TR("Do Not Disturb off"), 800);
+      refreshStatusLabels();
+      deskBumpAll();
+      return;
     default: return;
   }
   wadaDeskThemeReload();

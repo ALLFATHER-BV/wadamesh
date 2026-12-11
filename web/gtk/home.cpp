@@ -567,6 +567,9 @@ public:
   }
   bool key(GdkEventKey* e) override { return mode_ == TOOL && tool_ && tool_->key(e); }
 
+  void opens(bool drawer) {
+    if (mode_ != TOOL) setMode(drawer ? DRAWER : WIDGETS);
+  }
   void toggle() {
     if (mode_ == TOOL) closeTool();
     else setMode(mode_ == DRAWER ? WIDGETS : DRAWER);
@@ -826,6 +829,10 @@ Page* makeHome() { return Gtk::manage(new HomePage()); }
 
 void homeToggleDrawer() {
   if (s_home) s_home->toggle();
+}
+void homeOpensDrawer(bool drawer) {
+  wadaDeskSetSetting(WADA_DESK_SET_HOME_DRAWER, drawer);
+  if (s_home) s_home->opens(drawer);
 }
 void homeCloseTool() {
   if (s_home) s_home->closeTool();

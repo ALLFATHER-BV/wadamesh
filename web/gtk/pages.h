@@ -139,6 +139,10 @@ void sysBtPage(Gtk::Box& col);
 void homeToggleDrawer();
 // The app open over the drawer has finished: back to the drawer.
 void homeCloseTool();
+// The Home tab held (openAppGridSheet): its Home button opens choice, as Home shows it.
+void homeOpensDrawer(bool drawer);
+// The Settings tab held (openControlCenter): the quick toggles (control.cpp).
+void controlCentre();
 // A sub-page's header, as Settings' pages have it: the back chevron and the title.
 Gtk::Box* toolHeader(const std::string& title, std::function<void()> back, Gtk::Box** right = nullptr);
 Page* makeSignalApp();
