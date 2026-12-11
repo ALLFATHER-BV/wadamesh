@@ -336,6 +336,40 @@ const KeyMap kMap[] = {
   {KEY_SLASH,'/','?'},{KEY_SPACE,' ',' '},
 };
 
+// The Zero's own keyboard has no punctuation keys: its driver sends the sym layer's
+// symbols as these keycodes (several of them other keys on a US layout: 26 is "!" here,
+// not "["). The system keymap says which; this is the stock one, in case it's missing.
+char s_zero_sym[256];
+void zeroSymLoad() {
+  static const struct { uint8_t code; char c; } kStock[] = {
+    {26,'!'},{27,'@'},{39,'#'},{40,'$'},{41,'%'},{43,'^'},{51,'&'},{52,'*'},{53,'('},{94,')'},
+    {55,'~'},{69,'`'},{70,'_'},{71,'-'},{72,'+'},{73,'='},{74,'['},{75,']'},{76,'{'},{77,'}'},
+    {79,';'},{80,':'},{81,'\''},{82,'"'},{83,'<'},{85,'>'},{86,'\\'},{89,'|'},
+    {90,','},{91,'.'},{92,'/'},{93,'?'},
+  };
+  for (const auto& s : kStock) s_zero_sym[s.code] = s.c;
+  static const struct { const char* name; char c; } kNames[] = {
+    {"exclam",'!'},{"at",'@'},{"numbersign",'#'},{"dollar",'$'},{"percent",'%'},{"asciicircum",'^'},
+    {"ampersand",'&'},{"asterisk",'*'},{"parenleft",'('},{"parenright",')'},{"asciitilde",'~'},
+    {"grave",'`'},{"underscore",'_'},{"minus",'-'},{"plus",'+'},{"equal",'='},{"bracketleft",'['},
+    {"bracketright",']'},{"braceleft",'{'},{"braceright",'}'},{"semicolon",';'},{"colon",':'},
+    {"apostrophe",'\''},{"quoteright",'\''},{"quotedbl",'"'},{"less",'<'},{"greater",'>'},
+    {"backslash",'\\'},{"bar",'|'},{"comma",','},{"period",'.'},{"slash",'/'},{"question",'?'},
+  };
+  FILE* f = fopen("/usr/share/keymaps/tca8418_keypad_m5stack_keymap.map", "r");
+  if (!f) return;
+  char line[256], name[64];
+  unsigned code;
+  while (fgets(line, sizeof line, f)) {
+    if (sscanf(line, " keycode %u = %63s", &code, name) != 2 || code >= 256) continue;
+    if ((code >= KEY_1 && code <= KEY_0) || code == KEY_SPACE) continue;
+    if ((code >= KEY_Q && code <= KEY_P) || (code >= KEY_A && code <= KEY_L) || (code >= KEY_Z && code <= KEY_M)) continue;
+    const char* n = name[0] == '+' ? name + 1 : name;
+    for (const auto& k : kNames) if (!strcmp(n, k.name)) s_zero_sym[code] = k.c;
+  }
+  fclose(f);
+}
+
 
 
 // fn + J (PrintScreen): the 480x222 UI frame as a PNG in the data dir.
@@ -782,6 +816,10 @@ void keyEvent(int code, int value) {
   if (!down) return;
   if (s_ov == OV_HELP) { closeOverlay(); return; }   // any key closes the key help
   if (code == KEY_HELP) { showHelp(); return; }      // fn + H
+  if (s_kbd_zero && !s_alt && code > 0 && code < 256 && s_zero_sym[code]) {
+    webKeyPush((uint8_t)s_zero_sym[code]);
+    return;
+  }
   switch (code) {
     case KEY_KPASTERISK: webKeyPush('*'); return;
     case KEY_KPPLUS: webKeyPush('+'); return;
@@ -1071,6 +1109,7 @@ int main(int argc, char** argv) {
 
   s_grab = grab;
   s_kbd_pin = kbd_path;
+  zeroSymLoad();
   kbdScan();
   if (s_kbds.empty()) fprintf(stderr, "[zero] no keyboard yet (one plugged in or paired is picked up; --kbd /dev/input/eventN for one device)\n");
 
