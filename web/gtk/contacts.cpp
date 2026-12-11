@@ -173,6 +173,7 @@ void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const 
     items.push_back({tr("Open chat"), [idx] {
                        if (wadaDeskOpenContactDm(idx) >= 0 && win()) win()->showConv();
                      }});
+    items.push_back({tr("Admin"), [idx] { adminWindow(idx); }});
   } else if (c.type == WADA_DESK_TYPE_CHAT) {
     it.text = tr("Message");
     it.fn = [idx] {
@@ -193,7 +194,10 @@ void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const 
     };
     items.push_back(it);
   }
-  if (c.type == WADA_DESK_TYPE_REPEATER) items.push_back({tr("Trace SNR"), act(WADA_DESK_ACT_TRACE)});
+  if (c.type == WADA_DESK_TYPE_REPEATER) {
+    items.push_back({tr("Trace SNR"), act(WADA_DESK_ACT_TRACE)});
+    items.push_back({tr("Admin"), [idx] { adminWindow(idx); }});
+  }
   items.push_back({tr("Range test"), act(WADA_DESK_ACT_RANGE_TEST)});
   it = MenuItem();
   it.text = c.fav ? tr("Unfavorite") : tr("Favorite");

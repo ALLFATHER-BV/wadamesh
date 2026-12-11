@@ -191,7 +191,6 @@ int       s_ra_edit_pick = -1;
 lv_obj_t* s_ra_pw_ta2 = nullptr;      // admin password: the repeat field
 lv_timer_t* s_ra_timer = nullptr;
 char      s_ra_title[48] = "";
-
 // Per-view widgets (nulled with the page).
 lv_obj_t* s_ra_row[RA_F_COUNT];       // the action row of each field shown
 lv_obj_t* s_ra_stat_lbl[16];          // overview status values
@@ -212,6 +211,16 @@ void raClearViewPtrs() {
   for (auto& t : s_ra_radio_ta) t = nullptr;
   s_ra_updated_lbl = s_ra_login_ta = s_ra_login_sw = s_ra_login_note = nullptr;
   s_ra_list = s_ra_more_btn = s_ra_act_lbl = s_ra_owner_lbl = s_ra_regions_lbl = nullptr;
+}
+
+// Headless: the desktop (GTK) draws the pages from s_ra; nothing here builds LVGL.
+bool      s_ra_headless = false;
+bool      s_ra_reboot_offer = false;   // headless: a radio save asks for a reboot
+char      s_ra_note[160] = "";         // the login page's note, for the desktop
+
+void raLoginNote(const char* t) {
+  snprintf(s_ra_note, sizeof s_ra_note, "%s", t ? t : "");
+  if (s_ra_login_note && lv_obj_is_valid(s_ra_login_note)) lv_label_set_text(s_ra_login_note, s_ra_note);
 }
 
 bool raFieldShown(int f) {
@@ -380,7 +389,7 @@ bool raOnLoginResult(const ContactInfo& contact, bool success, uint8_t perms) {
   loginWaitCancel();
   if (!success) {
     memset(s_ra->login_pw, 0, sizeof s_ra->login_pw);
-    if (s_ra_login_note) lv_label_set_text(s_ra_login_note, TR("Login refused."));
+    raLoginNote(TR("Login refused."));
     return true;
   }
   // Role: the ACL byte when the server sent the new LOGIN_OK, else the admin flag.
@@ -443,7 +452,8 @@ bool raOnCliReply(const ContactInfo& contact, const char* text) {
           // The new radio settings wait for a reboot: offer it right here.
           snprintf(s_ra->pend_cmd, sizeof s_ra->pend_cmd, "%s", "reboot");
           s_ra->pend_kind = RA_OP_FIRE;
-          showConfirm(TR("Saved. The node uses the new radio settings after a reboot. Reboot it now?"), TR("Reboot"), raActConfirmed);
+          if (s_ra_headless) s_ra_reboot_offer = true;
+          else showConfirm(TR("Saved. The node uses the new radio settings after a reboot. Reboot it now?"), TR("Reboot"), raActConfirmed);
         } else if (RAP::cliNeedsReboot(body)) {
           if (g_lv.task) g_lv.task->showAlert(TR("Saved. Applies after a reboot."), 2200);
         } else if (g_lv.task) {
@@ -868,25 +878,30 @@ void raGoCb(lv_event_t* e) {
 }
 
 // Login
-void raLoginSubmit(bool guest) {
+void raLoginSend(const char* pw, bool remember) {
   if (!s_ra || s_ra->logging_in) return;
   ContactInfo* c = raContact();
   if (!c) { if (g_lv.task) g_lv.task->showAlert(TR("Contact gone"), 1200); return; }
-  const char* pw = "";
-  if (!guest && s_ra_login_ta) { kbMirrorSyncToReal(); pw = lv_textarea_get_text(s_ra_login_ta); }
   snprintf(s_ra->login_pw, sizeof s_ra->login_pw, "%s", pw ? pw : "");
-  s_ra->login_remember = s_ra_login_sw && lv_obj_has_state(s_ra_login_sw, LV_STATE_CHECKED);
-  hideKb();
+  s_ra->login_remember = remember;
   roomReloginClear();   // an explicit login supersedes a background room re-login
   const int r = the_mesh.uiSendAdminLogin(*c, s_ra->login_pw);
   if (r != MSG_SEND_SENT_FLOOD && r != MSG_SEND_SENT_DIRECT) {
-    if (s_ra_login_note) lv_label_set_text(s_ra_login_note, TR("Send failed"));
+    raLoginNote(TR("Send failed"));
     return;
   }
   markMeshRequest();
   s_ra->logging_in = true;
   s_ra->login_deadline = millis() + 20000u;
-  if (s_ra_login_note) lv_label_set_text(s_ra_login_note, TR("Logging in..."));
+  raLoginNote(TR("Logging in..."));
+}
+void raLoginSubmit(bool guest) {
+  if (!s_ra || s_ra->logging_in) return;
+  const char* pw = "";
+  if (!guest && s_ra_login_ta) { kbMirrorSyncToReal(); pw = lv_textarea_get_text(s_ra_login_ta); }
+  const bool remember = s_ra_login_sw && lv_obj_has_state(s_ra_login_sw, LV_STATE_CHECKED);
+  hideKb();
+  raLoginSend(pw, remember);
 }
 void raLoginCb(lv_event_t* e) {
   const lv_event_code_t c = lv_event_get_code(e);
@@ -924,12 +939,12 @@ void raBuildLogin() {
 enum { RA_ST_BATT = 0, RA_ST_UP, RA_ST_NOISE, RA_ST_SIGNAL, RA_ST_RECV, RA_ST_SENT, RA_ST_FLOOD, RA_ST_DIRECT,
        RA_ST_AIR, RA_ST_QUEUE, RA_ST_DUPS, RA_ST_ERR, RA_ST_POSTS, RA_ST_FW, RA_ST_COUNT };
 
-void raRenderStatus() {
-  if (!s_ra) return;
+// The overview's status values, as its rows show them (the desktop reads these too).
+void raStatusTexts(char (*out)[64]) {
   char b[64];
   const RAP::Status& s = s_ra->status;
   const bool h = s_ra->has_status;
-  auto set = [&](int i, const char* t) { if (s_ra_stat_lbl[i] && lv_obj_is_valid(s_ra_stat_lbl[i])) setLabelIfChanged(s_ra_stat_lbl[i], t); };
+  auto set = [&](int i, const char* t) { snprintf(out[i], 64, "%s", t); };
   if (h) {
     snprintf(b, sizeof b, "%u.%02u V", s.batt_mv / 1000, (s.batt_mv % 1000) / 10); set(RA_ST_BATT, s.batt_mv ? b : "-");
     RAP::fmtDuration(s.uptime_secs, b, sizeof b); set(RA_ST_UP, b);
@@ -953,6 +968,14 @@ void raRenderStatus() {
     for (int i = 0; i < RA_ST_FW; ++i) set(i, waiting ? TR("Reading...") : "-");
   }
   set(RA_ST_FW, s_ra->fw[0] ? s_ra->fw : "-");
+}
+
+void raRenderStatus() {
+  if (!s_ra) return;
+  char t[RA_ST_COUNT][64];
+  raStatusTexts(t);
+  for (int i = 0; i < RA_ST_COUNT; ++i)
+    if (s_ra_stat_lbl[i] && lv_obj_is_valid(s_ra_stat_lbl[i])) setLabelIfChanged(s_ra_stat_lbl[i], t[i]);
   if (s_ra_owner_lbl && lv_obj_is_valid(s_ra_owner_lbl)) {
     if (s_ra->owner[0]) { setLabelIfChanged(s_ra_owner_lbl, s_ra->owner); lv_obj_clear_flag(setCardOuter(lv_obj_get_parent(s_ra_owner_lbl)), LV_OBJ_FLAG_HIDDEN); }
   }
@@ -1501,6 +1524,7 @@ void raRefreshView() {
 }
 
 void raAfterLogin() {
+  s_ra_note[0] = 0;
   s_ra->has_status = false; s_ra->has_owner = false;
   for (int f = 0; f < RA_F_COUNT; ++f) s_ra->fst[f] = RA_FS_UNKNOWN;
   s_ra->nb_n = 0; s_ra->nb_total = 0; s_ra->nb_loaded = false;
@@ -1513,8 +1537,7 @@ void raTimerCb(lv_timer_t*) {
   if (s_ra->logging_in && (int32_t)(millis() - s_ra->login_deadline) >= 0) {
     s_ra->logging_in = false;
     memset(s_ra->login_pw, 0, sizeof s_ra->login_pw);
-    if (s_ra_login_note && lv_obj_is_valid(s_ra_login_note))
-      lv_label_set_text(s_ra_login_note, TR("No reply. Check the password, that the node is in range, and this device's clock."));
+    raLoginNote(TR("No reply. Check the password, that the node is in range, and this device's clock."));
   }
   raPump();
   if (s_ra_updated_lbl && lv_obj_is_valid(s_ra_updated_lbl)) {

@@ -25482,6 +25482,7 @@ static lv_obj_t* s_admin_log_label = nullptr;
 static lv_obj_t* s_admin_log_box   = nullptr;
 static lv_obj_t* s_admin_cmd_ta    = nullptr;
 static uint8_t   s_admin_pub32[32] = {0};
+static bool      s_admin_desk = false;   // the desktop's console is open on s_admin_pub32
 static char      s_admin_name[24]  = {0};
 #define ADMIN_LOG_SZ 1024
 static char*     s_admin_log = (char*)psAlloc(ADMIN_LOG_SZ);  // ring-ish log buffer — PSRAM
@@ -80691,7 +80692,7 @@ void UITask::onAdminLoginResult(const ContactInfo& contact, bool success, uint8_
 
 void UITask::onAdminCommandReply(const ContactInfo& contact, const char* text) {
   if (raOnCliReply(contact, text)) return;   // a "wX|" reply to the admin app
-  if (s_admin_root && memcmp(contact.id.pub_key, s_admin_pub32, 32) == 0) {
+  if ((s_admin_root || s_admin_desk) && memcmp(contact.id.pub_key, s_admin_pub32, 32) == 0) {
     adminLogAppend("", text ? text : "");
     return;
   }
@@ -96723,6 +96724,313 @@ void wadaDeskTelemClear() {
   if (SD.cardType() != CARD_NONE) { markSdIo(); SD.remove(path); }
 }
 #endif
+
+// ---- repeater / room admin, headless (RepeaterAdminApp.h) ----------------------------
+bool wadaDeskAdminOpen(int mesh_idx) {   // openRepeaterAdmin, minus its pages
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  if (c.type != ADV_TYPE_REPEATER && c.type != ADV_TYPE_ROOM) return false;
+  if (!s_ra) s_ra = (RaState*)psAlloc(sizeof(RaState));
+  if (!s_ra) { if (g_lv.task) g_lv.task->showAlert(TR("Out of memory"), 1400); return false; }
+  raClose();
+  wadaDeskAdminClose();
+  closeAdminConsole();
+  closeAdminPwPrompt();
+  if (memcmp(s_ra->pub, c.id.pub_key, 32) != 0) {
+    memset(s_ra, 0, sizeof *s_ra);
+    memcpy(s_ra->pub, c.id.pub_key, 32);
+    s_ra->role = -1;
+  }
+  if (s_ra->role >= 0 && (uint32_t)(millis() - s_ra->login_ms) > 15u * 60u * 1000u) s_ra->role = -1;
+  s_ra->open = true;
+  s_ra->is_room = (c.type == ADV_TYPE_ROOM);
+  copyUtf8ReplacingMissingGlyphs(&g_font_16, s_ra->name, sizeof s_ra->name, contactShownName(c.id.pub_key, c.name));
+  s_ra->q_len = 0; s_ra->busy = false; s_ra->logging_in = false;
+  s_ra->view = s_ra->role >= 0 ? RA_V_OVERVIEW : RA_V_LOGIN;
+  s_ra_headless = true;
+  s_ra_reboot_offer = false;
+  s_ra_note[0] = 0;
+  s_ra_timer = lv_timer_create(raTimerCb, 250, nullptr);
+  if (s_ra->role >= 0) { s_ra->has_status = false; raEnqueue(RA_OP_STATUS, 0xFF, ""); }
+  return true;
+}
+void wadaDeskAdminClose() {
+  if (!s_ra || !s_ra_headless) return;
+  if (s_ra->busy) raFinishCur();
+  raQueueClear();
+  s_ra->open = false;
+  s_ra->logging_in = false;
+  memset(s_ra->login_pw, 0, sizeof s_ra->login_pw);
+  memset(s_ra->admin_pw_new, 0, sizeof s_ra->admin_pw_new);
+  if (s_ra_timer) { lv_timer_del(s_ra_timer); s_ra_timer = nullptr; }
+  s_ra_headless = false;
+  s_admin_desk = false;
+}
+static bool raDeskOpen() { return s_ra && s_ra_headless && s_ra->open; }
+void wadaDeskAdmin(WadaDeskAdmin& out) {
+  memset(&out, 0, sizeof out);
+  out.mesh_idx = -1;
+  out.role = -1;
+  if (!raDeskOpen()) return;
+  ContactInfo* c = raContact();
+  snprintf(out.name, sizeof out.name, "%s", c ? contactShownName(c->id.pub_key, c->name) : s_ra->name);
+  out.mesh_idx = c ? the_mesh.uiContactIdxByPubKey(c->id.pub_key) : -1;
+  out.is_room = s_ra->is_room;
+  out.role = s_ra->role;
+  out.logging_in = s_ra->logging_in;
+  snprintf(out.note, sizeof out.note, "%s", s_ra_note);
+  { char saved[TOUCH_REPEATER_PW_LEN];
+    out.has_saved_pw = touchPrefsGetRepeaterPassword(s_ra->pub, saved, sizeof saved) > 0;
+    memset(saved, 0, sizeof saved); }
+  out.nb_strongest = s_ra->nb_order == RAP::NB_STRONGEST;
+  out.has_status = s_ra->has_status;
+  raStatusTexts(out.stat);
+  if (s_ra->has_status) {
+    char ago[16]; RAP::fmtDuration((millis() - s_ra->status_ms) / 1000u, ago, sizeof ago);
+    snprintf(out.updated, sizeof out.updated, TR("Updated %s ago"), ago);
+  }
+  snprintf(out.owner, sizeof out.owner, "%s", s_ra->owner);
+  snprintf(out.act_result, sizeof out.act_result, "%s", s_ra->act_result);
+}
+bool wadaDeskAdminTakeRebootOffer() {
+  const bool o = raDeskOpen() && s_ra_reboot_offer;
+  s_ra_reboot_offer = false;
+  return o;
+}
+void wadaDeskAdminLogin(const char* pw, bool remember) {
+  if (!raDeskOpen()) return;
+  char saved[TOUCH_REPEATER_PW_LEN] = "";
+  if (!pw) { touchPrefsGetRepeaterPassword(s_ra->pub, saved, sizeof saved); pw = saved; }
+  raLoginSend(pw, remember);
+  memset(saved, 0, sizeof saved);
+}
+void wadaDeskAdminRelogin() { if (raDeskOpen()) { s_ra->role = -1; s_ra->view = RA_V_LOGIN; s_ra_note[0] = 0; } }
+void wadaDeskAdminView(uint8_t v) {   // what each raBuild* page asks for when it opens
+  if (!raDeskOpen()) return;
+  if (v != RA_V_LOGIN && s_ra->role < 0) v = RA_V_LOGIN;
+  if (v > RA_V_NEIGHBOURS && v != RA_V_LOGIN && !raIsAdmin()) v = RA_V_OVERVIEW;
+  s_ra->view = v;
+  auto row = [](int f) {
+    if (raFieldShown(f) && (s_ra->fst[f] == RA_FS_UNKNOWN || s_ra->fst[f] == RA_FS_TIMEOUT)) raEnqueueGet(f);
+  };
+  switch (v) {
+    case RA_V_OVERVIEW:
+      if (!s_ra->has_status) raEnqueue(RA_OP_STATUS, 0xFF, "");
+      if (!s_ra->is_room && !s_ra->has_owner) raEnqueue(RA_OP_OWNER, 0xFF, "");
+      if (s_ra->is_room && raIsAdmin() && !s_ra->fw[0]) raEnqueueGet(RA_F_VER);
+      break;
+    case RA_V_NEIGHBOURS: if (!s_ra->nb_loaded && s_ra->nb_n == 0) raEnqueue(RA_OP_NEIGH, 0xFF, ""); break;
+    case RA_V_CLIENTS:    if (!s_ra->acl_loaded) raEnqueue(RA_OP_ACL, 0xFF, ""); break;
+    case RA_V_IDENTITY:   row(RA_F_NAME); row(RA_F_OWNER); row(RA_F_LAT); row(RA_F_LON); break;
+    case RA_V_RADIO:      row(RA_F_RADIO); row(RA_F_TX); break;
+    case RA_V_FORWARD: case RA_V_ADVERTS:
+      for (int f = 0; f < RA_F_COUNT; ++f) if (k_ra_fields[f].view == v && k_ra_fields[f].kind != RA_K_INFO) row(f);
+      break;
+    case RA_V_ACCESS:     row(RA_F_GUESTPW); row(RA_F_ALLOWRO); break;
+    case RA_V_REGIONS:    if (s_ra->fst[RA_F_REGIONS] != RA_FS_OK) raEnqueueGet(RA_F_REGIONS); break;
+    case RA_V_ACTIONS:    if (s_ra->fst[RA_F_CLOCK] != RA_FS_OK) raEnqueueGet(RA_F_CLOCK); break;
+    default: break;
+  }
+}
+bool wadaDeskAdminField(int f, WadaDeskAdminField& o) {
+  memset(&o, 0, sizeof o);
+  o.pick = -1;
+  if (!raDeskOpen() || f < 0 || f >= RA_F_COUNT) return false;
+  const RaFieldDef& d = k_ra_fields[f];
+  snprintf(o.title, sizeof o.title, "%s", raFieldTitle(f));
+  raFieldText(f, o.text, sizeof o.text);
+  snprintf(o.raw, sizeof o.raw, "%s", s_ra->fst[f] == RA_FS_OK ? s_ra->val[f] : "");
+  if (f == RA_F_TX && o.raw[0]) { int t = atoi(o.raw); if (t > 127) t -= 256; snprintf(o.raw, sizeof o.raw, "%d", t); }
+  if (f == RA_F_OWNER) for (char* p = o.raw; *p; ++p) if (*p == '|') *p = '\n';
+  const char* help = k_ra_helps[f][0] ? TR(k_ra_helps[f]) : "";
+  if (f == RA_F_GUESTPW)
+    help = s_ra->is_room ? TR("Members log in with it to post. Up to 15 characters.")
+                         : TR("Logs in as a guest. Blank lets anyone in as a guest. Up to 15 characters.");
+  snprintf(o.help, sizeof o.help, "%s", help);
+  o.kind = d.kind;
+  o.error = s_ra->fst[f] == RA_FS_ERROR || s_ra->fst[f] == RA_FS_TIMEOUT;
+  o.shown = raFieldShown(f);
+  o.editable = raIsAdmin() && d.kind != RA_K_INFO;
+  o.secret = f == RA_F_GUESTPW;
+  o.maxlen = d.maxlen ? d.maxlen : 64;
+  if (d.kind == RA_K_BOOL) {
+    snprintf(o.choices[0], sizeof o.choices[0], "%s", TR("Off"));
+    snprintf(o.choices[1], sizeof o.choices[1], "%s", TR("On"));
+    o.n_choices = 2;
+    if (s_ra->fst[f] == RA_FS_OK) o.pick = RAP::cliBool(s_ra->val[f]);
+  } else if (d.kind == RA_K_CHOICE) {
+    for (const char* c = d.choices; c && *c && o.n_choices < 4; ++o.n_choices) {
+      const size_t k = strcspn(c, "\n");
+      if (s_ra->fst[f] == RA_FS_OK && strlen(s_ra->val[f]) == k && RAP::startsWithNoCase(s_ra->val[f], c) )
+        o.pick = o.n_choices;
+      snprintf(o.choices[o.n_choices], sizeof o.choices[0], "%s", TR(raLoopLabel(o.n_choices)));
+      c += k; if (*c == '\n') ++c;
+    }
+  }
+  return true;
+}
+void wadaDeskAdminRead(int f) { if (raDeskOpen() && f >= 0 && f < RA_F_COUNT) raEnqueueGet(f); }
+bool wadaDeskAdminSetText(int f, const char* value) {   // raEditSaveCb, for a typed value
+  if (!raDeskOpen() || !raIsAdmin() || f < 0 || f >= RA_F_COUNT || !value) return false;
+  char t[RA_VAL], v[RA_VAL];
+  snprintf(t, sizeof t, "%s", value);
+  if (f == RA_F_OWNER) for (char* p = t; *p; ++p) if (*p == '\n') *p = '|';
+  if (!raValidate(f, t, v, sizeof v)) return false;
+  raSendSet(f, v);
+  return true;
+}
+void wadaDeskAdminSetPick(int f, int pick) {   // raEditSaveCb, for an option
+  if (!raDeskOpen() || !raIsAdmin() || f < 0 || f >= RA_F_COUNT || pick < 0) return;
+  char v[RA_VAL];
+  if (k_ra_fields[f].kind == RA_K_BOOL) snprintf(v, sizeof v, "%s", pick ? "on" : "off");
+  else if (k_ra_fields[f].kind == RA_K_CHOICE) {
+    const char* c = k_ra_fields[f].choices;
+    for (int i = 0; i < pick && c; ++i) { c = strchr(c, '\n'); if (c) ++c; }
+    if (!c) return;
+    size_t n = strcspn(c, "\n"); if (n >= sizeof v) n = sizeof v - 1;
+    memcpy(v, c, n); v[n] = 0;
+  } else return;
+  raSendSet(f, v);
+}
+void wadaDeskAdminRefreshStatus() { if (raDeskOpen()) raEnqueue(RA_OP_STATUS, 0xFF, ""); }
+void wadaDeskAdminAct(const char* cmd) {
+  if (!raDeskOpen() || !cmd || !cmd[0]) return;
+  raEnqueue(!strcmp(cmd, "reboot") ? RA_OP_FIRE : RA_OP_ACT, 0xFF, cmd);
+}
+int wadaDeskAdminNeighbours(WadaDeskAdminRow* out, int max, int* total, uint8_t* state) {
+  if (total) *total = 0;
+  if (state) *state = WADA_DESK_RA_LIST_READING;
+  if (!raDeskOpen()) return 0;
+  bool queued = s_ra->busy && s_ra->cur.kind == RA_OP_NEIGH;
+  for (int i = 0; i < s_ra->q_len; ++i) if (s_ra->q[(s_ra->q_head + i) % RA_Q].kind == RA_OP_NEIGH) queued = true;
+  if (state) *state = queued ? WADA_DESK_RA_LIST_READING : s_ra->nb_loaded ? WADA_DESK_RA_LIST_LOADED : WADA_DESK_RA_LIST_NO_REPLY;
+  if (total) *total = s_ra->nb_total;
+  int n = 0;
+  for (int i = 0; out && i < s_ra->nb_n && n < max; ++i) {
+    const RAP::Neighbour& nb = s_ra->nb[i];
+    WadaDeskAdminRow& r = out[n++];
+    memset(&r, 0, sizeof r);
+    raNameForPrefix(nb.prefix, 6, r.name, sizeof r.name);
+    char ago[16]; RAP::fmtDuration(nb.heard_ago, ago, sizeof ago);
+    snprintf(r.meta, sizeof r.meta, "%.1f dB \xC2\xB7 %s", (double)nb.snr_q4 / 4.0, ago);
+    ContactInfo* c = the_mesh.lookupContactByPubKey((uint8_t*)nb.prefix, 6);
+    r.mesh_idx = c ? the_mesh.uiContactIdxByPubKey(c->id.pub_key) : -1;
+  }
+  return n;
+}
+void wadaDeskAdminNeighboursMore() {
+  if (raDeskOpen() && s_ra->nb_n < s_ra->nb_total && s_ra->nb_n < RA_NB_MAX) raEnqueue(RA_OP_NEIGH, 0xFF, "");
+}
+void wadaDeskAdminNeighboursReload(bool strongest) {
+  if (!raDeskOpen()) return;
+  s_ra->nb_order = strongest ? RAP::NB_STRONGEST : RAP::NB_NEWEST;
+  s_ra->nb_n = 0; s_ra->nb_total = 0; s_ra->nb_loaded = false;
+  raEnqueue(RA_OP_NEIGH, 0xFF, "");
+}
+int wadaDeskAdminClients(WadaDeskAdminRow* out, int max, uint8_t* state) {
+  if (state) *state = WADA_DESK_RA_LIST_READING;
+  if (!raDeskOpen()) return 0;
+  bool queued = s_ra->busy && s_ra->cur.kind == RA_OP_ACL;
+  for (int i = 0; i < s_ra->q_len; ++i) if (s_ra->q[(s_ra->q_head + i) % RA_Q].kind == RA_OP_ACL) queued = true;
+  if (state) *state = (queued || !s_ra->acl_loaded) ? WADA_DESK_RA_LIST_READING : WADA_DESK_RA_LIST_LOADED;
+  int n = 0;
+  for (int i = 0; out && i < s_ra->acl_n && n < max; ++i) {
+    const RAP::AclEntry& a = s_ra->acl[i];
+    WadaDeskAdminRow& r = out[n++];
+    memset(&r, 0, sizeof r);
+    raNameForPrefix(a.prefix, 6, r.name, sizeof r.name);
+    r.me = memcmp(a.prefix, the_mesh.self_id.pub_key, 6) == 0;
+    r.role = (uint8_t)RAP::aclRole(a.perms);
+    snprintf(r.meta, sizeof r.meta, "%s", TR(raRoleName(r.role)));
+    ContactInfo* c = the_mesh.lookupContactByPubKey((uint8_t*)a.prefix, 6);
+    r.mesh_idx = c ? the_mesh.uiContactIdxByPubKey(c->id.pub_key) : -1;
+  }
+  return n;
+}
+void wadaDeskAdminClientsReload() {
+  if (!raDeskOpen()) return;
+  s_ra->acl_loaded = false; s_ra->acl_n = 0;
+  raEnqueue(RA_OP_ACL, 0xFF, "");
+}
+bool wadaDeskAdminClientKnown(int i) {
+  return raDeskOpen() && i >= 0 && i < s_ra->acl_n && the_mesh.lookupContactByPubKey((uint8_t*)s_ra->acl[i].prefix, 6) != nullptr;
+}
+void wadaDeskAdminSetRole(int i, uint8_t role) {
+  if (!raDeskOpen() || i < 0 || i >= s_ra->acl_n) return;
+  s_ra->perm_idx = i;
+  s_ra->perm_role = role;
+  raPermApply();
+}
+bool wadaDeskAdminRadioNow(float& freq, float& bw, int& sf, int& cr) {
+  RAP::Radio r;
+  if (!raDeskOpen() || s_ra->fst[RA_F_RADIO] != RA_FS_OK || !RAP::parseRadio(s_ra->val[RA_F_RADIO], r)) return false;
+  freq = r.freq; bw = r.bw; sf = r.sf; cr = r.cr;
+  return true;
+}
+void wadaDeskAdminRadioMine(float& freq, float& bw, int& sf, int& cr) {
+  NodePrefs* np = the_mesh.getNodePrefs();
+  if (!np) return;
+  freq = np->freq; bw = np->bw; sf = (int)np->sf; cr = (int)np->cr;
+}
+int wadaDeskAdminBandwidths(const float** out) {
+  if (out) *out = RAP::kBandwidths;
+  return (int)(sizeof RAP::kBandwidths / sizeof RAP::kBandwidths[0]);
+}
+void wadaDeskAdminRadio(float freq, float bw, int sf, int cr, int try_minutes) {
+  if (!raDeskOpen() || !raIsAdmin()) return;
+  s_ra->radio_new = RAP::Radio{ freq, bw, sf, cr };
+  s_ra->radio_try_mins = (uint8_t)(try_minutes < 0 ? 0 : try_minutes > 255 ? 255 : try_minutes);
+  raRadioSendApply();
+}
+void wadaDeskAdminPassword(const char* pw) {
+  if (!raDeskOpen() || !raIsAdmin() || !pw || !pw[0]) return;
+  snprintf(s_ra->admin_pw_new, sizeof s_ra->admin_pw_new, "%s", pw);
+  raAdminPwSaveApply();
+}
+bool wadaDeskAdminUseMyPosition() {
+  if (!raDeskOpen() || !g_lv.task) return false;
+  if (g_lv.task->getNodeLat() == 0.0 && g_lv.task->getNodeLon() == 0.0) return false;
+  raUseMyPosApply();
+  return true;
+}
+void wadaDeskAdminDeviceClock(char* out, size_t cap) {   // as raBuildActions shows it
+  if (!out || !cap) return;
+  snprintf(out, cap, "-");
+  if (!wallClockIsCurrent()) return;
+  time_t tt = (time_t)the_mesh.getRTCClock()->getCurrentTime();
+  struct tm tmv;
+  if (gmtime_r(&tt, &tmv)) strftime(out, cap, "%H:%M - %d/%m/%Y UTC", &tmv);
+}
+void wadaDeskAdminConsoleOpen() {   // openAdminConsole's log, minus its page
+  if (!raDeskOpen() || !s_admin_log) return;
+  memcpy(s_admin_pub32, s_ra->pub, 32);
+  s_admin_log_len = 0;
+  s_admin_log[0] = '\0';
+  adminLogAppend("", k_admin_help_banner);
+  s_admin_desk = true;
+}
+void wadaDeskAdminConsoleClose() { s_admin_desk = false; }
+int wadaDeskAdminConsoleLog(char* out, size_t cap) {
+  if (!out || !cap) return 0;
+  snprintf(out, cap, "%s", s_admin_log ? s_admin_log : "");
+  return s_admin_log_len;
+}
+void wadaDeskAdminConsoleSend(const char* text) {   // adminCmdSubmit
+  if (!s_admin_desk || !text || !text[0]) return;
+  ContactInfo* c = the_mesh.lookupContactByPubKey(s_admin_pub32, PUB_KEY_SIZE);
+  if (!c) { adminLogAppend("[err] ", "contact missing"); return; }
+  const int r = the_mesh.uiSendAdminCommand(*c, text);
+  char line[160];
+  snprintf(line, sizeof line, "> %s", text);
+  adminLogAppend("", line);
+  if (r != MSG_SEND_SENT_FLOOD && r != MSG_SEND_SENT_DIRECT) adminLogAppend("[err] ", "send failed");
+}
+int wadaDeskAdminCommands() { return k_admin_cmds_count; }
+const char* wadaDeskAdminCommand(int i, const char** label) {
+  if (i < 0 || i >= k_admin_cmds_count) { if (label) *label = ""; return nullptr; }
+  if (label) *label = k_admin_cmds[i].label;
+  return k_admin_cmds[i].command;
+}
 
 int wadaDeskDiscoveredCount() { return discoveredCount(); }
 int wadaDeskDiscovered(WadaDeskFound* out, int max) {

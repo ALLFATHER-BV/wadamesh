@@ -358,6 +358,100 @@ void wadaDeskTelemRequest();      // telemetryRequestNow
 void wadaDeskTelemSetPoll(int minutes, int requests);   // telemPollApplyCb (0 minutes: off)
 void wadaDeskTelemClear();        // telemClearConfirmed (GTK confirms first)
 
+// A repeater's or room server's admin app (RepeaterAdminApp.h), run without its LVGL
+// pages: its request queue, login and values, for the desktop to draw. One at a time.
+enum : uint8_t {   // its pages (RaView)
+  WADA_DESK_RA_LOGIN = 0, WADA_DESK_RA_OVERVIEW, WADA_DESK_RA_NEIGHBOURS, WADA_DESK_RA_CLIENTS,
+  WADA_DESK_RA_IDENTITY, WADA_DESK_RA_RADIO, WADA_DESK_RA_FORWARD, WADA_DESK_RA_ADVERTS,
+  WADA_DESK_RA_ACCESS, WADA_DESK_RA_REGIONS, WADA_DESK_RA_ACTIONS
+};
+enum : uint8_t {   // its fields (RaField)
+  WADA_DESK_RA_F_NAME = 0, WADA_DESK_RA_F_LAT, WADA_DESK_RA_F_LON, WADA_DESK_RA_F_OWNER,
+  WADA_DESK_RA_F_RADIO, WADA_DESK_RA_F_TX,
+  WADA_DESK_RA_F_REPEAT, WADA_DESK_RA_F_FLOODMAX, WADA_DESK_RA_F_FLOODMAXADV, WADA_DESK_RA_F_LOOP,
+  WADA_DESK_RA_F_AF, WADA_DESK_RA_F_TXDELAY, WADA_DESK_RA_F_DTXDELAY, WADA_DESK_RA_F_RXDELAY,
+  WADA_DESK_RA_F_ADV, WADA_DESK_RA_F_FADV,
+  WADA_DESK_RA_F_GUESTPW, WADA_DESK_RA_F_ALLOWRO,
+  WADA_DESK_RA_F_CLOCK, WADA_DESK_RA_F_REGIONS, WADA_DESK_RA_F_VER,
+  WADA_DESK_RA_F_COUNT
+};
+enum : uint8_t {   // a field's kind
+  WADA_DESK_RA_K_TEXT = 0, WADA_DESK_RA_K_INT, WADA_DESK_RA_K_FLOAT, WADA_DESK_RA_K_BOOL,
+  WADA_DESK_RA_K_CHOICE, WADA_DESK_RA_K_INFO
+};
+enum : uint8_t { WADA_DESK_RA_LIST_READING = 0, WADA_DESK_RA_LIST_LOADED, WADA_DESK_RA_LIST_NO_REPLY };
+constexpr int WADA_DESK_RA_STATS = 14;   // Battery .. Posts, then Firmware
+struct WadaDeskAdmin {
+  char name[WADA_DESK_SHOWN];
+  int mesh_idx;
+  bool is_room;
+  int8_t role;                    // -1 not logged in; 0 guest, 1 read-only, 2 read-write, 3 admin
+  bool logging_in;
+  char note[160];                 // the login page's note
+  bool has_saved_pw;
+  bool nb_strongest;              // neighbours ordered by signal, not by time
+  bool has_status;
+  char stat[WADA_DESK_RA_STATS][64];
+  char updated[48];               // "Updated 5 s ago"
+  char owner[128];
+  char act_result[200];           // the last action's reply
+};
+struct WadaDeskAdminField {
+  char title[48];
+  char text[180];                 // the value as its row shows it ("Reading...", "Off", ...)
+  char raw[168];                  // what the node said, for the editor
+  char help[96];
+  uint8_t kind;                   // WADA_DESK_RA_K_*
+  bool error;                     // no reply, or the node refused
+  bool shown, editable, secret;
+  int maxlen;
+  int n_choices, pick;            // bool / choice: the options and the current one (-1 unknown)
+  char choices[4][24];
+};
+struct WadaDeskAdminRow {         // a neighbour, or a client on the access list
+  char name[40];
+  char meta[64];                  // neighbour: "6.5 dB · 3 m"; client: its role
+  int mesh_idx;                   // its contact (-1 none)
+  uint8_t role;
+  bool me;
+};
+bool wadaDeskAdminOpen(int mesh_idx);   // openRepeaterAdmin, minus the pages
+void wadaDeskAdminClose();
+void wadaDeskAdmin(WadaDeskAdmin& out);
+// Log in: pw nullptr uses the remembered password, "" is a guest login.
+void wadaDeskAdminLogin(const char* pw, bool remember);
+bool wadaDeskAdminTakeRebootOffer();         // a radio change saved: offer a reboot (once)
+void wadaDeskAdminRelogin();                 // "Log in again": back to the login page
+void wadaDeskAdminView(uint8_t view);        // a page opens: read what it shows
+bool wadaDeskAdminField(int field, WadaDeskAdminField& out);
+void wadaDeskAdminRead(int field);
+bool wadaDeskAdminSetText(int field, const char* value);   // false (toasted) when invalid
+void wadaDeskAdminSetPick(int field, int pick);
+void wadaDeskAdminRefreshStatus();
+void wadaDeskAdminAct(const char* cmd);      // GTK confirms the dangerous ones first
+int  wadaDeskAdminNeighbours(WadaDeskAdminRow* out, int max, int* total, uint8_t* state);
+void wadaDeskAdminNeighboursMore();
+void wadaDeskAdminNeighboursReload(bool strongest);
+int  wadaDeskAdminClients(WadaDeskAdminRow* out, int max, uint8_t* state);
+void wadaDeskAdminClientsReload();
+void wadaDeskAdminSetRole(int client, uint8_t role);   // 0 removes
+bool wadaDeskAdminClientKnown(int client);   // a contact, so its full key is known
+// The node's radio (false while unknown) and this device's; the bandwidths offered.
+bool wadaDeskAdminRadioNow(float& freq, float& bw, int& sf, int& cr);
+void wadaDeskAdminRadioMine(float& freq, float& bw, int& sf, int& cr);
+int  wadaDeskAdminBandwidths(const float** out);
+void wadaDeskAdminRadio(float freq, float bw, int sf, int cr, int try_minutes);   // 0: save
+void wadaDeskAdminPassword(const char* pw);
+bool wadaDeskAdminUseMyPosition();           // false: this device has no position
+void wadaDeskAdminDeviceClock(char* out, size_t cap);
+// The console (CLI passthrough): its log (the help first), and a typed command.
+void wadaDeskAdminConsoleOpen();
+void wadaDeskAdminConsoleClose();
+int  wadaDeskAdminConsoleLog(char* out, size_t cap);   // its length
+void wadaDeskAdminConsoleSend(const char* cmd);
+int  wadaDeskAdminCommands();                // the picker's templates
+const char* wadaDeskAdminCommand(int i, const char** label);   // nullptr: a header
+
 // Discovered: nodes heard that are not contacts yet, in the LVGL list's order.
 struct WadaDeskFound {
   int slot;                       // what wadaDeskAddDiscovered takes
