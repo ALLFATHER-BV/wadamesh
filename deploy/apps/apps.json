@@ -219,8 +219,8 @@
     {
       "id": "repsheard",
       "name": "Reps Heard",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "The repeaters your radio hears: signal, packet count and last heard. Also lists repeaters seen only in packet paths. Select one for details.",
       "icon": "list",
@@ -229,28 +229,28 @@
     {
       "id": "linkmeter",
       "name": "Link Meter",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-09",
       "radio": "own",
-      "desc": "Live signal from one contact: RSSI, SNR, a peak-hold bar and a history trace for aiming an antenna or fox-hunting. Can ignore relayed packets.",
+      "desc": "Live signal from one contact: RSSI, SNR, a peak-hold bar and a history trace for aiming an antenna or fox-hunting. Can ignore relayed packets and chime on a new peak.",
       "icon": "signal",
       "seed": false
     },
     {
       "id": "advertlog",
       "name": "Advert Log",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-09",
       "radio": "own",
-      "desc": "Nodes heard advertising, with signal and hops; marks those not in your contacts. Select one for details.",
+      "desc": "Nodes heard advertising, with signal, hops and distance; marks those not in your contacts. Select one for details.",
       "icon": "bell",
       "seed": false
     },
     {
       "id": "advpaths",
       "name": "Adv Paths",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "The routes each node's adverts arrive by: repeaters in order, with counts and when last used.",
       "icon": "list",
@@ -259,10 +259,10 @@
     {
       "id": "packetlog",
       "name": "Packet Log",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-09",
       "radio": "own",
-      "desc": "Each received frame: type, signal, hops and age. Filter by type; select a frame for its route and path.",
+      "desc": "Each received frame: type, signal, hops and age. Filter by type, find by name or repeater; select a frame for its route, path and airtime.",
       "icon": "list",
       "seed": false
     },
@@ -299,8 +299,8 @@
     {
       "id": "hashclash",
       "name": "Hash Clash",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "desc": "Repeaters in your contacts whose keys start with the same byte, so packet paths cannot tell them apart.",
       "icon": "search",
       "seed": false
@@ -308,8 +308,8 @@
     {
       "id": "meshlinks",
       "name": "Mesh Links",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "Which repeaters relay for which, from the paths of flooded packets. Select a repeater for its neighbours.",
       "icon": "group",
@@ -318,8 +318,8 @@
     {
       "id": "snrtrend",
       "name": "SNR Trend",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "A chart of one repeater's SNR over the last hour, minute by minute, against the decode floor.",
       "icon": "signal",
@@ -338,8 +338,8 @@
     {
       "id": "nodepairs",
       "name": "Node Pairs",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "Which pairs of nodes exchange addressed frames: packets and share over the last 5, 15 or 60 minutes.",
       "icon": "group",
@@ -358,8 +358,8 @@
     {
       "id": "chanstats",
       "name": "Chan Stats",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "desc": "Messages per channel over the last 5, 15 or 60 minutes, and who sent them. Counts only; no message text is kept.",
       "requires": "sdk_ext",
       "icon": "message",
@@ -368,8 +368,8 @@
     {
       "id": "msgpaths",
       "name": "Msg Paths",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "desc": "The repeater routes channel messages take to reach you, per sender, with counts. No message text is kept.",
       "requires": "sdk_ext",
       "icon": "message",
@@ -378,8 +378,8 @@
     {
       "id": "homereps",
       "name": "Home Reps",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "desc": "Which repeater each sender's channel messages enter the mesh by, with counts. No message text is kept.",
       "requires": "sdk_ext",
       "icon": "group",
@@ -388,8 +388,8 @@
     {
       "id": "repcheck",
       "name": "Rep Check",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "Traces a set of repeaters one by one on Start: round trip, signal both ways, hops. Transmits one trace each.",
       "requires": "sdk_ext",
@@ -399,8 +399,8 @@
     {
       "id": "linktest",
       "name": "Link Test",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "Traces one repeater repeatedly on Start and charts the signal both ways and losses. Transmits one trace per interval.",
       "requires": "sdk_ext",
@@ -420,8 +420,8 @@
     {
       "id": "backbone",
       "name": "Backbone",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "Repeaters ranked by how many flood paths they are on, over the last 5, 15 or 60 minutes.",
       "icon": "chart",
@@ -430,8 +430,8 @@
     {
       "id": "routeflap",
       "name": "Route Flap",
-      "ver": "1.1",
-      "released": "2026-12-04",
+      "ver": "1.2",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "Nodes whose adverts keep arriving by a different route, with the number of changes. Select one for its routes.",
       "icon": "list",
@@ -480,8 +480,8 @@
     {
       "id": "flooders",
       "name": "Flooders",
-      "ver": "1.0",
-      "released": "2026-12-06",
+      "ver": "1.1",
+      "released": "2026-12-10",
       "radio": "own",
       "desc": "Which nodes send the most: packets, airtime and share per origin, with a mark on those over a rate you set.",
       "icon": "list",
@@ -530,6 +530,26 @@
       "released": "2026-12-06",
       "desc": "Hourly, tomorrow and 7-day forecast for your GPS position, with a Home widget.",
       "icon": "gps",
+      "seed": false
+    },
+    {
+      "id": "fixscatter",
+      "name": "Fix Scatter",
+      "ver": "1.0",
+      "released": "2026-12-07",
+      "desc": "How far the GPS position wanders while the device is still: each fix as a dot, with the 50% and 95% radius.",
+      "icon": "gps",
+      "requires": "sdk_ext",
+      "seed": false
+    },
+    {
+      "id": "dxlog",
+      "name": "DX Log",
+      "ver": "1.0",
+      "released": "2026-12-09",
+      "radio": "own",
+      "desc": "The farthest nodes heard directly, with no repeater between: distance, bearing, signal and when.",
+      "icon": "radio",
       "seed": false
     }
   ]
