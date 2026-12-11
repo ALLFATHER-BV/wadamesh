@@ -63,9 +63,9 @@ local TYPE_NAME = { tr("Chat"), tr("Repeater"), tr("Room"), tr("Sensor") }
 local text_w = ui.text_w or function(s, size) return #s * ui.text_h(size) // 2 end
 
 local touch_board = false              -- the app takes touches (on_input is set)
-local down_ms, down_x, down_y, moved, swiped_ms   -- the touch in progress, for row_press
-local DOUBLE_MS = 500                  -- two taps on a row this close together open it
-local tap_ms, tap_x, tap_y             -- the last single tap on a row
+local down_x, down_y                   -- where the touch in progress began
+local is_tap = false                   -- a touch is in progress and no swipe came with it
+local tap_ok = false                   -- the touch that just ended was a tap
 local row_press
 
 local W, H, M, G, PAD, BH, LH12, LH16
@@ -617,24 +617,16 @@ build_detail = function(e)
 end
 
 -- A row was pressed. From keys (a board without touch) it opens at once. From
--- a finger it opens on a double tap: two taps at about the same place within
--- DOUBLE_MS. One tap does nothing, and a touch that came with a swipe is not a
--- tap: without that, every swipe that starts on a row would open it.
+-- a finger it opens on one tap. The firmware reports a press on a row after a
+-- swipe that started on it too, so on_input tells the two apart the way the
+-- SDK describes: "down" starts a tap, a "swipe" cancels it, and "up" ends it.
+-- The press on the row arrives right after that "up".
 row_press = function(kind, open)
   if kind == "long" then return end
   if not touch_board then open(); return end
-  local now = sys.millis()
-  if swiped_ms and down_ms and swiped_ms >= down_ms then tap_ms = nil; return end
-  local x, y = down_x, down_y
-  local known = type(x) == "number" and type(y) == "number"
-      and type(tap_x) == "number" and type(tap_y) == "number"
-  if tap_ms and now - tap_ms <= DOUBLE_MS and not (swiped_ms and swiped_ms >= tap_ms)
-      and (not known or (math.abs(x - tap_x) <= 2 * LH12 and math.abs(y - tap_y) <= LH12)) then
-    tap_ms = nil
-    open()
-  else
-    tap_ms, tap_x, tap_y = now, x, y
-  end
+  if not tap_ok then return end
+  tap_ok = false
+  open()
 end
 
 -- ---- input, on touch boards only --------------------------------------------
@@ -648,21 +640,25 @@ local function on_input(ev)
   local now = sys.millis()
   local t = ev.type
   if t == "down" or t == "up" then
+    -- a tap, as the SDK describes it: "down" starts one, a "swipe" cancels it,
+    -- and it counts if it is still standing at "up"
+    if t == "down" then is_tap, tap_ok = true, false
+    else tap_ok, is_tap = is_tap, false end
     -- the select key arrives as a tap at the centre of the page: not a finger
     if ev.x == W // 2 and ev.y == H // 2 then return end
     touching, touch_ms = t == "down", now
     if t == "down" then
-      down_ms, down_x, down_y, moved = now, ev.x, ev.y, false
+      down_x, down_y = ev.x, ev.y
     elseif type(down_x) == "number" and type(ev.x) == "number"
         and (math.abs(ev.x - down_x) > BH or math.abs(ev.y - down_y) > BH) then
-      moved = true
+      tap_ok = false                     -- the finger travelled: a drag, not a tap
     end
     return
   end
   local dir, finger
   if t == "swipe" then
     dir = ev.dir
-    swiped_ms = now
+    is_tap = false
     finger = touching or (touch_ms ~= nil and now - touch_ms < TOUCH_MS)
   elseif t == "key" then
     dir = ev.key

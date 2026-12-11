@@ -41,7 +41,7 @@
 -- drives it the way it drives the rest of the interface. On a board with a
 -- touch screen the app also takes swipes: up or down turns the page of the log
 -- (the trackball and the arrow keys do the same there), and a row opens on a
--- double tap, not on one tap, so that a swipe which starts on a row does not
+-- tap; a swipe which starts on a row does not
 -- open it. A board without touch gets no on_input, because the firmware would
 -- then hand its keys to the app and they could no longer reach the buttons.
 local ui, sys, mesh, timer = wada.ui, wada.sys, wada.mesh, wada.timer
@@ -107,9 +107,9 @@ local scanning, unnamed, scan_end = false, false, 0
 local r_kept = 0                       -- repeaters and rooms filed in byfirst
 local touch_board = false              -- the app takes touches (on_input is set)
 local touching, touch_ms, swipe_ms = false, nil, nil
-local down_ms, down_x, down_y, swiped_ms   -- the touch in progress, for row_press
-local DOUBLE_MS = 500                  -- two taps on a row this close together open it
-local tap_ms, tap_x, tap_y             -- the last single tap on a row
+local down_x, down_y                   -- where the touch in progress began
+local is_tap = false                   -- a touch is in progress and no swipe came with it
+local tap_ok = false                   -- the touch that just ended was a tap
 local row_press
 local find = ""                        -- lower-case text a frame must contain; "" keeps every frame
 local find_gen, finding = 0, false     -- the number of the search, and whether it is still going
@@ -639,24 +639,16 @@ build_detail = function(f)
 end
 
 -- A row was pressed. From keys (a board without touch) it opens at once. From
--- a finger it opens on a double tap: two taps at about the same place within
--- DOUBLE_MS. One tap does nothing, and a touch that came with a swipe is not a
--- tap: without that, every swipe that starts on a row would open it.
+-- a finger it opens on one tap. The firmware reports a press on a row after a
+-- swipe that started on it too, so on_input tells the two apart the way the
+-- SDK describes: "down" starts a tap, a "swipe" cancels it, and "up" ends it.
+-- The press on the row arrives right after that "up".
 row_press = function(kind, open)
   if kind == "long" then return end
   if not touch_board then open(); return end
-  local now = sys.millis()
-  if swiped_ms and down_ms and swiped_ms >= down_ms then tap_ms = nil; return end
-  local x, y = down_x, down_y
-  local known = type(x) == "number" and type(y) == "number"
-      and type(tap_x) == "number" and type(tap_y) == "number"
-  if tap_ms and now - tap_ms <= DOUBLE_MS and not (swiped_ms and swiped_ms >= tap_ms)
-      and (not known or (math.abs(x - tap_x) <= 2 * LH12 and math.abs(y - tap_y) <= LH12)) then
-    tap_ms = nil
-    open()
-  else
-    tap_ms, tap_x, tap_y = now, x, y
-  end
+  if not tap_ok then return end
+  tap_ok = false
+  open()
 end
 
 -- ---- input, on touch boards only --------------------------------------------
@@ -670,16 +662,25 @@ local function on_input(ev)
   local now = sys.millis()
   local t = ev.type
   if t == "down" or t == "up" then
+    -- a tap, as the SDK describes it: "down" starts one, a "swipe" cancels it,
+    -- and it counts if it is still standing at "up"
+    if t == "down" then is_tap, tap_ok = true, false
+    else tap_ok, is_tap = is_tap, false end
     -- the select key arrives as a tap at the centre of the page: not a finger
     if ev.x == W // 2 and ev.y == H // 2 then return end
     touching, touch_ms = t == "down", now
-    if t == "down" then down_ms, down_x, down_y = now, ev.x, ev.y end
+    if t == "down" then
+      down_x, down_y = ev.x, ev.y
+    elseif type(down_x) == "number" and type(ev.x) == "number"
+        and (math.abs(ev.x - down_x) > BH or math.abs(ev.y - down_y) > BH) then
+      tap_ok = false                     -- the finger travelled: a drag, not a tap
+    end
     return
   end
   local dir, finger
   if t == "swipe" then
     dir = ev.dir
-    swiped_ms = now
+    is_tap = false
     finger = touching or (touch_ms ~= nil and now - touch_ms < TOUCH_MS)
   elseif t == "key" then
     dir = ev.key
