@@ -80076,11 +80076,35 @@ void UITask::flushHistoryIfDue(unsigned long now) {
     // retry every 5 min instead of every 30 s — the RAM ring keeps
     // everything meanwhile, and a successful write resets the counter.
     markMsgsDirty(s_msgs_write_fails >= 5 ? 300000 : 5000);
-    if (s_msgs_write_fails >= 3 && (s_msgs_write_fails % 3) == 0) {
+    // One dialog per failure streak, and it stays until dismissed: the toast
+    // alone clears in ~3 s and, once the retries back off, shows about every
+    // quarter of an hour, so a device could lose history unnoticed (#363). A
+    // count below the last one seen means a save succeeded in between.
+    static uint16_t s_fail_seen = 0;
+    static bool     s_fail_prompted = false;
+    const uint16_t fails = s_msgs_write_fails;
+    if (fails < s_fail_seen) s_fail_prompted = false;
+    s_fail_seen = fails;
+    if (fails >= 3 && (fails % 3) == 0) {
       char why[64]; chatSaveFailText(why, sizeof why);
-      char msg[128];
-      snprintf(msg, sizeof msg, "%s\n%s", TR("Chat history is NOT saving"), why);
-      showAlert(msg, 3200);
+      // Never over the setup wizard or another open confirm (showConfirm would
+      // replace it): toast now, and the dialog gets its turn three failures on.
+      // Console mode has no LVGL screen to put it on; showAlert routes there.
+      bool uiConsoleModeActive();   // defined with the console front end below
+      const bool modal_ok = !s_fail_prompted && !s_confirm_modal && !s_setup_root &&
+                            !uiConsoleModeActive();
+      if (modal_ok) {
+        static char m[256];
+        snprintf(m, sizeof m, LV_SYMBOL_WARNING "  %s\n%s\n\n%s",
+                 TR("Chat history is NOT saving"), why,
+                 TR("New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store."));
+        showConfirm(m, nullptr, nullptr);
+        s_fail_prompted = true;
+      } else {
+        char msg[128];
+        snprintf(msg, sizeof msg, "%s\n%s", TR("Chat history is NOT saving"), why);
+        showAlert(msg, 3200);
+      }
     }
   }
   // Thread metadata (~4 KB) flushes on a short delay; the message ring
