@@ -113,6 +113,14 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
   #ifndef PIN_SD_CS
     #define PIN_SD_CS 39      // T-Deck microSD chip-select (M9 sets its own via build flags)
   #endif
+#elif defined(WADA_WEB) && CAP_SD && !defined(TLORA_PAGER)
+  #include <SD.h>             // the native web board's card: a folder (web/compat/SD.h)
+  #include "SdFastClock.h"    // a no-op here, as on every board without SD_SPI_FAST_HZ
+  #define PIN_SD_CS 0
+#endif
+#if defined(WADA_WEB) && CAP_SD
+  #include <sys/stat.h>
+  #include "wada_host.h"      // wadaHostCardDir(): the folder that is the card
 #endif
 #if defined(HAS_THINKNODE_M9)
   extern SPIClass* m9SharedSPI();
@@ -202,6 +210,29 @@ static bool s_city_on_home = false;
 #include "LockedPaperRefresh.h" // host-tested: how often a retained e-paper lock frame is repainted
 #include "PaperTapHold.h"      // host-tested: when an e-paper frame waits instead of going to the panel
 #include "NotifyAlert.h"       // host-tested: what a new message sounds and buzzes (#730)
+#if defined(WADA_GTK)
+// The GTK desktop front end (#980): its window onto this file is DesktopBridge.h,
+// implemented at the end of this file. These are the few places the app tells it
+// something happened.
+#include "DesktopBridge.h"
+static void wadaDeskNoteAlert(const char* text, uint32_t ms, bool subtle);
+static void wadaDeskNoteIncoming(int thread, bool channel, bool mention, bool quiet, bool sound,
+                                 const char* thread_name, const char* sender, const char* body);
+static void wadaDeskNoteLoop(bool contacts, bool threads, bool timeline);
+#endif
+#if defined(WADA_ZERO)
+#include "zero_hw.h"         // the Cardputer Zero's system hardware (web/zero)
+#include "zero_settings.h"   // ... and its system settings: brightness, screen timeout, volume
+#include "zero_phone.h"      // ... and the phone app link (Remote)
+#endif
+#if defined(WADA_ZERO_DESKTOP)
+#include "zero_audio.h"      // the Cardputer Zero's HDMI desktop app: its speaker (web/zero)
+#include "zero_battery.h"    // ... its fuel gauge
+#include "zero_settings.h"   // ... and the system's volume
+#endif
+#if defined(WADA_ZERO)
+static void zeroTimeoutText(uint32_t secs, char* out, size_t cap);
+#endif
 #if defined(DOC_CAPTURE)
 extern int g_cst_debug;          // Constellation.cpp: profiling knob for capture builds
 #endif
@@ -1070,7 +1101,7 @@ static void lookAdjust(ThemeTokens& t, bool day, bool more, uint8_t style) {
   t.link = t.sub;
   t.tint = 34;
   if (!more) return;
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_GTK)
   if (style == TOUCH_LOOK_PHOSPHOR) {
     // Phosphor: a green CRT terminal, day or night (a terminal has no day mode). The
     // Cardputer Zero front end adds scanlines while it is on (web/zero/zero_main.cpp).
@@ -1406,6 +1437,8 @@ static bool uiCaptionCentred(lv_obj_t* btn, lv_obj_t* lbl) {
   return lv_obj_get_style_text_align(lbl, LV_PART_MAIN) == LV_TEXT_ALIGN_CENTER;
 }
 
+static bool isUiIconGlyph(const char* g);   // with the launcher tiles
+
 static lv_obj_t* uiButtonCaption(lv_obj_t* btn) {
   lv_obj_t* cap = nullptr;
   const uint32_t n = lv_obj_get_child_cnt(btn);
@@ -1421,6 +1454,9 @@ static lv_obj_t* uiButtonCaption(lv_obj_t* btn) {
   if (lm == LV_LABEL_LONG_SCROLL || lm == LV_LABEL_LONG_SCROLL_CIRCULAR) return nullptr;
   if (!uiCaptionCentred(btn, cap)) return nullptr;
   const char* t = lv_label_get_text(cap);
+  // A lone UI_ICON_* glyph lives only in g_font_16's chain: stepping it down to 14/12
+  // drew '*' in its place (the chat composer's chips at Large/Huge on the Pager / Zero).
+  if (t && isUiIconGlyph(t) && !t[3]) return nullptr;
   return (t && t[0]) ? cap : nullptr;
 }
 
@@ -2857,6 +2893,18 @@ static void v4BuzzerBeep(bool mention) {
 #if defined(HAS_TANMATSU)
 static void tanBeep();   // I2S notification tick; defined far below (with the CC volume slider)
 #endif
+#if defined(WADA_ZERO_DESKTOP)
+// The Cardputer Zero's HDMI desktop app: the T-Deck's three chimes on the Zero's speaker
+// (web/zero/zero_audio.cpp), at the system's volume as wadamesh-zero plays them.
+static void zeroDeskPlayNotifySlot(int slot) {
+  static const uint16_t kMsgHz[] = { 880, 1318 }, kMsgMs[] = { 90, 110 };          // A5 E6
+  static const uint16_t kDmHz[] = { 1047, 1568 }, kDmMs[] = { 90, 120 };           // C6 G6
+  static const uint16_t kMenHz[] = { 1318, 1760, 2349 }, kMenMs[] = { 70, 70, 130 };   // E6 A6 D7
+  if (slot == TOUCH_SND_MEN)     zeroAudioTones(kMenHz, kMenMs, 3);
+  else if (slot == TOUCH_SND_DM) zeroAudioTones(kDmHz, kDmMs, 2);
+  else                           zeroAudioTones(kMsgHz, kMsgMs, 2);
+}
+#endif
 // Play the platform's notification chime. Caller checks the buzzer/sound pref.
 static inline void uiPlaySlot(int slot) {
 #if CAP_LUA_AUDIO
@@ -2876,6 +2924,8 @@ static inline void uiPlaySlot(int slot) {
   v4BuzzerBeep(slot == TOUCH_SND_MEN);   // mention = higher trill; msg/DM = the lower chime
 #elif defined(HAS_TANMATSU)
   tanBeep();   // single codec tick on these boards (no per-slot sounds)
+#elif defined(WADA_ZERO_DESKTOP)
+  zeroDeskPlayNotifySlot(slot);
 #endif
   (void)slot;
 }
@@ -5157,27 +5207,34 @@ static void healPresetAirtimeFactor() {
   }
 }
 
-static void applyMeshRadioPresetFields(unsigned preset_idx) {
-  if (preset_idx >= k_mesh_radio_preset_count || !g_set_modal.freq_ta) return;
-  kbMirrorSyncToReal();
+// The Radio page's six fields as a preset fills them in (shared with the desktop app).
+struct RadioFieldText { char freq[24], bw[24], sf[12], cr[12], tx[12], af[24]; };
+
+static void meshRadioPresetText(unsigned preset_idx, RadioFieldText& out) {
   const MeshRadioPreset& p = k_mesh_radio_presets[preset_idx];
-  char buf[28];
-  snprintf(buf, sizeof(buf), "%.3f", static_cast<double>(p.freq_mhz));
-  lv_textarea_set_text(g_set_modal.freq_ta, buf);
-  snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(p.bw_khz));
-  lv_textarea_set_text(g_set_modal.bw_ta, buf);
-  snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(p.sf));
-  lv_textarea_set_text(g_set_modal.sf_ta, buf);
-  snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(p.cr));
-  lv_textarea_set_text(g_set_modal.cr_ta, buf);
-  snprintf(buf, sizeof(buf), "%d", static_cast<int>(meshPresetTxDbm(p)));   // already clamped: no "TX max" alert
-  lv_textarea_set_text(g_set_modal.tx_ta, buf);
+  snprintf(out.freq, sizeof out.freq, "%.3f", static_cast<double>(p.freq_mhz));
+  snprintf(out.bw, sizeof out.bw, "%.1f", static_cast<double>(p.bw_khz));
+  snprintf(out.sf, sizeof out.sf, "%u", static_cast<unsigned>(p.sf));
+  snprintf(out.cr, sizeof out.cr, "%u", static_cast<unsigned>(p.cr));
+  snprintf(out.tx, sizeof out.tx, "%d", static_cast<int>(meshPresetTxDbm(p)));   // already clamped: no "TX max" alert
   // #161: MeshCore's airtime_factor is a TX pacing multiplier -- the core's Dispatcher runs at
   // duty = 1/(1+af). A 10% duty limit therefore needs af = 9, NOT 0.10: the old pct/100 write
   // configured every preset user's radio to ~91% duty (and the Home meter honestly said so).
   const float af = meshPresetAirtimeFactor(p.airtime_limit_pct);
-  snprintf(buf, sizeof(buf), "%.2f", static_cast<double>(af));
-  lv_textarea_set_text(g_set_modal.airtime_ta, buf);
+  snprintf(out.af, sizeof out.af, "%.2f", static_cast<double>(af));
+}
+
+static void applyMeshRadioPresetFields(unsigned preset_idx) {
+  if (preset_idx >= k_mesh_radio_preset_count || !g_set_modal.freq_ta) return;
+  kbMirrorSyncToReal();
+  RadioFieldText t;
+  meshRadioPresetText(preset_idx, t);
+  lv_textarea_set_text(g_set_modal.freq_ta, t.freq);
+  lv_textarea_set_text(g_set_modal.bw_ta, t.bw);
+  lv_textarea_set_text(g_set_modal.sf_ta, t.sf);
+  lv_textarea_set_text(g_set_modal.cr_ta, t.cr);
+  lv_textarea_set_text(g_set_modal.tx_ta, t.tx);
+  lv_textarea_set_text(g_set_modal.airtime_ta, t.af);
 }
 
 static void saveRadioParams(bool silent);   // defined with saveRadioParamsCb
@@ -5232,6 +5289,19 @@ static bool     s_gps_hw_on   = true;    // what the receiver was last told (tru
 static uint32_t s_gps_wake_at = 0;       // while resting: millis() of the next check (0: not resting)
 static uint32_t s_lua_gps_seen_ms = 0;   // millis() a Lua app last read the GPS (0: never)
 
+// What to do while there is no fix yet: wait for the receiver to see the sky (the
+// Cardputer Zero's Cap has one too), allow the browser's prompt, or, on a computer
+// with no receiver, set the advert position by hand.
+static const char* gpsSearchHint() {
+#if CAP_GPS_RECEIVER || defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
+  return TR("No position yet. A cold start needs a clear view of the sky and can take several minutes.");
+#elif defined(__EMSCRIPTEN__)
+  return TR("No position yet. Allow this page to use your location when the browser asks.");
+#else
+  return TR("No GPS module on this device. You can still set your advert position by hand in Profile.");
+#endif
+}
+
 // compact = the top-bar dropdown, which must stay ONE line (it shares this string with the GPS
 // settings page, and a two-line version pushed the whole dropdown taller). The settings page asks
 // for the full text, where there is room to explain what is happening.
@@ -5280,13 +5350,7 @@ static const char* gpsStatusStr(bool compact = false) {
         n += snprintf(s + n, sizeof s - n, "\n%s", TR("No data from the receiver"));
     }
 #endif
-    if (!compact && n < (int)sizeof s)
-      snprintf(s + n, sizeof s - n, "\n%s",
-#if CAP_GPS_RECEIVER
-               TR("No position yet. A cold start needs a clear view of the sky and can take several minutes."));
-#else
-               TR("No position yet. Allow this page to use your location when the browser asks."));
-#endif
+    if (!compact && n < (int)sizeof s) snprintf(s + n, sizeof s - n, "\n%s", gpsSearchHint());
     return s;
   }
   s_gps_acq_since = 0;
@@ -9663,9 +9727,7 @@ static void resetSettingsModalState() {
   g_set_modal.kind = SettingsModalKind::None;
 }
 
-static bool parseFloatField(lv_obj_t* ta, float& out) {
-  if (!ta) return false;
-  const char* txt = lv_textarea_get_text(ta);
+static bool parseFloatText(const char* txt, float& out) {
   if (!txt || !txt[0]) return false;
   // Tolerate a European decimal comma ("50,8466") and any trailing whitespace —
   // strict strtof stops at the comma and rejected such coordinates as invalid.
@@ -9681,16 +9743,20 @@ static bool parseFloatField(lv_obj_t* ta, float& out) {
   out = v;
   return true;
 }
+static bool parseFloatField(lv_obj_t* ta, float& out) {
+  return ta && parseFloatText(lv_textarea_get_text(ta), out);
+}
 
-static bool parseIntField(lv_obj_t* ta, int& out) {
-  if (!ta) return false;
-  const char* txt = lv_textarea_get_text(ta);
+static bool parseIntText(const char* txt, int& out) {
   if (!txt || !txt[0]) return false;
   char* endptr = nullptr;
   long v = strtol(txt, &endptr, 10);
   if (!endptr || endptr == txt || *endptr != '\0') return false;
   out = static_cast<int>(v);
   return true;
+}
+static bool parseIntField(lv_obj_t* ta, int& out) {
+  return ta && parseIntText(lv_textarea_get_text(ta), out);
 }
 
 // ============================================================
@@ -9854,15 +9920,25 @@ static void deviceHardwareText(char* out, size_t cap) {
   if (n > 0 && (size_t)n < cap)
     snprintf(out + n, cap - n, "\n%s  %s", TR("Keyboard:"),
              attakyKeyboardPresent() ? TR("module attached") : TR("not attached"));
+#elif defined(WADA_ZERO)
+  // The system's hardware as Linux has it: GPS, Wi-Fi, Bluetooth, USB, sensors.
+  if (n > 0 && (size_t)n + 1 < cap) {
+    out[n++] = '\n';
+    wadaZeroHardwareText(out + n, cap - n);
+  }
 #endif
 }
 
 static void deviceRefreshLabels() {
+#if defined(WADA_ZERO)
+  char buf[768];
+#else
   char buf[160];
+#endif
   settingsLandingRefresh();
   if (s_device_hw_lbl && lv_obj_is_valid(s_device_hw_lbl)) {
     deviceHardwareText(buf, sizeof buf);
-    lv_label_set_text(s_device_hw_lbl, buf);
+    if (strcmp(lv_label_get_text(s_device_hw_lbl), buf) != 0) lv_label_set_text(s_device_hw_lbl, buf);
   }
 }
 // s_settings_sheet / s_settings_open_cat / s_settings_from_cc are declared ABOVE the nav
@@ -9913,6 +9989,21 @@ static bool      s_verchk_ran       = false;     // a check has completed (ok or
 static volatile bool s_verchk_request  = false;  // UI -> core-0 worker: please check
 static volatile bool s_verchk_done     = false;  // worker -> UI: result ready
 static bool          s_verchk_recheck  = false;  // force a fresh check now (e.g. update channel changed)
+// The Cardputer Zero (wadamesh-zero, the Zero's wadamesh-gtk): the check asks the
+// CardputerZero store for its newest wadamesh package instead, and only tells; the
+// store installs it. The worker fills the s_zero_w_* before it sets s_verchk_done;
+// the UI copies them over when it takes the result.
+#if CAP_FW_UPDATE_CHECK && (defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP))
+#define ZERO_STORE_UPDATES 1
+#include "zero_update.h"
+static char s_zero_have_ver[48]  = "";  // the installed package's version ("" unknown)
+static char s_zero_store_ver[48] = "";  // the store's newest
+static int  s_zero_result = 0;          // 1 listed, 0 not in the store, -1 failed, -2 nothing to compare
+static char s_zero_w_have[sizeof s_zero_have_ver], s_zero_w_store[sizeof s_zero_store_ver];
+static int  s_zero_w_result = 0;
+#else
+#define ZERO_STORE_UPDATES 0
+#endif
 
 // microSD size/free for the About page. usedBytes() scans the FAT (slow, and contends
 // with the worker's own SD writes) — doing it on the UI thread froze the About sheet and
@@ -10218,6 +10309,30 @@ static bool tabBarHiddenNow() {
 #endif
 }
 
+#if ZERO_STORE_UPDATES
+// The Zero's Firmware line: 1 an update waits, 2 up to date, 0 anything else.
+static int zeroUpdateText(char* b, size_t cap) {
+  const char* have = s_zero_have_ver[0] ? s_zero_have_ver : FIRMWARE_RELEASE_TAG[0] ? FIRMWARE_RELEASE_TAG : FIRMWARE_VERSION;
+  if (s_verchk_ran && s_zero_result == -2) {
+    snprintf(b, cap, TR("Firmware %s\nDevelopment build: the update check is off."), FIRMWARE_VERSION);
+  } else if (s_update_available) {
+    snprintf(b, cap, TR(LV_SYMBOL_DOWNLOAD "  Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store."),
+             s_zero_store_ver, have);
+    return 1;
+  } else if (s_verchk_ran && s_zero_result == 1) {
+    snprintf(b, cap, TR(LV_SYMBOL_OK "  Up to date (%s)"), have);
+    return 2;
+  } else if (s_verchk_ran && s_zero_result == 0) {
+    snprintf(b, cap, TR("Version %s\nNot in the CardputerZero store yet."), have);
+  } else if (s_verchk_ran) {
+    snprintf(b, cap, TR("Version %s\nCouldn't reach the CardputerZero store"), have);
+  } else {
+    snprintf(b, cap, TR("Version %s\nChecking the CardputerZero store…"), have);
+  }
+  return 0;
+}
+#endif
+
 static void versionCheckUpdateUi() {
   // Two badges: the bottom-bar gear (get the user into Settings) and the About
   // sub-tab (the actual update info lives there).
@@ -10229,6 +10344,18 @@ static void versionCheckUpdateUi() {
   }
   otaButtonRefreshState();   // enable/grey the OTA button to match the result
   if (!s_update_about_lbl) return;
+#if ZERO_STORE_UPDATES
+  {
+    char z[200];
+    const int k = zeroUpdateText(z, sizeof z);
+    lv_obj_set_style_text_color(s_update_about_lbl, k == 1 ? lightSurfaceTextColor(0xE2A23A)
+                                                  : k == 2 ? lightSurfaceTextColor(0x6FCF6F)
+                                                           : lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+    lv_label_set_text(s_update_about_lbl, z);
+    refitFixedFirmwareSettings();
+    return;
+  }
+#endif
   const int my_n = firmwareReleaseN();
   char b[140];
   if (my_n < 0) {
@@ -10993,6 +11120,29 @@ static void otaInstallLatestCb(lv_event_t* e) {
 static int s_store_updates = 0;
 static void storeUpdatesKick();
 static void storeUpdatesPoll();
+#if ZERO_STORE_UPDATES
+// On the worker: dpkg's version of the installed package (a tarball install: the
+// version its .deb would have, as web/zero/make-deb.sh makes it from the tag:
+// beta_N-K-gHASH -> N+K.gHASH), then the store's newest. -2: neither, a dev build.
+static void zeroUpdateCheckWork() {
+  char have[sizeof s_zero_w_have] = "", latest[sizeof s_zero_w_store] = "";
+  if (!zeroInstalledVersion("wadamesh", have, sizeof have) && firmwareReleaseN() >= 0) {
+    const char* rest = FIRMWARE_RELEASE_TAG + 5;   // past "beta_"
+    while (*rest >= '0' && *rest <= '9') rest++;
+    int n = snprintf(have, sizeof have, "%d", firmwareReleaseN());
+    if (*rest == '-' && rest[1] && n > 0 && (size_t)n < sizeof have) {
+      n += snprintf(have + n, sizeof have - n, "+%s", rest + 1);
+      for (char* p = have; *p; p++)
+        if (!isalnum((unsigned char)*p) && *p != '.' && *p != '+') *p = '.';
+    }
+  }
+  const int r = have[0] ? zeroStoreLatest("wadamesh", latest, sizeof latest) : -2;
+  memcpy(s_zero_w_have, have, sizeof have);
+  memcpy(s_zero_w_store, latest, sizeof latest);
+  s_zero_w_result = r;
+  __atomic_thread_fence(__ATOMIC_RELEASE);   // before the caller sets s_verchk_done
+}
+#endif
 static void versionCheckService(unsigned long now) {
 #if !CAP_FW_UPDATE_CHECK
   // No firmware update check on this board (the browser build: a reload is the update).
@@ -11004,6 +11154,41 @@ static void versionCheckService(unsigned long now) {
       s_store_next = now + 6UL * 60UL * 60UL * 1000UL;
       ensureTileFetchTaskRunning();
       storeUpdatesKick();
+    }
+    return;
+  }
+#endif
+#if ZERO_STORE_UPDATES
+  // The Cardputer Zero: the store's newest wadamesh, at start (after 20 s) and every
+  // 6 h, as the boards; the worker asks (zeroUpdateCheckWork). A failed fetch retries
+  // as the boards' does. Nothing to install from here: the store does that.
+  {
+    static unsigned long next_ms = 20000;
+    static uint8_t fail_streak = 0;
+    storeUpdatesPoll();
+    if (WiFi.status() == WL_CONNECTED && !s_verchk_request && !s_verchk_done &&
+        (s_verchk_recheck || (long)(now - next_ms) >= 0)) {
+      s_verchk_recheck = false;
+      next_ms = now + 6UL * 60UL * 60UL * 1000UL;
+      ensureTileFetchTaskRunning();
+      s_verchk_request = true;
+    }
+    if (s_verchk_done) {
+      __atomic_thread_fence(__ATOMIC_ACQUIRE);   // the worker's strings, written before the flag
+      memcpy(s_zero_have_ver, s_zero_w_have, sizeof s_zero_have_ver);
+      memcpy(s_zero_store_ver, s_zero_w_store, sizeof s_zero_store_ver);
+      s_zero_result = s_zero_w_result;
+      s_verchk_done = false;
+      s_verchk_ran  = true;
+      s_update_available = s_zero_result == 1 && zeroDebVersionCompare(s_zero_store_ver, s_zero_have_ver) > 0;
+      if (s_zero_result == -1) {
+        if (fail_streak < 10) fail_streak++;
+        next_ms = now + ((fail_streak <= 3) ? 60UL * 1000UL : 5UL * 60UL * 1000UL);
+      } else {
+        fail_streak = 0;
+        storeUpdatesKick();   // online: the Store's app updates too
+      }
+      versionCheckUpdateUi();
     }
     return;
   }
@@ -15886,10 +16071,17 @@ constexpr size_t CLIPBOARD_MAX = 640;   // must cover the largest copyable text 
                                         // plus the 600-byte label-staging buffer (clipboardSet's callers);
                                         // 192 silently truncated long copy/pastes (GH #120).
 static char s_clipboard[CLIPBOARD_MAX] = {0};
+#if defined(WADA_WEB)
+// The desktop app (web/platform/host_main.cpp) hands what the UI copies to the system clipboard.
+void (*g_wada_clipboard_out)(const char* utf8) = nullptr;
+#endif
 
 static void clipboardSet(const char* text, const char* tag) {
   if (!text) return;
   copyUtf8ReplacingMissingGlyphs(nullptr, s_clipboard, sizeof(s_clipboard), text, false);
+#if defined(WADA_WEB)
+  if (g_wada_clipboard_out) g_wada_clipboard_out(text);
+#endif
   if (g_lv.task) {
     char toast[60];
     snprintf(toast, sizeof(toast), TR("Copied %s"),
@@ -16141,6 +16333,48 @@ static bool txtPasteInto(lv_obj_t* ta) {
   taClearSelection(ta);
   return true;
 }
+
+#if defined(WADA_WEB)
+// Desktop shortcuts on the field being typed in (the one the UI's keyboard is bound to,
+// the mirror the user sees while the on-screen keys are up): 'c' copy (the selection, else
+// all of it), 'x' cut the selection, 'a' select all, 'v' paste `text` (the system
+// clipboard; line breaks become spaces, Enter would send), 'n' drop the selection (the caret
+// is about to move). False when no field is open.
+bool wadaWebFieldEdit(char op, const char* text) {
+  lv_obj_t* ta = g_lv.keyboard ? lv_keyboard_get_textarea(g_lv.keyboard) : nullptr;
+  if (!ta || !lv_obj_is_valid(ta)) return false;
+  const char* txt = lv_textarea_get_text(ta);
+  uint32_t s_cp = 0, e_cp = 0;
+  const bool sel = taHasSelection(ta, &s_cp, &e_cp);
+  if (op == 'n') {
+    if (sel) taClearSelection(ta);
+    return true;
+  }
+  if (op == 'a') {
+    const uint32_t len = _lv_txt_get_encoded_length(txt);
+    if (len) taSelectRange(ta, 0, len);
+  } else if (op == 'c' || op == 'x') {
+    if (!sel) { if (op == 'c' && txt && *txt) clipboardSet(txt, ""); return true; }
+    char buf[CLIPBOARD_MAX];
+    const uint32_t sb = taCpToByte(txt, s_cp), eb = taCpToByte(txt, e_cp);
+    uint32_t n = eb - sb; if (n >= CLIPBOARD_MAX) n = CLIPBOARD_MAX - 1;
+    memcpy(buf, txt + sb, n); buf[n] = '\0';
+    clipboardSet(buf, op == 'x' ? "cut" : "");
+    if (op == 'x') { taDeleteRange(ta, s_cp, e_cp); taClearSelection(ta); }
+  } else if (op == 'v' && text && *text) {
+    size_t o = 0;
+    for (const char* p = text; *p && o + 1 < sizeof s_clipboard; ++p) {
+      if (*p == '\r') continue;
+      s_clipboard[o++] = (*p == '\n' || *p == '\t') ? ' ' : *p;
+    }
+    s_clipboard[o] = '\0';
+    txtPasteInto(ta);
+    accentBoxHide();   // the paste's VALUE_CHANGED offers accents for its last letter
+  }
+  if (g_lv.task) g_lv.task->noteUserInput();
+  return true;
+}
+#endif
 
 static void txtMenuCellCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
@@ -16654,14 +16888,18 @@ static void saveRadioParamsCb(lv_event_t* e) {
   saveRadioParams(_c == LV_EVENT_DEFOCUSED);   // blur auto-save: apply quietly, no alerts
 }
 
-static void saveRadioParams(bool silent) {
-  if (!g_lv.task) return;
-  kbMirrorSyncToReal();
+// The Radio page's fields as text, from its textareas or the desktop app's. A null
+// region means the page has no region field, so the stored region is left alone.
+struct RadioFormText { const char *freq, *bw, *sf, *cr, *tx, *af, *region; };
+
+// Applies the Radio page. skip_unchanged writes nothing when the values match what is
+// stored. *tx_clamped is set when TX power was over the board's maximum and was cut to it.
+static void saveRadioForm(const RadioFormText& f, bool silent, bool skip_unchanged, bool* tx_clamped) {
   float freq = 0.0f, bw = 0.0f, af = 0.0f;
   int sf = 0, cr = 0, tx = 0;
-  if (!parseFloatField(g_set_modal.freq_ta, freq) || !parseFloatField(g_set_modal.bw_ta, bw) ||
-      !parseIntField(g_set_modal.sf_ta, sf) || !parseIntField(g_set_modal.cr_ta, cr) ||
-      !parseIntField(g_set_modal.tx_ta, tx) || !parseFloatField(g_set_modal.airtime_ta, af)) {
+  if (!parseFloatText(f.freq, freq) || !parseFloatText(f.bw, bw) ||
+      !parseIntText(f.sf, sf) || !parseIntText(f.cr, cr) ||
+      !parseIntText(f.tx, tx) || !parseFloatText(f.af, af)) {
     if (!silent) g_lv.task->showAlert(TR("Invalid radio values"), 1200);
     return;
   }
@@ -16669,14 +16907,14 @@ static void saveRadioParams(bool silent) {
     tx = (int)MAX_LORA_TX_POWER;
     char m[40]; snprintf(m, sizeof m, "TX max is %d dBm", tx);
     if (!silent) g_lv.task->showAlert(m, 1500);
-    if (g_set_modal.tx_ta) { char v[8]; snprintf(v, sizeof v, "%d", tx); lv_textarea_set_text(g_set_modal.tx_ta, v); }   // reflect the clamp in the field
+    if (tx_clamped) *tx_clamped = true;   // the caller reflects the clamp in its field
   }
   // Region scope — trimmed the same way it's persisted, so it can be compared below.
   char region[TOUCH_REGION_SCOPE_MAXLEN] = {0};
-  const bool has_region_ta = (g_set_modal.region_ta != nullptr);
+  const bool has_region_ta = (f.region != nullptr);
   bool region_ok = true;
   if (has_region_ta) {
-    strncpy(region, lv_textarea_get_text(g_set_modal.region_ta), sizeof(region) - 1);
+    strncpy(region, f.region, sizeof(region) - 1);
     char* r = region;                                    // trim so the stored name matches the key
     while (*r == ' ' || *r == '\t') r++;
     size_t rl = strlen(r);
@@ -16693,16 +16931,7 @@ static void saveRadioParams(bool silent) {
       region_ok = false;
     }
   }
-#if defined(TLORA_PAGER)
-  // Blur auto-save fires on EVERY field defocus, including pure keyboard/encoder nav that
-  // never edits anything (no touch fallback on the pager — moving focus off a field IS a
-  // defocus). Skip the flash write + live radio SPI reconfigure when nothing actually
-  // changed, so tabbing through this row doesn't retrigger a several-hundred-ms-to-
-  // multi-second radio reinit per field — observed on hardware as escalating
-  // [STALL] ui:lvgl entries while navigating this screen with no edits made. Touch boards
-  // don't hit this (a field only blurs on a deliberate tap-out after an edit), so they
-  // keep the original always-save-on-blur behavior.
-  if (silent) {
+  if (skip_unchanged) {
     NodePrefs* prefs = the_mesh.getNodePrefs();
     char cur_region[TOUCH_REGION_SCOPE_MAXLEN] = {0};
     if (has_region_ta) touchPrefsGetRegionScope(cur_region, sizeof(cur_region));
@@ -16716,7 +16945,6 @@ static void saveRadioParams(bool silent) {
         && (!has_region_ta || !region_ok || strcmp(cur_region, region) == 0);
     if (unchanged) return;
   }
-#endif
   bool ok = g_lv.task->setRadioParams(freq, bw, static_cast<uint8_t>(sf), static_cast<uint8_t>(cr),
                                       static_cast<int8_t>(tx), af);
   // Region scope — independent of the freq/SF values above. Derive + persist the
@@ -16737,6 +16965,34 @@ static void saveRadioParams(bool silent) {
     if (!silent) g_lv.task->showAlert(has_region ? TR("Radio + region set") : TR("Radio applied"), 1000);
     radioAirtimeRefresh();
     refreshStatusLabels();
+  }
+}
+
+static void saveRadioParams(bool silent) {
+  if (!g_lv.task) return;
+  kbMirrorSyncToReal();
+  auto text = [](lv_obj_t* ta) -> const char* { return ta ? lv_textarea_get_text(ta) : nullptr; };
+  const RadioFormText f = {text(g_set_modal.freq_ta), text(g_set_modal.bw_ta), text(g_set_modal.sf_ta),
+                           text(g_set_modal.cr_ta), text(g_set_modal.tx_ta), text(g_set_modal.airtime_ta),
+                           text(g_set_modal.region_ta)};
+#if defined(TLORA_PAGER)
+  // Blur auto-save fires on EVERY field defocus, including pure keyboard/encoder nav that
+  // never edits anything (no touch fallback on the pager — moving focus off a field IS a
+  // defocus). Skip the flash write + live radio SPI reconfigure when nothing actually
+  // changed, so tabbing through this row doesn't retrigger a several-hundred-ms-to-
+  // multi-second radio reinit per field — observed on hardware as escalating
+  // [STALL] ui:lvgl entries while navigating this screen with no edits made. Touch boards
+  // don't hit this (a field only blurs on a deliberate tap-out after an edit), so they
+  // keep the original always-save-on-blur behavior.
+  const bool skip_unchanged = silent;
+#else
+  const bool skip_unchanged = false;
+#endif
+  bool clamped = false;
+  saveRadioForm(f, silent, skip_unchanged, &clamped);
+  if (clamped && g_set_modal.tx_ta) {   // reflect the clamp in the field
+    char v[12]; snprintf(v, sizeof v, "%d", (int)MAX_LORA_TX_POWER);
+    lv_textarea_set_text(g_set_modal.tx_ta, v);
   }
 }
 
@@ -18976,20 +19232,26 @@ static void telemLocExactToggleCb(lv_event_t* e) {
 }
 
 // The airtime readout under the radio fields, from the saved PHY settings: the duty
-// cycle the airtime factor allows and one packet's time on air. Refreshed whenever the
-// radio is applied, so picking a preset updates it in place.
+// cycle the airtime factor allows and one packet's time on air.
+static void radioAirtimeText(char* duty, size_t duty_sz, char* toa, size_t toa_sz) {
+  NodePrefs* prefs = the_mesh.getNodePrefs();
+  if (!prefs) { duty[0] = toa[0] = '\0'; return; }
+  // MeshCore stores airtime_factor = (100 / duty) - 1, so duty = 100 / (af + 1).
+  snprintf(duty, duty_sz, "%d%%", (int)(100.0f / (prefs->airtime_factor + 1.0f) + 0.5f));
+  // No "≈" (U+2248): it is not in the UI font.
+  snprintf(toa, toa_sz, "~%lu ms / 40 B", (unsigned long)loraToaMs(prefs->sf, prefs->bw, prefs->cr, 40));
+}
+
+// Refreshed whenever the radio is applied, so picking a preset updates it in place.
 static void radioAirtimeRefresh() {
   NodePrefs* prefs = the_mesh.getNodePrefs();
   lv_obj_t* duty = g_set_modal.radio_duty_val;
   lv_obj_t* toa  = g_set_modal.radio_toa_val;
   if (!prefs || !duty || !toa || !lv_obj_is_valid(duty) || !lv_obj_is_valid(toa)) return;
-  char v[32];
-  // MeshCore stores airtime_factor = (100 / duty) - 1, so duty = 100 / (af + 1).
-  snprintf(v, sizeof v, "%d%%", (int)(100.0f / (prefs->airtime_factor + 1.0f) + 0.5f));
-  lv_label_set_text(duty, v);
-  // No "≈" (U+2248): it is not in the UI font.
-  snprintf(v, sizeof v, "~%lu ms / 40 B", (unsigned long)loraToaMs(prefs->sf, prefs->bw, prefs->cr, 40));
-  lv_label_set_text(toa, v);
+  char d[32], t[32];
+  radioAirtimeText(d, sizeof d, t, sizeof t);
+  lv_label_set_text(duty, d);
+  lv_label_set_text(toa, t);
 }
 
 // Opens the list of regions we can recognise (#271). The Radio page stays open under
@@ -21287,6 +21549,16 @@ static void buildDisplayPage() {
   // The screen: how bright it is and how long it stays lit.
   {
     lv_obj_t* c = setCard("Screen");
+#if defined(WADA_ZERO)
+    {   // the system's, as are the brightness and volume: set in the launcher's Settings
+      char to[24], br[16];
+      zeroTimeoutText(g_lv.task ? g_lv.task->getScreenTimeoutSecs() : zeroSysScreenOffSecs(), to, sizeof to);
+      snprintf(br, sizeof br, "%d%%", zeroSysBrightnessPct());
+      setInfoRow(c, "Screen timeout", to);
+      setInfoRow(c, "Brightness", br);
+      setNote(c, "These follow the system Settings.");
+    }
+#else
     displayBrightnessRow(c);
     const uint8_t timeout_index = touchPrefsScreenTimeoutIndex(g_lv.task ? g_lv.task->getScreenTimeoutSecs() : 30);
     g_set_modal.screen_to_slider = setSliderRow(c, "Screen timeout", "", 0, TOUCH_SCREEN_TIMEOUT_COUNT - 1,
@@ -21294,6 +21566,7 @@ static void buildDisplayPage() {
                                                 screenTimeoutSliderReleasedCb, TR("30 sec"), TR("Never"),
                                                 &g_set_modal.screen_to_value);
     screenTimeoutLabelRefresh(timeout_index);
+#endif
 #if defined(HAS_TANMATSU)
     // The envelope LED: a flash on a new message, a soft breath while any are unread.
     setSwitchRow(c, "Message LED", "Flashes on a new message and breathes while any are unread.",
@@ -21491,7 +21764,7 @@ static void buildGpsPage() {
     lv_obj_t* gps_sw = setSwitchRow(c, "GPS", nullptr, g_lv.task && g_lv.task->getGPSState(), toggleGpsCb);
 #if CAP_CITY_LOCATOR
     setSwitchRow(c, "City on Home",
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
                  "With cities.bin in /var/lib/wadamesh-zero, Home shows the city you are in instead of the node name.",
 #else
                  "With a cities.bin boundary file on the SD card, Home shows the city you are in instead of the node name.",
@@ -21519,15 +21792,13 @@ static void buildGpsPage() {
       char probe[320];
       lv_coord_t worst_h = 0;
       lv_point_t sz;
-      snprintf(probe, sizeof probe, "%s 00m00s\n%s", TR("GPS: searching"),
-               TR("No position yet. A cold start needs a clear view of the sky and can take several minutes."));
+      snprintf(probe, sizeof probe, "%s 00m00s\n%s", TR("GPS: searching"), gpsSearchHint());
       lv_txt_get_size(&sz, probe, &g_font_12, 0, 0, s_settings_content_w - 2, LV_TEXT_FLAG_NONE);
       worst_h = sz.y;
 #if CAP_GPS_BAUD_FIND
       // While searching these boards also say whether the receiver is talking (#778).
       for (const char* line : {TR("Receiver is talking at"), TR("No data from the receiver")}) {
-        snprintf(probe, sizeof probe, "%s 00m00s\n%s 115200\n%s", TR("GPS: searching"), line,
-                 TR("No position yet. A cold start needs a clear view of the sky and can take several minutes."));
+        snprintf(probe, sizeof probe, "%s 00m00s\n%s 115200\n%s", TR("GPS: searching"), line, gpsSearchHint());
         lv_txt_get_size(&sz, probe, &g_font_12, 0, 0, s_settings_content_w - 2, LV_TEXT_FLAG_NONE);
         if (sz.y > worst_h) worst_h = sz.y;
       }
@@ -21773,9 +22044,22 @@ static void buildSoundPage() {
 #endif
 #if defined(HAS_TDECK_GT911) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
     defined(HAS_WIO_TRACKER_L2) || defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(WADA_ZERO)
+    {   // the system's volume: set in the launcher's Settings, WADAMESH plays at it
+      bool muted = false;
+      const int v = zeroSysVolumePct(&muted);
+      char val[40];
+      if (muted)      snprintf(val, sizeof val, "%s", TR("Off"));
+      else if (v < 0) snprintf(val, sizeof val, "%s", TR("System"));
+      else            snprintf(val, sizeof val, "%d%%", v);
+      setInfoRow(c, "Volume", val);
+      setNote(c, "Volume follows the system Settings.");
+    }
+#else
     s_vol_val_lbl = setStepperRow(c, "Volume", nullptr, LV_SYMBOL_MINUS, LV_SYMBOL_PLUS,
                                   volumeStepCb, volumeStepCb, (void*)(intptr_t)-10, (void*)(intptr_t)10);
     lv_label_set_text_fmt(s_vol_val_lbl, "%d%%", (int)touchPrefsGetSoundVolume());
+#endif
 #endif
   }
 #if defined(HAS_UI_VIBRATE)
@@ -21958,7 +22242,7 @@ static void buildGeneralPage() {
     setChoiceRow(c, "Save in the foreground after", "After this many failed background saves the chat is saved straight away, which can stutter the screen for a moment. Off keeps retrying in the background.",
                  tries, 6, sel, histSyncPickCb);
   }
-#if CAP_SD || defined(TLORA_PAGER)
+#if (CAP_SD || defined(TLORA_PAGER)) && !defined(WADA_WEB)   // the web board's card is a folder beside its data
   {
     // Everything (identity, settings, contacts, channels) on the card under /meshcomod
     // instead of internal flash. Read at boot, so it applies after a restart.
@@ -23586,7 +23870,38 @@ static void bleKbdBuildPage(bool ble_active) {
 }
 #endif  // CAP_BLE_KEYBOARD
 
+#if defined(WADA_ZERO)
+// The Cardputer Zero's Wi-Fi and Bluetooth belong to Linux (NetworkManager, BlueZ): the
+// pages show what the system is doing, live (refreshSettingsSectionSubtitles re-texts
+// the label), and say where to change it.
+static bool s_zero_status_bt = false;   // which page wifi_sta_status_l belongs to
+static void zeroSystemStatusPage(bool bt) {
+  lv_obj_t* c = setCard("");
+  lv_obj_t* st = lv_label_create(c);
+  lv_obj_set_width(st, s_settings_content_w);
+  lv_label_set_long_mode(st, LV_LABEL_LONG_WRAP);
+  lv_obj_set_style_text_font(st, &g_font_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(st, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+  lv_obj_set_style_pad_left(st, 2, LV_PART_MAIN);
+  char line[256];
+  if (bt) wadaZeroBtText(line, sizeof line); else wadaZeroWifiText(line, sizeof line);
+  lv_label_set_text(st, line);
+  g_set_modal.wifi_sta_status_l = st;
+  s_zero_status_bt = bt;
+  if (bt)
+    setNote(c, "Bluetooth belongs to the system: switch it and pair devices in the system's settings, "
+               "or with bluetoothctl in the shell.", SET_TONE_INFO);
+  else
+    setNote(c, "Wi-Fi belongs to the system: switch it and join networks in the system's settings, "
+               "or with nmtui in the shell.", SET_TONE_INFO);
+}
+#endif
+
 static void buildBluetoothSettings() {
+#if defined(WADA_ZERO)
+  zeroSystemStatusPage(true);
+  return;
+#endif
 #if !CAP_BT_SETUP
   {   // the browser build: the page's bar picks the node and the link (CAP_BT_SETUP)
     lv_obj_t* c = setCard("");
@@ -24567,6 +24882,42 @@ static void wifiRebuildNetworkList() {
 // ---- MQTT bridge settings callbacks ----------------------------------------
 
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+// The page's settings as saved (file-backed, matches MqttBridge: GH #128). The bridge
+// reads as on only with the consent given.
+struct MqttSaved {
+  bool en = false, dm = false, ch = true, consent = false;
+  char host[64] = {}, port[8] = "1883", user[32] = {}, pwd[32] = {}, psk[33] = {};
+};
+static void mqttReadSaved(MqttSaved& s) {
+  SdNvsPrefs p;
+  if (!p.begin("mqtt", true)) return;
+  s.en = p.getBool("en", false);
+  s.dm = p.getBool("dm", false);
+  s.ch = p.getBool("ch", true);
+  s.consent = p.getBool("consent", false);
+  snprintf(s.port, sizeof(s.port), "%u", (unsigned)(uint16_t)p.getUInt("port", 1883));
+  if (p.isKey("host")) p.getString("host", s.host, sizeof(s.host));
+  if (p.isKey("user")) p.getString("user", s.user, sizeof(s.user));
+  if (p.isKey("pwd"))  p.getString("pwd",  s.pwd,  sizeof(s.pwd));
+  if (p.isKey("psk"))  p.getString("psk",  s.psk,  sizeof(s.psk));
+  p.end();
+  s.en = s.en && s.consent;
+}
+
+// One Save for the lot (mqttSaveCb, and the desktop's page): the bridge reconnects
+// with the new settings. Enable is only honoured with consent: belt and braces with
+// the page's gating. An empty or zero port is 1883. True: the bridge is on.
+static bool mqttSaveSettings(const char* host, const char* portStr, const char* user, const char* pwd,
+                             const char* psk, bool consent, bool en, bool pub_ch, bool pub_dm) {
+  uint16_t port = portStr && portStr[0] ? (uint16_t)atoi(portStr) : 1883;
+  if (!port) port = 1883;
+  en = consent && en;
+  MqttBridge::saveConfig(host, port, user, pwd, pub_dm, pub_ch, psk, en);
+  { SdNvsPrefs p; if (p.begin("mqtt", false)) { p.putBool("consent", consent); p.end(); } }   // file-backed, not NVS (GH #128)
+  mqtt_bridge.reloadConfig();
+  return en;
+}
+
 // The consent checkbox gates the enable switch: the bridge cannot be turned on
 // until the user ticks acknowledgement of the privacy / experimental warning.
 static void mqttConsentCb(lv_event_t* e) {
@@ -24585,21 +24936,15 @@ static void mqttSaveCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   if (!g_set_modal.mqtt_host_ta) return;
   kbMirrorSyncToReal();   // the field being typed into may still hold its text in the keyboard mirror
-  const char* host = lv_textarea_get_text(g_set_modal.mqtt_host_ta);
-  const char* portStr = lv_textarea_get_text(g_set_modal.mqtt_port_ta);
-  const char* user = lv_textarea_get_text(g_set_modal.mqtt_user_ta);
-  const char* pwd  = lv_textarea_get_text(g_set_modal.mqtt_pwd_ta);
-  uint16_t port = portStr && portStr[0] ? (uint16_t)atoi(portStr) : 1883;
-  if (!port) port = 1883;
-  const char* psk = g_set_modal.mqtt_psk_ta ? lv_textarea_get_text(g_set_modal.mqtt_psk_ta) : "";
-  // Enable is only honoured when consent is given: belt and braces with the UI gating.
-  bool consent = g_set_modal.mqtt_consent_cb && lv_obj_has_state(g_set_modal.mqtt_consent_cb, LV_STATE_CHECKED);
-  bool en = consent && g_set_modal.mqtt_en_sw && lv_obj_has_state(g_set_modal.mqtt_en_sw, LV_STATE_CHECKED);
-  bool pub_ch = !g_set_modal.mqtt_ch_sw || lv_obj_has_state(g_set_modal.mqtt_ch_sw, LV_STATE_CHECKED);
-  bool pub_dm = g_set_modal.mqtt_dm_sw && lv_obj_has_state(g_set_modal.mqtt_dm_sw, LV_STATE_CHECKED);
-  MqttBridge::saveConfig(host, port, user, pwd, pub_dm, pub_ch, psk, en);
-  { SdNvsPrefs p; if (p.begin("mqtt", false)) { p.putBool("consent", consent); p.end(); } }   // file-backed, not NVS (GH #128)
-  mqtt_bridge.reloadConfig();
+  auto checked = [](lv_obj_t* o) { return o && lv_obj_has_state(o, LV_STATE_CHECKED); };
+  const bool en = mqttSaveSettings(lv_textarea_get_text(g_set_modal.mqtt_host_ta),
+                                   lv_textarea_get_text(g_set_modal.mqtt_port_ta),
+                                   lv_textarea_get_text(g_set_modal.mqtt_user_ta),
+                                   lv_textarea_get_text(g_set_modal.mqtt_pwd_ta),
+                                   g_set_modal.mqtt_psk_ta ? lv_textarea_get_text(g_set_modal.mqtt_psk_ta) : "",
+                                   checked(g_set_modal.mqtt_consent_cb), checked(g_set_modal.mqtt_en_sw),
+                                   !g_set_modal.mqtt_ch_sw || checked(g_set_modal.mqtt_ch_sw),
+                                   checked(g_set_modal.mqtt_dm_sw));
   // The page stays open, and a second Save must still find its fields:
   // closeSettingsModal() resets every pointer, so only a popup modal is closed.
   if (settingsModalIsOpen()) closeSettingsModal();
@@ -24650,34 +24995,20 @@ static void buildMqttSettings() {
 
   // The current config.
   {
-    SdNvsPrefs p;   // file-backed, matches MqttBridge (GH #128)
-    bool cur_en = false, cur_dm = false, cur_ch = true, cur_consent = false;
-    char cur_host[64] = {}, cur_port_s[8] = "1883", cur_user[32] = {}, cur_pwd[32] = {}, cur_psk[33] = {};
-    if (p.begin("mqtt", true)) {
-      cur_en = p.getBool("en", false);
-      cur_dm = p.getBool("dm", false);
-      cur_ch = p.getBool("ch", true);
-      cur_consent = p.getBool("consent", false);
-      uint16_t port = (uint16_t)p.getUInt("port", 1883);
-      snprintf(cur_port_s, sizeof(cur_port_s), "%u", port);
-      if (p.isKey("host")) p.getString("host", cur_host, sizeof(cur_host));
-      if (p.isKey("user")) p.getString("user", cur_user, sizeof(cur_user));
-      if (p.isKey("pwd"))  p.getString("pwd",  cur_pwd,  sizeof(cur_pwd));
-      if (p.isKey("psk"))  p.getString("psk",  cur_psk,  sizeof(cur_psk));
-      p.end();
-    }
-    if (cur_consent) {
+    MqttSaved s;
+    mqttReadSaved(s);
+    if (s.consent) {
       lv_obj_add_state(g_set_modal.mqtt_consent_cb, LV_STATE_CHECKED);
       setSwitchEnable(g_set_modal.mqtt_en_sw, true);   // consent already given: unlock
     }
-    if (cur_en && cur_consent) lv_obj_add_state(g_set_modal.mqtt_en_sw, LV_STATE_CHECKED);
-    if (cur_ch) lv_obj_add_state(g_set_modal.mqtt_ch_sw, LV_STATE_CHECKED);
-    if (cur_dm) lv_obj_add_state(g_set_modal.mqtt_dm_sw, LV_STATE_CHECKED);
-    lv_textarea_set_text(g_set_modal.mqtt_host_ta, cur_host);
-    lv_textarea_set_text(g_set_modal.mqtt_port_ta, cur_port_s);
-    lv_textarea_set_text(g_set_modal.mqtt_user_ta, cur_user);
-    lv_textarea_set_text(g_set_modal.mqtt_pwd_ta,  cur_pwd);
-    lv_textarea_set_text(g_set_modal.mqtt_psk_ta,  cur_psk);
+    if (s.en) lv_obj_add_state(g_set_modal.mqtt_en_sw, LV_STATE_CHECKED);
+    if (s.ch) lv_obj_add_state(g_set_modal.mqtt_ch_sw, LV_STATE_CHECKED);
+    if (s.dm) lv_obj_add_state(g_set_modal.mqtt_dm_sw, LV_STATE_CHECKED);
+    lv_textarea_set_text(g_set_modal.mqtt_host_ta, s.host);
+    lv_textarea_set_text(g_set_modal.mqtt_port_ta, s.port);
+    lv_textarea_set_text(g_set_modal.mqtt_user_ta, s.user);
+    lv_textarea_set_text(g_set_modal.mqtt_pwd_ta,  s.pwd);
+    lv_textarea_set_text(g_set_modal.mqtt_psk_ta,  s.psk);
   }
 
   // One Save for the lot: the bridge reconnects with the new settings.
@@ -24693,6 +25024,10 @@ static void buildMqttSettings() {
 }
 
 static void buildWifiSettings() {
+#if defined(WADA_ZERO)
+  zeroSystemStatusPage(false);
+  return;
+#endif
 #if !CAP_WIFI_SETUP
   {   // the browser build: online through the computer, the node chosen in the page's bar
     lv_obj_t* c = setCard("");
@@ -25147,6 +25482,7 @@ static lv_obj_t* s_admin_log_label = nullptr;
 static lv_obj_t* s_admin_log_box   = nullptr;
 static lv_obj_t* s_admin_cmd_ta    = nullptr;
 static uint8_t   s_admin_pub32[32] = {0};
+static bool      s_admin_desk = false;   // the desktop's console is open on s_admin_pub32
 static char      s_admin_name[24]  = {0};
 #define ADMIN_LOG_SZ 1024
 static char*     s_admin_log = (char*)psAlloc(ADMIN_LOG_SZ);  // ring-ish log buffer — PSRAM
@@ -25704,6 +26040,10 @@ static void adminPwCancelCb(lv_event_t* e) {
   closeAdminPwPrompt();
 }
 
+#if defined(WADA_ZERO_DESKTOP)
+static void deskLoginPrompt(const ContactInfo& c, const char* reason);   // the GTK app shows it
+static void deskOpenThread(int idx);
+#endif
 static void openAdminLoginPrompt(const ContactInfo& c) {
   closeAdminPwPrompt();
   closeAdminConsole();
@@ -25719,6 +26059,9 @@ static void openAdminLoginPrompt(const ContactInfo& c) {
   const char* const reason = s_admin_pw_reason;
   s_admin_pw_reason        = nullptr;
   const int         shift  = reason ? PSC(14) : 0;
+#if defined(WADA_ZERO_DESKTOP)
+  if (c.type == ADV_TYPE_ROOM) deskLoginPrompt(c, reason);
+#endif
 
   lv_coord_t sw = lv_disp_get_hor_res(nullptr);
   lv_coord_t sh = lv_disp_get_ver_res(nullptr);
@@ -26262,6 +26605,83 @@ static void losModalCloseCb(lv_event_t* e) {
   closeLosModal();
 }
 
+// The analysis with the current antenna heights, from the fetched elevation
+// profile (no network): what losDrawPlot draws and the desktop shows.
+enum { LOS_V_CLEAR = 0, LOS_V_MARGINAL, LOS_V_BLOCKED };
+struct LosAnalysis {
+  double dist_km, brg, freq_mhz, h0, hN;
+  double terr[k_los_samples];   // the terrain plus the earth's bulge
+  double min_clear, worst_d1, worst_f1;
+  int worst_i;
+  int verdict;                  // LOS_V_*
+};
+static void losAnalyze(LosAnalysis& a) {
+  const double self_lat = s_los_self_lat, self_lon = s_los_self_lon;
+  const double peer_lat = s_los_peer_lat, peer_lon = s_los_peer_lon;
+  const float* elev = s_los_elev;
+
+  a.dist_km = contactDistanceKm(self_lat, self_lon, peer_lat, peer_lon);
+  const double D = a.dist_km * 1000.0;
+  a.brg = losBearingDeg(self_lat, self_lon, peer_lat, peer_lon);
+  NodePrefs* prefs = the_mesh.getNodePrefs();
+  a.freq_mhz = (prefs && prefs->freq > 1.0) ? prefs->freq : 868.0;
+  const double lambda = 300.0 / a.freq_mhz;
+  a.h0 = elev[0] + s_los_ant_self;
+  a.hN = elev[k_los_samples - 1] + s_los_ant_peer;
+
+  for (int i = 0; i < k_los_samples; ++i) {
+    const double f  = (double)i / (k_los_samples - 1);
+    const double d1 = f * D, d2 = (1.0 - f) * D;
+    a.terr[i] = (double)elev[i] + d1 * d2 / (2.0 * k_los_re_eff);
+  }
+  a.min_clear = 1e9; a.worst_i = -1; a.worst_d1 = 0; a.worst_f1 = 0;
+  double min_fres_margin = 1e9;
+  for (int i = 1; i < k_los_samples - 1; ++i) {
+    const double f  = (double)i / (k_los_samples - 1);
+    const double d1 = f * D, d2 = (1.0 - f) * D;
+    const double sight = a.h0 + f * (a.hN - a.h0);
+    const double clear = sight - a.terr[i];
+    const double F1    = sqrt(lambda * d1 * d2 / D);
+    if (clear < a.min_clear) { a.min_clear = clear; a.worst_i = i; a.worst_d1 = d1; }
+    const double fm = clear - 0.6 * F1;
+    if (fm < min_fres_margin) { min_fres_margin = fm; a.worst_f1 = F1; }
+  }
+  if (a.min_clear < 0)          a.verdict = LOS_V_BLOCKED;
+  else if (min_fres_margin < 0) a.verdict = LOS_V_MARGINAL;
+  else                          a.verdict = LOS_V_CLEAR;
+}
+static uint32_t losVerdictColor(int verdict) {
+  return verdict == LOS_V_BLOCKED ? 0xD7574E : verdict == LOS_V_MARGINAL ? 0xC8A030 : 0x6FBF73;
+}
+static uint32_t losSightColor(int verdict) {
+  return verdict == LOS_V_BLOCKED ? 0xD7574E : verdict == LOS_V_MARGINAL ? 0xC8A030 : 0x4DA8FF;
+}
+// The verdict's lines: distance and bearing, the detail, the verdict, the footer.
+static void losVerdictTexts(const LosAnalysis& a, char (*out)[80]) {
+#if defined(ESP32)
+  const bool miles = touchPrefsGetUseMiles();
+#else
+  const bool miles = false;
+#endif
+  char dist_s[16];
+  if (miles) snprintf(dist_s, sizeof(dist_s), "%.1f mi", a.dist_km * 0.621371);
+  else       snprintf(dist_s, sizeof(dist_s), "%.1f km", a.dist_km);
+  snprintf(out[0], 80, "%s  \xc2\xb7  brg %03d\xc2\xb0 %s",
+           dist_s, (int)(a.brg + 0.5), losCompass(a.brg));
+  if (a.verdict == LOS_V_BLOCKED)
+    snprintf(out[1], 80, "Blocked @ %.1f km, %dm over sight",
+             a.worst_d1 / 1000.0, (int)(-a.min_clear + 0.5));
+  else if (a.verdict == LOS_V_MARGINAL)
+    snprintf(out[1], 80, "Grazes terrain \xc2\xb7 F1=%dm", (int)(a.worst_f1 + 0.5));
+  else
+    snprintf(out[1], 80, "Clear by %dm at tightest", (int)(a.min_clear + 0.5));
+  snprintf(out[2], 80, "%s", a.verdict == LOS_V_BLOCKED  ? "NO LINE OF SIGHT"
+                           : a.verdict == LOS_V_MARGINAL ? "MARGINAL (Fresnel)"
+                                                         : "LINE OF SIGHT");
+  snprintf(out[3], 80, "you %dm \xc2\xb7 peer %dm \xc2\xb7 %.0f MHz",
+           (int)s_los_ant_self, (int)s_los_ant_peer, a.freq_mhz);
+}
+
 // (Re)compute the analysis with the current antenna heights and (re)draw
 // the cross-section + verdict. Cheap — uses the already-fetched elevation
 // profile, so the +/- height buttons call it directly (no network).
@@ -26274,38 +26694,11 @@ static void losDrawPlot() {
   // stays aligned with its axis labels / sliders / verdict at any board+scale.
   const int card_w = PCW(230);
 
-  const double self_lat = s_los_self_lat, self_lon = s_los_self_lon;
-  const double peer_lat = s_los_peer_lat, peer_lon = s_los_peer_lon;
-  const float* elev = s_los_elev;
-
-  const double dist_km = contactDistanceKm(self_lat, self_lon, peer_lat, peer_lon);
-  const double D = dist_km * 1000.0;
-  const double brg = losBearingDeg(self_lat, self_lon, peer_lat, peer_lon);
-  NodePrefs* prefs = the_mesh.getNodePrefs();
-  const double freq_mhz = (prefs && prefs->freq > 1.0) ? prefs->freq : 868.0;
-  const double lambda = 300.0 / freq_mhz;
-  const double h0 = elev[0] + s_los_ant_self;
-  const double hN = elev[k_los_samples - 1] + s_los_ant_peer;
-
-  double min_clear = 1e9; int worst_i = -1; double worst_d1 = 0;
-  double min_fres_margin = 1e9; double worst_f1 = 0;
-  for (int i = 1; i < k_los_samples - 1; ++i) {
-    const double f  = (double)i / (k_los_samples - 1);
-    const double d1 = f * D, d2 = (1.0 - f) * D;
-    const double bulge = d1 * d2 / (2.0 * k_los_re_eff);
-    const double terr  = (double)elev[i] + bulge;
-    const double sight = h0 + f * (hN - h0);
-    const double clear = sight - terr;
-    const double F1    = sqrt(lambda * d1 * d2 / D);
-    if (clear < min_clear) { min_clear = clear; worst_i = i; worst_d1 = d1; }
-    const double fm = clear - 0.6 * F1;
-    if (fm < min_fres_margin) { min_fres_margin = fm; worst_f1 = F1; }
-  }
-
-  enum { V_CLEAR, V_MARGINAL, V_BLOCKED } verdict;
-  if (min_clear < 0)            verdict = V_BLOCKED;
-  else if (min_fres_margin < 0) verdict = V_MARGINAL;
-  else                          verdict = V_CLEAR;
+  LosAnalysis a;
+  losAnalyze(a);
+  const double h0 = a.h0, hN = a.hN;
+  const int worst_i = a.worst_i;
+  const int verdict = a.verdict;
 
   // ---- Cross-section drawing area (recreated each draw) ----
   // Shorter graph in landscape so the antenna controls + verdict still fit the
@@ -26324,11 +26717,7 @@ static void losDrawPlot() {
 
   double vmin = 1e9, vmax = -1e9;
   auto bump = [&](double v){ if (v < vmin) vmin = v; if (v > vmax) vmax = v; };
-  for (int i = 0; i < k_los_samples; ++i) {
-    const double f  = (double)i / (k_los_samples - 1);
-    const double d1 = f * D, d2 = (1.0 - f) * D;
-    bump((double)elev[i] + d1 * d2 / (2.0 * k_los_re_eff));
-  }
+  for (int i = 0; i < k_los_samples; ++i) bump(a.terr[i]);
   bump(h0); bump(hN);
   if (vmax - vmin < 1.0) vmax = vmin + 1.0;
   const int pad = 6;
@@ -26338,11 +26727,8 @@ static void losDrawPlot() {
     return (lv_coord_t)(gh - pad - t * (gh - 2 * pad));
   };
   for (int i = 0; i < k_los_samples; ++i) {
-    const double f  = (double)i / (k_los_samples - 1);
-    const double d1 = f * D, d2 = (1.0 - f) * D;
-    const double terr = (double)elev[i] + d1 * d2 / (2.0 * k_los_re_eff);
     s_los_terrain_pts[i].x = X(i);
-    s_los_terrain_pts[i].y = Y(terr);
+    s_los_terrain_pts[i].y = Y(a.terr[i]);
   }
   lv_obj_t* tline = lv_line_create(graph);
   lv_line_set_points(tline, s_los_terrain_pts, k_los_samples);
@@ -26354,22 +26740,17 @@ static void losDrawPlot() {
   s_los_sight_pts[1] = { X(k_los_samples - 1), Y(hN) };
   lv_obj_t* sline = lv_line_create(graph);
   lv_line_set_points(sline, s_los_sight_pts, 2);
-  lv_obj_set_style_line_color(sline,
-      lv_color_hex(verdict == V_BLOCKED ? 0xD7574E :
-                   verdict == V_MARGINAL ? 0xC8A030 : 0x4DA8FF), LV_PART_MAIN);
+  lv_obj_set_style_line_color(sline, lv_color_hex(losSightColor(verdict)), LV_PART_MAIN);
   lv_obj_set_style_line_width(sline, 2, LV_PART_MAIN);
 
-  if (verdict != V_CLEAR && worst_i >= 0) {
+  if (verdict != LOS_V_CLEAR && worst_i >= 0) {
     lv_obj_t* dot = lv_obj_create(graph);
     lv_obj_remove_style_all(dot);
     lv_obj_set_size(dot, 6, 6);
     lv_obj_set_style_radius(dot, 3, LV_PART_MAIN);
     lv_obj_set_style_bg_color(dot, lv_color_hex(0xD7574E), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, LV_PART_MAIN);
-    const double f = (double)worst_i / (k_los_samples - 1);
-    const double d1 = f * D, d2 = (1.0 - f) * D;
-    lv_obj_set_pos(dot, X(worst_i) - 3,
-                   Y((double)elev[worst_i] + d1 * d2 / (2.0 * k_los_re_eff)) - 3);
+    lv_obj_set_pos(dot, X(worst_i) - 3, Y(a.terr[worst_i]) - 3);
   }
 
   // ---- Height value labels ----
@@ -26378,40 +26759,11 @@ static void losDrawPlot() {
 
   // ---- Verdict text ----
   if (s_los_verdict) {
-#if defined(ESP32)
-    const bool miles = touchPrefsGetUseMiles();
-#else
-    const bool miles = false;
-#endif
-    char dist_s[16];
-    if (miles) snprintf(dist_s, sizeof(dist_s), "%.1f mi", dist_km * 0.621371);
-    else       snprintf(dist_s, sizeof(dist_s), "%.1f km", dist_km);
-
-    const char* vstr = (verdict == V_BLOCKED)  ? "NO LINE OF SIGHT"
-                     : (verdict == V_MARGINAL) ? "MARGINAL (Fresnel)"
-                                               : "LINE OF SIGHT";
-    const uint32_t vcol = (verdict == V_BLOCKED)  ? 0xD7574E
-                        : (verdict == V_MARGINAL) ? 0xC8A030 : 0x6FBF73;
-
+    char t[4][80];
+    losVerdictTexts(a, t);
     char body[180];
-    int bo = snprintf(body, sizeof(body),
-        "#a0a6ad %s  \xc2\xb7  brg %03d\xc2\xb0 %s#\n",
-        dist_s, (int)(brg + 0.5), losCompass(brg));
-    if (verdict == V_BLOCKED) {
-      bo += snprintf(body + bo, sizeof(body) - bo,
-          "#a0a6ad Blocked @ %.1f km, %dm over sight#\n",
-          worst_d1 / 1000.0, (int)(-min_clear + 0.5));
-    } else if (verdict == V_MARGINAL) {
-      bo += snprintf(body + bo, sizeof(body) - bo,
-          "#a0a6ad Grazes terrain \xc2\xb7 F1=%dm#\n", (int)(worst_f1 + 0.5));
-    } else {
-      bo += snprintf(body + bo, sizeof(body) - bo,
-          "#a0a6ad Clear by %dm at tightest#\n", (int)(min_clear + 0.5));
-    }
-    snprintf(body + bo, sizeof(body) - bo,
-        "#%06x %s#\n#5b6168 you %dm \xc2\xb7 peer %dm \xc2\xb7 %.0f MHz#",
-        (unsigned)vcol, vstr,
-        (int)s_los_ant_self, (int)s_los_ant_peer, freq_mhz);
+    snprintf(body, sizeof(body), "#a0a6ad %s#\n#a0a6ad %s#\n#%06x %s#\n#5b6168 %s#",
+             t[0], t[1], (unsigned)losVerdictColor(verdict), t[2], t[3]);
     normalizeLightSurfaceRecolor(body);
     lv_label_set_text(s_los_verdict, body);
   }
@@ -26541,6 +26893,40 @@ static void losPoll() {
   if (s_los_root) losRenderResult();
 }
 
+// Checks what the analysis needs, then hands the path to the worker; losPoll()
+// picks the result up. The positions are set first (s_los_*_lat/lon).
+enum { LOS_BEGIN_STARTED = 0, LOS_BEGIN_NO_SELF, LOS_BEGIN_NO_PEER, LOS_BEGIN_NO_WIFI,
+       LOS_BEGIN_BUSY, LOS_BEGIN_NO_WORKER };
+static int losBegin() {
+  // Early outs that need no network.
+  if (s_los_self_lat == 0.0 && s_los_self_lon == 0.0) return LOS_BEGIN_NO_SELF;
+  if (s_los_peer_lat == 0.0 && s_los_peer_lon == 0.0) return LOS_BEGIN_NO_PEER;
+  if (WiFi.status() != WL_CONNECTED) return LOS_BEGIN_NO_WIFI;
+  // Busy-watchdog: only block a new request if a fetch genuinely started
+  // recently. If the worker has been "busy" too long (slow/hung fetch),
+  // treat it as stale and let this request proceed rather than locking the
+  // UI out indefinitely.
+  if (s_los_busy && (uint32_t)(millis() - s_los_req_ms) < 48000u) return LOS_BEGIN_BUSY;
+
+  // Sample the great circle (linear lat/lon interp is fine < 100 km).
+  for (int i = 0; i < k_los_samples; ++i) {
+    const double f = (double)i / (k_los_samples - 1);
+    s_los_slat[i] = s_los_self_lat + f * (s_los_peer_lat - s_los_self_lat);
+    s_los_slon[i] = s_los_self_lon + f * (s_los_peer_lon - s_los_self_lon);
+  }
+  s_los_result_ready = false;
+  // Hand off to the shared tile-fetch worker (core 0). It checks
+  // s_los_request between tile fetches and runs the elevation fetch on its
+  // own stack — no extra task/stack, so no "low memory" failure. losPoll()
+  // renders when it's done; the UI stays responsive meanwhile.
+  if (!ensureTileFetchTaskRunning()) return LOS_BEGIN_NO_WORKER;
+  s_los_req_ms  = millis();
+  s_los_attempt = 0;            // reset progress so losPoll shows "Analyzing…"
+  s_los_busy    = true;
+  s_los_request = true;
+  return LOS_BEGIN_STARTED;
+}
+
 static void openLosModal(uint32_t mesh_idx) {
   closeLosModal();
   ContactInfo c;
@@ -26601,48 +26987,26 @@ static void openLosModal(uint32_t mesh_idx) {
   lv_obj_set_style_text_color(msg, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
   lv_obj_set_pos(msg, 0, 24);
 
-  // Early outs that need no network.
-  if (s_los_self_lat == 0.0 && s_los_self_lon == 0.0) {
-    lv_label_set_text(msg, TR("Your location is unknown.\nSet GPS / position in\nSettings \xe2\x86\x92 Profile first."));
-    return;
+  switch (losBegin()) {
+    case LOS_BEGIN_NO_SELF:
+      lv_label_set_text(msg, TR("Your location is unknown.\nSet GPS / position in\nSettings \xe2\x86\x92 Profile first."));
+      break;
+    case LOS_BEGIN_NO_PEER:
+      lv_label_set_text(msg, TR("This contact hasn't shared\na GPS position."));
+      break;
+    case LOS_BEGIN_NO_WIFI:
+      lv_label_set_text(msg, TR("Wi-Fi needed to fetch the\nterrain profile for this path.\nConnect in Settings \xe2\x86\x92 Wi-Fi."));
+      break;
+    case LOS_BEGIN_BUSY:
+      lv_label_set_text(msg, TR("Still analyzing the previous\npath\xe2\x80\xa6 try again in a moment."));
+      break;
+    case LOS_BEGIN_NO_WORKER:
+      lv_label_set_text(msg, TR("Couldn't start the analyzer.\nTry again."));
+      break;
+    default:
+      lv_label_set_text(msg, TR("Analyzing terrain\xe2\x80\xa6"));
+      break;
   }
-  if (s_los_peer_lat == 0.0 && s_los_peer_lon == 0.0) {
-    lv_label_set_text(msg, TR("This contact hasn't shared\na GPS position."));
-    return;
-  }
-  if (WiFi.status() != WL_CONNECTED) {
-    lv_label_set_text(msg, TR("Wi-Fi needed to fetch the\nterrain profile for this path.\nConnect in Settings \xe2\x86\x92 Wi-Fi."));
-    return;
-  }
-  // Busy-watchdog: only block a new request if a fetch genuinely started
-  // recently. If the worker has been "busy" too long (slow/hung fetch),
-  // treat it as stale and let this request proceed rather than locking the
-  // UI out indefinitely.
-  if (s_los_busy && (uint32_t)(millis() - s_los_req_ms) < 48000u) {
-    lv_label_set_text(msg, TR("Still analyzing the previous\npath\xe2\x80\xa6 try again in a moment."));
-    return;
-  }
-
-  // Sample the great circle (linear lat/lon interp is fine < 100 km).
-  for (int i = 0; i < k_los_samples; ++i) {
-    const double f = (double)i / (k_los_samples - 1);
-    s_los_slat[i] = s_los_self_lat + f * (s_los_peer_lat - s_los_self_lat);
-    s_los_slon[i] = s_los_self_lon + f * (s_los_peer_lon - s_los_self_lon);
-  }
-  lv_label_set_text(msg, TR("Analyzing terrain\xe2\x80\xa6"));
-  s_los_result_ready = false;
-  // Hand off to the shared tile-fetch worker (core 0). It checks
-  // s_los_request between tile fetches and runs the elevation fetch on its
-  // own stack — no extra task/stack, so no "low memory" failure. losPoll()
-  // renders when it's done; the UI stays responsive meanwhile.
-  if (!ensureTileFetchTaskRunning()) {
-    lv_label_set_text(msg, TR("Couldn't start the analyzer.\nTry again."));
-    return;
-  }
-  s_los_req_ms  = millis();
-  s_los_attempt = 0;            // reset progress so losPoll shows "Analyzing…"
-  s_los_busy    = true;
-  s_los_request = true;
 }
 
 static void actionSheetLosCb(lv_event_t* e) {
@@ -27728,9 +28092,8 @@ static void shareMyContactBackdropCb(lv_event_t* e) {
   closeShareMyContact();
 }
 
-static void openShareMyContactPopup() {
-  closeShareMyContact();
-
+// The contact-share URI for this node; returns the name in it ("node" until one is set).
+static const char* shareMyContactPayload(char* payload, size_t cap) {
   // Collect self identity. Fallbacks keep the popup useful even when the
   // node name hasn't been set yet (the QR will just say "node").
   const uint8_t* pub = the_mesh.getSelfPubKey();
@@ -27765,13 +28128,21 @@ static void openShareMyContactPopup() {
     }
     name_enc[o] = '\0';
   }
-  char payload[256];
   // Official MeshCore contact-share URI (matches what the phone app's "Add Contact
   // → Scan QR Code" expects): meshcore://contact/add?name=<urlenc>&public_key=<64
   // lowercase hex>&type=<1=Companion,2=Repeater,3=Room,4=Sensor>. A touch radio is
   // always a Companion. The old `meshcore://add?p=…&n=…` form parsed in nothing.
-  snprintf(payload, sizeof(payload),
+  snprintf(payload, cap,
            "meshcore://contact/add?name=%s&public_key=%s&type=1", name_enc, pub_hex);
+  return name;
+}
+
+static void openShareMyContactPopup() {
+  closeShareMyContact();
+
+  const uint8_t* pub = the_mesh.getSelfPubKey();
+  char payload[256];
+  const char* name = shareMyContactPayload(payload, sizeof payload);
 
   lv_coord_t sw = lv_disp_get_hor_res(nullptr);
   lv_coord_t sh = lv_disp_get_ver_res(nullptr);
@@ -28006,7 +28377,7 @@ static bool batteryIsCharging(uint16_t mv) {
     const int chg = board.isCharging();
     if (chg >= 0) return chg == 1;
   }
-#elif defined(TLORA_PAGER)
+#elif defined(TLORA_PAGER) || defined(WADA_ZERO_DESKTOP)
   // The Pager's BQ25896 charger knows whether USB power is in, and its gauge reads
   // the CELL voltage, which never rises past the charger's target: the voltage test
   // below could not report charging on this board at all. Fall back to it only
@@ -28050,7 +28421,7 @@ static uint16_t batteryMvSmoothed() {
   // Normally hold for 20 s to kill jitter — BUT publish at once when the charge
   // state flips, so plugging/unplugging the charger is recognized immediately
   // instead of waiting out the hold window.
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(WADA_ZERO_DESKTOP)
   // The verdict above is the charger's, not a function of the reading, so comparing
   // two readings never sees it change: watch the charger's own state instead.
   static int s_ext_prev = -2;
@@ -28095,7 +28466,7 @@ static const char* batteryGlyphForMv(uint16_t mv) {
 }
 
 static int batteryPercentFromMv(uint16_t mv) {
-#if defined(HAS_TDISPLAY_P4) || defined(TLORA_PAGER)
+#if defined(HAS_TDISPLAY_P4) || defined(TLORA_PAGER) || defined(WADA_ZERO_DESKTOP)
   // This board has a BQ27220 fuel gauge, which coulomb-counts against its learned
   // pack profile and therefore knows the actual state of charge. Ask it, and only
   // fall back to the voltage curve below if it does not answer. Terminal voltage is
@@ -30818,6 +31189,8 @@ static inline SPIClass* sdSharedSPI() { return tloraPagerSharedSPI(); }
 static inline SPIClass* sdSharedSPI() { return heltecV4R8SharedSPI(); }   // V4-R8: micro-SD shares the TFT FSPI bus (CS=3)
 #elif defined(HAS_THINKNODE_M9)
 static inline SPIClass* sdSharedSPI() { return m9SharedSPI(); }
+#elif defined(WADA_WEB)
+static inline SPIClass* sdSharedSPI() { return nullptr; }   // no bus: SD.cardType() mounts the folder (sdAdoptLiveMount)
 #else
 static inline SPIClass* sdSharedSPI() { return tdeckSharedSPI(); }
 #endif
@@ -36413,7 +36786,13 @@ static void remoteAddrText(char* u, size_t n) {
            code[0] ? "\n" : "", code);
 }
 
+#if defined(WADA_ZERO)
+static void remotePhoneClose();
+#endif
 static void closeRemotePage() {
+#if defined(WADA_ZERO)
+  remotePhoneClose();
+#endif
   s_remote_ipcard = nullptr;
   s_remote_ipval = nullptr;
   s_remote_trust_box = nullptr;
@@ -36855,6 +37234,161 @@ static void remoteFixedToggleCb(lv_event_t* e) {
 }
 #endif  // CAP_WEB_FIXED_CODE
 
+#if defined(WADA_ZERO)
+// ---- The phone app link (#984): the MeshCore phone app takes the radio over Wi-Fi ----
+static lv_obj_t* s_remote_phone_sw   = nullptr;
+static lv_obj_t* s_remote_phone_ta   = nullptr;   // the port
+static lv_obj_t* s_remote_phone_note = nullptr;
+static lv_timer_t* s_remote_phone_timer = nullptr;
+static uint32_t s_remote_phone_gen = 0;
+static std::string s_remote_phone_addr;
+
+static void remotePhoneRefresh() {
+  if (!s_remote_phone_sw || !lv_obj_is_valid(s_remote_phone_sw)) return;
+  const bool on = wadaZeroPhoneLinkOn(), busy = wadaZeroPhoneLinkBusy();
+  if (on) lv_obj_add_state(s_remote_phone_sw, LV_STATE_CHECKED);
+  else    lv_obj_clear_state(s_remote_phone_sw, LV_STATE_CHECKED);
+  if (busy) lv_obj_add_state(s_remote_phone_sw, LV_STATE_DISABLED);
+  else      lv_obj_clear_state(s_remote_phone_sw, LV_STATE_DISABLED);
+  if (s_remote_phone_ta) {
+    char pb[8];
+    snprintf(pb, sizeof pb, "%d", wadaZeroPhoneLinkPort());
+    lv_textarea_set_text(s_remote_phone_ta, "");
+    taSetPlaceholder(s_remote_phone_ta, pb);
+    if (on || busy) lv_obj_add_state(s_remote_phone_ta, LV_STATE_DISABLED);
+    else            lv_obj_clear_state(s_remote_phone_ta, LV_STATE_DISABLED);
+  }
+  if (s_remote_phone_note) {
+    char t[320];
+    if (busy) {
+      snprintf(t, sizeof t, "%s", on ? TR("Opening the port for the phone app\xE2\x80\xA6") : TR("Taking the radio back\xE2\x80\xA6"));
+    } else if (on) {
+      s_remote_phone_addr = wadaZeroPhoneLinkAddress();
+      snprintf(t, sizeof t, TR("In the phone app, add this device by IP: %s, TCP port %d. Switch off to use the radio here again."),
+               s_remote_phone_addr.empty() ? TR("(not on a network)") : s_remote_phone_addr.c_str(), wadaZeroPhoneLinkPort());
+    } else {
+      snprintf(t, sizeof t, "%s", TR("Lets the MeshCore phone app use this device's radio over Wi-Fi. While it's on, WADAMESH steps aside."));
+    }
+    lv_label_set_text(s_remote_phone_note, t);
+  }
+}
+
+static void remotePhoneTimerCb(lv_timer_t*) {
+  const uint32_t g = wadaZeroPhoneLinkGen();
+  // The address can change while it's on (Wi-Fi roams, DHCP renews).
+  if (g == s_remote_phone_gen && !(wadaZeroPhoneLinkOn() && wadaZeroPhoneLinkAddress() != s_remote_phone_addr)) return;
+  s_remote_phone_gen = g;
+  remotePhoneRefresh();
+}
+
+static void remotePhoneClose() {
+  if (s_remote_phone_timer) { lv_timer_del(s_remote_phone_timer); s_remote_phone_timer = nullptr; }
+  s_remote_phone_sw = s_remote_phone_ta = s_remote_phone_note = nullptr;
+}
+
+static void remotePhoneToggleCb(lv_event_t* e) {
+  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+  std::string err;
+  if (!wadaZeroPhoneLinkSet(on, err) && g_lv.task) g_lv.task->showAlert(err.c_str(), 2400);
+  remotePhoneRefresh();
+}
+
+// Saved on blur / Enter; empty keeps the saved port.
+static void remotePhonePortSaveCb(lv_event_t* e) {
+  if (blurFromDelete(e)) return;
+  if (!s_remote_phone_ta || !lv_obj_is_valid(s_remote_phone_ta)) return;
+  kbMirrorSyncToReal();
+  const char* txt = lv_textarea_get_text(s_remote_phone_ta);
+  if (!txt || !txt[0]) return;
+  std::string err;
+  if (!wadaZeroPhoneLinkSetPort(atoi(txt), err)) {
+    if (g_lv.task) g_lv.task->showAlert(err.c_str(), 2200);
+  } else if (g_lv.task) {
+    g_lv.task->showAlert(TR("Port saved"), 1400);
+  }
+  remotePhoneRefresh();
+}
+
+static void remotePhoneRow(lv_obj_t* parent, lv_coord_t cw, lv_obj_t** row_out, lv_coord_t h) {
+  lv_obj_t* row = lv_obj_create(parent);
+  lv_obj_remove_style_all(row);
+  lv_obj_set_size(row, cw, h);
+  lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_radius(row, 8, LV_PART_MAIN);
+  lv_obj_set_style_pad_left(row, 12, LV_PART_MAIN);
+  lv_obj_set_style_pad_right(row, 12, LV_PART_MAIN);
+  styleGlass(row);
+  lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+  *row_out = row;
+}
+
+// The Cardputer Zero's Remote page: the web console and Remote UI are the ESP32 boards'.
+static void remotePhoneSection(lv_obj_t* parent, lv_coord_t cw) {
+  lv_obj_t* h = lv_label_create(parent);
+  lv_label_set_text(h, TR("Phone app"));
+  lv_obj_set_style_text_font(h, &g_font_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(h, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN);
+  lv_obj_set_width(h, cw);
+  if (!wadaZeroPhoneLinkAvailable()) {
+    lv_obj_t* na = lv_label_create(parent);
+    lv_label_set_text(na, TR("Not available: WADAMESH isn't using the companion radio service (wadamesh-radio)."));
+    lv_obj_set_style_text_font(na, &g_font_12, LV_PART_MAIN);
+    lv_obj_set_style_text_color(na, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+    lv_label_set_long_mode(na, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(na, cw);
+    return;
+  }
+
+  lv_obj_t* row;
+  remotePhoneRow(parent, cw, &row, SC(42));
+  lv_obj_t* l = lv_label_create(row);
+  lv_label_set_text(l, TR("Phone app link"));
+  lv_obj_set_style_text_font(l, &g_font_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(l, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+  lv_obj_set_width(l, cw - 84);
+  lv_obj_align(l, LV_ALIGN_LEFT_MID, 0, 0);
+  s_remote_phone_sw = lv_switch_create(row);
+  lv_obj_align(s_remote_phone_sw, LV_ALIGN_RIGHT_MID, 0, 0);
+  lv_obj_add_event_cb(s_remote_phone_sw, remotePhoneToggleCb, LV_EVENT_VALUE_CHANGED, nullptr);
+
+  lv_obj_t* prow;
+  remotePhoneRow(parent, cw, &prow, SC(48));
+  lv_obj_t* pl = lv_label_create(prow);
+  lv_label_set_text(pl, TR("TCP port"));
+  lv_obj_set_style_text_font(pl, &g_font_14, LV_PART_MAIN);
+  lv_obj_set_style_text_color(pl, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+  lv_obj_align(pl, LV_ALIGN_LEFT_MID, 0, 0);
+  s_remote_phone_ta = lv_textarea_create(prow);
+  lv_obj_set_size(s_remote_phone_ta, SC(96), SC(32));
+  lv_textarea_set_one_line(s_remote_phone_ta, true);
+  lv_textarea_set_accepted_chars(s_remote_phone_ta, "0123456789");
+  lv_textarea_set_max_length(s_remote_phone_ta, 5);
+  lv_obj_align(s_remote_phone_ta, LV_ALIGN_RIGHT_MID, 0, 0);
+  attachSettingsTaEvents(s_remote_phone_ta);
+  lv_obj_add_event_cb(s_remote_phone_ta, remotePhonePortSaveCb, LV_EVENT_DEFOCUSED, nullptr);
+  lv_obj_add_event_cb(s_remote_phone_ta, remotePhonePortSaveCb, LV_EVENT_READY, nullptr);
+
+  s_remote_phone_note = lv_label_create(parent);
+  lv_obj_set_style_text_font(s_remote_phone_note, &g_font_12, LV_PART_MAIN);
+  lv_obj_set_style_text_color(s_remote_phone_note, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+  lv_label_set_long_mode(s_remote_phone_note, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(s_remote_phone_note, cw);
+
+  lv_obj_t* warn = lv_label_create(parent);
+  lv_label_set_text(warn, TR("There's no pairing code over Wi-Fi: anyone on this network can connect while it's on. Port 1024 to 65535; change it while the link is off."));
+  lv_obj_set_style_text_font(warn, &g_font_12, LV_PART_MAIN);
+  lv_obj_set_style_text_color(warn, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+  lv_label_set_long_mode(warn, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(warn, cw);
+
+  s_remote_phone_gen = wadaZeroPhoneLinkGen();
+  remotePhoneRefresh();
+  s_remote_phone_timer = lv_timer_create(remotePhoneTimerCb, 500, nullptr);
+}
+#endif  // WADA_ZERO
+
 static void openRemotePage() {
   closeRemotePage();
   const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
@@ -36893,6 +37427,10 @@ static void openRemotePage() {
   lv_obj_set_style_text_color(head, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
   lv_label_set_long_mode(head, LV_LABEL_LONG_WRAP);
   lv_obj_set_width(head, cw);
+#if defined(WADA_ZERO)
+  remotePhoneSection(s_remote_root, cw);
+  return;
+#endif
 
   // Connection address up top — the key info for BOTH modes.
   lv_obj_t* ipcard = lv_obj_create(s_remote_root);
@@ -38197,9 +38735,10 @@ static bool ctSearchNeedle(char* out, int outsz){
   out[n]='\0'; return true;
 }
 // Shared predicate so the rendered list and Select-all use IDENTICAL rules.
-static bool ctPassesFilter(const ContactInfo& c, bool is_fav, int fav_count, const char* needle){
+static bool ctPassesFilterFor(uint8_t filter, const ContactInfo& c, bool is_fav, int fav_count,
+                              const char* needle){
   const bool is_rep = (c.type == ADV_TYPE_REPEATER);
-  switch(g_lv.contacts_filter){
+  switch(filter){
     case 1u: if(!is_rep) return false; break;                              // repeaters
     case 2u: if(is_rep || c.type == ADV_TYPE_ROOM) return false; break;   // peers: rooms have their own filter (6)
     case 3u: if(fav_count>0 && !is_fav) return false; break;               // favorites
@@ -38220,6 +38759,9 @@ static bool ctPassesFilter(const ContactInfo& c, bool is_fav, int fav_count, con
     if(!has(c.name) && !has(nickFor(c.id.pub_key))) return false;
   }
   return true;
+}
+static bool ctPassesFilter(const ContactInfo& c, bool is_fav, int fav_count, const char* needle){
+  return ctPassesFilterFor(g_lv.contacts_filter, c, is_fav, fav_count, needle);
 }
 
 // In-place checkbox repaint (avoids a full list rebuild + scroll reset on tap).
@@ -39799,6 +40341,26 @@ static bool luaJsonField(const char* buf, const char* key, char* out, size_t cap
   return o > 0;
 }
 
+// luaJsonField for prose (a store description): one too long for `cap` ends at a
+// word, with an ellipsis, rather than mid-word.
+static bool luaJsonFieldWords(const char* buf, const char* key, char* out, size_t cap) {
+  char full[128];                                        // only needs to see past cap
+  if (cap > sizeof full) return luaJsonField(buf, key, out, cap);
+  if (!luaJsonField(buf, key, full, sizeof full)) return false;
+  size_t n = strlen(full);
+  if (n < cap) { memcpy(out, full, n + 1); return true; }
+  static const char kEll[] = "\xE2\x80\xA6";
+  size_t cut = cap - sizeof kEll;                        // room for the ellipsis and the NUL
+  while (cut > 0 && ((uint8_t)full[cut] & 0xC0) == 0x80) cut--;   // not inside a UTF-8 char
+  size_t sp = cut;
+  while (sp > 0 && full[sp] != ' ') sp--;
+  if (sp > cut / 2) cut = sp;                            // a word break, unless it costs half
+  while (cut > 0 && (full[cut - 1] == ' ' || full[cut - 1] == ',' || full[cut - 1] == '.')) cut--;
+  memcpy(out, full, cut);
+  memcpy(out + cut, kEll, sizeof kEll);
+  return true;
+}
+
 // Fetch url into a PSRAM buffer (cap'd). Returns bytes of response read, -1 on
 // failure. `body` non-null makes it a POST with that payload; null is a GET.
 int luaStoreHttpReq(WiFiClient& client, HTTPClient& http, const char* url,
@@ -39946,7 +40508,11 @@ int luaStoreHttpRequestOpaque(void* client, void* http, const char* method, cons
 // Bluetooth on never started lwIP, and a TLS connect there asserts in the TCP/IP
 // task instead of failing.
 bool luaHostWifiUp() {
+#if defined(WADA_WEB) && !defined(__EMSCRIPTEN__)
+  return WiFi.status() == WL_CONNECTED;   // native host: its network, no address of its own (compat/WiFi.h)
+#else
   return WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0;
+#endif
 }
 
 // Lua's http_get / http_post / request run on the tile worker, which only exists
@@ -41095,7 +41661,11 @@ static void tileFetchTaskFn(void* arg) {
     // Firmware update check (one-shot, infrequent). Reuses this worker's stack.
     if (s_verchk_request) {
       s_verchk_request = false;
+#if ZERO_STORE_UPDATES
+      zeroUpdateCheckWork();
+#else
       s_verchk_latest_n = verchkFetchLatest(client, http);   // reuse the worker's client/http
+#endif
       s_verchk_done = true;
       continue;
     }
@@ -44477,23 +45047,19 @@ static void mapOptZoomButtonsCb(lv_event_t* e) {
 // Map tile source toggle (in the map options popup): ON = tiles live on the microSD
 // card — read the user's SD library AND cache Wi-Fi-fetched gaps there (#20), so the
 // library grows and downloads survive; OFF = tile server + internal LittleFS cache.
-static void mapOptTilesSdCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+// 1 switched, 0 the card is unavailable (left off), -1 a tile transfer is busy (unchanged).
+static int mapApplyTilesFromSd(bool on) {
   // Pause at a request boundary before repointing the cache. A queued backlog is
   // harmless and resumes on the new backend; only the request currently owning
   // a File must finish. Do not steal a pause already owned by remount/removal.
   const bool pause_owned_elsewhere = tileBackendSwapRequested();
   const bool pause_ready = !pause_owned_elsewhere && tileBackendSwapTryBegin();
   if (!pause_ready) {
-    // If this callback asserted the pause but found an active request, cancel
-    // only its own request. Lifecycle-owned pauses stay asserted for their retry.
+    // If this asserted the pause but found an active request, cancel only its own
+    // request. Lifecycle-owned pauses stay asserted for their retry.
     if (!pause_owned_elsewhere) tileBackendSwapFinish();
-    if (s_tiles_from_sd) lv_obj_add_state(lv_event_get_target(e), LV_STATE_CHECKED);
-    else                 lv_obj_clear_state(lv_event_get_target(e), LV_STATE_CHECKED);
-    if (g_lv.task) g_lv.task->showAlert(TR("Current tile transfer is busy - retry"), 1800);
-    return;
+    return -1;
   }
-  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
   touchPrefsSetTilesFromSd(on);
   s_tiles_from_sd = on;
   // Re-point the download cache: ON -> the SD card ROOT (/tiles/<z>/<x>/<y>.jpg, where
@@ -44511,7 +45077,6 @@ static void mapOptTilesSdCb(lv_event_t* e) {
     } else {
       s_tiles_from_sd = false;
       touchPrefsSetTilesFromSd(false);
-      lv_obj_clear_state(lv_event_get_target(e), LV_STATE_CHECKED);
     }
   } else {
     s_tile_fs = s_tile_fs_default;
@@ -44520,6 +45085,19 @@ static void mapOptTilesSdCb(lv_event_t* e) {
   freeMapTiles();                // drop stale tile widgets → reload from the new source
   renderMapTiles();
   tileBackendSwapFinish();       // queued requests resume against the selected backend
+  return on && !s_tiles_from_sd ? 0 : 1;
+}
+
+static void mapOptTilesSdCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+  if (mapApplyTilesFromSd(on) < 0) {
+    if (s_tiles_from_sd) lv_obj_add_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    else                 lv_obj_clear_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    if (g_lv.task) g_lv.task->showAlert(TR("Current tile transfer is busy - retry"), 1800);
+    return;
+  }
+  if (!s_tiles_from_sd) lv_obj_clear_state(lv_event_get_target(e), LV_STATE_CHECKED);
 #if CAP_MAP_PMTILES
   // Rebuild the section in place: the Map file + zoom rows only show with SD tiles.
   openMapOptionControls(fixedNavigationEnabled() ? MapOptionsView::Tiles : MapOptionsView::All);
@@ -44770,6 +45348,35 @@ static void mapOptReloadCb(lv_event_t* e) {
 #endif
 }
 
+// The credits sheet's text: the style's attribution (a licence requirement), then how
+// the tiles work. Shared with the desktop app's About / credits (DesktopBridge.h).
+static void mapCreditsText(char* out, size_t cap) {
+  // Attribution header is style-dependent (legal requirement). OpenTopoMap's map
+  // style is CC-BY-SA and must be credited; its underlying data is still OSM+SRTM.
+  const char* attrib = (s_map_style == 1)
+    ? TR("Map style \xC2\xA9 OpenTopoMap (CC-BY-SA) \xE2\x80\x94 opentopomap.org\n"
+         "Map data \xC2\xA9 OpenStreetMap contributors (ODbL) + SRTM.\n\n")
+    : TR("Map data \xC2\xA9 OpenStreetMap contributors.\n"
+         "openstreetmap.org/copyright\n"
+         "Licensed under the Open Database License (ODbL).\n\n");
+  // NOTE: the literal break after \x97 is REQUIRED — "\xC3\x97256" would parse the
+  // trailing 256 as part of the hex escape (all hex digits) and emit one garbage byte.
+  // Kept as ONE translatable block: it is continuous prose, and splitting it per
+  // paragraph would hand translators fragments that only make sense together.
+  const char* body = TR(
+    "How tiles work:\n"
+    "The map is built from 256\xC3\x97" "256 \"slippy\" tiles. Only the tiles for the "
+    "area you're viewing are fetched \xE2\x80\x94 there is no bulk pre-download.\n\n"
+    "Because this device can't do HTTPS (not enough heap after Wi-Fi starts) "
+    "and decodes JPEG far more cheaply than PNG, tiles come from the wadamesh "
+    "proxy: it fetches the upstream PNG over HTTPS with an identifying "
+    "User-Agent, re-encodes it as JPEG, and caches it. Your device then caches "
+    "each tile to its own flash, so a tile is only downloaded once.\n\n"
+    "Use Options \xE2\x86\x92 Reload tiles to re-download the tiles currently in "
+    "view if one looks corrupted.");
+  snprintf(out, cap, "%s%s", attrib, body);
+}
+
 // Map info / credits sheet — OSM attribution (policy requirement) plus a short
 // explanation of how the tile fetching/caching works.
 static void mapOptInfoCb(lv_event_t* e) {
@@ -44810,35 +45417,12 @@ static void mapOptInfoCb(lv_event_t* e) {
   lv_obj_set_pos(lbl, 0, 28);
   lv_obj_set_style_text_font(lbl, &g_font_12, LV_PART_MAIN);
   lv_obj_set_style_text_color(lbl, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
-  // Attribution header is style-dependent (legal requirement). OpenTopoMap's map
-  // style is CC-BY-SA and must be credited; its underlying data is still OSM+SRTM.
-  const char* attrib = (s_map_style == 1)
-    ? TR("Map style \xC2\xA9 OpenTopoMap (CC-BY-SA) \xE2\x80\x94 opentopomap.org\n"
-         "Map data \xC2\xA9 OpenStreetMap contributors (ODbL) + SRTM.\n\n")
-    : TR("Map data \xC2\xA9 OpenStreetMap contributors.\n"
-         "openstreetmap.org/copyright\n"
-         "Licensed under the Open Database License (ODbL).\n\n");
-  // NOTE: the literal break after \x97 is REQUIRED — "\xC3\x97256" would parse the
-  // trailing 256 as part of the hex escape (all hex digits) and emit one garbage byte.
-  // Kept as ONE translatable block: it is continuous prose, and splitting it per
-  // paragraph would hand translators fragments that only make sense together.
-  const char* body = TR(
-    "How tiles work:\n"
-    "The map is built from 256\xC3\x97" "256 \"slippy\" tiles. Only the tiles for the "
-    "area you're viewing are fetched \xE2\x80\x94 there is no bulk pre-download.\n\n"
-    "Because this device can't do HTTPS (not enough heap after Wi-Fi starts) "
-    "and decodes JPEG far more cheaply than PNG, tiles come from the wadamesh "
-    "proxy: it fetches the upstream PNG over HTTPS with an identifying "
-    "User-Agent, re-encodes it as JPEG, and caches it. Your device then caches "
-    "each tile to its own flash, so a tile is only downloaded once.\n\n"
-    "Use Options \xE2\x86\x92 Reload tiles to re-download the tiles currently in "
-    "view if one looks corrupted.");
   // Sized for the longest translation, not for English: Hungarian runs ~1.5x and
   // the Cyrillic/Greek files are two bytes per letter in UTF-8.
   static const size_t CREDITS_SZ = 2048;
   static char* credits = (char*)psAlloc(CREDITS_SZ);   // lazy-PSRAM (nothing in .bss)
   if (!credits) return;                                // OOM only: skip the credits text
-  snprintf(credits, CREDITS_SZ, "%s%s", attrib, body);
+  mapCreditsText(credits, CREDITS_SZ);
   lv_label_set_text(lbl, credits);
 }
 
@@ -48395,9 +48979,15 @@ static void settingsCatValue(int c, char* out, size_t cap) {
       else if (WiFi.status() == WL_CONNECTED)   snprintf(out, cap, "%s", WiFi.SSID().c_str());
       else                                      snprintf(out, cap, "%s", TR("On"));
       break;
+#elif defined(WADA_ZERO)
+    case CAT_WIFI:
+      wadaZeroWifiBrief(out, cap);
+      break;
 #endif
     case CAT_BLUETOOTH:
-#if CAP_BT_SETUP
+#if defined(WADA_ZERO)
+      wadaZeroBtBrief(out, cap);
+#elif CAP_BT_SETUP
       snprintf(out, cap, "%s", bleRequestedOrEnabled() ? TR("On") : TR("Off"));
 #endif
       break;
@@ -48435,7 +49025,7 @@ static bool fixedSettingsCatValue(int c, char* out, size_t cap, bool group) {
   out[0] = '\0';
   if (group && c == CAT_PROFILE) c = CAT_RADIO;
   if (group && c == CAT_DISPLAY) c = CAT_THEME;
-#if !CAP_WIFI_SETUP && !CAP_BT_SETUP && CAP_GPS
+#if !CAP_WIFI_SETUP && !CAP_BT_SETUP && CAP_GPS && !defined(WADA_ZERO)
   if (group && c == CAT_WIFI) c = CAT_GPS;  // browser: location comes from the host
 #endif
   const char* status = nullptr;
@@ -49187,6 +49777,10 @@ static void closeMsgInfoPopup() {
 // card (vs the compact "Trace SNR" toast used by the repeater action-sheet probe).
 static lv_obj_t* s_trace_result_root   = nullptr;
 static bool      s_trace_route_pending = false;
+// The desktop asked (wadaDeskMsgTrace): the result waits for it, not the LVGL card.
+static bool      s_trace_route_desk    = false;
+static char      s_trace_route_body[256];
+static bool      s_trace_route_ready   = false;
 
 static void closeTraceResultPopup() {
   if (s_trace_result_root) {
@@ -49677,6 +50271,162 @@ static const char* msgScopeRegionName(const UITask::UIMessage& m, char* home, si
   return nullptr;
 }
 
+// The Info popup's text, in LVGL recolor markup (each repeater tinted as its bubbles
+// are); runs wider than wrap_w go untinted (recolorWords). The desktop app shows it too.
+static void messageInfoBody(const UITask::UIMessage& m, char* body, int cap, lv_coord_t wrap_w) {
+  int blen = 0;
+  // Title is rendered as a separate label below — don't repeat it in body.
+  // Time
+  char tbuf[40];
+  formatFullTimestamp(m.ts, tbuf, sizeof(tbuf));
+  blen += snprintf(body + blen, (size_t)cap - blen, TR("Time   %s"), tbuf);
+  // From (incoming only — outgoing is obviously us)
+  if (!m.outgoing && m.sender[0]) {
+    blen += snprintf(body + blen, (size_t)cap - blen, "\nFrom   %s", m.sender);
+  }
+  // Direction / channel/dm
+  blen += snprintf(body + blen, (size_t)cap - blen, "\nDir    %s%s",
+                    m.outgoing ? "outgoing" : "incoming",
+                    m.channel  ? " (channel)" : " (DM)");
+  // RX metadata: only meaningful for incoming messages received post-v4.
+  const bool has_rx = (m.meta_flags & UITask::MSG_META_HAS_RX) != 0;
+  if (has_rx) {
+    const bool is_flood = (m.meta_flags & UITask::MSG_META_IS_FLOOD) != 0;
+    if (is_flood) {
+      blen += snprintf(body + blen, (size_t)cap - blen,
+                       "\nPath   flood, %u hops, %u-byte hash",
+                       (unsigned)(m.path_len & 0x3F), (unsigned)((m.path_len >> 6) + 1));
+    } else {
+      blen += snprintf(body + blen, (size_t)cap - blen,
+                       "\nPath   direct (routed)");
+    }
+    blen += snprintf(body + blen, (size_t)cap - blen,
+                     "\nSNR    %.2f dB", (double)m.snr_q4 / 4.0);
+    blen += snprintf(body + blen, (size_t)cap - blen,
+                     "\nRSSI   %d dBm", (int)m.rssi);
+    if (m.meta_flags & UITask::MSG_META_HAS_SCOPE) {
+      // The raw code is an HMAC of this packet under the sender's region key, so
+      // it is different on every message and means nothing on its own — showing
+      // the bare hex read as "the region", and people reasonably asked why it kept
+      // changing (#259). Report what was actually determined: whether it verified
+      // against our own region key. The hex stays, in parentheses, for anyone
+      // cross-checking a capture.
+      // #271: when the code verified against one of the registered regions we can
+      // name it outright. Fall back to the older my-region / another-region
+      // answer when nothing matched, which is still all we can honestly say.
+      char region[40];
+      char home[TOUCH_REGION_SCOPE_MAXLEN];
+      const char* rname = msgScopeRegionName(m, home, sizeof home);
+      if (UITask::metaScopeSlot(m.meta_flags) == REGION_SLOT_AMBIGUOUS) {
+        // Several registered regions produced this same 16-bit code. Naming any
+        // one of them would be a guess, and a confident wrong region reads worse
+        // than an honest "cannot tell". The tag is only 16 bits, so with N keys
+        // live a collision runs at about N/65534 per packet.
+        snprintf(region, sizeof region, "%s", TR("ambiguous (several regions matched)"));
+      } else if (rname) {
+        snprintf(region, sizeof region, "%s", rname);
+      } else if (m.meta_flags & UITask::MSG_META_SCOPE_HOME) {
+        snprintf(region, sizeof region, "%s", TR("my region"));
+      } else {
+        snprintf(region, sizeof region, "%s", TR("another region"));
+      }
+      // This body is a recolor label, and region names are "#tag": unescaped, LVGL
+      // read "#de-mitte" as a colour command and swallowed the name, leaving only
+      // "Scope (0000)" (#594).
+      char region_esc[2 * sizeof region];
+      recolorEscape(region_esc, sizeof region_esc, region);
+      // Key is "Scope" with no trailing space: TR() strips icon prefixes, NOT
+      // trailing whitespace, so "Scope " would never match its .lang row.
+      blen += snprintf(body + blen, (size_t)cap - blen, "\n%s  %s", TR("Scope"), region_esc);
+      // The raw code is RAM-only (UiHistoryMsg does not persist it), so after a reboot
+      // it reads back 0, a value calcTransportCode reserves and never emits. Omit it
+      // then rather than print a "0000" that was never on the air.
+      if (m.in_scope)
+        blen += snprintf(body + blen, (size_t)cap - blen, " (%04X)", (unsigned)m.in_scope);
+    }
+    // Full inbound route — the repeaters this flood traversed. Resolve each hop's
+    // hash to its repeater name when that contact is known. EVERY hop is listed
+    // (the popup body scrolls); a hard buffer guard is the only bound. When a hop
+    // resolves to a name we show just the name — appending the raw hash hex made
+    // long names wrap so the trailing hash ran into the next hop's number
+    // ("…Toenis 31" + "3." read as "313."). The hash is only shown as a fallback
+    // when the name is unknown. The name lookup is read-only so it's safe mid-RX.
+    if (is_flood && m.in_path_n > 0) {
+      const uint8_t hsz = (uint8_t)((m.path_len >> 6) + 1);
+      const uint8_t cnt = (uint8_t)(m.path_len & 0x3F);
+      blen += snprintf(body + blen, (size_t)cap - blen, "\nRoute");
+      int off = 0;
+      for (uint8_t h = 0; h < cnt && off + (int)hsz <= m.in_path_n; ++h, off += hsz) {
+        if (blen >= cap - 128) break;    // hard guard: never overflow body[]
+        // Always lead with the path-hash prefix, then the name when we know it.
+        // The hash is what the node is actually keyed by on the wire, so it is
+        // the part that stays true when a repeater is named misleadingly or two
+        // of them share a name -- which is exactly when you are reading a route
+        // (#348). Showing only the resolved name threw that away.
+        char hashstr[9] = {0};
+        for (uint8_t b = 0; b < hsz && b < 4; ++b)
+          snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", m.in_path[off + b]);
+        char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
+        blen += snprintf(body + blen, (size_t)cap - blen, "\n %u. ", (unsigned)(h + 1));
+        if (the_mesh.uiHopName(&m.in_path[off], hsz, nm, sizeof(nm))) {
+          char nm_c[33], words[48];
+          copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
+          snprintf(words, sizeof words, "%s %s", hashstr, nm_c);
+          blen = recolorWords(body, blen, cap, nodeSigColorHex(nm), words, &g_font_12, wrap_w);
+        } else {
+          blen = recolorWords(body, blen, cap, nodeSigColorHex(hashstr), hashstr, &g_font_12, wrap_w);
+        }
+      }
+    }
+  } else if (!m.outgoing) {
+    blen += snprintf(body + blen, (size_t)cap - blen,
+                     "\nPath   \xe2\x80\x94"
+                     "\nSNR    \xe2\x80\x94"
+                     "\nRSSI   \xe2\x80\x94");
+  }
+  // Delivery state (outgoing DMs only)
+  if (m.outgoing && !m.channel) {
+    const char* ds = "—";
+    switch (m.deliv_state) {
+      case UITask::DELIV_NONE:      ds = "queued";    break;
+      case UITask::DELIV_SENT:      ds = "sent";      break;
+      case UITask::DELIV_DELIVERED: ds = "delivered"; break;
+      case UITask::DELIV_FAILED:    ds = "failed";    break;
+    }
+    blen += snprintf(body + blen, (size_t)cap - blen, "\nStatus %s", ds);
+  }
+  // "Repeats heard": echoes of our sent flood re-broadcast by nearby repeaters,
+  // counted live this session. Shown for any tracked outgoing flood.
+  if (m.outgoing && m.sent_fp) {
+    blen += snprintf(body + blen, (size_t)cap - blen,
+                     "\nRepeats heard: %u", (unsigned)the_mesh.uiRepeatsForFp(m.sent_fp));
+    // List the repeaters we caught echoing it (name where known, else the hash).
+    // Bounded (<= ECHO_MAX_HOPS) + hard buffer guard + read-only lookup -> no risk.
+    uint8_t rhc = the_mesh.uiRepeatHopCount(m.sent_fp);
+    for (uint8_t r = 0; r < rhc; r++) {
+      if (blen >= cap - 128) break;  // the name's runs + markers must fit whole
+      uint8_t hh[4];
+      uint8_t hsz = the_mesh.uiRepeatHop(m.sent_fp, r, hh, sizeof(hh));
+      if (hsz == 0) continue;
+      char hashstr[9] = {0};
+      for (uint8_t b = 0; b < hsz && b < 4; ++b)
+        snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", hh[b]);
+      char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
+      blen += snprintf(body + blen, (size_t)cap - blen, "\n  ");
+      if (the_mesh.uiHopName(hh, hsz, nm, sizeof(nm))) {
+        // #223 class: a broken UTF-8 tail in a name desyncs every colour block after
+        // it; recolorWords() leaves a word with a '#' untinted (and escaped).
+        char nm_c[33];
+        copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
+        blen = recolorWords(body, blen, cap, nodeSigColorHex(nm), nm_c, &g_font_12, wrap_w);   // name resolved -> no redundant hash
+      } else
+        blen = recolorWords(body, blen, cap, nodeSigColorHex(hashstr), hashstr, &g_font_12, wrap_w);
+    }
+  }
+  if (blen >= cap) blen = (size_t)cap - 1;
+  body[blen] = '\0';
+}
+
 static void openMessageInfoPopup(int msg_idx) {
   if (!g_lv.task) return;
   UITask::UIMessage m;
@@ -49741,157 +50491,7 @@ static void openMessageInfoPopup(int msg_idx) {
   //   RSSI   -101 dBm            (or "—")
   //   Status sent / delivered / failed   (only when outgoing DM)
   char body[1400];  // headroom for the FULL per-hop route list + recolor markers (#RRGGBB ... #)
-  int blen = 0;
-  // Title is rendered as a separate label below — don't repeat it in body.
-  // Time
-  char tbuf[40];
-  formatFullTimestamp(m.ts, tbuf, sizeof(tbuf));
-  blen += snprintf(body + blen, sizeof(body) - blen, TR("Time   %s"), tbuf);
-  // From (incoming only — outgoing is obviously us)
-  if (!m.outgoing && m.sender[0]) {
-    blen += snprintf(body + blen, sizeof(body) - blen, "\nFrom   %s", m.sender);
-  }
-  // Direction / channel/dm
-  blen += snprintf(body + blen, sizeof(body) - blen, "\nDir    %s%s",
-                    m.outgoing ? "outgoing" : "incoming",
-                    m.channel  ? " (channel)" : " (DM)");
-  // RX metadata: only meaningful for incoming messages received post-v4.
-  const bool has_rx = (m.meta_flags & UITask::MSG_META_HAS_RX) != 0;
-  if (has_rx) {
-    const bool is_flood = (m.meta_flags & UITask::MSG_META_IS_FLOOD) != 0;
-    if (is_flood) {
-      blen += snprintf(body + blen, sizeof(body) - blen,
-                       "\nPath   flood, %u hops, %u-byte hash",
-                       (unsigned)(m.path_len & 0x3F), (unsigned)((m.path_len >> 6) + 1));
-    } else {
-      blen += snprintf(body + blen, sizeof(body) - blen,
-                       "\nPath   direct (routed)");
-    }
-    blen += snprintf(body + blen, sizeof(body) - blen,
-                     "\nSNR    %.2f dB", (double)m.snr_q4 / 4.0);
-    blen += snprintf(body + blen, sizeof(body) - blen,
-                     "\nRSSI   %d dBm", (int)m.rssi);
-    if (m.meta_flags & UITask::MSG_META_HAS_SCOPE) {
-      // The raw code is an HMAC of this packet under the sender's region key, so
-      // it is different on every message and means nothing on its own — showing
-      // the bare hex read as "the region", and people reasonably asked why it kept
-      // changing (#259). Report what was actually determined: whether it verified
-      // against our own region key. The hex stays, in parentheses, for anyone
-      // cross-checking a capture.
-      // #271: when the code verified against one of the registered regions we can
-      // name it outright. Fall back to the older my-region / another-region
-      // answer when nothing matched, which is still all we can honestly say.
-      char region[40];
-      char home[TOUCH_REGION_SCOPE_MAXLEN];
-      const char* rname = msgScopeRegionName(m, home, sizeof home);
-      if (UITask::metaScopeSlot(m.meta_flags) == REGION_SLOT_AMBIGUOUS) {
-        // Several registered regions produced this same 16-bit code. Naming any
-        // one of them would be a guess, and a confident wrong region reads worse
-        // than an honest "cannot tell". The tag is only 16 bits, so with N keys
-        // live a collision runs at about N/65534 per packet.
-        snprintf(region, sizeof region, "%s", TR("ambiguous (several regions matched)"));
-      } else if (rname) {
-        snprintf(region, sizeof region, "%s", rname);
-      } else if (m.meta_flags & UITask::MSG_META_SCOPE_HOME) {
-        snprintf(region, sizeof region, "%s", TR("my region"));
-      } else {
-        snprintf(region, sizeof region, "%s", TR("another region"));
-      }
-      // This body is a recolor label, and region names are "#tag": unescaped, LVGL
-      // read "#de-mitte" as a colour command and swallowed the name, leaving only
-      // "Scope (0000)" (#594).
-      char region_esc[2 * sizeof region];
-      recolorEscape(region_esc, sizeof region_esc, region);
-      // Key is "Scope" with no trailing space: TR() strips icon prefixes, NOT
-      // trailing whitespace, so "Scope " would never match its .lang row.
-      blen += snprintf(body + blen, sizeof(body) - blen, "\n%s  %s", TR("Scope"), region_esc);
-      // The raw code is RAM-only (UiHistoryMsg does not persist it), so after a reboot
-      // it reads back 0, a value calcTransportCode reserves and never emits. Omit it
-      // then rather than print a "0000" that was never on the air.
-      if (m.in_scope)
-        blen += snprintf(body + blen, sizeof(body) - blen, " (%04X)", (unsigned)m.in_scope);
-    }
-    // Full inbound route — the repeaters this flood traversed. Resolve each hop's
-    // hash to its repeater name when that contact is known. EVERY hop is listed
-    // (the popup body scrolls); a hard buffer guard is the only bound. When a hop
-    // resolves to a name we show just the name — appending the raw hash hex made
-    // long names wrap so the trailing hash ran into the next hop's number
-    // ("…Toenis 31" + "3." read as "313."). The hash is only shown as a fallback
-    // when the name is unknown. The name lookup is read-only so it's safe mid-RX.
-    if (is_flood && m.in_path_n > 0) {
-      const uint8_t hsz = (uint8_t)((m.path_len >> 6) + 1);
-      const uint8_t cnt = (uint8_t)(m.path_len & 0x3F);
-      blen += snprintf(body + blen, sizeof(body) - blen, "\nRoute");
-      int off = 0;
-      for (uint8_t h = 0; h < cnt && off + (int)hsz <= m.in_path_n; ++h, off += hsz) {
-        if (blen >= (int)sizeof(body) - 128) break;    // hard guard: never overflow body[]
-        // Always lead with the path-hash prefix, then the name when we know it.
-        // The hash is what the node is actually keyed by on the wire, so it is
-        // the part that stays true when a repeater is named misleadingly or two
-        // of them share a name -- which is exactly when you are reading a route
-        // (#348). Showing only the resolved name threw that away.
-        char hashstr[9] = {0};
-        for (uint8_t b = 0; b < hsz && b < 4; ++b)
-          snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", m.in_path[off + b]);
-        char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
-        blen += snprintf(body + blen, sizeof(body) - blen, "\n %u. ", (unsigned)(h + 1));
-        if (the_mesh.uiHopName(&m.in_path[off], hsz, nm, sizeof(nm))) {
-          char nm_c[33], words[48];
-          copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
-          snprintf(words, sizeof words, "%s %s", hashstr, nm_c);
-          blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(nm), words, &g_font_12, card_w - 28);
-        } else {
-          blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(hashstr), hashstr, &g_font_12, card_w - 28);
-        }
-      }
-    }
-  } else if (!m.outgoing) {
-    blen += snprintf(body + blen, sizeof(body) - blen,
-                     "\nPath   \xe2\x80\x94"
-                     "\nSNR    \xe2\x80\x94"
-                     "\nRSSI   \xe2\x80\x94");
-  }
-  // Delivery state (outgoing DMs only)
-  if (m.outgoing && !m.channel) {
-    const char* ds = "—";
-    switch (m.deliv_state) {
-      case UITask::DELIV_NONE:      ds = "queued";    break;
-      case UITask::DELIV_SENT:      ds = "sent";      break;
-      case UITask::DELIV_DELIVERED: ds = "delivered"; break;
-      case UITask::DELIV_FAILED:    ds = "failed";    break;
-    }
-    blen += snprintf(body + blen, sizeof(body) - blen, "\nStatus %s", ds);
-  }
-  // "Repeats heard": echoes of our sent flood re-broadcast by nearby repeaters,
-  // counted live this session. Shown for any tracked outgoing flood.
-  if (m.outgoing && m.sent_fp) {
-    blen += snprintf(body + blen, sizeof(body) - blen,
-                     "\nRepeats heard: %u", (unsigned)the_mesh.uiRepeatsForFp(m.sent_fp));
-    // List the repeaters we caught echoing it (name where known, else the hash).
-    // Bounded (<= ECHO_MAX_HOPS) + hard buffer guard + read-only lookup -> no risk.
-    uint8_t rhc = the_mesh.uiRepeatHopCount(m.sent_fp);
-    for (uint8_t r = 0; r < rhc; r++) {
-      if (blen >= (int)sizeof(body) - 128) break;  // the name's runs + markers must fit whole
-      uint8_t hh[4];
-      uint8_t hsz = the_mesh.uiRepeatHop(m.sent_fp, r, hh, sizeof(hh));
-      if (hsz == 0) continue;
-      char hashstr[9] = {0};
-      for (uint8_t b = 0; b < hsz && b < 4; ++b)
-        snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", hh[b]);
-      char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
-      blen += snprintf(body + blen, sizeof(body) - blen, "\n  ");
-      if (the_mesh.uiHopName(hh, hsz, nm, sizeof(nm))) {
-        // #223 class: a broken UTF-8 tail in a name desyncs every colour block after
-        // it; recolorWords() leaves a word with a '#' untinted (and escaped).
-        char nm_c[33];
-        copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
-        blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(nm), nm_c, &g_font_12, card_w - 28);   // name resolved -> no redundant hash
-      } else
-        blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(hashstr), hashstr, &g_font_12, card_w - 28);
-    }
-  }
-  if (blen >= (int)sizeof(body)) blen = sizeof(body) - 1;
-  body[blen] = '\0';
+  messageInfoBody(m, body, (int)sizeof(body), card_w - 28);
 
   // Title row at top-left, sized to clear the close-X (top-right 32 px). Pinned.
   lv_obj_t* title = lv_label_create(card);
@@ -55856,11 +56456,21 @@ static void pagerQuickLevelRefresh() {
     hint = TR("Shift + click: volume");
   } else {
     v = s_ql_vol >= 0 ? s_ql_vol : touchPrefsGetSoundVolume();
+#if defined(WADA_ZERO)
+    bool muted = false;
+    v = zeroSysVolumePct(&muted);
+    if (v < 0) v = 0;
+    if (muted) v = 0;
+#endif
     lv_label_set_text_fmt(s_ql_title, "%s  %s", v ? LV_SYMBOL_VOLUME_MAX : LV_SYMBOL_MUTE, TR("Volume"));
     hint = (g_lv.task && g_lv.task->isBuzzerQuiet()) ? TR("Sound is off")
          : dndActive()                               ? TR("Do Not Disturb is on")
                                                      : TR("Shift + click: brightness");
   }
+#if defined(WADA_ZERO)
+  if (!(s_ql_mode == 1 && ((g_lv.task && g_lv.task->isBuzzerQuiet()) || dndActive())))
+    hint = TR("Set in the system Settings");
+#endif
   lv_label_set_text_fmt(s_ql_value, "%d%%", v);
   lv_label_set_text(s_ql_hint, hint);
   lv_bar_set_value(s_ql_bar, v, LV_ANIM_OFF);
@@ -55871,6 +56481,11 @@ static void pagerQuickLevelRefresh() {
 }
 
 static void pagerQuickLevelStep(int delta) {
+#if defined(WADA_ZERO)
+  (void)delta;   // read-only: the system's levels, set in the launcher's Settings
+  pagerQuickLevelRefresh();
+  return;
+#endif
   if (s_ql_mode == 0) {
     int v = (int)pagerBrightnessNow() + delta * 5;
     if (v < 5) v = 5; if (v > 100) v = 100;
@@ -57660,8 +58275,8 @@ static inline float aurExp(float x) {   // exp(-x) for x >= 0, from the table
 // from the top (lit up to the edge, brightest along its wavy lower edge, a long fall
 // below it, rays across), a softer band low on the screen and a glow in the lower right
 // corner; in the accent's hue and its neighbours, or round the wheel with Taste the rainbow.
-static void auroraCompute(float p) {
-  const int W = lv_disp_get_hor_res(nullptr), H = lv_disp_get_ver_res(nullptr);
+// At W x H: the display's (auroraCompute), or the GTK desktop's window (wadaDeskBackground).
+static void auroraComputeAt(float p, int W, int H) {
   if (W <= 0 || H <= 0) return;
   if (!s_aur_exp) {
     s_aur_exp = (float*)psAlloc(257 * sizeof(float));
@@ -57725,6 +58340,9 @@ static void auroraCompute(float p) {
       }
     }
   }
+}
+static void auroraCompute(float p) {
+  auroraComputeAt(p, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
 }
 
 // One row of sky into out: x0..x0+n-1 at y, between the grid points, dithered with a
@@ -58023,8 +58641,11 @@ static void bgTheme() {
 // scale that fills both sides, centred, sampled between pixels) and dimmed by night or
 // lifted by day so everything in front stays readable, as far as Settings > Theme >
 // Picture dimming asks (PictureDim::bgPixel; Strong, the default, is the original look).
-static void bgImageFit(const lv_color_t* in, int iw, int ih, lv_color_t* out, int W, int H, bool day,
-                       uint8_t dim) {
+// put(i, c) stores pixel i (y * W + x) from c[3], 8 bits each: RGB565 for the display,
+// 0xRRGGBB for the GTK desktop.
+template <typename Put>
+static void bgImageFitEach(const lv_color_t* in, int iw, int ih, int W, int H, bool day, uint8_t dim,
+                           Put put) {
   const int32_t k = LV_MIN(((int32_t)iw << 16) / W, ((int32_t)ih << 16) / H);   // source px per screen px
   const int32_t ox = (((int32_t)iw << 16) - k * W) / 2, oy = (((int32_t)ih << 16) - k * H) / 2;
   for (int y = 0; y < H; ++y) {
@@ -58049,9 +58670,34 @@ static void bgImageFit(const lv_color_t* in, int iw, int ih, lv_color_t* out, in
         c[k3] = (top * (256 - fy) + bot * fy) >> 16;
       }
       PictureDim::bgPixel(c, day, dim);
-      out[(size_t)y * W + x] = lv_color_make((uint8_t)c[0], (uint8_t)c[1], (uint8_t)c[2]);
+      put((size_t)y * W + x, c);
     }
   }
+}
+static void bgImageFit(const lv_color_t* in, int iw, int ih, lv_color_t* out, int W, int H, bool day,
+                       uint8_t dim) {
+  bgImageFitEach(in, iw, ih, W, H, day, dim, [out](size_t i, const int* c) {
+    out[i] = lv_color_make((uint8_t)c[0], (uint8_t)c[1], (uint8_t)c[2]);
+  });
+}
+// The picture Settings > Theme > Background names, decoded to RGB565 at most max_dim on
+// a side (lvglPsramFree it); nullptr when there is none or it will not load.
+static uint8_t* bgImageDecode(int max_dim, int* iw, int* ih) {
+  char path[TOUCH_LOCK_WALLPAPER_MAXLEN];
+  if (touchPrefsGetBackgroundImage(path, sizeof path) <= 0) return nullptr;
+  const char* fp = path;
+  fs::FS* fsp = picturePathFs(path, &fp);
+  if (!fsp) return nullptr;   // on a card that isn't in
+  File f = fsp->open(fp, "r");
+  if (!f) return nullptr;
+  const size_t sz = f.size();
+  uint8_t* enc = (sz > 0 && sz <= FM_IMG_MAX) ? (uint8_t*)heap_caps_malloc(sz, MALLOC_CAP_SPIRAM) : nullptr;
+  const size_t rd = enc ? f.readBytes((char*)enc, sz) : 0;
+  f.close();
+  if (!enc) return nullptr;
+  uint8_t* rgb = decodeJpegScaledToRgb565(enc, rd, iw, ih, max_dim);
+  heap_caps_free(enc);
+  return rgb;
 }
 static bool bgImageLoad() {
   const int W = lv_disp_get_hor_res(nullptr), H = lv_disp_get_ver_res(nullptr);
@@ -58062,23 +58708,8 @@ static bool bgImageLoad() {
   rgb = decodeJpegToRgb565(lockscreen_placeholder_jpg, lockscreen_placeholder_jpg_len, &iw, &ih);
   if (rgb) goto fit;
 #endif
-  {
-  char path[TOUCH_LOCK_WALLPAPER_MAXLEN];
-  if (touchPrefsGetBackgroundImage(path, sizeof path) <= 0) return false;
-  const char* fp = path;
-  fs::FS* fsp = picturePathFs(path, &fp);
-  if (!fsp) return false;   // on a card that isn't in
-  File f = fsp->open(fp, "r");
-  if (!f) return false;
-  const size_t sz = f.size();
-  uint8_t* enc = (sz > 0 && sz <= FM_IMG_MAX) ? (uint8_t*)heap_caps_malloc(sz, MALLOC_CAP_SPIRAM) : nullptr;
-  const size_t rd = enc ? f.readBytes((char*)enc, sz) : 0;
-  f.close();
-  if (!enc) return false;
-  rgb = decodeJpegScaledToRgb565(enc, rd, &iw, &ih, 2 * LV_MAX(W, H));
-  heap_caps_free(enc);
+  rgb = bgImageDecode(2 * LV_MAX(W, H), &iw, &ih);
   if (!rgb) return false;
-  }
 #if defined(DOC_CAPTURE) && defined(DOC_BG)
 fit:
 #endif
@@ -58095,6 +58726,9 @@ fit:
 // Once the display is up: the picture or the first sky, the draw hooks, and the timer
 // for a moving sky. A picture that will not load leaves the still sky in its place.
 static void auroraBoot() {
+#if defined(WADA_GTK)
+  return;   // the GTK desktop draws the background itself (wadaDeskBackground); LVGL's screens are never shown
+#endif
   if (s_aur_rect || !bgActive() || s_bg_kind == TOUCH_BG_COLOR) return;
   lv_disp_t* d = lv_disp_get_default();
   lv_draw_ctx_t* c = d && d->driver ? d->driver->draw_ctx : nullptr;
@@ -58508,23 +59142,51 @@ static void backupPickerClose() {
   popupClose(&s_backup_picker);
   settingsSubPageClose(backupPickerClose);
 }
+// A full-screen veil with a line on it ("Importing settings…"), painted before a long
+// blocking job; busyVeilDone takes it down. None in wadamesh-gtk: it shows its own
+// screens, not these, so painting these for it would only cost time.
+static lv_obj_t* busyVeil(const char* text, lv_opa_t opa = LV_OPA_70) {
+#if defined(WADA_GTK)
+  (void)text; (void)opa;
+  return nullptr;
+#else
+  lv_obj_t* ov = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(ov);
+  lv_obj_set_size(ov, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
+  lv_obj_set_style_bg_color(ov, lv_color_black(), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(ov, opa, LV_PART_MAIN);
+  lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t* ol = lv_label_create(ov);
+  lv_label_set_text(ol, text);
+  lv_obj_set_style_text_color(ol, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+  lv_obj_set_style_text_font(ol, &g_font_16, LV_PART_MAIN);
+  lv_obj_center(ol);
+  lv_refr_now(nullptr);
+  return ov;
+#endif
+}
+static void busyVeilDone(lv_obj_t* ov) { if (ov) lv_obj_del(ov); }
+// The reboot after an import: the clock's floor and the prefs saved first.
+static void backupRebootNow() {
+  touchPrefsSetClockFloor(rtc_clock.getFloor());
+  touchPrefsFlush();
+  ESP.restart();
+}
+#if defined(WADA_GTK)
+// wadamesh-gtk keeps drawing its own screens while the import's toast is up, so it
+// waits for the reboot by the clock (wadaDeskTick), not in a delay(): when it is due
+// (millis()), 0 for none.
+static uint32_t s_backup_reboot_at = 0;
+#endif
 // Import a backup file and, on success, show the counts and reboot (never
-// returns). On failure returns false with the "Importing…" overlay removed.
+// returns; in wadamesh-gtk it returns Rebooting, the restart a moment away).
+// On failure returns false with the "Importing…" overlay removed.
 // Shared by the on-device picker and the File Transfer page's Restore button.
 static BackupImport backupImportAndReboot(fs::FS* fsp, const char* path,
                                           void (*on_imported)(int nch, int nco)) {
   if (!g_lv.task || !fsp || !path) return BackupImport::BadFile;
   // "Importing…" overlay, painted before the blocking parse + apply.
-  lv_obj_t* ov = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(ov);
-  lv_obj_set_size(ov, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
-  lv_obj_set_style_bg_color(ov, lv_color_black(), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(ov, LV_OPA_70, LV_PART_MAIN);
-  lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
-  { lv_obj_t* ol = lv_label_create(ov); lv_label_set_text(ol, TR("Importing settings\xe2\x80\xa6"));
-    lv_obj_set_style_text_color(ol, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
-    lv_obj_set_style_text_font(ol, &g_font_16, LV_PART_MAIN); lv_obj_center(ol); }
-  lv_refr_now(nullptr);
+  lv_obj_t* ov = busyVeil(TR("Importing settings\xe2\x80\xa6"));
   File f = fsp->open(path, FILE_READ);
   // uiImportBackup is a long synchronous burst of SPIFFS writes — identity,
   // channels, and DataStore::saveContacts issues ~12 writes per contact (2000+
@@ -58542,7 +59204,7 @@ static BackupImport backupImportAndReboot(fs::FS* fsp, const char* path,
     // !saved: the screen/app prefs (NVS) took, but identity, channels and contacts had
     // nowhere to go. Rebooting would hide that behind a "restored" message (#708).
     wdtHeavyEnd();
-    lv_obj_del(ov);
+    busyVeilDone(ov);
     return ok ? BackupImport::StoreFailed : BackupImport::BadFile;
   }
   g_lv.task->persistHistoryNow();   // nests under the guard above (ref-counted)
@@ -58550,15 +59212,18 @@ static BackupImport backupImportAndReboot(fs::FS* fsp, const char* path,
   // Surface the result BEFORE the reboot. A silent restart that came back reading
   // "0 contacts" looked to users like the import "did nothing" — now the counts
   // are visible, and if they read 0 the problem is the file/JSON, not the apply.
-  lv_obj_del(ov);
+  busyVeilDone(ov);
   char dmsg[80];
   snprintf(dmsg, sizeof dmsg, "Imported %d contacts, %d channels.\nRebooting\xe2\x80\xa6", nco, nch);
   g_lv.task->showAlert(dmsg, 2600);
+#if defined(WADA_GTK)
+  s_backup_reboot_at = millis() + 2600;
+  if (!s_backup_reboot_at) s_backup_reboot_at = 1;
+#else
   lv_refr_now(nullptr);
   delay(2600);
-  touchPrefsSetClockFloor(rtc_clock.getFloor());
-  touchPrefsFlush();
-  ESP.restart();
+  backupRebootNow();
+#endif
   return BackupImport::Rebooting;
 }
 // Apply the file stashed in s_backup_chosen, then reboot.
@@ -58763,18 +59428,7 @@ static void backupMakeFilename(char* out, size_t cap, bool probe_storage) {
 // settings" button (fixed app-compatible name) and the Backups page (timestamped).
 static void doExportBackupFile(const char* fname) {
   if (!g_lv.task) return;
-  lv_obj_t* ov = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(ov);
-  lv_obj_set_size(ov, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
-  lv_obj_set_style_bg_color(ov, lv_color_black(), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(ov, LV_OPA_70, LV_PART_MAIN);
-  lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
-  { lv_obj_t* ol = lv_label_create(ov);
-    lv_label_set_text(ol, TR("Exporting settings\xe2\x80\xa6"));
-    lv_obj_set_style_text_color(ol, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
-    lv_obj_set_style_text_font(ol, &g_font_16, LV_PART_MAIN);
-    lv_obj_center(ol); }
-  lv_refr_now(nullptr);
+  lv_obj_t* ov = busyVeil(TR("Exporting settings\xe2\x80\xa6"));
 
   char path[96]; snprintf(path, sizeof path, "/%s", fname);
   File f; const char* where = "internal";
@@ -58785,18 +59439,29 @@ static void doExportBackupFile(const char* fname) {
     if (f) where = "SD";
   }
   if (!f) { f = backupInternalFs()->open(path, FILE_WRITE); }
-  if (!f) { lv_obj_del(ov); g_lv.task->showAlert(TR("Export failed (can't open file)"), 1800); return; }
+  if (!f) { busyVeilDone(ov); g_lv.task->showAlert(TR("Export failed (can't open file)"), 1800); return; }
   { WdtHeavyGuard _wg;   // a 60 KB backup write to internal flash can trigger a SPIFFS GC
     { FileBufWriter bw(f);
       the_mesh.uiExportBackup(bw, g_lv.task->getNodeLat(), g_lv.task->getNodeLon());
       bw.flushBuf(); }
     f.close(); }
-  lv_obj_del(ov);
+  busyVeilDone(ov);
   char msg[120]; snprintf(msg, sizeof msg, "Saved %s:%s", where, path);
   g_lv.task->showAlert(msg, 2600);
 #if CAP_FILE_HANDOFF
   boardHandOffFile(*backupInternalFs(), path, fname);   // and to the computer (a browser download)
 #endif
+}
+// The Backups page's Export backup: a new time-stamped file, or with Append timestamp
+// off the MeshCore app's fixed name.
+static void doExportBackupNow() {
+  char timestamped[48];
+  const char* filename = "meshcore-backup.json";
+  if (s_backup_append_timestamp) {
+    backupMakeFilename(timestamped, sizeof timestamped, true);
+    filename = timestamped;
+  }
+  doExportBackupFile(filename);
 }
 
 static void doDeleteBackup() {
@@ -58840,25 +59505,14 @@ static bool factoryWipeSdData() {
 static void doFactoryReset() {
 #if defined(ESP32)
   // Full-screen "erasing" overlay, painted before the blocking format/erase.
-  lv_obj_t* ov = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(ov);
-  lv_obj_set_size(ov, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
-  lv_obj_set_style_bg_color(ov, lv_color_black(), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(ov, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_clear_flag(ov, LV_OBJ_FLAG_SCROLLABLE);
-  { lv_obj_t* ol = lv_label_create(ov);
-    lv_label_set_text(ol, TR("Erasing everything\xe2\x80\xa6"));
-    lv_obj_set_style_text_color(ol, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
-    lv_obj_set_style_text_font(ol, &g_font_16, LV_PART_MAIN);
-    lv_obj_center(ol); }
-  lv_refr_now(nullptr);
+  lv_obj_t* ov = busyVeil(TR("Erasing everything\xe2\x80\xa6"), LV_OPA_COVER);
   delay(150);                      // let the overlay actually hit the panel
   wdtHeavyBegin();                 // SPIFFS format is a long flash burst
   touchPrefsFlush();               // do not format under an open prefs worker handle
   uiHistWaitWorkerIdle();          // do not erase under an open history handle
   if (s_hist_flush_busy) {
     wdtHeavyEnd();
-    lv_obj_del(ov);
+    busyVeilDone(ov);
     if (g_lv.task) {
       g_lv.task->flushHistorySoon();
       g_lv.task->showAlert(TR("Factory reset blocked: storage is busy"), 2600);
@@ -58869,7 +59523,7 @@ static void doFactoryReset() {
 #if defined(TLORA_PAGER)
   if (sdRuntimeLifecycleBusy()) {
     wdtHeavyEnd();
-    lv_obj_del(ov);
+    busyVeilDone(ov);
     if (g_lv.task) {
       g_lv.task->flushHistorySoon();
       g_lv.task->showAlert(TR("Factory reset blocked: SD activity is still running; close tools and retry."), 3600);
@@ -58888,7 +59542,7 @@ static void doFactoryReset() {
       sd_state != TLoraPagerBoard::SdCardState::Absent;
   if (!sd_wiped && card_may_still_hold_data) {
     wdtHeavyEnd();
-    lv_obj_del(ov);
+    busyVeilDone(ov);
     if (g_lv.task) {
       g_lv.task->flushHistorySoon();
       g_lv.task->showAlert(TR("Factory reset incomplete: SD data may already be partially erased. Retry to finish, or remove the card before resetting internal data."), 6000);
@@ -58916,13 +59570,7 @@ static void buildBackupsSettings() {
     lv_obj_t* c = setCard("Export");
     setButton(c, LV_SYMBOL_SAVE, "Export backup", [](lv_event_t* e) {
       if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-      char timestamped[48];
-      const char* filename = "meshcore-backup.json";
-      if (s_backup_append_timestamp) {
-        backupMakeFilename(timestamped, sizeof timestamped, true);
-        filename = timestamped;
-      }
-      doExportBackupFile(filename);
+      doExportBackupNow();
       lv_async_call(backupsRebuildAsyncCb, nullptr);   // re-list once the event unwinds
     }, nullptr, SET_PRIMARY);
     setSwitchRow(c, "Append timestamp", "Off reuses meshcore-backup.json, the file name the MeshCore app uses.",
@@ -59036,6 +59684,7 @@ static int cardKbUiKey(int raw) {
   // A keyboard that already speaks Unicode (the browser's: any script, emoji, the phone's
   // own keyboard) hands over text as BLE_KEY_TEXT | code point. A CardKB never sets it.
   if (raw & BLE_KEY_TEXT) return raw;
+  if (raw & BLE_KEY_SPECIAL) return raw;   // a desktop keyboard's Home/End/PgUp/PgDn/Delete (web build)
   switch (raw) {
     case 0x08:
     case 0x7F: return BLE_KEY_BACKSPACE;
@@ -62040,6 +62689,11 @@ static void refreshSettingsSectionSubtitles() {
   }
 
   if (g_set_sec_sub[SEC_BLUETOOTH]) {
+#if defined(WADA_ZERO)
+    char bt[48];
+    wadaZeroBtBrief(bt, sizeof bt);
+    lv_label_set_text(g_set_sec_sub[SEC_BLUETOOTH], bt);
+#else
     // BLE coexists with Wi-Fi now, so it's simply Active when enabled.
     if (g_lv.task->hasBleCapability() && g_lv.task->isBleEnabled()) {
       lv_label_set_text(g_set_sec_sub[SEC_BLUETOOTH], TR("Active"));
@@ -62052,6 +62706,7 @@ static void refreshSettingsSectionSubtitles() {
       lv_label_set_text(g_set_sec_sub[SEC_BLUETOOTH], TR("Inactive"));
 #endif
     }
+#endif
   }
 
   // Wi-Fi row subtitle: brief connection state (handled on its own dedicated page).
@@ -62071,6 +62726,10 @@ static void refreshSettingsSectionSubtitles() {
                             ssid[0] ? ssid : "(none)",
                             wifiStaStatusBrief(static_cast<int>(WiFi.status())));
     }
+#elif defined(WADA_ZERO)
+    char w[48];
+    wadaZeroWifiBrief(w, sizeof w);
+    lv_label_set_text(g_set_sec_sub[SEC_WIFI], w);
 #else
     lv_label_set_text(g_set_sec_sub[SEC_WIFI], TR("n/a in this build"));
 #endif
@@ -62105,6 +62764,22 @@ static void refreshSettingsSectionSubtitles() {
         snprintf(line, sizeof(line), "%s", TR("No network chosen yet."));
       }
       lv_label_set_text(g_set_modal.wifi_sta_status_l, line);
+    }
+  }
+#elif defined(WADA_ZERO)
+  static uint32_t s_zero_hw_ms = 0;   // the system's snapshot changes every few seconds at most
+  if (millis() - s_zero_hw_ms >= 1000) {
+    s_zero_hw_ms = millis();
+    if (g_set_modal.wifi_sta_status_l) {   // the Wi-Fi or Bluetooth page: the system's state
+      char line[256];
+      if (s_zero_status_bt) wadaZeroBtText(line, sizeof line); else wadaZeroWifiText(line, sizeof line);
+      if (strcmp(lv_label_get_text(g_set_modal.wifi_sta_status_l), line) != 0)
+        lv_label_set_text(g_set_modal.wifi_sta_status_l, line);
+    }
+    if (s_device_hw_lbl && lv_obj_is_valid(s_device_hw_lbl)) {   // the Device page's Hardware card
+      char buf[768];
+      deviceHardwareText(buf, sizeof buf);
+      if (strcmp(lv_label_get_text(s_device_hw_lbl), buf) != 0) lv_label_set_text(s_device_hw_lbl, buf);
     }
   }
 #endif
@@ -62213,7 +62888,12 @@ static void toggleControlCenter() { if (s_cc_root) closeControlCenter(); else op
 // re-authentication release and recreate BLE live; no reboot is required.
 static void ccWifiCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-#if defined(ESP32)
+#if defined(WADA_ZERO)
+  // The system owns the radio: the tile shows its state and opens the page that says so.
+  closeControlCenter();
+  openSettingsCategory(CAT_WIFI);
+  s_settings_from_cc = true;
+#elif defined(ESP32)
   // Existing stacks apply live in the main loop; a cold Pager temporarily
   // releases NimBLE so Wi-Fi can claim its allocation first.
   const bool on = wifiConfigGetRadioEnabled();
@@ -62224,6 +62904,13 @@ static void ccWifiCb(lv_event_t* e) {
 #endif
 }
 static void ccBleCb(lv_event_t* e) {
+#if defined(WADA_ZERO)
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  closeControlCenter();
+  openSettingsCategory(CAT_BLUETOOTH);
+  s_settings_from_cc = true;
+  return;
+#endif
   if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task ||
       !g_lv.task->hasBleCapability())
     return;
@@ -62954,6 +63641,9 @@ static void ccShrinkTile(lv_obj_t* cell, int h) {
 #define HAS_CC_BRIGHTNESS 1
 static uint8_t s_brightness_pct = 100;
 static void applyBrightness(uint8_t pct) {
+#if defined(WADA_ZERO)
+  pct = (uint8_t)zeroSysBrightnessPct();   // the launcher's Settings own it (web/zero/zero_settings.cpp)
+#endif
   if (pct < 5)   pct = 5;
   if (pct > 100) pct = 100;
   s_brightness_pct = pct;
@@ -63525,7 +64215,10 @@ static void openControlCenter() {
   lv_obj_set_style_pad_all(bl, 4, LV_PART_KNOB);   // smaller knob to match the thin bar
   lv_obj_add_event_cb(bl, ccBrightnessCb,        LV_EVENT_VALUE_CHANGED, nullptr);
   lv_obj_add_event_cb(bl, ccBrightnessReleaseCb, LV_EVENT_RELEASED,      nullptr);
-#if defined(TLORA_PAGER)
+#if defined(WADA_ZERO)
+  lv_obj_add_state(bl, LV_STATE_DISABLED);   // the system's level, shown; set in the launcher's Settings
+  navSetTip(bl, TR("Brightness"), nullptr, TR("Set in the system Settings"));
+#elif defined(TLORA_PAGER)
   navSetTip(bl, TR("Brightness"), nullptr, TR("Enter, then turn the wheel"));
 #else
   navSetTip(bl, TR("Brightness"));
@@ -63566,6 +64259,13 @@ static void openControlCenter() {
   wifi_on = wifiConfigGetRadioEnabled();
 #endif
   if (g_lv.task) ble_on = bleRequestedOrEnabled();
+#if defined(WADA_ZERO)
+  wifi_on = wadaZeroWifiOn();
+  ble_on = wadaZeroBtOn();
+  const bool bt_tile = wadaZeroBtPresent();
+#else
+  const bool bt_tile = !g_lv.task || g_lv.task->hasBleCapability();
+#endif
   lv_obj_t* row = lv_obj_create(card);
   lv_obj_remove_style_all(row);
 #if defined(HAS_TANMATSU)
@@ -63636,7 +64336,7 @@ static void openControlCenter() {
 #else
   int chip_count = 2;   // Wi-Fi, Theme always shown
 #endif
-  if (!g_lv.task || g_lv.task->hasBleCapability()) chip_count++;   // BT
+  if (bt_tile) chip_count++;   // BT
   chip_count++;   // GPS (toggle or info-only, always shown)
 #if CAP_KEYBOARD
   if (ccKbLightShown()) chip_count++;
@@ -63688,7 +64388,7 @@ static void openControlCenter() {
   // (GPS -> Radio & Mesh, where the location-sharing settings live).
   ccToggle(row, UI_ICON_WIFI, TR("Wi-Fi"), wifi_on, ccWifiCb, tw, th,
            CAT_WIFI, nullptr, CC_NAV_WIFI);
-  if (!g_lv.task || g_lv.task->hasBleCapability())
+  if (bt_tile)
     ccToggle(row, UI_ICON_BLUETOOTH, TR("BT"), ble_on, ccBleCb, tw, th,
              CAT_BLUETOOTH, nullptr, CC_NAV_BT);
 #if !CAP_GPS
@@ -64143,7 +64843,7 @@ static void luaStoreParseCatalog() {
     if (luaJsonField(obj, "id", c.id, sizeof c.id) &&
         luaJsonField(obj, "name", c.name, sizeof c.name) &&
         luaJsonField(obj, "ver", c.ver, sizeof c.ver)) {
-      if (!luaJsonField(obj, "desc", c.desc, sizeof c.desc)) c.desc[0] = 0;
+      if (!luaJsonFieldWords(obj, "desc", c.desc, sizeof c.desc)) c.desc[0] = 0;
       if (!luaJsonField(obj, "requires", c.requires_cap, sizeof c.requires_cap)) c.requires_cap[0] = 0;
       if (!luaJsonField(obj, "radio", c.radio, sizeof c.radio)) c.radio[0] = 0;
       if (!luaJsonField(obj, "released", c.released, sizeof c.released)) c.released[0] = 0;
@@ -65735,12 +66435,14 @@ static const AppTileDef k_app_tiles[] = {
 #if CAP_RADIO_TOOLS
   { UI_ICON_SIGNAL,             "Signal",    APPACT_SIGNAL,    HUE_RADIO },
   { UI_ICON_RADAR,              "Discover",  APPACT_DISCOVER,  HUE_RADIO },   // active node-discovery sweep
+#endif
+#if CAP_SPECTRUM
   { UI_ICON_AUDIO_LINES,        "Spectrum",  APPACT_SPECTRUM,  HUE_RADIO },   // RF spectrum analyzer
 #endif
 #if defined(HAS_TOUCH_UI)
   { UI_ICON_SQUARE_TERMINAL,    "Terminal",  APPACT_TERMINAL,  HUE_SYS },
 #endif
-#if CAP_REMOTE_ACCESS && CAP_SCREEN_MIRROR
+#if CAP_REMOTE_ACCESS && (CAP_SCREEN_MIRROR || defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP))   // the Zero: the phone app link
   { UI_ICON_MONITOR,            "Remote",    APPACT_REMOTE,    HUE_SYS },     // web console (incl. screen mirror) + Remote UI
 #endif
   { UI_ICON_SLIDERS_HORIZONTAL, "Settings",  APPACT_SETTINGS,  HUE_SYS },     // "!" when an update waits
@@ -71784,6 +72486,13 @@ static bool hwSensorsAvail(uint8_t) { return sensorsUiWanted(); }
 // anyone reading the screen could pair with it.
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
 struct HwLinks { bool wifi_on, wifi_up, bt_on, app, app_bt, app_wifi; int rssi; int mqtt; char ssid[33]; };
+// The bridge: 0 off (or no bridge), 1 waiting for its broker, 2 connected. The
+// desktop's link card shows it too (wadaDeskHome).
+static int hwLinksMqtt() {
+  MqttBridgeStatus st;
+  mqtt_bridge.getStatus(st);
+  return !st.available || !st.requestedEnabled ? 0 : st.phase == MqttBridgePhase::Connected ? 2 : 1;
+}
 static void hwLinksRead(HwLinks& k) {
   k.wifi_on = wifiConfigGetRadioEnabled();
   k.wifi_up = WiFi.status() == WL_CONNECTED;
@@ -71795,9 +72504,7 @@ static void hwLinksRead(HwLinks& k) {
   char peer[20];
   k.app_bt = k.app && g_lv.task->getBlePeerAddress(peer, sizeof peer);
   k.app_wifi = k.app && !k.app_bt && g_lv.task->getWsConnectedCount() > 0;
-  MqttBridgeStatus st;
-  mqtt_bridge.getStatus(st);
-  k.mqtt = !st.available || !st.requestedEnabled ? 0 : st.phase == MqttBridgePhase::Connected ? 2 : 1;
+  k.mqtt = hwLinksMqtt();
 }
 static void hwLinksBuild(int i) {
   HwInst& w = hwI(i);
@@ -77207,9 +77914,27 @@ static uint32_t s_region_scan_deadline_ms = 0;
 static uint32_t s_region_scan_stop_ms = 0;
 enum class RegionScanPhase : uint8_t { Idle, Discovering, Querying };
 static RegionScanPhase s_region_scan_phase = RegionScanPhase::Idle;
+// The scan line's text, also kept here for the desktop app, which has no label to read.
+static char s_regions_scan_text[96] = "";
+static uint32_t s_regions_gen = 0;   // bumped whenever the list may have changed
 static void openRegionsModal();   // fwd: the add/remove callbacks rebuild the page
 static void regionsRenderList();
 static void regionsRenderListAsync(void*) { regionsRenderList(); }
+
+static void regionsScanStatus(const char* text) {
+  strncpy(s_regions_scan_text, text ? text : "", sizeof s_regions_scan_text - 1);
+  s_regions_scan_text[sizeof s_regions_scan_text - 1] = '\0';
+  if (s_regions_scan_status && lv_obj_is_valid(s_regions_scan_status))
+    lv_label_set_text(s_regions_scan_status, s_regions_scan_text);
+}
+
+// The scan line while no scan runs: what the last one found, if anything.
+static void regionsScanIdleStatus() {
+  char t[96] = "";
+  if (s_region_candidates.count() > 0)
+    snprintf(t, sizeof t, "%s: %u", TR("Discovered"), (unsigned)s_region_candidates.count());
+  regionsScanStatus(t);
+}
 
 static bool regionsNameIsActive(const char* name) {
   if (!name) return false;
@@ -77251,9 +77976,9 @@ static void regionsScanFinish() {
   regionsScanDropTransientContacts();
   if (s_regions_scan_btn && lv_obj_is_valid(s_regions_scan_btn))
     lv_obj_clear_state(s_regions_scan_btn, LV_STATE_DISABLED);
-  if (s_regions_scan_status && lv_obj_is_valid(s_regions_scan_status))
-    lv_label_set_text_fmt(s_regions_scan_status, "%s: %u", TR("Discovered"),
-                          (unsigned)s_region_candidates.count());
+  char t[96];
+  snprintf(t, sizeof t, "%s: %u", TR("Discovered"), (unsigned)s_region_candidates.count());
+  regionsScanStatus(t);
   regionsRenderList();
 }
 
@@ -77309,10 +78034,10 @@ static void regionsScanTimerCb(lv_timer_t*) {
       if (timeout_ms > 10000) timeout_ms = 10000;
       s_region_scan_deadline_ms = now + timeout_ms + 1000;
       markMeshRequest();
-      if (s_regions_scan_status && lv_obj_is_valid(s_regions_scan_status))
-        lv_label_set_text_fmt(s_regions_scan_status, "%s %u/%u", TR("Scanning\xE2\x80\xA6"),
-                              (unsigned)(s_region_scan_next + 1),
-                              (unsigned)s_region_scan_count);
+      char t[96];
+      snprintf(t, sizeof t, "%s %u/%u", TR("Scanning\xE2\x80\xA6"),
+               (unsigned)(s_region_scan_next + 1), (unsigned)s_region_scan_count);
+      regionsScanStatus(t);
       return;
     }
     ++s_region_scan_next;
@@ -77321,39 +78046,49 @@ static void regionsScanTimerCb(lv_timer_t*) {
   regionsScanFinish();
 }
 
-static void regionsScanCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_CLICKED ||
-      s_region_scan_phase != RegionScanPhase::Idle) return;
+// Asks the repeaters in range which regions they carry. Does nothing while a scan runs.
+static void regionsScanStart() {
+  if (s_region_scan_phase != RegionScanPhase::Idle) return;
   if (the_mesh.getRemainingTxBudget() < 300) {
-    if (s_regions_scan_status) lv_label_set_text(s_regions_scan_status, TR("Paused"));
+    regionsScanStatus(TR("Paused"));
     return;
   }
   s_region_candidates.clear();
   regionsRenderList();
   the_mesh.discoverClear();
   if (the_mesh.uiStartDiscoverScan((uint8_t)(1u << ADV_TYPE_REPEATER)) == 0) {
-    if (s_regions_scan_status) lv_label_set_text(s_regions_scan_status, TR("Paused"));
+    regionsScanStatus(TR("Paused"));
     return;
   }
   s_region_scan_phase = RegionScanPhase::Discovering;
   s_region_scan_deadline_ms = millis() + 4000;
   s_region_scan_stop_ms = millis() + 120000;
-  if (s_regions_scan_status) lv_label_set_text(s_regions_scan_status, TR("Scanning\xE2\x80\xA6"));
+  regionsScanStatus(TR("Scanning\xE2\x80\xA6"));
   if (s_regions_scan_btn) lv_obj_add_state(s_regions_scan_btn, LV_STATE_DISABLED);
   s_regions_scan_timer = lv_timer_create(regionsScanTimerCb, 200, nullptr);
   if (!s_regions_scan_timer) {
     s_region_scan_phase = RegionScanPhase::Idle;
     if (s_regions_scan_btn) lv_obj_clear_state(s_regions_scan_btn, LV_STATE_DISABLED);
-    if (s_regions_scan_status) lv_label_set_text(s_regions_scan_status, TR("Paused"));
+    regionsScanStatus(TR("Paused"));
   }
 }
 
-static void regionsModalClose() {
+static void regionsScanCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  regionsScanStart();
+}
+
+// Ends a scan early and drops the contacts it installed.
+static void regionsScanStop() {
   if (s_regions_scan_timer) { lv_timer_del(s_regions_scan_timer); s_regions_scan_timer = nullptr; }
   if (s_region_scan_waiting) the_mesh.cancelUIPingPending();
   s_region_scan_phase = RegionScanPhase::Idle;
   s_region_scan_waiting = false;
   regionsScanDropTransientContacts();
+}
+
+static void regionsModalClose() {
+  regionsScanStop();
   if (s_regions_modal) { hideKb(); popupClose(&s_regions_modal); }
   s_regions_ta = s_regions_list = s_regions_scan_btn = s_regions_scan_status = nullptr;
   if (s_apppage_close == regionsModalClose) {
@@ -77402,6 +78137,7 @@ static void regionsCandidateAddCb(lv_event_t* e) {
 }
 
 static void regionsRenderList() {
+  ++s_regions_gen;
   if (!s_regions_list || !lv_obj_is_valid(s_regions_list)) return;
   lv_obj_clean(s_regions_list);
   RegionRegistry& reg = the_mesh.regionRegistry();
@@ -77525,11 +78261,7 @@ static void openRegionsModal() {
   { lv_obj_t* label = lv_label_create(s_regions_scan_btn); lv_label_set_text(label, TR("Scan"));
     lv_obj_set_style_text_font(label, &g_font_12, LV_PART_MAIN); lv_obj_center(label); }
   s_regions_scan_status = lv_label_create(s_regions_modal);
-  if (s_region_candidates.count() > 0)
-    lv_label_set_text_fmt(s_regions_scan_status, "%s: %u", TR("Discovered"),
-                          (unsigned)s_region_candidates.count());
-  else
-    lv_label_set_text(s_regions_scan_status, "");
+  regionsScanIdleStatus();
   lv_label_set_long_mode(s_regions_scan_status, LV_LABEL_LONG_DOT);
   lv_obj_set_width(s_regions_scan_status, sw - pad * 3 - SC(72));
   lv_obj_set_style_text_color(s_regions_scan_status, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
@@ -78868,7 +79600,11 @@ static void buildUiTree() {
   if (g_lv.tabview) lv_tabview_set_act(g_lv.tabview, saved_tab, LV_ANIM_OFF);
   s_lv_tab_prev = static_cast<int>(saved_tab);
   if (g_lv.task) g_lv.task->onLvTabChanged(static_cast<int>(saved_tab));
-  if (!s_ui_muted) buildBootSplash();   // muted: straight to the UI, no animated logo
+  bool splash = !s_ui_muted;   // muted: straight to the UI, no animated logo
+#if defined(WADA_WEB)
+  if (getenv("WADA_NO_SPLASH")) splash = false;   // the desktop app laying the UI out again at a new window size
+#endif
+  if (splash) buildBootSplash();
   pushDiagLine("UI ready");
 }
 #endif  // HAS_TOUCH_UI
@@ -79851,6 +80587,7 @@ done: {
     s_telem_reading[sizeof s_telem_reading - 1] = '\0';
     s_telem_manual_pending = false;
     s_telem_deadline_ms = 0;
+    s_telem_state = TELEM_RECEIVED;   // the desktop's window reads it
     if (s_telemetry_root) openTelemetryWindow(s_telem_node, s_telem_name, TELEM_RECEIVED);
   }
 #else
@@ -79960,6 +80697,9 @@ void UITask::onAdminLoginResult(const ContactInfo& contact, bool success, uint8_
       snprintf(msg, sizeof(msg), TR("Joined %.40s"), contactShownName(contact.id.pub_key, contact.name));
       showAlert(msg, 1400);
       openMeshContactDm((uint32_t)idx);
+#if defined(WADA_ZERO_DESKTOP)
+      deskOpenThread(activeThreadIdx());
+#endif
     } else {
       // Repeater admin login → open the CLI console.
       s_room_join_idx = -1;
@@ -79977,7 +80717,7 @@ void UITask::onAdminLoginResult(const ContactInfo& contact, bool success, uint8_
 
 void UITask::onAdminCommandReply(const ContactInfo& contact, const char* text) {
   if (raOnCliReply(contact, text)) return;   // a "wX|" reply to the admin app
-  if (s_admin_root && memcmp(contact.id.pub_key, s_admin_pub32, 32) == 0) {
+  if ((s_admin_root || s_admin_desk) && memcmp(contact.id.pub_key, s_admin_pub32, 32) == 0) {
     adminLogAppend("", text ? text : "");
     return;
   }
@@ -81300,6 +82040,17 @@ bool luaHostSdReadFailed() { return sdReadFailedCardDead(); }
 // through the standard pointer-to-member route rather than by guessing drive 0.
 // Declared by hand like f_mkfs above: ff.h drags FatFs' BYTE/WORD typedefs into
 // this file. FRESULT is an int-sized enum and FR_OK is 0.
+#if defined(WADA_WEB)
+// The native web board's card is a folder (web/compat/SD.h), where a read-only file is
+// what a worm leaves behind: the owner gets write permission back.
+bool luaHostSdClearAttributes(const char* path) {
+  if (!s_sd_mounted || !path || path[0] != '/' || strstr(path, "..")) return false;
+  const std::string host = wadaHostCardDir() + path;
+  struct stat st;
+  if (stat(host.c_str(), &st) != 0) return false;
+  return chmod(host.c_str(), (st.st_mode & 07777) | S_IWUSR) == 0;
+}
+#else
 extern "C" int f_chmod(const char* path, uint8_t attr, uint8_t mask);
 bool luaHostSdClearAttributes(const char* path) {
   if (!s_sd_mounted || !path || path[0] != '/') return false;
@@ -81310,6 +82061,7 @@ bool luaHostSdClearAttributes(const char* path) {
   constexpr uint8_t kAmRdo = 0x01, kAmHid = 0x02, kAmSys = 0x04;   // FatFs AM_RDO/AM_HID/AM_SYS
   return f_chmod(ffpath, 0, kAmRdo | kAmHid | kAmSys) == 0;
 }
+#endif  // WADA_WEB
 #endif
 // ---- wada.mesh read-only bridges (no mesh types cross into the host TU) ----
 // Hex-encode the first n bytes of a public key. 4 bytes (8 hex chars) is what the
@@ -81844,20 +82596,15 @@ static void appPermsOpenCb(lv_event_t* e) {
   navMarkDirty();
 }
 
-static void buildAppPermsSettings() {
-  lv_obj_t* intro = setCard("");
-  setNote(intro, "What each installed app is allowed to do. Anything an app sends goes out "
-                 "under your node name and cannot be told apart from a message you "
-                 "typed. Private covers direct messages and room posts, and is kept "
-                 "separate from channels on purpose. Turn one off to take it back.");
-
-  // Collect ids: everything installed, plus anything already in perms.kv (an app
-  // can be removed while its decision lives on -- that decision must stay visible
-  // and revocable, or a reinstall silently inherits an old yes).
+// The page's apps, into s_appperm_ids: everything installed, plus anything already in
+// perms.kv (an app can be removed while its decision lives on -- that decision must
+// stay visible and revocable, or a reinstall silently inherits an old yes). Their
+// count, or -1 with nowhere to list them.
+static int appPermsCollect() {
   if (!s_appperm_ids) {
     void* m = heap_caps_calloc(kAppPermMax, sizeof(AppPermId), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     s_appperm_ids = (AppPermId*)(m ? m : calloc(kAppPermMax, sizeof(AppPermId)));
-    if (!s_appperm_ids) return;
+    if (!s_appperm_ids) return -1;
   }
   AppPermId* ids = s_appperm_ids;
   int n = 0;
@@ -81883,21 +82630,36 @@ static void buildAppPermsSettings() {
       f.close();
     }
   }
+  return n;
+}
+
+// The app's own name while it is installed, else its id: a decision can outlive the app.
+static const char* appPermsTitle(const char* id) {
+  for (int k = 0; k < s_lua_inst_n; ++k)
+    if (strcmp(s_lua_inst[k].id, id) == 0 && s_lua_inst[k].name[0]) return s_lua_inst[k].name;
+  return id;
+}
+
+static void buildAppPermsSettings() {
+  lv_obj_t* intro = setCard("");
+  setNote(intro, "What each installed app is allowed to do. Anything an app sends goes out "
+                 "under your node name and cannot be told apart from a message you "
+                 "typed. Private covers direct messages and room posts, and is kept "
+                 "separate from channels on purpose. Turn one off to take it back.");
+
+  const int n = appPermsCollect();
+  if (n < 0) return;
   if (n == 0) {
     setNote(intro, "No apps installed.");
     return;
   }
 
   for (int i = 0; i < n; ++i) {
-    // The app's own name while it is installed, else its id: a decision can outlive the app.
-    const char* title = ids[i];
-    for (int k = 0; k < s_lua_inst_n; ++k)
-      if (strcmp(s_lua_inst[k].id, ids[i]) == 0 && s_lua_inst[k].name[0]) { title = s_lua_inst[k].name; break; }
-    lv_obj_t* c = setCardIn(s_settings_inline_parent, title);
+    lv_obj_t* c = setCardIn(s_settings_inline_parent, appPermsTitle(s_appperm_ids[i]));
     // One summary row per app; its switches only once it is opened. Six switches for
     // each of dozens of apps is more screen objects than the small boards can hold.
     char summary[40];
-    appPermsSummary(ids[i], summary, sizeof summary);
+    appPermsSummary(s_appperm_ids[i], summary, sizeof summary);
     setActionRow(c, UI_ICON_SHIELD_CHECK, "Permissions", summary, appPermsOpenCb, (void*)(intptr_t)i);
   }
 }
@@ -84234,6 +84996,12 @@ void UITask::onTracePingResult(uint32_t tag, int8_t their_snr, int8_t our_snr,
       p += snprintf(body + p, sizeof(body) - p, "\nHop %d   %+.1f dB", i + 2, (double)dB);
     }
     snprintf(body + p, sizeof(body) - p, "\nReturn  %+.1f dB  (us)", (double)our_dB);
+    if (s_trace_route_desk) {
+      s_trace_route_desk = false;
+      memcpy(s_trace_route_body, body, sizeof s_trace_route_body);
+      s_trace_route_ready = true;
+      return;
+    }
     openTraceResultPopup("Trace route", body);
     return;
   }
@@ -85102,7 +85870,11 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 #if CAP_WEB_FIXED_CODE
   g_web_auth.setFixed(touchPrefsGetWebFixedCode());   // before any web feature arms a code (#837)
 #endif
+#if defined(WADA_ZERO)
+  uint32_t to_s = zeroSysScreenOffSecs();   // the launcher's Settings own it (web/zero/zero_settings.cpp)
+#else
   uint16_t to_s = touchPrefsGetScreenTimeoutSecs();
+#endif
   _screen_timeout_ms = static_cast<uint32_t>(to_s) * 1000u;
 #if defined(HAS_TDECK_PRO)
   // Unlike an LCD, the e-paper keeps showing the previous live UI after power
@@ -85946,6 +86718,9 @@ void UITask::showAlert(const char* text, int duration_millis) {
   webCfgNoteAlert(text);   // what a web console change said, for the browser too
 #endif
   _alert_expiry = millis() + static_cast<unsigned long>(duration_millis);
+#if defined(WADA_GTK)
+  wadaDeskNoteAlert(text, static_cast<uint32_t>(duration_millis > 0 ? duration_millis : 900), false);
+#endif
 #if defined(HAS_TOUCH_UI)
   pushDiagLine(text);
   showAlertToastLvgl(text, static_cast<uint32_t>(duration_millis > 0 ? duration_millis : 900));
@@ -86306,13 +87081,13 @@ bool UITask::ignoreSenderInActiveThread(const char* sender_name) {
   return true;
 }
 
-void UITask::openMeshContactDm(uint32_t mesh_contact_index) {
+int UITask::enterContactDmThread(uint32_t mesh_contact_index) {
   ContactInfo c;
-  if (!the_mesh.getContactByIdx(mesh_contact_index, c) || !c.name[0]) return;
+  if (!the_mesh.getContactByIdx(mesh_contact_index, c) || !c.name[0]) return -1;
   int t = findOrCreateThread(c.name, false);
   if (t < 0) {
     showAlert(TR("Chat list full - delete a chat"), 2500);
-    return;
+    return -1;
   }
   _ui_threads[t].mesh_contact_idx = static_cast<int16_t>(mesh_contact_index);
   memcpy(_ui_threads[t].mesh_contact_pub, c.id.pub_key, sizeof(_ui_threads[t].mesh_contact_pub));
@@ -86321,7 +87096,14 @@ void UITask::openMeshContactDm(uint32_t mesh_contact_index) {
   memcpy(_active_dm_contact_pub, c.id.pub_key, sizeof(_active_dm_contact_pub));
   markThreadsDirty(200);
   setActiveThread(t, false);
+  return t;
+}
+
+void UITask::openMeshContactDm(uint32_t mesh_contact_index) {
+  if (enterContactDmThread(mesh_contact_index) < 0) return;
 #if defined(HAS_TOUCH_UI)
+  ContactInfo c;
+  the_mesh.getContactByIdx(mesh_contact_index, c);
   if (!g_lv.ready) {
     g_lv.dirty_threads = true;
     return;
@@ -89394,8 +90176,10 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
     }
   }
 
-#if defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)
-  // Notification chime (T-Deck I2S speaker / Heltec V4 piezo / Tanmatsu I2S codec).
+#if (defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)) && !defined(WADA_GTK)
+  // Notification chime (T-Deck I2S speaker / Heltec V4 piezo / Tanmatsu I2S codec). The
+  // GTK app chimes from its own notification below (wadaDeskChime), which knows whether
+  // the chat is open in front of you.
   // @-mentions get a distinct sound + their own enable, so an operator can mute message
   // sounds but still hear @-mentions. Each respects the per-channel mute flags.
   {
@@ -89575,6 +90359,24 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
     if (emb_ts > 1700000000 && emb_ts < 2000000000) _ui_msgs[msg_slot].ts = emb_ts;
   }
   syncThreadMeshSlots(thread, channel);
+#if defined(WADA_GTK)
+  {
+    // The desktop notification follows Settings > Sound > Play a sound for, the
+    // channel's mutes and Do Not Disturb (NotifyAlert.h), chiming only when the
+    // Sound switch is on.
+    NotifyAlert::In na{};
+    na.is_mention   = channel && text && textMentionsMe(text);
+    na.is_dm        = (g_last_event == UIEventType::contactMessage);
+    na.cmute        = channel ? touchPrefsGetChannelMute(thread) : 0;
+    na.snd_mentions = touchPrefsGetSoundMentions();
+    na.snd_direct   = touchPrefsGetSoundDirect();
+    na.snd_messages = touchPrefsGetSoundMessages();
+    const bool quiet = dndActive() || NotifyAlert::decide(na).slot < 0;
+    wadaDeskNoteIncoming(findThreadByName(thread, channel), channel, na.is_mention, quiet,
+                         !quiet && !isBuzzerQuiet(), thread,
+                         (channel || have_sender_override) ? sender : "", body);
+  }
+#endif
 #if defined(HAS_TDECK_GT911) || defined(HAS_THINKNODE_M9)
   // Mirror incoming traffic into the terminal live feed (only while it's open).
   // Runs on the mesh thread (core 1, same as the UI loop) so the append is safe.
@@ -89773,6 +90575,9 @@ void UITask::notify(UIEventType t) {
     strncpy(_alert, msg, sizeof(_alert) - 1);
     _alert[sizeof(_alert) - 1] = '\0';
     _alert_expiry = millis() + 1100UL;
+#if defined(WADA_GTK)
+    wadaDeskNoteAlert(msg, 1100, true);
+#endif
   }
 #if defined(HAS_TOUCH_UI)
   pushDiagLine(msg);
@@ -89853,6 +90658,7 @@ static bool sdRuntimeLifecycleBusy() {
 #endif
   return busy;
 }
+#endif   // CAP_SD || TLORA_PAGER: the city locator also runs without a card layer (the Zero's desktop app)
 
 #if CAP_CITY_LOCATOR
 // City locator: every 10 s with a GPS fix, look up which Census place (city,
@@ -89916,7 +90722,7 @@ static void cityLocatorTick(unsigned long now) {
   }
   s_nofix_since = 0;
 
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
   // Cardputer Zero: no SD card layer; cities.bin sits in the data folder ($WADA_DATA_DIR)
   // and a plain read of a few MB is instant on Linux.
   if (!city::loaded()) {
@@ -89936,6 +90742,7 @@ static void cityLocatorTick(unsigned long now) {
     fprintf(stderr, "[city] loaded %s (%ld bytes)\n", path, len);
   }
 #endif
+#if CAP_SD || defined(TLORA_PAGER)
   if (!city::loaded()) {
     if (s_buf || s_gave_up || !s_sd_mounted || (long)(now - s_retry_at) < 0) return;
     s_retry_at = now + 60000;                       // no card / no file yet: look again in a minute
@@ -89955,12 +90762,15 @@ static void cityLocatorTick(unsigned long now) {
     if (!s_buf || !s_bounce) loadFailed(false);
     return;   // the slices follow on the next loop passes
   }
+#else
+  if (!city::loaded()) return;
+#endif
 
   const int32_t lat = (int32_t)llround(g_lv.task->getNodeLat() * 1.0e6);
   const int32_t lon = (int32_t)llround(g_lv.task->getNodeLon() * 1.0e6);
   const char* found = city::lookup(lat, lon);
   const char* name = found ? found : "";
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
   if (getenv("WADA_CITY_DEBUG")) fprintf(stderr, "[city] %d,%d -> '%s'\n", (int)lat, (int)lon, name);
 #endif
   if (strcmp(name, s_city_now) == 0) { s_pending_hits = 0; s_first = false; return; }
@@ -89984,6 +90794,7 @@ static void cityLocatorTick(unsigned long now) {
 }
 #endif
 
+#if CAP_SD || defined(TLORA_PAGER)
 // Runtime SD wedge detect + recover. Some writer saw an SD write fail while the
 // card was supposedly mounted (sdNoteIoFailure) — verify with real I/O and,
 // if the card stopped answering, drop and remount it once all SD consumers are
@@ -90000,7 +90811,7 @@ static void sdHealthTick() {
   static uint8_t  s_absent_samples   = 0;
 #endif
   const uint32_t now = (uint32_t)millis();
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(WADA_WEB)   // web: the card folder came back
   if (!s_sd_mounted && !sdRuntimeLifecycleBusy() && sdAdoptLiveMount()) {
 #if defined(TLORA_PAGER)
     s_sd_data_warn_next_ms = 0;
@@ -90652,7 +91463,7 @@ void UITask::loop() {
     s_ui_ping_deadline_ms = 0;
     the_mesh.cancelUIDeferredLogin();
     the_mesh.cancelUIPingPending();
-    if (s_ui_ping_trace_tag) { s_ui_ping_trace_tag = 0; s_trace_route_pending = false; }   // its trace went unanswered
+    if (s_ui_ping_trace_tag) { s_ui_ping_trace_tag = 0; s_trace_route_pending = false; s_trace_route_desk = false; }   // its trace went unanswered
     const uint32_t trace_tag = s_ui_ping_trace_due ? the_mesh.uiSendTraceRoute(s_ui_ping_trace_c) : 0;
     s_ui_ping_trace_due = false;
     if (trace_tag) {
@@ -90744,6 +91555,7 @@ void UITask::loop() {
     s_telem_deadline_ms = 0;
     the_mesh.cancelUIDeferredLogin();   // drop a not-yet-acked LOGIN so a late OK can't fire a stale REQ
     the_mesh.cancelUIPingPending();     // drop the pending reply tag if the REQ was already sent
+    s_telem_state = TELEM_FAILED;
     if (s_telemetry_root) openTelemetryWindow(s_telem_node, s_telem_name, TELEM_FAILED);
   }
 #endif
@@ -91335,6 +92147,16 @@ void UITask::loop() {
   bool heavy_ok = !g_lv.defer_heavy_refresh || now >= g_lv.heavy_refresh_at_ms;
   if (g_lv.defer_heavy_refresh && heavy_ok) g_lv.defer_heavy_refresh = false;
 
+#if defined(WADA_GTK)
+  // The GTK screens redraw from these (wadaDeskGens). Its LVGL Contacts list is never
+  // shown, so the contact flags are spent here rather than waiting for that tab.
+  if (heavy_ok) {
+    wadaDeskNoteLoop(g_lv.dirty_contacts || s_ct_contacts_dirty, g_lv.dirty_threads,
+                     g_lv.dirty_timeline);
+    g_lv.dirty_contacts = false;
+    s_ct_contacts_dirty = false;
+  }
+#endif
   if (g_lv.dirty_contacts && getActiveTab() == CONTACTS_TAB_INDEX && heavy_ok && !s_ctd_active) {
     g_lv.dirty_contacts = false;
     refreshContactsList();
@@ -91412,6 +92234,8 @@ void UITask::loop() {
       }
     }
   }
+#elif CAP_CITY_LOCATOR
+  cityLocatorTick(now);   // the Cardputer Zero's desktop app: cities.bin from its data folder
 #endif
 
   uiCp("ui:threads");
@@ -94514,6 +95338,3776 @@ bool wadaZeroUiWantsKeys() {
 #endif
 
 #if defined(WADA_ZERO)
+// fn + U / I: the brightness pill, showing the system's level (web/zero/zero_main.cpp).
+void wadaZeroShowBrightness() {
+  s_ql_mode = 0;
+  pagerQuickLevelRefresh();
+}
+
+// "5 min", "1 hr", "Never": the system's screen timeout as Settings shows it.
+static void zeroTimeoutText(uint32_t secs, char* out, size_t cap) {
+  if (!secs)                  snprintf(out, cap, "%s", TR("Never"));
+  else if (secs % 3600 == 0)  snprintf(out, cap, "%u hr", (unsigned)(secs / 3600));
+  else if (secs % 60 == 0)    snprintf(out, cap, "%u min", (unsigned)(secs / 60));
+  else                        snprintf(out, cap, "%u sec", (unsigned)secs);
+}
+#endif
+
+#if defined(WADA_ZERO)
 // The Phosphor look is on: the Cardputer Zero front end draws scanlines over it.
 bool wadaZeroPhosphor() { return s_look_more && s_look_style == TOUCH_LOOK_PHOSPHOR; }
 #endif
+
+#if defined(WADA_GTK)
+// ==== The GTK desktop's window onto the app (DesktopBridge.h, #980) =================
+// The GTK screens draw from what these hand out, worked out by the same helpers the
+// LVGL screens above use, so both follow every theme, look and setting alike. The
+// LVGL screens still exist, never shown: the GTK side pauses their refresh.
+
+#include "src/extra/libs/qrcode/qrcodegen.h"   // lv_qrcode's encoder, for the share QR
+#include "WebInput.h"                           // the Lua canvas's pointer and keys
+
+namespace {
+struct DeskAlert { char text[96]; uint32_t ms; bool subtle; };
+constexpr int kDeskRing = 8;
+}
+static WadaDeskGens     s_desk_gens = { 1, 1, 1, 1 };
+static uint8_t          s_desk_seen_avatar = 0, s_desk_seen_nick = 0, s_desk_seen_deliv = 0;
+static DeskAlert        s_desk_alerts[kDeskRing];
+static uint8_t          s_desk_alert_head = 0, s_desk_alert_n = 0;
+static WadaDeskIncoming s_desk_in[kDeskRing];
+static uint8_t          s_desk_in_head = 0, s_desk_in_n = 0;
+static bool             s_desk_open = false;    // a conversation is open (UITask has no "none")
+static bool             s_desk_room = false;    // ...and it is a room server's
+static int              s_desk_unread_at_open = 0;
+
+// The icon, the nickname and the delivery generations each redraw parts of the app.
+static void deskFoldGens() {
+  bool contacts = false, threads = false, timeline = false;
+  if (s_avatar_gen != s_desk_seen_avatar) { s_desk_seen_avatar = s_avatar_gen; contacts = threads = timeline = true; }
+  if (s_nick_gen != s_desk_seen_nick)     { s_desk_seen_nick = s_nick_gen; contacts = threads = timeline = true; }
+  if (s_deliv_gen != s_desk_seen_deliv)   { s_desk_seen_deliv = s_deliv_gen; threads = timeline = true; }
+  if (contacts) ++s_desk_gens.contacts;
+  if (threads)  ++s_desk_gens.threads;
+  if (timeline) ++s_desk_gens.timeline;
+}
+static void wadaDeskNoteLoop(bool contacts, bool threads, bool timeline) {
+  if (contacts) ++s_desk_gens.contacts;
+  if (threads)  ++s_desk_gens.threads;
+  if (timeline) ++s_desk_gens.timeline;
+  deskFoldGens();
+}
+static void wadaDeskNoteAlert(const char* text, uint32_t ms, bool subtle) {
+  if (!text || !text[0]) return;
+  if (s_desk_alert_n == kDeskRing) { s_desk_alert_head = (s_desk_alert_head + 1) % kDeskRing; --s_desk_alert_n; }
+  DeskAlert& a = s_desk_alerts[(s_desk_alert_head + s_desk_alert_n++) % kDeskRing];
+  snprintf(a.text, sizeof a.text, "%s", text);
+  a.ms = ms;
+  a.subtle = subtle;
+}
+static void wadaDeskNoteIncoming(int thread, bool channel, bool mention, bool quiet, bool sound,
+                                 const char* thread_name, const char* sender, const char* body) {
+  if (s_desk_in_n == kDeskRing) { s_desk_in_head = (s_desk_in_head + 1) % kDeskRing; --s_desk_in_n; }
+  WadaDeskIncoming& in = s_desk_in[(s_desk_in_head + s_desk_in_n++) % kDeskRing];
+  memset(&in, 0, sizeof in);
+  in.thread = thread; in.channel = channel; in.mention = mention; in.quiet = quiet; in.sound = sound;
+  const char* title = thread_name ? thread_name : "";
+  if (!channel && thread >= 0) title = threadShownName(thread, title);
+  snprintf(in.title, sizeof in.title, "%s", title);
+  // A channel post: "Name: text" on the air, or the sender as given.
+  const char* text = body ? body : "";
+  char who[UITask::MAX_SENDER_NAME + 1] = "";
+  if (channel) {
+    if (sender && sender[0] && strcmp(sender, "rx") != 0) snprintf(who, sizeof who, "%s", sender);
+    else {
+      const char* b = ChannelSenderSplit::split(text, who, sizeof who);
+      if (who[0]) text = b;
+    }
+  }
+  if (who[0]) snprintf(in.sender, sizeof in.sender, "%s", senderShownName(who));
+  snprintf(in.text, sizeof in.text, "%s", text);
+}
+
+bool wadaDeskTakeAlert(char* text, size_t cap, uint32_t* ms, bool* subtle) {
+  if (!s_desk_alert_n) return false;
+  const DeskAlert& a = s_desk_alerts[s_desk_alert_head];
+  if (text && cap) snprintf(text, cap, "%s", a.text);
+  if (ms) *ms = a.ms;
+  if (subtle) *subtle = a.subtle;
+  s_desk_alert_head = (s_desk_alert_head + 1) % kDeskRing;
+  --s_desk_alert_n;
+  return true;
+}
+bool wadaDeskTakeIncoming(WadaDeskIncoming& out) {
+  if (!s_desk_in_n) return false;
+  out = s_desk_in[s_desk_in_head];
+  s_desk_in_head = (s_desk_in_head + 1) % kDeskRing;
+  --s_desk_in_n;
+  return true;
+}
+bool wadaDeskChime(bool mention, bool direct) {
+#if defined(HAS_UI_SOUND)
+  uiPlaySlot(mention ? TOUCH_SND_MEN : direct ? TOUCH_SND_DM : TOUCH_SND_MSG);
+  return true;
+#else
+  (void)mention; (void)direct;
+  return false;
+#endif
+}
+void wadaDeskGens(WadaDeskGens& out) { deskFoldGens(); out = s_desk_gens; }
+// A Lua app (or the Reader) is open in the GTK window's canvas: LVGL draws again while it is.
+static bool s_desk_lua_live = false;
+static bool deskCanvasOpen() {
+#if CAP_WEB_BROWSER
+  if (s_reader_root) return true;
+#endif
+  return luaAppIsOpen();
+}
+static void deskLuaRefresh() {
+  static bool s_refr_paused = false;
+  if (s_desk_lua_live && !deskCanvasOpen()) s_desk_lua_live = false;   // it closed itself
+  lv_disp_t* d = lv_disp_get_default();
+  if (!d || !d->refr_timer) return;
+  if (s_desk_lua_live && s_refr_paused) {
+    lv_timer_resume(d->refr_timer);
+    lv_obj_invalidate(lv_scr_act());   // what was skipped while paused, drawn whole
+    lv_obj_invalidate(lv_layer_top());
+    s_refr_paused = false;
+  } else if (!s_desk_lua_live && !s_refr_paused) {
+    lv_timer_pause(d->refr_timer);
+    s_refr_paused = true;
+  }
+}
+
+void wadaDeskTick() {
+  // Nobody sees the LVGL screens: stop drawing them (their timers, the app's, still run),
+  // unless a Lua app is showing in the canvas.
+  deskLuaRefresh();
+  if (g_lv.task) g_lv.task->noteUserInput();
+  // An import's reboot, once its toast has had its time (backupImportAndReboot).
+  if (s_backup_reboot_at && (int32_t)(millis() - s_backup_reboot_at) >= 0) {
+    s_backup_reboot_at = 0;
+    backupRebootNow();
+  }
+}
+void wadaDeskPersist() { if (g_lv.task) g_lv.task->persistHistoryNow(); }
+
+// ---- Theme -----------------------------------------------------------------------
+void wadaDeskTheme(WadaDeskTheme& t) {
+  memset(&t, 0, sizeof t);
+  t.day = s_theme_day;
+  t.high_contrast = s_theme_high_contrast;
+  t.more = s_look_more;
+  t.style = s_look_style;
+  t.neon = lookNeon();
+  t.pastel = lookPastel();
+  t.phosphor = s_look_more && s_look_style == TOUCH_LOOK_PHOSPHOR;
+  t.rainbow = s_look_rainbow;
+  t.muted = s_ui_muted;
+  t.initials = s_chat_icons_initials;
+  t.colorful_bubbles = !s_theme_high_contrast && (touchPrefsGetColorfulBubbles() || s_look_rainbow);
+  t.compact_chat = touchPrefsGetCompactChat();
+  t.clock12h = touchPrefsGetClock12h();
+  t.use_miles = touchPrefsGetUseMiles();
+  t.glass = s_glass_on;
+  t.ui_scale = touchPrefsGetUiScale();
+  t.bg_kind = s_bg_kind;
+  t.tint = s_look_tint;
+  t.bg = COLOR_BG; t.panel = COLOR_PANEL; t.raised = COLOR_RAISED; t.text = COLOR_TEXT;
+  t.sub = COLOR_SUB; t.tertiary = COLOR_TERTIARY; t.hair = COLOR_HAIR; t.glow = COLOR_GLOW;
+  t.on_glow = COLOR_ON_GLOW;
+  t.accent = COLOR_ACCENT; t.accent_press = COLOR_ACCENT_PRESS; t.on_accent = COLOR_ON_ACCENT;
+  t.accent_surface = COLOR_ACCENT_SURFACE; t.accent_border = COLOR_ACCENT_BORDER;
+  t.chat_text = COLOR_CHAT_TEXT; t.chat_meta = COLOR_CHAT_META; t.chat_link = COLOR_CHAT_LINK;
+  t.chat_sent_bg = COLOR_CHAT_SENT_BG; t.chat_recv_bg = COLOR_CHAT_RECV_BG;
+  t.chat_mention_bg = COLOR_CHAT_MENTION_BG;
+  t.mention = COLOR_MENTION; t.mention_bg = COLOR_MENTION_BG; t.link = COLOR_LINK;
+  t.ok = COLOR_STATUS_OK; t.ok_text = COLOR_STATUS_OK_TEXT; t.warn = COLOR_STATUS_WARN;
+  t.warn_text = COLOR_STATUS_WARN_TEXT; t.danger = COLOR_STATUS_DANGER;
+  t.danger_text = COLOR_STATUS_DANGER_TEXT; t.info = COLOR_STATUS_INFO;
+  t.border = COLOR_BORDER; t.field = COLOR_FIELD; t.control = COLOR_CONTROL;
+  t.control_pressed = COLOR_CONTROL_PRESSED; t.control_disabled = COLOR_CONTROL_DISABLED;
+  t.secondary_action = COLOR_SECONDARY_ACTION; t.track = COLOR_TRACK;
+  memcpy(t.hue, COLOR_HUE, sizeof t.hue);
+  // The tab bar as tabBarLookDrawCb and updateTabIndicator colour it.
+  for (int i = 0; i < WADA_DESK_TABS; ++i) {
+    const int tab = i == WADA_DESK_TABS - 1 ? SETTINGS_TAB_INDEX : i;
+    if (s_look_more) {
+      const uint32_t hue = tabHue(tab);
+      t.tab_on[i] = hue;
+      t.tab_off[i] = rgbMix(COLOR_BG, hue, 150);
+    } else {
+      t.tab_on[i] = COLOR_GLOW;
+      t.tab_off[i] = rgbMix(COLOR_TERTIARY, COLOR_SUB, 128);
+    }
+  }
+#if CAP_BG_IMAGE
+  if (s_bg_kind == TOUCH_BG_IMAGE) touchPrefsGetBackgroundImage(t.bg_image, (int)sizeof t.bg_image);
+#endif
+}
+
+#if CAP_BG_IMAGE
+// The picture as decoded (RGB565), kept while its name and the size it was cut for hold.
+static uint8_t* s_desk_pic = nullptr;
+static int      s_desk_pic_w = 0, s_desk_pic_h = 0, s_desk_pic_max = 0;
+static char     s_desk_pic_path[TOUCH_LOCK_WALLPAPER_MAXLEN] = "";
+static void deskPicDrop() {
+  if (s_desk_pic) lvglPsramFree(s_desk_pic);
+  s_desk_pic = nullptr;
+  s_desk_pic_w = s_desk_pic_h = s_desk_pic_max = 0;
+  s_desk_pic_path[0] = '\0';
+}
+#endif
+
+void wadaDeskThemeReload() {
+  applyBootTheme();
+#if CAP_BG_IMAGE
+  deskPicDrop();   // a new picture, or new dimming
+#endif
+  ++s_avatar_gen;  // the LVGL rows redo their icons too
+  ++s_desk_gens.theme; ++s_desk_gens.threads; ++s_desk_gens.timeline; ++s_desk_gens.contacts;
+  g_lv.dirty_threads = true;
+}
+
+uint32_t wadaDeskMix(uint32_t a, uint32_t b, uint8_t t) { return rgbMix(a, b, t); }
+uint32_t wadaDeskRainbow(int i, int n) { return lookRainbow(i, n); }
+bool wadaDeskBackgroundMoves() { return s_bg_kind == TOUCH_BG_AURORA_MOVING; }
+
+bool wadaDeskBackground(float phase, int w, int h, uint32_t* out) {
+  if (!out || w <= 0 || h <= 0) return false;
+  bool sky = s_bg_kind == TOUCH_BG_AURORA || s_bg_kind == TOUCH_BG_AURORA_MOVING;
+#if CAP_BG_IMAGE
+  if (s_bg_kind == TOUCH_BG_IMAGE) {
+    char path[TOUCH_LOCK_WALLPAPER_MAXLEN];
+    const int want = 2 * LV_MAX(w, h);
+    if (touchPrefsGetBackgroundImage(path, sizeof path) <= 0) path[0] = '\0';
+    if (strcmp(path, s_desk_pic_path) != 0 || want > s_desk_pic_max) {
+      deskPicDrop();
+      if (path[0]) {
+        s_desk_pic = bgImageDecode(want, &s_desk_pic_w, &s_desk_pic_h);
+        s_desk_pic_max = want;
+        snprintf(s_desk_pic_path, sizeof s_desk_pic_path, "%s", path);
+      }
+    }
+    if (s_desk_pic && s_desk_pic_w > 0 && s_desk_pic_h > 0) {
+      bgImageFitEach((const lv_color_t*)s_desk_pic, s_desk_pic_w, s_desk_pic_h, w, h, s_theme_day,
+                     touchPrefsGetBackgroundDim(), [out](size_t i, const int* c) {
+        out[i] = ((uint32_t)c[0] << 16) | ((uint32_t)c[1] << 8) | (uint32_t)c[2];
+      });
+      return true;
+    }
+    sky = true;   // a picture that will not load leaves the still sky, as on the device
+  }
+#endif
+  if (!sky) return false;
+  float p = 0.12f;
+  if (s_bg_kind == TOUCH_BG_AURORA_MOVING) {
+    p = fmodf(phase * 1000.f / (float)kAurLoopMs, 1.f);
+    if (p < 0.f) p += 1.f;
+  }
+  auroraComputeAt(p, w, h);
+  if (!s_aur_grid || s_aur_w != w || s_aur_h != h) return false;
+  // The grid holds a point every 8 px (8.8 fixed): blend the four around each pixel.
+  const int gw3 = s_aur_gw * 3;
+  for (int y = 0; y < h; ++y) {
+    const int gy = LV_MIN(y >> 3, s_aur_gh - 2), fy = y & 7;
+    const uint16_t* r0 = s_aur_grid + (size_t)gy * gw3;
+    const uint16_t* r1 = r0 + gw3;
+    uint32_t* row = out + (size_t)y * w;
+    for (int x = 0; x < w; ++x) {
+      const int gx = LV_MIN(x >> 3, s_aur_gw - 2), fx = x & 7;
+      const uint16_t* a = r0 + gx * 3; const uint16_t* b = a + 3;
+      const uint16_t* c = r1 + gx * 3; const uint16_t* d = c + 3;
+      uint32_t px = 0;
+      for (int k = 0; k < 3; ++k) {
+        const uint32_t top = (uint32_t)a[k] * (8 - fx) + (uint32_t)b[k] * fx;
+        const uint32_t bot = (uint32_t)c[k] * (8 - fx) + (uint32_t)d[k] * fx;
+        const uint32_t v = (top * (8 - fy) + bot * fy) >> 14;   // /64, then 8.8 -> 8
+        px = (px << 8) | (v > 255 ? 255 : v);
+      }
+      row[x] = px;
+    }
+  }
+  return true;
+}
+
+// ---- Avatars ---------------------------------------------------------------------
+// The look avatarApplyLook gives an icon (the device's e-paper twists aside).
+// as: -1 as Chat icons is set, else 0 glyphs, 1 initials.
+static void deskAvatarLook(const char* name, bool square, WadaDeskAvatar& a, int as = -1) {
+  memset(&a, 0, sizeof a);
+  if (!name) name = "";
+  a.initials = as < 0 ? s_chat_icons_initials : as != 0;
+  a.code = glyphCode(name);
+  if (a.initials) {
+    a.square = false;   // a ball whatever was asked
+    a.bg = hsvRgb(nameHue(name), 55, 42);
+    a.ink = 0xE6EBED;
+    AvatarText::initials(name, a.letters, sizeof a.letters, uiFontDrawsGlyph, (void*)&g_font_16);
+  } else {
+    a.square = square;
+    a.bg = COLOR_RAISED;
+    a.ink = s_look_more ? lookNameInk(name) : COLOR_GLOW;
+    a.off = COLOR_SECONDARY_ACTION;
+    if (lookNeon()) {
+      a.edge_on = true;
+      a.edge = rgbMix(COLOR_RAISED, lookNameInkFor(name, s_theme_day, s_look_more, s_look_style), 115);
+    }
+  }
+}
+// An emoji picked for it, as glyphAvatarSetEmoji shows one: a colour emoji, or a text
+// symbol (a star, a heart) in the letters' colour, or (one the font lacks) nothing.
+static void deskAvatarEmoji(WadaDeskAvatar& a, const char* utf8) {
+  if (!utf8 || !utf8[0]) return;
+  uint32_t off = 0;
+  const uint32_t lead = _lv_txt_encoded_next(utf8, &off);
+  if (emojiIconVisible(lead, nullptr)) {
+    snprintf(a.emoji, sizeof a.emoji, "%s", utf8);
+    return;
+  }
+  if ((uint8_t)utf8[0] < 0x80 || emojiGlyphLookup(lead) || !uiFontDrawsGlyph(lead, (void*)&g_font_16)) return;
+  const size_t n = off < sizeof a.emoji ? off : sizeof a.emoji - 1;
+  memcpy(a.emoji, utf8, n);
+  a.emoji[n] = '\0';
+  a.emoji_text = true;
+  a.emoji_ink = a.initials ? 0xE6EBED : COLOR_TEXT;
+}
+void wadaDeskAvatar(const char* name, bool square, WadaDeskAvatar& out) {
+  deskAvatarLook(name, square, out);
+  char eb[24];
+  if (name && (touchPrefsGetChannelEmoji(name, eb, sizeof eb) || (!square && nameFirstEmoji(name, eb, sizeof eb))))
+    deskAvatarEmoji(out, eb);
+}
+void wadaDeskAvatarAs(const char* name, bool square, bool initials, WadaDeskAvatar& out) {
+  deskAvatarLook(name, square, out, initials ? 1 : 0);
+}
+uint32_t wadaDeskNameColor(const char* name) { return lookNameColor(name ? name : ""); }
+uint32_t wadaDeskNameInk(const char* name) { return lookNameInk(name ? name : ""); }
+
+// ---- Chats -----------------------------------------------------------------------
+// A direct chat with a room server (its contact advertises as a room).
+static bool deskThreadIsRoom(int idx) {
+  const uint8_t* k6 = g_lv.task ? g_lv.task->threadContactKey6(idx) : nullptr;
+  if (!k6) return false;
+  const ContactInfo* c = the_mesh.lookupContactByPubKey(k6, 6);
+  return c && c->type == ADV_TYPE_ROOM;
+}
+
+// The rows refreshChatList builds, as data.
+int wadaDeskThreads(uint8_t filter, uint8_t unread_mode, WadaDeskThread* out, int max,
+                    const char** empty) {
+  if (empty) *empty = "";
+  UITask* task = g_lv.task;
+  if (!task || !out || max <= 0) return 0;
+  int idxs[UITask::MAX_UI_THREADS];
+  const int count = task->getCombinedInboxCount(idxs, UITask::MAX_UI_THREADS);
+  const bool hc = s_theme_high_contrast;
+  int n = 0;
+  for (int i = 0; i < count && n < max; ++i) {
+    const int idx = idxs[i];
+    bool ch = false;
+    uint16_t unread = 0;
+    uint32_t ts = 0;
+    char name[UITask::MAX_THREAD_NAME + 1];
+    if (!task->getThreadInfo(idx, ch, unread, ts, name, sizeof name)) continue;
+    if (filter == WADA_DESK_THREADS_CHANNELS && !ch) continue;
+    if (filter == WADA_DESK_THREADS_DIRECT && ch) continue;
+    const bool unreplied = chatsThreadUnreplied(idx, name);
+    if (unread_mode != TOUCH_CHATS_ALL && unread == 0 &&
+        !(unread_mode == TOUCH_CHATS_UNREPLIED && unreplied)) continue;
+    WadaDeskThread& r = out[n++];
+    memset(&r, 0, sizeof r);
+    r.idx = idx;
+    r.channel = ch;
+    r.room = !ch && deskThreadIsRoom(idx);
+    r.unread = unread;
+    r.mention = task->threadHasMention(idx);
+    r.unreplied = unreplied;
+    r.ts = ts;
+    snprintf(r.name, sizeof r.name, "%s", name);
+    const char* vis = threadShownName(idx, name);
+    snprintf(r.shown, sizeof r.shown, "%s", vis);
+    formatChatRowTime(r.time, sizeof r.time, ts);
+    r.row_hue = s_look_more ? lookNameInk(vis) : COLOR_GLOW;
+    if (unread && !hc) {
+      if (lookNeon()) r.unread_edge = true;
+      else { r.unread_card = true; r.unread_bg = rgbMix(COLOR_BG, r.row_hue, s_look_more ? 26 : 20); }
+    }
+    r.pill_bg = hc ? COLOR_STATUS_DANGER : COLOR_GLOW;
+    r.pill_fg = hc ? 0xFFFFFF : COLOR_ON_GLOW;
+    if (s_look_more && !hc) {
+      r.pill_bg = r.row_hue;
+      r.pill_fg = accentLuma(r.row_hue) > 150 ? 0x00201C : 0xFFFFFF;
+    }
+    deskAvatarLook(vis, ch, r.avatar);
+    {
+      char eb[24];
+      if (touchPrefsGetChannelEmoji(name, eb, sizeof eb) || (!ch && nameFirstEmoji(vis, eb, sizeof eb)))
+        deskAvatarEmoji(r.avatar, eb);
+    }
+    char psender[UITask::MAX_SENDER_NAME + 1] = "";
+    char ptext[80] = "";
+    bool pout = false;
+    uint8_t deliv = 0, meta = 0, plen = 0;
+    r.have_last = task->getThreadLastMessage(idx, psender, sizeof psender, ptext, sizeof ptext, &pout,
+                                             &deliv, &meta, &plen);
+    if (r.have_last) {
+      r.last_out = pout;
+      r.last_deliv = deliv;
+      if (ch && psender[0] && !pout) snprintf(r.preview, sizeof r.preview, "%s: %s", psender, ptext);
+      else                           snprintf(r.preview, sizeof r.preview, "%s", ptext);
+      for (char* c = r.preview; *c; ++c)
+        if (*c == '\n' || *c == '\r' || *c == '\t') *c = ' ';
+      if (!ch && !pout && (meta & UITask::MSG_META_HAS_RX)) {
+        if ((meta & UITask::MSG_META_IS_FLOOD) && plen != 0xFF) {
+          const unsigned hops = plen & 0x3F;
+          if (hops == 0) snprintf(r.route, sizeof r.route, "%s", TR("direct"));
+          else snprintf(r.route, sizeof r.route, "%u %s", hops, hops == 1 ? TR("hop") : TR("hops"));
+        } else {
+          snprintf(r.route, sizeof r.route, "%s", TR("routed"));
+        }
+      }
+    }
+  }
+  if (empty && n == 0) {
+    if (count <= 0) *empty = TR("No channels or chats yet");
+    else if (unread_mode == TOUCH_CHATS_UNREPLIED)
+      *empty = filter == WADA_DESK_THREADS_CHANNELS ? TR("No unread or unreplied channels")
+             : filter == WADA_DESK_THREADS_DIRECT   ? TR("No unread or unreplied direct chats")
+             : TR("No unread or unreplied chats");
+    else if (unread_mode != TOUCH_CHATS_ALL)
+      *empty = filter == WADA_DESK_THREADS_CHANNELS ? TR("No unread channels")
+             : filter == WADA_DESK_THREADS_DIRECT   ? TR("No unread direct chats")
+             : TR("No unread chats");
+    else *empty = filter == WADA_DESK_THREADS_CHANNELS ? TR("No channels yet") : TR("No direct chats yet");
+  }
+  return n;
+}
+uint8_t wadaDeskChatsUnreadMode() { return touchPrefsGetChatsUnreadMode(); }
+void wadaDeskSetChatsUnreadMode(uint8_t mode) {
+  if (mode > TOUCH_CHATS_UNREPLIED) mode = TOUCH_CHATS_ALL;
+  s_chats_unread_mode = mode;
+  touchPrefsSetChatsUnreadMode(mode);
+  g_lv.dirty_threads = true;
+  ++s_desk_gens.threads;
+}
+int wadaDeskUnreadTotal() { return g_lv.task ? g_lv.task->getUnreadTotal() : 0; }
+bool wadaDeskThreadName(int idx, bool* channel, char* name, size_t cap, char* shown, size_t shown_cap) {
+  UITask* task = g_lv.task;
+  if (!task) return false;
+  bool ch = false;
+  uint16_t un = 0;
+  uint32_t ts = 0;
+  char nm[UITask::MAX_THREAD_NAME + 1];
+  if (!task->getThreadInfo(idx, ch, un, ts, nm, sizeof nm)) return false;
+  if (channel) *channel = ch;
+  if (name && cap) snprintf(name, cap, "%s", nm);
+  if (shown && shown_cap) snprintf(shown, shown_cap, "%s", ch ? nm : threadShownName(idx, nm));
+  return true;
+}
+
+// ---- A conversation ----------------------------------------------------------------
+// The thread just entered: what it had unread, whether it is a room's, and read now
+// (viewing is reading, as when the LVGL chat opens). Entering already cleared the unread
+// count: setActiveThread kept it in s_unread_at_open, for the "New" divider.
+static void deskEntered() {
+  UITask* task = g_lv.task;
+  s_desk_unread_at_open = s_unread_at_open;
+  ContactInfo rc;
+  s_desk_room = !task->activeThreadIsChannel() && task->lookupActiveContact(rc) && rc.type == ADV_TYPE_ROOM;
+  s_desk_open = true;
+  task->markActiveThreadRead();
+  g_lv.dirty_threads = true;
+  ++s_desk_gens.timeline;
+}
+void wadaDeskOpenThread(int idx) {
+  UITask* task = g_lv.task;
+  if (!task) return;
+  bool ch = false;
+  uint16_t un = 0;
+  uint32_t ts = 0;
+  char nm[UITask::MAX_THREAD_NAME + 1];
+  if (!task->getThreadInfo(idx, ch, un, ts, nm, sizeof nm)) return;
+  task->enterThread(ch, idx);
+  if (task->activeThreadIdx() != idx) return;
+  deskEntered();
+}
+void wadaDeskCloseThread() {
+  if (g_lv.task && s_desk_open && g_lv.task->hasActiveThread()) {
+    g_lv.task->markActiveThreadRead();
+    g_lv.dirty_threads = true;
+  }
+  s_desk_open = false;
+  s_desk_room = false;
+}
+int wadaDeskHashtagThread(const char* tag, char* name, size_t cap) {
+  if (name && cap) name[0] = '\0';
+  char hashed[42];
+  uint8_t secret[16];
+  if (!tag || !g_lv.task || !deriveHashtagChannelKey(tag, hashed, sizeof hashed, secret)) return -2;
+  if (name && cap) snprintf(name, cap, "%s", hashed);
+  bool joined = false;
+  char channel_name[UITask::MAX_THREAD_NAME + 1] = "";
+#ifdef MAX_GROUP_CHANNELS
+  for (int slot = 0; slot < MAX_GROUP_CHANNELS; ++slot) {
+    ChannelDetails channel;
+    if (the_mesh.getChannel(slot, channel) && memcmp(channel.channel.secret, secret, sizeof secret) == 0) {
+      joined = true;
+      snprintf(channel_name, sizeof channel_name, "%s", channel.name);
+      break;
+    }
+  }
+#endif
+  if (!joined) return -1;
+  g_lv.task->refreshThreadsFromMesh();
+  g_lv.dirty_threads = true;
+  const int idx = findChannelThreadByName(channel_name);
+  if (idx < 0) { g_lv.task->showAlert(TR("Channel not found"), 1400); return -2; }
+  return idx;
+}
+const char* wadaDeskJoinHashtag(const char* tag, bool open, int* thread) {
+  if (thread) *thread = -1;
+  char hashed[42];
+  uint8_t secret[16];
+  if (!tag || !g_lv.task || !deriveHashtagChannelKey(tag, hashed, sizeof hashed, secret)) return "";
+  const int slot = the_mesh.findFirstEmptyChannelSlot();
+  if (slot < 0) return TR("Channel table is full.");
+  if (!the_mesh.uiAddOrUpdateChannel(slot, hashed, secret)) return TR("Failed to save channel.");
+  g_lv.task->refreshThreadsFromMesh();
+  g_lv.dirty_threads = true;
+  const int idx = open ? findChannelThreadByName(hashed) : -1;
+  if (thread) *thread = idx;
+  if (idx < 0) g_lv.task->showAlert(TR("Channel joined"), 1200);
+  return nullptr;
+}
+// The form's text as the device reads its fields: the name trimmed at the end, `dflt` when
+// empty; the secret's first 32 characters that are not white space.
+static void deskChannelName(const char* in, char* name, size_t cap, const char* dflt) {
+  arabicUnshape(in ? in : "", name, cap);   // #582
+  for (int i = (int)strlen(name) - 1; i >= 0 && (name[i] == ' ' || name[i] == '\t'); --i) name[i] = '\0';
+  if (name[0] == '\0') snprintf(name, cap, "%s", dflt);
+}
+static int deskChannelHex(const char* in, char hex[33]) {
+  int hn = 0;
+  for (const char* p = in ? in : ""; *p && hn < 32; ++p) {
+    if (*p == ' ' || *p == '\t' || *p == '\n') continue;
+    hex[hn++] = *p;
+  }
+  hex[hn] = '\0';
+  return hn;
+}
+const char* wadaDeskCreatePrivate(const char* name_in, const char* secret_hex) {
+  if (!g_lv.task) return "";
+  char name[32];
+  deskChannelName(name_in, name, sizeof name, "Private");
+  char hex[33];
+  uint8_t secret[16];
+  if (deskChannelHex(secret_hex, hex) == 0) {
+    esp_fill_random(secret, sizeof secret);   // compat/: the host's CSPRNG
+  } else if (!hexToSecret16(hex, secret)) {
+    return TR("Secret must be 32 hex chars (or empty).");
+  }
+  const int slot = the_mesh.findFirstEmptyChannelSlot();
+  if (slot < 0) return TR("Channel table is full.");
+  if (!the_mesh.uiAddOrUpdateChannel(slot, name, secret)) return TR("Failed to save channel.");
+  g_lv.task->refreshThreadsFromMesh();
+  g_lv.dirty_threads = true;
+  g_lv.task->showAlert(TR("Channel created"), 1200);
+  return nullptr;
+}
+const char* wadaDeskJoinPrivate(const char* name_in, const char* secret_hex) {
+  if (!g_lv.task) return "";
+  char name[32];
+  deskChannelName(name_in, name, sizeof name, "Joined");
+  char hex[33];
+  uint8_t secret[16];
+  deskChannelHex(secret_hex, hex);
+  if (!hexToSecret16(hex, secret)) return TR("Enter exactly 32 hex characters.");
+  const int slot = the_mesh.findFirstEmptyChannelSlot();
+  if (slot < 0) return TR("Channel table is full.");
+  if (!the_mesh.uiAddOrUpdateChannel(slot, name, secret)) return TR("Failed to save channel.");
+  g_lv.task->refreshThreadsFromMesh();
+  g_lv.dirty_threads = true;
+  g_lv.task->showAlert(TR("Channel joined"), 1200);
+  return nullptr;
+}
+void wadaDeskJoinPublic() {
+  if (!g_lv.task) return;
+  if (the_mesh.uiJoinPublicChannel()) {
+    g_lv.task->refreshThreadsFromMesh();
+    g_lv.dirty_threads = true;
+    g_lv.task->showAlert(TR("Public channel ready"), 1200);
+  } else {
+    g_lv.task->showAlert(TR("Channel table is full"), 1400);
+  }
+}
+void wadaDeskAddCard(const WadaDeskCard* card) {
+  if (!card) return;
+  char tuple[ChatContactTuple::PUBLIC_KEY_HEX_LENGTH + ChatContactTuple::CONTACT_NAME_CAPACITY + 8];
+  snprintf(tuple, sizeof tuple, "<%s:%u:%s>", card->key, (unsigned)card->type, card->name);
+  ChatContactTuple::Contact contact{};
+  if (ChatContactTuple::parseAt(tuple, strlen(tuple), 0, &contact)) addChatContactTuple(contact);
+}
+int wadaDeskActiveThread() {
+  return (s_desk_open && g_lv.task && g_lv.task->hasActiveThread()) ? g_lv.task->activeThreadIdx() : -1;
+}
+bool wadaDeskActiveIsChannel() { return wadaDeskActiveThread() >= 0 && g_lv.task->activeThreadIsChannel(); }
+bool wadaDeskActiveIsRoom() { return wadaDeskActiveThread() >= 0 && s_desk_room; }
+int  wadaDeskUnreadAtOpen() { return s_desk_unread_at_open; }
+void wadaDeskActiveSubtitle(char* out, size_t cap) {
+  if (!out || !cap) return;
+  out[0] = '\0';
+  if (wadaDeskActiveThread() >= 0) chatHeaderSubtitle(out, cap);
+}
+void wadaDeskMarkActiveRead() {
+  if (wadaDeskActiveThread() < 0) return;
+  g_lv.task->markActiveThreadRead();
+  g_lv.dirty_threads = true;
+}
+void wadaDeskMarkRead(int idx) {
+  if (!g_lv.task) return;
+  g_lv.task->markThreadRead(idx);
+  g_lv.dirty_threads = true;
+}
+void wadaDeskMarkAllRead() {
+  if (!g_lv.task) return;
+  g_lv.task->markAllThreadsRead();
+  g_lv.dirty_threads = true;
+}
+int wadaDeskShareMine(int px, char* name, size_t name_cap, char* prefix, size_t prefix_cap,
+                      uint8_t* modules, int cap) {
+  char payload[256];
+  snprintf(name, name_cap, "%s", shareMyContactPayload(payload, sizeof payload));
+  const uint8_t* pub = the_mesh.getSelfPubKey();
+  snprintf(prefix, prefix_cap, "%02X%02X%02X%02X%02X%02X", pub[0], pub[1], pub[2], pub[3], pub[4], pub[5]);
+  // lv_qrcode_update: the smallest version that holds it, grown by what the pixels spare.
+  const size_t len = strlen(payload);
+  int version = qrcodegen_getMinFitVersion(qrcodegen_Ecc_MEDIUM, len);
+  if (version <= 0 || px <= 0) return 0;
+  const int scale = px / qrcodegen_version2size(version);
+  if (scale <= 0) return 0;
+  const int extend = (px % qrcodegen_version2size(version)) / (scale << 2);
+  version = version + extend > qrcodegen_VERSION_MAX ? qrcodegen_VERSION_MAX : version + extend;
+  static uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
+  memcpy(tmp, payload, len);
+  if (!qrcodegen_encodeBinary(tmp, len, qr, qrcodegen_Ecc_MEDIUM, version, version, qrcodegen_Mask_AUTO, true))
+    return 0;
+  const int size = qrcodegen_getSize(qr);
+  if (size * size > cap) return 0;
+  for (int y = 0; y < size; ++y)
+    for (int x = 0; x < size; ++x) modules[y * size + x] = qrcodegen_getModule(qr, x, y) ? 1 : 0;
+  return size;
+}
+int wadaDeskMsgCap() { return g_lv.task ? g_lv.task->msgCap() : 0; }
+
+// chatCreateContactCard's ball: an emoji in the name, else a type's icon (drawn by the
+// app) or the initials.
+static void deskCard(const ChatContactTuple::Contact& c, WadaDeskCard& out) {
+  memset(&out, 0, sizeof out);
+  out.type = c.type;
+  snprintf(out.name, sizeof out.name, "%s", c.name);
+  snprintf(out.key, sizeof out.key, "%s", c.public_key_hex);
+  deskAvatarLook(c.name, false, out.avatar, 1);
+  if (c.type != 1) out.avatar.bg = 0x607D8B;
+  char emoji[20];
+  if (nameFirstEmoji(c.name, emoji, sizeof emoji)) deskAvatarEmoji(out.avatar, emoji);
+}
+
+// The open thread's messages as the LVGL chat lays them out: chatParseMessageDisplay,
+// the bubble's colours, chatBuildFoot, chatBuildCompactLine and the reply quote.
+int wadaDeskMessages(WadaDeskMsg* out, int max) {
+  UITask* task = g_lv.task;
+  const int active = wadaDeskActiveThread();
+  if (!task || !out || max <= 0 || active < 0) return 0;
+  static int* s_idx = nullptr;
+  static int  s_idx_cap = 0;
+  const int cap = task->msgCap();
+  if (cap <= 0) return 0;
+  if (s_idx_cap < cap) {
+    free(s_idx);
+    s_idx = (int*)malloc(sizeof(int) * (size_t)cap);
+    s_idx_cap = s_idx ? cap : 0;
+    if (!s_idx) return 0;
+  }
+  const int total = task->getThreadMessageIndexes(active, s_idx, cap, false);   // oldest first
+  const bool channel = task->activeThreadIsChannel();
+  const bool room = s_desk_room;
+  const bool names = !s_theme_high_contrast;
+  const bool colorful_bubbles = names && (touchPrefsGetColorfulBubbles() || s_look_rainbow);
+  const char* node_name = the_mesh.getNodePrefs()->node_name;
+  // A compact row without a sender names the thread (a direct chat by its nickname).
+  char thread_shown[WADA_DESK_SHOWN] = "";
+  {
+    bool ch = false;
+    char nm[UITask::MAX_THREAD_NAME + 1];
+    if (wadaDeskThreadName(active, &ch, nm, sizeof nm, thread_shown, sizeof thread_shown) && !ch) {
+      if (const char* nk = nickFor(task->threadContactKey6(active))) snprintf(thread_shown, sizeof thread_shown, "%s", nk);
+    }
+  }
+  const int first = total > max ? total - max : 0;
+  long prev_day = -1;
+  int n = 0;
+  for (int li = first; li < total && n < max; ++li) {
+    const int ring = s_idx[li];
+    UITask::UIMessage m;
+    if (!task->getMessageByIndex(ring, m)) continue;
+    WadaDeskMsg& d = out[n++];
+    memset(&d, 0, sizeof d);
+    d.ring = ring;
+    d.seq = m.seq;
+    d.ts = m.ts;
+    d.outgoing = m.outgoing;
+    d.deliv = m.deliv_state;
+    long key = 0;
+    if (chatMsgDayKey(m, &key) && key != prev_day) {
+      prev_day = key;
+      d.new_day = true;
+      time_t tt = (time_t)m.ts;
+      struct tm tv;
+      localtime_r(&tt, &tv);
+      formatDaySeparator(d.day_label, sizeof d.day_label, &tv);
+    }
+    // Who wrote it: a channel or room post carries "Name: text".
+    char retro[UITask::MAX_SENDER_NAME + 1] = "";
+    const char* show_sender = m.sender;
+    const char* show_text = m.text;
+    if (!m.outgoing && (room || (channel && (m.sender[0] == '\0' || strcmp(m.sender, "rx") == 0)))) {
+      const char* body = ChannelSenderSplit::split(m.text, retro, sizeof retro);
+      if (retro[0]) { show_sender = retro; show_text = body; }
+    }
+    const char* label = m.outgoing ? show_sender : senderShownName(show_sender);
+    snprintf(d.text, sizeof d.text, "%s", show_text);
+#if CAP_CHAT_CONTACT_CARDS
+    {
+      ChatContactTuple::Contact found[WADA_DESK_CARDS];
+      const size_t n = ChatContactTuple::extractAndRemove(d.text, found, WADA_DESK_CARDS);
+      d.contacts = (uint8_t)(n < (size_t)WADA_DESK_CARDS ? n : WADA_DESK_CARDS);
+      for (int c = 0; c < d.contacts; ++c) deskCard(found[c], d.cards[c]);
+    }
+#endif
+    // The bubble.
+    d.mention = (channel || room) && !m.outgoing && textMentionsMe(show_text);
+    const char* tint = m.outgoing ? node_name : show_sender;
+    d.bubble_bg = m.outgoing ? COLOR_CHAT_SENT_BG : COLOR_CHAT_RECV_BG;
+    if (colorful_bubbles && tint && tint[0]) d.bubble_bg = lookBubbleTintFor(tint, s_look_more, s_look_style);
+    if (d.mention) d.bubble_bg = COLOR_CHAT_MENTION_BG;
+    uint32_t sender_col = COLOR_GLOW;
+    if (names && show_sender[0]) sender_col = lookNameColor(show_sender);
+    else if (s_theme_day) sender_col = COLOR_CHAT_TEXT;
+    if ((channel || room) && !m.outgoing && label && label[0]) {
+      snprintf(d.sender, sizeof d.sender, "%s", label);
+      d.sender_col = sender_col;
+    }
+    const uint32_t edge = m.outgoing ? COLOR_HUE[HUE_PEOPLE] : (tint && tint[0]) ? lookNameColor(tint) : COLOR_GLOW;
+    d.edge_on = lookNeon() && !d.mention;
+    d.edge = rgbMix(d.bubble_bg, edge, 200);
+    d.hc_border = s_theme_high_contrast;
+    // Under it.
+    ChatFoot f{};
+    chatBuildFoot(m, channel, f);
+    snprintf(d.foot, sizeof d.foot, "%s", f.text);
+    d.foot_fg = f.fg;
+    d.dots = f.dots;
+    d.own_chain = f.own;
+    d.resend = m.outgoing && !channel && m.deliv_state == UITask::DELIV_FAILED;
+    // The compact line.
+    formatBubbleHhMm(m.ts, d.hhmm, sizeof d.hhmm);
+    const char* color_name = m.outgoing ? node_name : show_sender;
+    d.cname_col = COLOR_ACCENT;
+    if (names && color_name && color_name[0])
+      d.cname_col = s_theme_day ? lookNameInk(color_name) : lookNameColor(color_name);
+    const char* row_name = m.outgoing ? node_name
+        : (label && label[0] && strcmp(label, "rx") != 0) ? label : thread_shown;
+    snprintf(d.cname, sizeof d.cname, "%s", row_name);
+    {
+      const char* dglyph = "";
+      uint32_t dfg = COLOR_SUB;
+      if (m.outgoing && !channel && m.deliv_state != UITask::DELIV_NONE) {
+        switch (m.deliv_state) {
+          case UITask::DELIV_SENT:      dglyph = "\xE2\x86\x91"; dfg = COLOR_SUB; break;                 // ↑
+          case UITask::DELIV_DELIVERED: dglyph = "\xE2\x9C\x93\xE2\x9C\x93"; dfg = COLOR_ACCENT; break;  // ✓✓
+          case UITask::DELIV_FAILED:    dglyph = "\xE2\x9C\x95 tap to resend";                            // ✕
+                                        dfg = (s_theme_day || s_theme_high_contrast) ? COLOR_STATUS_DANGER_TEXT : 0xE08080;
+                                        break;
+          default: break;
+        }
+      }
+      char reps[16] = "";
+      if (m.outgoing && m.sent_fp) {
+        const uint8_t r = the_mesh.uiRepeatsForFp(m.sent_fp);
+        if (r > 0) snprintf(reps, sizeof reps, "\xE2\x9F\xB3%u", (unsigned)r);   // ⟳
+      } else if (!m.outgoing && (m.meta_flags & UITask::MSG_META_HAS_RX) &&
+                 (m.meta_flags & UITask::MSG_META_IS_FLOOD)) {
+        snprintf(reps, sizeof reps, "\xE2\x87\x84%u", (unsigned)pathHops(m.path_len));   // ⇄
+      }
+      snprintf(d.ctail, sizeof d.ctail, "%s%s", dglyph, reps);
+      d.ctail_fg = dfg;
+    }
+#if CAP_REPLY_QUOTE
+    // A reply in a channel or room: the message it answers, when that is plain.
+    char qname[UITask::MAX_SENDER_NAME + 1];
+    if ((channel || room) && li > 0 && ReplyQuote::parse(show_text, qname, sizeof qname)) {
+      char author[UITask::MAX_SENDER_NAME + 1];
+      const int hit = ReplyQuote::pick(qname, m.ts, li, [&](int i, const char** sender, uint32_t* ts) {
+        const UITask::UIMessage* q = task->messageAt(s_idx[li - 1 - i]);
+        if (!q || !q->thread[0]) return false;   // deleted
+        const char* body;
+        *sender = chatMsgAuthor(*q, room, author, sizeof author, &body);
+        *ts = q->ts;
+        return true;
+      });
+      const UITask::UIMessage* q = hit >= 0 ? task->messageAt(s_idx[li - 1 - hit]) : nullptr;
+      if (q && q->thread[0]) {
+        char abuf[UITask::MAX_SENDER_NAME + 1];
+        const char* body;
+        const char* qa = chatMsgAuthor(*q, room, abuf, sizeof abuf, &body);
+        char nested[UITask::MAX_SENDER_NAME + 1];
+        if (const char* b = ReplyQuote::parse(body, nested, sizeof nested)) body = b;
+        d.has_quote = true;
+        snprintf(d.quote_sender, sizeof d.quote_sender, "%s", q->outgoing ? qa : senderShownName(qa));
+        snprintf(d.quote_text, sizeof d.quote_text, "%s", body);
+        for (char* c = d.quote_text; *c; ++c)
+          if (*c == '\n' || *c == '\r' || *c == '\t') *c = ' ';
+        d.quote_col = names ? lookNameColor(qa) : COLOR_CHAT_TEXT;
+      }
+    }
+#endif
+  }
+  return n;
+}
+
+bool wadaDeskSend(const char* text) {
+  UITask* task = g_lv.task;
+  if (!task || !text || !text[0] || wadaDeskActiveThread() < 0) return false;
+  task->setComposerMode(true);
+  task->composerReset();
+  composerAppendDisplayText(task, text);
+  const bool ok = task->composerSend();
+  if (ok) { g_lv.dirty_threads = true; g_lv.dirty_timeline = true; }
+  return ok;
+}
+bool wadaDeskResend(int ring) {
+  UITask* task = g_lv.task;
+  if (!task || wadaDeskActiveThread() < 0) return false;
+  UITask::UIMessage m;
+  if (!task->getMessageByIndex(ring, m) || !m.outgoing || !m.text[0]) return false;
+  const bool ok = task->composerSend(m.text);
+  if (!ok) task->showAlert(TR("Resend failed"), 1400);
+  g_lv.dirty_threads = true;
+  g_lv.dirty_timeline = true;
+  return ok;
+}
+bool wadaDeskDeleteMessage(int ring) {
+  UITask* task = g_lv.task;
+  if (!task || !task->deleteMessageBySlot(ring)) return false;
+  g_lv.dirty_threads = true;
+  g_lv.dirty_timeline = true;
+  task->persistHistoryNow();
+  task->showAlert(TR("Message deleted"), 1100);
+  return true;
+}
+bool wadaDeskMsgMenu(int ring, WadaDeskMsgMenu& out) {
+  memset(&out, 0, sizeof out);
+  UITask::UIMessage m;
+  if (!g_lv.task || !g_lv.task->getMessageByIndex(ring, m)) return false;
+  out.ack = !m.outgoing && m.sender[0];
+  out.mention = m.channel && !m.outgoing && m.sender[0];
+  out.block = !m.outgoing;
+  out.resend = m.outgoing && m.text[0];
+  out.trace = !m.channel;
+  out.replay = buildRouteFromMessage(m) >= 2;
+  if (out.ack) buildAckText(m, out.ack_text, sizeof out.ack_text);
+  if (out.mention) snprintf(out.mention_text, sizeof out.mention_text, "@[%s] ", m.sender);
+  return true;
+}
+bool wadaDeskMsgTrace(int ring) {   // msgInfoTraceCb
+  UITask::UIMessage m;
+  if (!g_lv.task || !g_lv.task->getMessageByIndex(ring, m) || m.channel) return false;
+  ContactInfo c;
+  if (!g_lv.task->lookupActiveContact(c)) {
+    g_lv.task->showAlert(TR("No contact to trace"), 1500);
+    return false;
+  }
+  s_trace_route_pending = true;
+  s_trace_route_desk = true;
+  s_trace_route_ready = false;
+  uint32_t tag = the_mesh.uiSendTraceRoute(c);
+  if (tag == 0) {
+    s_trace_route_pending = false;
+    s_trace_route_desk = false;
+    g_lv.task->showAlert(TR("Trace failed"), 1400);
+    return false;
+  }
+  g_lv.task->showAlert(TR("Tracing route\xe2\x80\xa6"), 1600);
+  return true;
+}
+bool wadaDeskTakeTraceRoute(char* out, size_t cap) {
+  if (!s_trace_route_ready) return false;
+  s_trace_route_ready = false;
+  if (out && cap) snprintf(out, cap, "%s", s_trace_route_body);
+  return true;
+}
+bool wadaDeskMsgReplay(int ring) {   // msgInfoReplayCb, minus the LVGL map and its HUD
+  UITask::UIMessage m;
+  if (!g_lv.task || !g_lv.task->getMessageByIndex(ring, m)) return false;
+  if (buildRouteFromMessage(m) < 2 || s_route_n < 2) {
+    g_lv.task->showAlert(TR("No mapped repeaters in this route"), 1600);
+    return false;
+  }
+  s_route_active = true;
+  s_route_reveal = 1;
+  fitMapToRoute();
+  if (s_route_timer) { lv_timer_del(s_route_timer); s_route_timer = nullptr; }
+  if (s_route_reveal < s_route_n) s_route_timer = lv_timer_create(routeReplayTick, 650, nullptr);
+  g_lv.task->showAlert(TR("Replaying route\xe2\x80\xa6"), 1200);
+  return true;
+}
+void wadaDeskRoute(WadaDeskRoute& out) {
+  memset(&out, 0, sizeof out);
+  out.active = s_route_active && s_route_n > 0;
+  if (!out.active) return;
+  out.n = s_route_n < WADA_DESK_ROUTE_MAX ? s_route_n : WADA_DESK_ROUTE_MAX;
+  out.reveal = s_route_reveal < out.n ? s_route_reveal : out.n;
+  out.star = s_route_mode == 1;
+  for (int i = 0; i < out.n; ++i) {
+    out.nodes[i].has_pos = s_route[i].has_pos;
+    out.nodes[i].lat = s_route[i].lat;
+    out.nodes[i].lon = s_route[i].lon;
+    snprintf(out.nodes[i].tag, sizeof out.nodes[i].tag, "%s", s_route[i].tag);
+  }
+  int idx = s_route_reveal - 1;   // routeHudUpdate: the hop most recently revealed
+  if (idx < 0) idx = 0;
+  if (idx >= s_route_n) idx = s_route_n - 1;
+  routeBannerText(idx, out.banner, sizeof out.banner);
+}
+void wadaDeskRouteRestart() {   // routeReplayRestartCb
+  if (s_route_n < 1) return;
+  s_route_active = true;
+  s_route_reveal = 1;
+  fitMapToRoute();
+  if (s_route_timer) { lv_timer_del(s_route_timer); s_route_timer = nullptr; }
+  if (s_route_reveal < s_route_n) s_route_timer = lv_timer_create(routeReplayTick, 650, nullptr);
+}
+void wadaDeskRouteClear() { clearRouteReplay(); }
+bool wadaDeskMsgInfo(int ring, char* out, size_t cap) {
+  UITask::UIMessage m;
+  if (!out || cap < 2 || !g_lv.task || !g_lv.task->getMessageByIndex(ring, m)) return false;
+  messageInfoBody(m, out, (int)cap, 0x7FFF);   // a window wraps it, not a label: tint every word
+  return true;
+}
+bool wadaDeskMsgBlockSender(int ring) {
+  UITask::UIMessage m;
+  if (!g_lv.task || !g_lv.task->getMessageByIndex(ring, m) || m.outgoing) return false;
+  const bool ok = g_lv.task->ignoreSenderInActiveThread(m.sender);
+  g_lv.task->showAlert(ok ? TR("Sender blocked") : TR("Block list full"), 1500);
+  g_lv.dirty_threads = true;
+  g_lv.dirty_timeline = true;
+  ++s_desk_gens.timeline;
+  return ok;
+}
+// ---- A thread's sheet ----------------------------------------------------------------
+static_assert(WADA_DESK_MUTE_MSG == TOUCH_CHMUTE_MSG && WADA_DESK_MUTE_MEN == TOUCH_CHMUTE_MEN,
+              "the desktop's mute bits are the prefs'");
+bool wadaDeskThreadMenu(int idx, WadaDeskThreadMenu& out) {
+  out = WadaDeskThreadMenu{};
+  bool ch; uint16_t un; uint32_t ts; char name[UITask::MAX_THREAD_NAME + 1] = "";
+  if (!g_lv.task || !g_lv.task->getThreadInfo(idx, ch, un, ts, name, sizeof name)) return false;
+  out.channel = ch;
+  if (!ch) {
+    uint8_t pub[32];
+    if (g_lv.task->getThreadContactPub(idx, pub)) {
+      ContactInfo* c = the_mesh.lookupContactByPubKey(pub, PUB_KEY_SIZE);
+      out.room = c && c->type == ADV_TYPE_ROOM;
+    }
+  }
+  uint32_t key = 0;
+  out.dismiss = g_lv.task->threadAwaitingReply(idx, &key) && touchPrefsGetReplyDismiss(name) != key;
+  char emoji[20] = "";
+  out.has_icon = touchPrefsGetChannelEmoji(name, emoji, sizeof emoji) && emoji[0];
+  out.mute = ch ? touchPrefsGetChannelMute(name) : 0;
+  snprintf(out.shown, sizeof out.shown, "%s", ch ? name : threadShownName(idx, name));
+  return true;
+}
+bool wadaDeskThreadAction(int idx, uint8_t action) {
+  bool ch; uint16_t un; uint32_t ts; char name[UITask::MAX_THREAD_NAME + 1] = "";
+  if (!g_lv.task || !g_lv.task->getThreadInfo(idx, ch, un, ts, name, sizeof name)) return false;
+  s_channel_long_idx = idx;
+  switch (action) {
+    case WADA_DESK_TH_MARK_READ:  threadSheetMarkReadDo(); break;
+    case WADA_DESK_TH_DISMISS:    threadSheetDismissReplyDo(); break;
+    case WADA_DESK_TH_MUTE_MSG:   channelMuteToggle(TOUCH_CHMUTE_MSG); break;
+    case WADA_DESK_TH_MUTE_MEN:   channelMuteToggle(TOUCH_CHMUTE_MEN); break;
+    case WADA_DESK_TH_RELOGIN:    threadSheetRoomLoginDo(); break;
+    case WADA_DESK_TH_JOIN:       threadSheetRoomJoinDo(); break;
+    case WADA_DESK_TH_RESET_PATH: threadSheetResetPathDo(); break;
+    case WADA_DESK_TH_ICON_RESET: threadSheetIconResetDo(); break;
+    case WADA_DESK_TH_CLEAR_HISTORY:
+      s_hist_clear_thread = idx;
+      histClearApply();
+      break;
+    case WADA_DESK_TH_DELETE:
+      s_chat_del_thread_idx = idx;
+      s_chat_del_is_channel = ch;
+      chatDeleteApply();
+      break;
+    default: return false;
+  }
+  g_lv.dirty_threads = true;
+  ++s_desk_gens.threads; ++s_desk_gens.timeline; ++s_desk_gens.contacts;
+  return true;
+}
+bool wadaDeskThreadSetIcon(int idx, const char* emoji) {
+  bool ch; uint16_t un; uint32_t ts; char name[UITask::MAX_THREAD_NAME + 1] = "";
+  if (!g_lv.task || !emoji || !g_lv.task->getThreadInfo(idx, ch, un, ts, name, sizeof name)) return false;
+  s_channel_long_idx = idx;
+  threadSheetIconPicked(emoji);
+  ++s_desk_gens.threads; ++s_desk_gens.contacts;
+  return true;
+}
+int wadaDeskEmojiChoices(const char* const** items) {
+  if (items) *items = k_emoji_items;
+  return k_emoji_count;
+}
+// The channel slot of a channel thread, by name as the sheet's rows find it; -1 if none.
+static int deskChannelSlot(int idx, ChannelDetails* out) {
+  bool ch; uint16_t un; uint32_t ts; char name[UITask::MAX_THREAD_NAME + 1] = "";
+  if (!g_lv.task || !g_lv.task->getThreadInfo(idx, ch, un, ts, name, sizeof name) || !ch) return -1;
+  ChannelDetails cd{};
+  for (int i = 0; i < MAX_GROUP_CHANNELS; ++i) {
+    if (the_mesh.getChannel(i, cd) && cd.name[0] && strncmp(cd.name, name, sizeof cd.name) == 0) {
+      if (out) *out = cd;
+      return i;
+    }
+  }
+  g_lv.task->showAlert(TR("Channel not found"), 1200);
+  return -1;
+}
+bool wadaDeskChannelSecret(int idx, char hex[33]) {
+  ChannelDetails cd{};
+  if (!hex || deskChannelSlot(idx, &cd) < 0) return false;
+  for (int i = 0; i < 16; ++i) snprintf(hex + i * 2, 3, "%02x", cd.channel.secret[i]);
+  return true;
+}
+bool wadaDeskChannelScope(int idx, char* cur, size_t cur_cap, char* def, size_t def_cap) {
+  const int slot = deskChannelSlot(idx, nullptr);
+  if (slot < 0) return false;
+  char c[TOUCH_REGION_SCOPE_MAXLEN] = "", d[TOUCH_REGION_SCOPE_MAXLEN] = "";
+  touchPrefsGetChannelScope(slot, c, sizeof c);
+  touchPrefsGetRegionScope(d, sizeof d);
+  if (cur && cur_cap) snprintf(cur, cur_cap, "%s", c);
+  if (def && def_cap) snprintf(def, def_cap, "%s", d);
+  return true;
+}
+bool wadaDeskChannelSetScope(int idx, const char* scope) {
+  const int slot = deskChannelSlot(idx, nullptr);
+  if (slot < 0) return false;
+  const char* t = scope ? scope : "";
+  if (!RegionDiscoveryResults::validPublicScope(t)) {   // chanScopeSaveCb
+    g_lv.task->showAlert(TR("Enter a region name"), 1400);
+    return false;
+  }
+  touchPrefsSetChannelScope(slot, t);
+  if (t[0]) the_mesh.regionRegistry().ensureRegion(t);
+  g_lv.task->showAlert(TR("Channel scope saved"), 1200);
+  return true;
+}
+int wadaDeskBlockedList(WadaDeskBlocked* out, int max) {
+  if (!out) return 0;
+  const int n  = touchPrefsCopyIgnored(s_blocked_snap);
+  const int nn = touchPrefsCopyIgnoredNames(s_blocked_names_snap);
+  int k = 0;
+  for (int i = 0; i < n && k < max; ++i) {   // named as openBlockedUsersModal names them
+    const uint8_t* pub6 = &s_blocked_snap[i * TOUCH_IGNORE_KEY_BYTES];
+    WadaDeskBlocked& b = out[k++];
+    b.by_name = false;
+    b.index = i;
+    snprintf(b.name, sizeof b.name, "%02X%02X%02X%02X%02X%02X", pub6[0], pub6[1], pub6[2], pub6[3], pub6[4], pub6[5]);
+    ContactInfo c;
+    const int nc = the_mesh.getNumContacts();
+    for (int j = 0; j < nc; ++j) {
+      if (the_mesh.getContactByIdx((uint32_t)j, c) && memcmp(c.id.pub_key, pub6, TOUCH_IGNORE_KEY_BYTES) == 0) {
+        snprintf(b.name, sizeof b.name, "%.31s", c.name);
+        break;
+      }
+    }
+  }
+  for (int i = 0; i < nn && k < max; ++i) {
+    const char* nm = &s_blocked_names_snap[i * TOUCH_IGNORED_NAME_LEN];
+    if (!nm[0]) continue;
+    WadaDeskBlocked& b = out[k++];
+    b.by_name = true;
+    b.index = i;
+    snprintf(b.name, sizeof b.name, "%.31s", nm);
+  }
+  return k;
+}
+void wadaDeskUnblock(const WadaDeskBlocked& b) {   // blockedUnblockCb / blockedUnblockNameCb
+  ContactInfo c;
+  const int nc = the_mesh.getNumContacts();
+  if (!b.by_name) {
+    if (b.index < 0 || b.index >= TOUCH_IGNORED_MAX) return;
+    uint8_t pub6[TOUCH_IGNORE_KEY_BYTES];
+    memcpy(pub6, &s_blocked_snap[b.index * TOUCH_IGNORE_KEY_BYTES], sizeof pub6);
+    touchPrefsSetIgnored(pub6, false);
+    for (int j = 0; j < nc; ++j) {
+      if (the_mesh.getContactByIdx((uint32_t)j, c) && memcmp(c.id.pub_key, pub6, TOUCH_IGNORE_KEY_BYTES) == 0) {
+        if (c.name[0]) touchPrefsSetNameIgnored(c.name, false);
+        break;
+      }
+    }
+  } else {
+    if (b.index < 0 || b.index >= TOUCH_IGNORED_NAMES_MAX) return;
+    char nm[TOUCH_IGNORED_NAME_LEN];
+    snprintf(nm, sizeof nm, "%s", &s_blocked_names_snap[b.index * TOUCH_IGNORED_NAME_LEN]);
+    touchPrefsSetNameIgnored(nm, false);
+    for (int j = 0; j < nc; ++j) {
+      if (the_mesh.getContactByIdx((uint32_t)j, c) && strcmp(c.name, nm) == 0) {
+        touchPrefsSetIgnored(c.id.pub_key, false);
+        break;
+      }
+    }
+  }
+  g_lv.dirty_threads = true;
+  g_lv.dirty_timeline = true;
+  ++s_desk_gens.threads; ++s_desk_gens.timeline; ++s_desk_gens.contacts;
+}
+static WadaDeskLogin s_desk_login;
+static bool s_desk_login_waiting = false;
+static int  s_desk_open_thread = -1;
+static void deskLoginPrompt(const ContactInfo& c, const char* reason) {
+  WadaDeskLogin& l = s_desk_login;
+  l = WadaDeskLogin{};
+  snprintf(l.title, sizeof l.title, "%s %.40s", "Join:", contactShownName(c.id.pub_key, c.name));
+  snprintf(l.hint, sizeof l.hint, "%s", reason ? reason : TR("Room password (blank = guest)"));
+  touchPrefsGetRepeaterPassword(c.id.pub_key, l.saved, sizeof l.saved);
+  s_desk_login_waiting = true;
+}
+static void deskOpenThread(int idx) { s_desk_open_thread = idx; }
+bool wadaDeskTakeLogin(WadaDeskLogin& out) {
+  if (!s_desk_login_waiting) return false;
+  s_desk_login_waiting = false;
+  out = s_desk_login;
+  return true;
+}
+void wadaDeskLoginSubmit(const char* password, bool remember) {
+  if (!s_admin_pw_ta) return;   // the prompt went (a reply, or another prompt)
+  lv_textarea_set_text(s_admin_pw_ta, password ? password : "");
+  if (s_admin_pw_remember) {
+    if (remember) lv_obj_add_state(s_admin_pw_remember, LV_STATE_CHECKED);
+    else lv_obj_clear_state(s_admin_pw_remember, LV_STATE_CHECKED);
+  }
+  lv_event_t synth{};
+  synth.code = LV_EVENT_CLICKED;
+  synth.target = synth.current_target = s_admin_pw_ta;
+  adminPwSubmitCb(&synth);
+}
+void wadaDeskLoginCancel() {
+  s_room_join_idx = -1;
+  closeAdminPwPrompt();
+}
+int wadaDeskTakeOpenThread() {
+  const int t = s_desk_open_thread;
+  s_desk_open_thread = -1;
+  return t;
+}
+static_assert(WADA_DESK_LINK_URL == CHAT_LINK_URL && WADA_DESK_LINK_HASHTAG == CHAT_LINK_HASHTAG &&
+              WADA_DESK_LINK_COORD == CHAT_LINK_COORD && WADA_DESK_LINK_CONTACT == CHAT_LINK_CONTACT,
+              "the desktop's link kinds are the chat's");
+int wadaDeskChatLinks(const char* text, WadaDeskLink* out, int max) {
+  if (!text || !out) return 0;
+  int n = 0;
+  ChatLinkChoice c{};
+  for (int from = 0; n < max && nextChatLinkChoice(text, from, &c); from = c.end)
+    out[n++] = { (uint8_t)c.kind, c.start, c.end, c.lat, c.lon };
+  return n;
+}
+
+// ---- Contacts --------------------------------------------------------------------
+namespace {
+struct DeskCtEntry {
+  int      mesh_idx;
+  uint8_t  type;
+  bool     fav, blocked, has_gps;
+  uint8_t  out_path_len;
+  uint32_t last_heard;
+  int32_t  lat, lon;
+  uint8_t  key6[6];
+  char     name[40];
+};
+}
+static uint8_t  s_desk_ct_sort = 0;
+static bool     s_desk_ct_desc = false;
+static uint32_t s_desk_ct_now = 0;
+static double   s_desk_ct_lat = 0.0, s_desk_ct_lon = 0.0;
+// refreshContactsList's order: favourites first, then the sort (desc flips only it).
+static int deskCtCmp(const void* pa, const void* pb) {
+  const DeskCtEntry* a = static_cast<const DeskCtEntry*>(pa);
+  const DeskCtEntry* b = static_cast<const DeskCtEntry*>(pb);
+  if (a->fav != b->fav) return a->fav ? -1 : 1;
+  int prim = 0;
+  if (s_desk_ct_sort == CONTACTS_SORT_DISTANCE) {
+    const double da = contactDistanceKm(s_desk_ct_lat, s_desk_ct_lon, a->lat / 1.0e6, a->lon / 1.0e6);
+    const double db = contactDistanceKm(s_desk_ct_lat, s_desk_ct_lon, b->lat / 1.0e6, b->lon / 1.0e6);
+    if (da < db) prim = -1; else if (da > db) prim = 1;
+  } else if (s_desk_ct_sort == CONTACTS_SORT_HOPS) {
+    const bool ua = a->out_path_len == OUT_PATH_UNKNOWN, ub = b->out_path_len == OUT_PATH_UNKNOWN;
+    if (ua != ub) return ua ? 1 : -1;
+    const uint8_t ha = pathHops(a->out_path_len), hb = pathHops(b->out_path_len);
+    if (ha != hb) prim = ha < hb ? -1 : 1;
+  } else if (s_desk_ct_sort == CONTACTS_SORT_LAST_HEARD || s_desk_ct_sort == CONTACTS_SORT_LAST_MSG) {
+    const uint32_t now = s_desk_ct_now;
+    const uint32_t a_age = (now > a->last_heard && a->last_heard != 0) ? now - a->last_heard : 0;
+    const uint32_t b_age = (now > b->last_heard && b->last_heard != 0) ? now - b->last_heard : 0;
+    const bool a_unknown = a_age == 0 || a_age > (uint32_t)400 * 24u * 3600u;
+    const bool b_unknown = b_age == 0 || b_age > (uint32_t)400 * 24u * 3600u;
+    if (a_unknown != b_unknown) return a_unknown ? 1 : -1;
+    if (a->last_heard != b->last_heard) prim = a->last_heard > b->last_heard ? -1 : 1;
+  }
+  if (prim == 0) prim = strcasecmp(a->name, b->name);
+  if (prim == 0) prim = memcmp(a->key6, b->key6, 6);
+  return s_desk_ct_desc ? -prim : prim;
+}
+
+int wadaDeskContacts(uint8_t filter, uint8_t sort, bool desc, const char* search,
+                     WadaDeskContact* out, int max, int* total) {
+  if (total) *total = 0;
+  UITask* task = g_lv.task;
+  if (!task) return 0;
+  static DeskCtEntry* s_e = nullptr;
+  if (!s_e) s_e = (DeskCtEntry*)malloc(sizeof(DeskCtEntry) * (size_t)MAX_CONTACTS);
+  if (!s_e) return 0;
+  uint8_t fav_buf[TOUCH_FAVORITES_MAX * TOUCH_FAVORITE_KEY_BYTES];
+  const int fav_count = touchPrefsCopyFavorites(fav_buf);
+  uint8_t ign_buf[TOUCH_IGNORED_MAX * TOUCH_IGNORE_KEY_BYTES];
+  const int ign_count = touchPrefsCopyIgnored(ign_buf);
+  char needle[24] = "";
+  if (search && search[0]) {
+    int k = 0;
+    for (; search[k] && k < (int)sizeof needle - 1; ++k) {
+      char ch = search[k];
+      if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
+      needle[k] = ch;
+    }
+    needle[k] = '\0';
+  }
+  if (sort >= WADA_DESK_SORTS) sort = WADA_DESK_SORT_AZ;
+  const int count = the_mesh.getNumContacts();
+  int n = 0;
+  for (int i = 0; i < count && n < (int)MAX_CONTACTS; ++i) {
+    ContactInfo c;
+    if (!the_mesh.getContactByIdx((uint32_t)i, c) || !c.name[0]) continue;
+    const bool fav = touchPrefsFavoritesSnapshotContains(fav_buf, fav_count, c.id.pub_key);
+    bool blocked = false;
+    for (int b = 0; b < ign_count; ++b)
+      if (memcmp(&ign_buf[b * TOUCH_IGNORE_KEY_BYTES], c.id.pub_key, TOUCH_IGNORE_KEY_BYTES) == 0) { blocked = true; break; }
+    if (!ctPassesFilterFor(filter, c, fav, fav_count, needle[0] ? needle : nullptr)) continue;
+    if (sort == CONTACTS_SORT_DISTANCE && c.gps_lat == 0 && c.gps_lon == 0) continue;
+    DeskCtEntry& e = s_e[n++];
+    e.mesh_idx = i;
+    e.type = c.type;
+    e.fav = fav;
+    e.blocked = blocked;
+    e.has_gps = c.gps_lat != 0 || c.gps_lon != 0;
+    e.out_path_len = c.out_path_len;
+    e.last_heard = c.last_advert_timestamp;
+    e.lat = c.gps_lat;
+    e.lon = c.gps_lon;
+    memcpy(e.key6, c.id.pub_key, 6);
+    snprintf(e.name, sizeof e.name, "%s", contactShownName(c.id.pub_key, c.name));
+  }
+  { mesh::RTCClock* rtc = the_mesh.getRTCClock(); s_desk_ct_now = rtc ? rtc->getCurrentTime() : 0; }
+  s_desk_ct_lat = task->getNodeLat();
+  s_desk_ct_lon = task->getNodeLon();
+  s_desk_ct_sort = sort;
+  s_desk_ct_desc = desc;
+  qsort(s_e, (size_t)n, sizeof(DeskCtEntry), deskCtCmp);
+  if (total) *total = n;
+  if (!out || max <= 0) return 0;
+  const uint32_t now = s_desk_ct_now;
+  const int rows = n < max ? n : max;
+  for (int k = 0; k < rows; ++k) {
+    const DeskCtEntry& e = s_e[k];
+    WadaDeskContact& r = out[k];
+    memset(&r, 0, sizeof r);
+    r.mesh_idx = e.mesh_idx;
+    memcpy(r.key6, e.key6, 6);
+    r.type = e.type;
+    r.fav = e.fav;
+    r.blocked = e.blocked;
+    r.has_gps = e.has_gps;
+    r.star_fg = lightSurfaceTextRgb(0xF2C14E);
+    snprintf(r.name, sizeof r.name, "%s", e.name);
+    const char* kind = e.blocked ? TR("Blocked")
+                     : e.type == ADV_TYPE_REPEATER ? TR("Repeater")
+                     : e.type == ADV_TYPE_ROOM ? TR("Room")
+                     : e.type == ADV_TYPE_SENSOR ? TR("Sensor")
+                     : TR("Companion");
+    if (e.out_path_len != OUT_PATH_UNKNOWN && !e.blocked) {
+      const unsigned hops = e.out_path_len & 0x3F;
+      if (hops == 0) snprintf(r.sub, sizeof r.sub, "%s \xC2\xB7 %s", kind, TR("direct"));
+      else snprintf(r.sub, sizeof r.sub, "%s \xC2\xB7 %u %s", kind, hops, hops == 1 ? TR("hop") : TR("hops"));
+    } else {
+      snprintf(r.sub, sizeof r.sub, "%s", kind);
+    }
+    r.sub_fg = e.blocked ? COLOR_STATUS_DANGER_TEXT : COLOR_TERTIARY;
+    const uint32_t age = (now > e.last_heard && e.last_heard != 0) ? now - e.last_heard : 0;
+    formatAgeBadge(r.age, sizeof r.age, age);
+    r.age_fg = (age && age < 600) ? COLOR_GLOW : COLOR_TERTIARY;
+    if (e.has_gps) {
+      formatDistanceBadge(r.dist, sizeof r.dist, s_desk_ct_lat, s_desk_ct_lon, e.lat, e.lon);
+      if (!r.dist[0]) snprintf(r.dist, sizeof r.dist, "GPS");
+    }
+    deskAvatarLook(e.name, e.type != ADV_TYPE_CHAT, r.avatar);
+    char eb[24];
+    ContactInfo ci;
+    const bool picked = the_mesh.getContactByIdx((uint32_t)e.mesh_idx, ci) &&
+                        touchPrefsGetChannelEmoji(ci.name, eb, sizeof eb);
+    if (picked || nameFirstEmoji(e.name, eb, sizeof eb)) deskAvatarEmoji(r.avatar, eb);
+  }
+  return rows;
+}
+int wadaDeskContactCount() { return the_mesh.getNumContacts(); }
+bool wadaDeskHasFavourites() {
+  uint8_t buf[TOUCH_FAVORITES_MAX * TOUCH_FAVORITE_KEY_BYTES];
+  return touchPrefsCopyFavorites(buf) > 0;
+}
+int wadaDeskOpenContactDm(int mesh_idx) {
+  UITask* task = g_lv.task;
+  if (!task || mesh_idx < 0) return -1;
+  const int t = task->enterContactDmThread((uint32_t)mesh_idx);
+  if (t < 0) return -1;
+  deskEntered();
+  return t;
+}
+bool wadaDeskContactAction(int mesh_idx, uint8_t action) {
+  ContactInfo c;
+  if (!g_lv.task || mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  s_action_sheet_mesh_idx = (uint32_t)mesh_idx;
+  s_action_sheet_is_repeater = c.type == ADV_TYPE_REPEATER;
+  lv_event_t synth{};
+  synth.code = LV_EVENT_CLICKED;
+  synth.target = synth.current_target = lv_scr_act();   // as ctClickEvent() makes it
+  switch (action) {
+    case WADA_DESK_ACT_FAVOURITE:  actionSheetFavoriteCb(&synth); break;
+    case WADA_DESK_ACT_BLOCK:      actionSheetBlockCb(&synth); break;
+    case WADA_DESK_ACT_RESET_PATH: actionSheetResetPathCb(&synth); break;
+    case WADA_DESK_ACT_SHARE:      actionSheetShareContactCb(&synth); break;
+    case WADA_DESK_ACT_PING:       actionSheetPingCb(&synth); break;
+    case WADA_DESK_ACT_DELETE:     actionSheetDeleteCb(&synth); break;
+    case WADA_DESK_ACT_SHARE_LOC:  actionSheetShareLocCb(&synth); break;
+    case WADA_DESK_ACT_JOIN:       actionSheetJoinRoomCb(&synth); break;
+    case WADA_DESK_ACT_TRACE:      actionSheetTracePingCb(&synth); break;
+    case WADA_DESK_ACT_RANGE_TEST: actionSheetRangeTestCb(&synth); break;
+    default: return false;
+  }
+  // Blocking hides their messages, deleting renames their chat: everything redraws.
+  ++s_desk_gens.contacts; ++s_desk_gens.threads; ++s_desk_gens.timeline;
+  return true;
+}
+bool wadaDeskContactLocShared(int mesh_idx) {
+  ContactInfo c;
+  return mesh_idx >= 0 && the_mesh.getContactByIdx((uint32_t)mesh_idx, c) &&
+         the_mesh.uiGetContactTelemetryPerm(c.id.pub_key, TELEM_PERM_LOCATION);
+}
+bool wadaDeskContactNick(int mesh_idx, char* nick, size_t nick_cap, char* adv, size_t adv_cap) {
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  const char* cur = nickFor(c.id.pub_key);
+  if (nick && nick_cap) snprintf(nick, nick_cap, "%s", cur ? cur : "");
+  if (adv && adv_cap) snprintf(adv, adv_cap, "%s", c.name);
+  return true;
+}
+void wadaDeskContactSetNick(int mesh_idx, const char* nick) {
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return;
+  memcpy(s_nick_edit_key, c.id.pub_key, sizeof s_nick_edit_key);
+  s_nick_edit_live = true;
+  nickEditApply(nick ? nick : "");
+  g_lv.dirty_threads = true;
+  ++s_desk_gens.contacts; ++s_desk_gens.threads; ++s_desk_gens.timeline;
+}
+bool wadaDeskContactKey(int mesh_idx, char* out, size_t cap) {
+  ContactInfo c;
+  if (!out || cap < PUB_KEY_SIZE * 2 + 1 || mesh_idx < 0 ||
+      !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  mesh::Utils::toHex(out, c.id.pub_key, PUB_KEY_SIZE);
+  return true;
+}
+
+#if CAP_SD
+static char s_desk_telem_name[WADA_DESK_SHOWN];   // the whole name (s_telem_name fits the LVGL title)
+bool wadaDeskTelemOpen(int mesh_idx) {   // actionSheetTelemetryCb, minus the LVGL window
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  memcpy(s_telem_node, c.id.pub_key, 6);
+  const char* shown = c.name[0] ? contactShownName(c.id.pub_key, c.name) : "node";
+  copyUtf8ReplacingMissingGlyphs(&g_font_14, s_telem_name, sizeof s_telem_name, shown);
+  snprintf(s_desk_telem_name, sizeof s_desk_telem_name, "%s", shown);
+  s_telem_reading[0] = '\0';
+  s_telem_manual_pending = false;
+  s_telem_deadline_ms = 0;
+  s_telem_state = TELEM_HISTORY;
+  return true;
+}
+void wadaDeskTelem(WadaDeskTelem& out) {
+  memset(&out, 0, sizeof out);
+  snprintf(out.name, sizeof out.name, "%s", s_desk_telem_name);
+  out.state = s_telem_state == TELEM_IN_PROGRESS ? WADA_DESK_TELEM_REQUESTING
+            : s_telem_state == TELEM_RECEIVED    ? WADA_DESK_TELEM_RECEIVED
+            : s_telem_state == TELEM_FAILED      ? WADA_DESK_TELEM_FAILED : WADA_DESK_TELEM_HISTORY;
+  snprintf(out.reading, sizeof out.reading, "%s", s_telem_reading);
+  snprintf(out.temp_unit, sizeof out.temp_unit, "%s", tempUnit());
+  out.poll_min = telemetryPollGet(s_telem_node);
+  out.poll_left = telemetryPollRequestsLeft(s_telem_node);
+}
+int wadaDeskTelemHistory(int now_h, int past_h, WadaDeskTelemPoint* out, int max) {
+  if (!out || max <= 0 || SD.cardType() == CARD_NONE) return 0;
+  if (now_h < 0) now_h = 0;
+  if (past_h <= now_h) past_h = now_h + 1;
+  const uint32_t now = wallClockIsCurrent() ? (uint32_t)time(nullptr) : 0;
+  const uint32_t age_lo = (uint32_t)now_h * 3600u, age_hi = (uint32_t)past_h * 3600u;
+  markSdIo();
+  char path[40];
+  telemetryNodePath(s_telem_node, path, sizeof path);
+  File rf = SD.open(path, FILE_READ);
+  if (!rf) return 0;
+  int n = 0;
+  while (rf.available() && n < max) {   // as openTelemetryWindow reads it
+    String ln = rf.readStringUntil('\n');
+    if (ln.length() == 0) continue;
+    const uint32_t ep = (uint32_t)strtoul(ln.c_str(), nullptr, 10);
+    if (now > 1700000000 && ep != 0) {
+      const uint32_t age = now > ep ? now - ep : 0;
+      if (age < age_lo || age > age_hi) continue;
+    }
+    const int t1 = ln.indexOf('\t');
+    const int t2 = t1 >= 0 ? ln.indexOf('\t', t1 + 1) : -1;
+    const int t3 = t2 >= 0 ? ln.indexOf('\t', t2 + 1) : -1;
+    const int t4 = t3 >= 0 ? ln.indexOf('\t', t3 + 1) : -1;
+    if (t2 < 0 || t3 < 0 || t4 < 0) continue;
+    WadaDeskTelemPoint& p = out[n++];
+    p.epoch = ep;
+    p.mv = ln.substring(t2 + 1, t3).toInt();
+    const int t10 = ln.substring(t3 + 1, t4).toInt();
+    p.temp = t10 > -3000 ? (float)tempDisp(t10 / 10.0) : NAN;
+    p.hum = ln.substring(t4 + 1).toInt();
+    if (p.hum < 0) p.hum = -1;
+  }
+  rf.close();
+  return n;
+}
+void wadaDeskTelemRequest() {   // telemetryRequestNow, its state left for the desktop to read
+  if (!g_lv.task || s_telem_manual_pending) return;
+  ContactInfo c;
+  if (!telemetryFindContact(s_telem_node, &c)) { s_telem_state = TELEM_FAILED; return; }
+  const int r = the_mesh.uiSendRequestAfterGuestLogin(c, MyMesh::UiReqKind::Telemetry);
+  s_telem_reading[0] = '\0';
+  if (r == MSG_SEND_SENT_FLOOD || r == MSG_SEND_SENT_DIRECT) {
+    s_telem_manual_pending = true;
+    s_telem_deadline_ms = millis() + UI_PING_TIMEOUT_MS;
+    markMeshRequest();
+    s_telem_state = TELEM_IN_PROGRESS;
+  } else {
+    s_telem_state = TELEM_FAILED;
+  }
+}
+void wadaDeskTelemSetPoll(int mins, int requests) {   // telemPollApplyCb's clamps
+  if (mins < 0) mins = 0;
+  if (mins > 1440) mins = 1440;
+  if (requests < 1) requests = k_telem_poll_default_requests;
+  if (requests > k_telem_poll_max_requests) requests = k_telem_poll_max_requests;
+  telemetryPollSet(s_telem_node, mins, requests);
+}
+void wadaDeskTelemClear() {
+  char path[40];
+  telemetryNodePath(s_telem_node, path, sizeof path);
+  if (SD.cardType() != CARD_NONE) { markSdIo(); SD.remove(path); }
+}
+#endif
+
+// ---- Sightline (the line-of-sight analyzer), without its LVGL modal -------------------
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+static bool s_los_desk = false;   // the desktop's analysis is the one in flight
+static int  s_los_desk_begin = LOS_BEGIN_STARTED;
+static char s_los_desk_name[WADA_DESK_SHOWN];
+bool wadaDeskLosStart(int mesh_idx) {   // openLosModal, minus the modal
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  closeLosModal();
+  s_los_self_lat = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
+  s_los_self_lon = g_lv.task ? g_lv.task->getNodeLon() : 0.0;
+  s_los_peer_lat = (double)c.gps_lat / 1.0e6;
+  s_los_peer_lon = (double)c.gps_lon / 1.0e6;
+  snprintf(s_los_desk_name, sizeof s_los_desk_name, "%s", contactShownName(c.id.pub_key, c.name));
+  s_los_desk = true;
+  s_los_desk_begin = losBegin();
+  return true;
+}
+void wadaDeskLos(WadaDeskLos& out) {
+  memset(&out, 0, sizeof out);
+  snprintf(out.name, sizeof out.name, "%s", s_los_desk_name);
+  out.ant_self = (int)s_los_ant_self;
+  out.ant_peer = (int)s_los_ant_peer;
+  switch (s_los_desk_begin) {
+    case LOS_BEGIN_NO_SELF:   out.state = WADA_DESK_LOS_NO_SELF; return;
+    case LOS_BEGIN_NO_PEER:   out.state = WADA_DESK_LOS_NO_PEER; return;
+    case LOS_BEGIN_NO_WIFI:   out.state = WADA_DESK_LOS_NO_WIFI; return;
+    case LOS_BEGIN_BUSY:      out.state = WADA_DESK_LOS_BUSY; return;
+    case LOS_BEGIN_NO_WORKER: out.state = WADA_DESK_LOS_NO_WORKER; return;
+    default: break;
+  }
+  if (!s_los_desk || s_los_busy) {
+    out.state = WADA_DESK_LOS_ANALYZING;
+    out.attempt = s_los_attempt;
+    return;
+  }
+  if (s_los_got < k_los_samples) { out.state = WADA_DESK_LOS_FAILED; return; }
+  out.state = WADA_DESK_LOS_READY;
+  LosAnalysis a;
+  losAnalyze(a);
+  static_assert(WADA_DESK_LOS_SAMPLES == k_los_samples, "the desktop's profile size");
+  for (int i = 0; i < k_los_samples; ++i) out.terrain[i] = (float)a.terr[i];
+  out.h0 = (float)a.h0;
+  out.hN = (float)a.hN;
+  out.worst = a.verdict != LOS_V_CLEAR ? a.worst_i : -1;
+  out.verdict = (uint8_t)a.verdict;
+  out.verdict_fg = losVerdictColor(a.verdict);
+  out.sight_fg = losSightColor(a.verdict);
+  char t[4][80];
+  losVerdictTexts(a, t);
+  snprintf(out.where, sizeof out.where, "%s", t[0]);
+  snprintf(out.detail, sizeof out.detail, "%s", t[1]);
+  snprintf(out.verdict_text, sizeof out.verdict_text, "%s", t[2]);
+  snprintf(out.footer, sizeof out.footer, "%s", t[3]);
+}
+void wadaDeskLosAntenna(bool self, int delta) {   // losSelf/PeerMinus/PlusCb: 0..150 m
+  float& h = self ? s_los_ant_self : s_los_ant_peer;
+  if (delta < 0 && h >= 1.0f) h -= 1.0f;
+  if (delta > 0 && h < 150.0f) h += 1.0f;
+}
+void wadaDeskLosClose() { s_los_desk = false; }
+#endif
+
+// ---- repeater / room admin, headless (RepeaterAdminApp.h) ----------------------------
+bool wadaDeskAdminOpen(int mesh_idx) {   // openRepeaterAdmin, minus its pages
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) return false;
+  if (c.type != ADV_TYPE_REPEATER && c.type != ADV_TYPE_ROOM) return false;
+  if (!s_ra) s_ra = (RaState*)psAlloc(sizeof(RaState));
+  if (!s_ra) { if (g_lv.task) g_lv.task->showAlert(TR("Out of memory"), 1400); return false; }
+  raClose();
+  wadaDeskAdminClose();
+  closeAdminConsole();
+  closeAdminPwPrompt();
+  if (memcmp(s_ra->pub, c.id.pub_key, 32) != 0) {
+    memset(s_ra, 0, sizeof *s_ra);
+    memcpy(s_ra->pub, c.id.pub_key, 32);
+    s_ra->role = -1;
+  }
+  if (s_ra->role >= 0 && (uint32_t)(millis() - s_ra->login_ms) > 15u * 60u * 1000u) s_ra->role = -1;
+  s_ra->open = true;
+  s_ra->is_room = (c.type == ADV_TYPE_ROOM);
+  copyUtf8ReplacingMissingGlyphs(&g_font_16, s_ra->name, sizeof s_ra->name, contactShownName(c.id.pub_key, c.name));
+  s_ra->q_len = 0; s_ra->busy = false; s_ra->logging_in = false;
+  s_ra->view = s_ra->role >= 0 ? RA_V_OVERVIEW : RA_V_LOGIN;
+  s_ra_headless = true;
+  s_ra_reboot_offer = false;
+  s_ra_note[0] = 0;
+  s_ra_timer = lv_timer_create(raTimerCb, 250, nullptr);
+  if (s_ra->role >= 0) { s_ra->has_status = false; raEnqueue(RA_OP_STATUS, 0xFF, ""); }
+  return true;
+}
+void wadaDeskAdminClose() {
+  if (!s_ra || !s_ra_headless) return;
+  if (s_ra->busy) raFinishCur();
+  raQueueClear();
+  s_ra->open = false;
+  s_ra->logging_in = false;
+  memset(s_ra->login_pw, 0, sizeof s_ra->login_pw);
+  memset(s_ra->admin_pw_new, 0, sizeof s_ra->admin_pw_new);
+  if (s_ra_timer) { lv_timer_del(s_ra_timer); s_ra_timer = nullptr; }
+  s_ra_headless = false;
+  s_admin_desk = false;
+}
+static bool raDeskOpen() { return s_ra && s_ra_headless && s_ra->open; }
+void wadaDeskAdmin(WadaDeskAdmin& out) {
+  memset(&out, 0, sizeof out);
+  out.mesh_idx = -1;
+  out.role = -1;
+  if (!raDeskOpen()) return;
+  ContactInfo* c = raContact();
+  snprintf(out.name, sizeof out.name, "%s", c ? contactShownName(c->id.pub_key, c->name) : s_ra->name);
+  out.mesh_idx = c ? the_mesh.uiContactIdxByPubKey(c->id.pub_key) : -1;
+  out.is_room = s_ra->is_room;
+  out.role = s_ra->role;
+  out.logging_in = s_ra->logging_in;
+  snprintf(out.note, sizeof out.note, "%s", s_ra_note);
+  { char saved[TOUCH_REPEATER_PW_LEN];
+    out.has_saved_pw = touchPrefsGetRepeaterPassword(s_ra->pub, saved, sizeof saved) > 0;
+    memset(saved, 0, sizeof saved); }
+  out.nb_strongest = s_ra->nb_order == RAP::NB_STRONGEST;
+  out.has_status = s_ra->has_status;
+  raStatusTexts(out.stat);
+  if (s_ra->has_status) {
+    char ago[16]; RAP::fmtDuration((millis() - s_ra->status_ms) / 1000u, ago, sizeof ago);
+    snprintf(out.updated, sizeof out.updated, TR("Updated %s ago"), ago);
+  }
+  snprintf(out.owner, sizeof out.owner, "%s", s_ra->owner);
+  snprintf(out.act_result, sizeof out.act_result, "%s", s_ra->act_result);
+}
+bool wadaDeskAdminTakeRebootOffer() {
+  const bool o = raDeskOpen() && s_ra_reboot_offer;
+  s_ra_reboot_offer = false;
+  return o;
+}
+void wadaDeskAdminLogin(const char* pw, bool remember) {
+  if (!raDeskOpen()) return;
+  char saved[TOUCH_REPEATER_PW_LEN] = "";
+  if (!pw) { touchPrefsGetRepeaterPassword(s_ra->pub, saved, sizeof saved); pw = saved; }
+  raLoginSend(pw, remember);
+  memset(saved, 0, sizeof saved);
+}
+void wadaDeskAdminRelogin() { if (raDeskOpen()) { s_ra->role = -1; s_ra->view = RA_V_LOGIN; s_ra_note[0] = 0; } }
+void wadaDeskAdminView(uint8_t v) {   // what each raBuild* page asks for when it opens
+  if (!raDeskOpen()) return;
+  if (v != RA_V_LOGIN && s_ra->role < 0) v = RA_V_LOGIN;
+  if (v > RA_V_NEIGHBOURS && v != RA_V_LOGIN && !raIsAdmin()) v = RA_V_OVERVIEW;
+  s_ra->view = v;
+  auto row = [](int f) {
+    if (raFieldShown(f) && (s_ra->fst[f] == RA_FS_UNKNOWN || s_ra->fst[f] == RA_FS_TIMEOUT)) raEnqueueGet(f);
+  };
+  switch (v) {
+    case RA_V_OVERVIEW:
+      if (!s_ra->has_status) raEnqueue(RA_OP_STATUS, 0xFF, "");
+      if (!s_ra->is_room && !s_ra->has_owner) raEnqueue(RA_OP_OWNER, 0xFF, "");
+      if (s_ra->is_room && raIsAdmin() && !s_ra->fw[0]) raEnqueueGet(RA_F_VER);
+      break;
+    case RA_V_NEIGHBOURS: if (!s_ra->nb_loaded && s_ra->nb_n == 0) raEnqueue(RA_OP_NEIGH, 0xFF, ""); break;
+    case RA_V_CLIENTS:    if (!s_ra->acl_loaded) raEnqueue(RA_OP_ACL, 0xFF, ""); break;
+    case RA_V_IDENTITY:   row(RA_F_NAME); row(RA_F_OWNER); row(RA_F_LAT); row(RA_F_LON); break;
+    case RA_V_RADIO:      row(RA_F_RADIO); row(RA_F_TX); break;
+    case RA_V_FORWARD: case RA_V_ADVERTS:
+      for (int f = 0; f < RA_F_COUNT; ++f) if (k_ra_fields[f].view == v && k_ra_fields[f].kind != RA_K_INFO) row(f);
+      break;
+    case RA_V_ACCESS:     row(RA_F_GUESTPW); row(RA_F_ALLOWRO); break;
+    case RA_V_REGIONS:    if (s_ra->fst[RA_F_REGIONS] != RA_FS_OK) raEnqueueGet(RA_F_REGIONS); break;
+    case RA_V_ACTIONS:    if (s_ra->fst[RA_F_CLOCK] != RA_FS_OK) raEnqueueGet(RA_F_CLOCK); break;
+    default: break;
+  }
+}
+bool wadaDeskAdminField(int f, WadaDeskAdminField& o) {
+  memset(&o, 0, sizeof o);
+  o.pick = -1;
+  if (!raDeskOpen() || f < 0 || f >= RA_F_COUNT) return false;
+  const RaFieldDef& d = k_ra_fields[f];
+  snprintf(o.title, sizeof o.title, "%s", raFieldTitle(f));
+  raFieldText(f, o.text, sizeof o.text);
+  snprintf(o.raw, sizeof o.raw, "%s", s_ra->fst[f] == RA_FS_OK ? s_ra->val[f] : "");
+  if (f == RA_F_TX && o.raw[0]) { int t = atoi(o.raw); if (t > 127) t -= 256; snprintf(o.raw, sizeof o.raw, "%d", t); }
+  if (f == RA_F_OWNER) for (char* p = o.raw; *p; ++p) if (*p == '|') *p = '\n';
+  const char* help = k_ra_helps[f][0] ? TR(k_ra_helps[f]) : "";
+  if (f == RA_F_GUESTPW)
+    help = s_ra->is_room ? TR("Members log in with it to post. Up to 15 characters.")
+                         : TR("Logs in as a guest. Blank lets anyone in as a guest. Up to 15 characters.");
+  snprintf(o.help, sizeof o.help, "%s", help);
+  o.kind = d.kind;
+  o.error = s_ra->fst[f] == RA_FS_ERROR || s_ra->fst[f] == RA_FS_TIMEOUT;
+  o.shown = raFieldShown(f);
+  o.editable = raIsAdmin() && d.kind != RA_K_INFO;
+  o.secret = f == RA_F_GUESTPW;
+  o.maxlen = d.maxlen ? d.maxlen : 64;
+  if (d.kind == RA_K_BOOL) {
+    snprintf(o.choices[0], sizeof o.choices[0], "%s", TR("Off"));
+    snprintf(o.choices[1], sizeof o.choices[1], "%s", TR("On"));
+    o.n_choices = 2;
+    if (s_ra->fst[f] == RA_FS_OK) o.pick = RAP::cliBool(s_ra->val[f]);
+  } else if (d.kind == RA_K_CHOICE) {
+    for (const char* c = d.choices; c && *c && o.n_choices < 4; ++o.n_choices) {
+      const size_t k = strcspn(c, "\n");
+      if (s_ra->fst[f] == RA_FS_OK && strlen(s_ra->val[f]) == k && RAP::startsWithNoCase(s_ra->val[f], c) )
+        o.pick = o.n_choices;
+      snprintf(o.choices[o.n_choices], sizeof o.choices[0], "%s", TR(raLoopLabel(o.n_choices)));
+      c += k; if (*c == '\n') ++c;
+    }
+  }
+  return true;
+}
+void wadaDeskAdminRead(int f) { if (raDeskOpen() && f >= 0 && f < RA_F_COUNT) raEnqueueGet(f); }
+bool wadaDeskAdminSetText(int f, const char* value) {   // raEditSaveCb, for a typed value
+  if (!raDeskOpen() || !raIsAdmin() || f < 0 || f >= RA_F_COUNT || !value) return false;
+  char t[RA_VAL], v[RA_VAL];
+  snprintf(t, sizeof t, "%s", value);
+  if (f == RA_F_OWNER) for (char* p = t; *p; ++p) if (*p == '\n') *p = '|';
+  if (!raValidate(f, t, v, sizeof v)) return false;
+  raSendSet(f, v);
+  return true;
+}
+void wadaDeskAdminSetPick(int f, int pick) {   // raEditSaveCb, for an option
+  if (!raDeskOpen() || !raIsAdmin() || f < 0 || f >= RA_F_COUNT || pick < 0) return;
+  char v[RA_VAL];
+  if (k_ra_fields[f].kind == RA_K_BOOL) snprintf(v, sizeof v, "%s", pick ? "on" : "off");
+  else if (k_ra_fields[f].kind == RA_K_CHOICE) {
+    const char* c = k_ra_fields[f].choices;
+    for (int i = 0; i < pick && c; ++i) { c = strchr(c, '\n'); if (c) ++c; }
+    if (!c) return;
+    size_t n = strcspn(c, "\n"); if (n >= sizeof v) n = sizeof v - 1;
+    memcpy(v, c, n); v[n] = 0;
+  } else return;
+  raSendSet(f, v);
+}
+void wadaDeskAdminRefreshStatus() { if (raDeskOpen()) raEnqueue(RA_OP_STATUS, 0xFF, ""); }
+void wadaDeskAdminAct(const char* cmd) {
+  if (!raDeskOpen() || !cmd || !cmd[0]) return;
+  raEnqueue(!strcmp(cmd, "reboot") ? RA_OP_FIRE : RA_OP_ACT, 0xFF, cmd);
+}
+int wadaDeskAdminNeighbours(WadaDeskAdminRow* out, int max, int* total, uint8_t* state) {
+  if (total) *total = 0;
+  if (state) *state = WADA_DESK_RA_LIST_READING;
+  if (!raDeskOpen()) return 0;
+  bool queued = s_ra->busy && s_ra->cur.kind == RA_OP_NEIGH;
+  for (int i = 0; i < s_ra->q_len; ++i) if (s_ra->q[(s_ra->q_head + i) % RA_Q].kind == RA_OP_NEIGH) queued = true;
+  if (state) *state = queued ? WADA_DESK_RA_LIST_READING : s_ra->nb_loaded ? WADA_DESK_RA_LIST_LOADED : WADA_DESK_RA_LIST_NO_REPLY;
+  if (total) *total = s_ra->nb_total;
+  int n = 0;
+  for (int i = 0; out && i < s_ra->nb_n && n < max; ++i) {
+    const RAP::Neighbour& nb = s_ra->nb[i];
+    WadaDeskAdminRow& r = out[n++];
+    memset(&r, 0, sizeof r);
+    raNameForPrefix(nb.prefix, 6, r.name, sizeof r.name);
+    char ago[16]; RAP::fmtDuration(nb.heard_ago, ago, sizeof ago);
+    snprintf(r.meta, sizeof r.meta, "%.1f dB \xC2\xB7 %s", (double)nb.snr_q4 / 4.0, ago);
+    ContactInfo* c = the_mesh.lookupContactByPubKey((uint8_t*)nb.prefix, 6);
+    r.mesh_idx = c ? the_mesh.uiContactIdxByPubKey(c->id.pub_key) : -1;
+  }
+  return n;
+}
+void wadaDeskAdminNeighboursMore() {
+  if (raDeskOpen() && s_ra->nb_n < s_ra->nb_total && s_ra->nb_n < RA_NB_MAX) raEnqueue(RA_OP_NEIGH, 0xFF, "");
+}
+void wadaDeskAdminNeighboursReload(bool strongest) {
+  if (!raDeskOpen()) return;
+  s_ra->nb_order = strongest ? RAP::NB_STRONGEST : RAP::NB_NEWEST;
+  s_ra->nb_n = 0; s_ra->nb_total = 0; s_ra->nb_loaded = false;
+  raEnqueue(RA_OP_NEIGH, 0xFF, "");
+}
+int wadaDeskAdminClients(WadaDeskAdminRow* out, int max, uint8_t* state) {
+  if (state) *state = WADA_DESK_RA_LIST_READING;
+  if (!raDeskOpen()) return 0;
+  bool queued = s_ra->busy && s_ra->cur.kind == RA_OP_ACL;
+  for (int i = 0; i < s_ra->q_len; ++i) if (s_ra->q[(s_ra->q_head + i) % RA_Q].kind == RA_OP_ACL) queued = true;
+  if (state) *state = (queued || !s_ra->acl_loaded) ? WADA_DESK_RA_LIST_READING : WADA_DESK_RA_LIST_LOADED;
+  int n = 0;
+  for (int i = 0; out && i < s_ra->acl_n && n < max; ++i) {
+    const RAP::AclEntry& a = s_ra->acl[i];
+    WadaDeskAdminRow& r = out[n++];
+    memset(&r, 0, sizeof r);
+    raNameForPrefix(a.prefix, 6, r.name, sizeof r.name);
+    r.me = memcmp(a.prefix, the_mesh.self_id.pub_key, 6) == 0;
+    r.role = (uint8_t)RAP::aclRole(a.perms);
+    snprintf(r.meta, sizeof r.meta, "%s", TR(raRoleName(r.role)));
+    ContactInfo* c = the_mesh.lookupContactByPubKey((uint8_t*)a.prefix, 6);
+    r.mesh_idx = c ? the_mesh.uiContactIdxByPubKey(c->id.pub_key) : -1;
+  }
+  return n;
+}
+void wadaDeskAdminClientsReload() {
+  if (!raDeskOpen()) return;
+  s_ra->acl_loaded = false; s_ra->acl_n = 0;
+  raEnqueue(RA_OP_ACL, 0xFF, "");
+}
+bool wadaDeskAdminClientKnown(int i) {
+  return raDeskOpen() && i >= 0 && i < s_ra->acl_n && the_mesh.lookupContactByPubKey((uint8_t*)s_ra->acl[i].prefix, 6) != nullptr;
+}
+void wadaDeskAdminSetRole(int i, uint8_t role) {
+  if (!raDeskOpen() || i < 0 || i >= s_ra->acl_n) return;
+  s_ra->perm_idx = i;
+  s_ra->perm_role = role;
+  raPermApply();
+}
+bool wadaDeskAdminRadioNow(float& freq, float& bw, int& sf, int& cr) {
+  RAP::Radio r;
+  if (!raDeskOpen() || s_ra->fst[RA_F_RADIO] != RA_FS_OK || !RAP::parseRadio(s_ra->val[RA_F_RADIO], r)) return false;
+  freq = r.freq; bw = r.bw; sf = r.sf; cr = r.cr;
+  return true;
+}
+void wadaDeskAdminRadioMine(float& freq, float& bw, int& sf, int& cr) {
+  NodePrefs* np = the_mesh.getNodePrefs();
+  if (!np) return;
+  freq = np->freq; bw = np->bw; sf = (int)np->sf; cr = (int)np->cr;
+}
+int wadaDeskAdminBandwidths(const float** out) {
+  if (out) *out = RAP::kBandwidths;
+  return (int)(sizeof RAP::kBandwidths / sizeof RAP::kBandwidths[0]);
+}
+void wadaDeskAdminRadio(float freq, float bw, int sf, int cr, int try_minutes) {
+  if (!raDeskOpen() || !raIsAdmin()) return;
+  s_ra->radio_new = RAP::Radio{ freq, bw, sf, cr };
+  s_ra->radio_try_mins = (uint8_t)(try_minutes < 0 ? 0 : try_minutes > 255 ? 255 : try_minutes);
+  raRadioSendApply();
+}
+void wadaDeskAdminPassword(const char* pw) {
+  if (!raDeskOpen() || !raIsAdmin() || !pw || !pw[0]) return;
+  snprintf(s_ra->admin_pw_new, sizeof s_ra->admin_pw_new, "%s", pw);
+  raAdminPwSaveApply();
+}
+bool wadaDeskAdminUseMyPosition() {
+  if (!raDeskOpen() || !g_lv.task) return false;
+  if (g_lv.task->getNodeLat() == 0.0 && g_lv.task->getNodeLon() == 0.0) return false;
+  raUseMyPosApply();
+  return true;
+}
+void wadaDeskAdminDeviceClock(char* out, size_t cap) {   // as raBuildActions shows it
+  if (!out || !cap) return;
+  snprintf(out, cap, "-");
+  if (!wallClockIsCurrent()) return;
+  time_t tt = (time_t)the_mesh.getRTCClock()->getCurrentTime();
+  struct tm tmv;
+  if (gmtime_r(&tt, &tmv)) strftime(out, cap, "%H:%M - %d/%m/%Y UTC", &tmv);
+}
+void wadaDeskAdminConsoleOpen() {   // openAdminConsole's log, minus its page
+  if (!raDeskOpen() || !s_admin_log) return;
+  memcpy(s_admin_pub32, s_ra->pub, 32);
+  s_admin_log_len = 0;
+  s_admin_log[0] = '\0';
+  adminLogAppend("", k_admin_help_banner);
+  s_admin_desk = true;
+}
+void wadaDeskAdminConsoleClose() { s_admin_desk = false; }
+int wadaDeskAdminConsoleLog(char* out, size_t cap) {
+  if (!out || !cap) return 0;
+  snprintf(out, cap, "%s", s_admin_log ? s_admin_log : "");
+  return s_admin_log_len;
+}
+void wadaDeskAdminConsoleSend(const char* text) {   // adminCmdSubmit
+  if (!s_admin_desk || !text || !text[0]) return;
+  ContactInfo* c = the_mesh.lookupContactByPubKey(s_admin_pub32, PUB_KEY_SIZE);
+  if (!c) { adminLogAppend("[err] ", "contact missing"); return; }
+  const int r = the_mesh.uiSendAdminCommand(*c, text);
+  char line[160];
+  snprintf(line, sizeof line, "> %s", text);
+  adminLogAppend("", line);
+  if (r != MSG_SEND_SENT_FLOOD && r != MSG_SEND_SENT_DIRECT) adminLogAppend("[err] ", "send failed");
+}
+int wadaDeskAdminCommands() { return k_admin_cmds_count; }
+const char* wadaDeskAdminCommand(int i, const char** label) {
+  if (i < 0 || i >= k_admin_cmds_count) { if (label) *label = ""; return nullptr; }
+  if (label) *label = k_admin_cmds[i].label;
+  return k_admin_cmds[i].command;
+}
+
+int wadaDeskDiscoveredCount() { return discoveredCount(); }
+int wadaDeskDiscovered(WadaDeskFound* out, int max) {
+  if (!s_discovered || !out || max <= 0) return 0;
+  const double lat = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
+  const double lon = g_lv.task ? g_lv.task->getNodeLon() : 0.0;
+  int order[DISCOVERED_MAX];
+  int n = 0;
+  for (int i = 0; i < DISCOVERED_MAX; ++i) {   // as openDiscoveredModalCb picks and sorts them
+    if (!(s_discovered[i].used && !s_discovered[i].in_contacts)) continue;
+    if (g_disc_sort == DISC_SORT_DISTANCE &&
+        s_discovered[i].ci.gps_lat == 0 && s_discovered[i].ci.gps_lon == 0) continue;
+    order[n++] = i;
+  }
+  for (int i = 1; i < n; ++i) {
+    const int v = order[i];
+    int j = i - 1;
+    while (j >= 0 && discSortBefore(v, order[j], lat, lon)) { order[j + 1] = order[j]; --j; }
+    order[j + 1] = v;
+  }
+  const int rows = n < max ? n : max;
+  for (int k = 0; k < rows; ++k) {
+    const LvDiscoveredEntry& d = s_discovered[order[k]];
+    WadaDeskFound& f = out[k];
+    memset(&f, 0, sizeof f);
+    f.slot = order[k];
+    f.type = d.ci.type;
+    const char* nm = contactShownName(d.ci.id.pub_key, d.ci.name);
+    snprintf(f.name, sizeof f.name, "%s", nm && nm[0] ? nm : "(unnamed)");
+    const char* kind = d.ci.type == ADV_TYPE_CHAT ? "chat" : d.ci.type == ADV_TYPE_REPEATER ? "repeater"
+                     : d.ci.type == ADV_TYPE_ROOM ? "room" : d.ci.type == ADV_TYPE_SENSOR ? "sensor" : "node";
+    char hops[16];
+    if (d.path_len == OUT_PATH_UNKNOWN) snprintf(hops, sizeof hops, "%s", TR("path unknown"));
+    else if (pathHops(d.path_len) == 0) snprintf(hops, sizeof hops, "%s", TR("direct"));
+    else snprintf(hops, sizeof hops, "%u %s", (unsigned)pathHops(d.path_len),
+                  pathHops(d.path_len) == 1 ? TR("hop") : TR("hops"));
+    char key[18];
+    mesh::Utils::toHex(key, d.ci.id.pub_key, 4);
+    key[8] = '\0';
+    snprintf(f.meta, sizeof f.meta, "%s \xC2\xB7 %s \xC2\xB7 %s\xE2\x80\xA6", kind, hops, key);
+    deskAvatarLook(f.name, d.ci.type != ADV_TYPE_CHAT, f.avatar);
+  }
+  return rows;
+}
+bool wadaDeskAddDiscovered(int slot) {   // discoveredAddCb, without its modal
+  if (!g_lv.task || !s_discovered || slot < 0 || slot >= DISCOVERED_MAX) return false;
+  LvDiscoveredEntry& d = s_discovered[slot];
+  if (!d.used || d.in_contacts) return false;
+  if (!the_mesh.addContact(d.ci)) {
+    g_lv.task->showAlert(TR("Contacts full"), 1200);
+    return false;
+  }
+  the_mesh.uiPersistContacts();
+  d.in_contacts = true;
+  markDiscoveredDirty();
+  refreshContactsList();
+  g_lv.task->showAlert(TR("Added to contacts"), 1000);
+  ++s_desk_gens.contacts;
+  return true;
+}
+void wadaDeskPurgeDiscovered() {
+  purgeDiscovered();
+  saveDiscovered();
+  ++s_desk_gens.contacts;
+}
+
+// ---- Home ------------------------------------------------------------------------
+void wadaDeskHome(WadaDeskHome& h) {
+  memset(&h, 0, sizeof h);
+  if (const NodePrefs* p = the_mesh.getNodePrefs()) {
+    snprintf(h.node_name, sizeof h.node_name, "%s", p->node_name);
+    h.freq = p->freq;
+    h.bw = p->bw;
+    h.sf = p->sf;
+    h.cr = p->cr;
+    h.tx_power = p->tx_power_dbm;
+    const int pi = displayedMeshRadioPreset(p);   // as hwRadioUpdate tags the Radio card
+    snprintf(h.preset, sizeof h.preset, "%s", pi >= 0 ? k_mesh_radio_presets[pi].label : TR("Custom"));
+  }
+  h.contacts = the_mesh.getNumContacts();
+  if (UITask* task = g_lv.task) {
+    h.lat = task->getNodeLat();
+    h.lon = task->getNodeLon();
+    h.has_pos = h.lat != 0.0 || h.lon != 0.0;
+    int idxs[UITask::MAX_UI_THREADS];
+    h.threads = task->getCombinedInboxCount(idxs, UITask::MAX_UI_THREADS);
+    h.unread = task->getUnreadTotal();
+    h.mentions = task->getUnreadMentionCount();
+  }
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  h.mqtt = hwLinksMqtt();
+#endif
+#if CAP_CITY_LOCATOR
+  if (touchPrefsGetCityOnHome() && s_city_now[0]) snprintf(h.city, sizeof h.city, "%s", s_city_now);
+#endif
+}
+void wadaDeskBattery(WadaDeskBattery& b) {
+  memset(&b, 0, sizeof b);
+  b.minutes_left = -1;
+#if CAP_BATTERY
+  const uint16_t mv = batteryMvSmoothed();
+  if (mv == 0) return;
+  b.present = true;
+  b.mv = mv;
+  b.pct = batteryPercentFromMv(mv);
+  if (b.pct < 0) b.pct = 0;
+  b.charging = batteryIsCharging(mv);
+#if defined(WADA_ZERO_DESKTOP)
+  if (!b.charging && zeroBattery().to_empty_min > 0) b.minutes_left = zeroBattery().to_empty_min;
+#endif
+#endif
+}
+const char* wadaDeskNodeName() {
+  const NodePrefs* p = the_mesh.getNodePrefs();
+  return p ? p->node_name : "";
+}
+bool wadaDeskClock(char* out, size_t cap) {
+  if (!out || !cap) return false;
+  const time_t now_t = time(nullptr);
+  const bool current = wallClockIsCurrent() && now_t > (time_t)ClockFloorRTC::MIN_VALID_EPOCH;
+  if (current) {
+    struct tm tm_loc;
+    localtime_r(&now_t, &tm_loc);
+    fmtClockHM(out, cap, &tm_loc);
+  } else {
+    formatUptimeShort(out, cap);
+  }
+  return current;
+}
+bool wadaDeskDateLine(char* out, size_t cap) {
+  if (!out || !cap) return false;
+  struct tm v;
+  time_t now = 0;
+  if (!hwLocalTime(v, &now)) {
+    snprintf(out, cap, "%s", TR("Clock not set"));
+    return false;
+  }
+  time_t rise = 0, set = 0;
+  if (hwSunToday(now, rise, set)) {
+    char r[12], s[12];
+    hwFmtHM(r, sizeof r, rise);
+    hwFmtHM(s, sizeof s, set);
+    snprintf(out, cap, "%s %d %s \xC2\xB7 %s - %s", hwDayShort(v.tm_wday), v.tm_mday, hwMonShort(v.tm_mon), r, s);
+  } else {
+    snprintf(out, cap, "%s %d %s", hwDayShort(v.tm_wday), v.tm_mday, hwMonShort(v.tm_mon));
+  }
+  return true;
+}
+// As updateGlobalStatusBar lights the bars.
+int wadaDeskSignal(uint32_t* lit, uint32_t* unlit) {
+  const uint32_t sig_ms = the_mesh.uiSignalMs();
+  const bool stale = sig_ms == 0 || (millis() - sig_ms) > 300000UL;
+  int level = 0;
+  if (!stale) {
+    const int snr = the_mesh.uiSignalSnrQ4() / 4;
+    level = snr >= 5 ? 4 : snr >= 0 ? 3 : snr >= -7 ? 2 : 1;
+  }
+  if (lit) *lit = !s_look_more ? COLOR_GLOW
+                : level >= 3   ? COLOR_HUE[HUE_DEVICE]
+                : level == 2   ? COLOR_HUE[HUE_RADIO] : COLOR_STATUS_DANGER_TEXT;
+  if (unlit) *unlit = s_theme_high_contrast ? COLOR_SUB : COLOR_SECONDARY_ACTION;
+  return level;
+}
+
+bool wadaDeskAdvert(bool flood) {
+  if (!g_lv.task) return false;
+  const bool ok = flood ? g_lv.task->sendAdvertFlood() : g_lv.task->sendAdvertNow();
+  g_lv.task->showAlert(ok ? (flood ? TR("Advert sent across the mesh") : TR("Advert sent")) : TR("Advert failed"), 1200);
+  return ok;
+}
+
+// ---- Map -------------------------------------------------------------------------
+// The LVGL map's own state (its options card's statics, saved as its callbacks save
+// them), so both maps show the same thing and keep it across restarts.
+static_assert(WADA_DESK_MAP_ZOOM_MIN == k_map_zoom_min && WADA_DESK_MAP_ZOOM_MAX == k_map_zoom_max &&
+              WADA_DESK_MAP_NAMES_ZOOM == k_map_names_min_zoom && WADA_DESK_MAP_LINKS_MAX == k_map_links_max,
+              "the desktop map's limits are the LVGL map's");
+uint32_t wadaDeskMapOption(uint8_t which) {
+  switch (which) {
+    case WADA_DESK_MAP_LINKS:        return s_map_show_links;
+    case WADA_DESK_MAP_COORDS:       return s_map_show_coords;
+    case WADA_DESK_MAP_TILEXYZ:      return s_map_show_tilexyz;
+    case WADA_DESK_MAP_CONTACTS:     return s_map_show_contacts;
+    case WADA_DESK_MAP_NAMES:        return s_map_marker_names;
+    case WADA_DESK_MAP_DIRECT_ONLY:  return s_map_direct_only;
+    case WADA_DESK_MAP_FAV_ONLY:     return s_map_fav_only;
+    case WADA_DESK_MAP_NIGHT:        return s_map_night;
+    case WADA_DESK_MAP_TOPO:         return s_map_style == 1;
+    case WADA_DESK_MAP_ZOOM_BUTTONS: return s_map_zoom_buttons;
+    case WADA_DESK_MAP_MARKER_CAP:   return touchPrefsGetMapMarkerCap();
+#if CAP_MICROSD
+    case WADA_DESK_MAP_TILES_SD:     return s_tiles_from_sd;
+#endif
+    default:                         return 0;
+  }
+}
+void wadaDeskSetMapOption(uint8_t which, uint32_t v) {
+  const bool on = v != 0;
+  const uint8_t b = on ? 1 : 0;
+  switch (which) {
+    case WADA_DESK_MAP_LINKS:       s_map_show_links = on;    touchPrefsSetMapShowLinks(on); break;
+    case WADA_DESK_MAP_COORDS:      s_map_show_coords = on;   touchPrefsSetMapShowCoords(on); break;
+    case WADA_DESK_MAP_TILEXYZ:     s_map_show_tilexyz = on;  touchPrefsSetMapShowTileXYZ(on); break;
+    case WADA_DESK_MAP_CONTACTS:    s_map_show_contacts = on; touchPrefsSetMapShowContacts(on); break;
+    case WADA_DESK_MAP_NAMES:       s_map_marker_names = on;  touchPrefsSetBlob("map_names", &b, 1); break;
+    case WADA_DESK_MAP_DIRECT_ONLY: s_map_direct_only = on;   break;   // the session only, as on the LVGL map
+    case WADA_DESK_MAP_FAV_ONLY:    s_map_fav_only = on;      touchPrefsSetBlob("map_fav", &b, 1); break;
+    case WADA_DESK_MAP_NIGHT:       s_map_night = on;         touchPrefsSetMapNight(on); break;
+    case WADA_DESK_MAP_TOPO:
+      s_map_style = on ? 1 : 0;
+#if defined(MULTI_TRANSPORT_COMPANION)
+      touchPrefsSetMapStyle(s_map_style);
+#endif
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+      memset(s_tile_fetch_dedup, 0, sizeof(s_tile_fetch_dedup));   // as mapOptTopoCb: the new style fetches anew
+      s_tile_fetch_dedup_head = 0;
+#endif
+      break;
+    case WADA_DESK_MAP_ZOOM_BUTTONS: s_map_zoom_buttons = on; touchPrefsSetMapZoomButtons(on); break;
+    case WADA_DESK_MAP_MARKER_CAP:
+      touchPrefsSetMapMarkerCap((uint16_t)(v > (uint32_t)(k_map_markers_max - 1) ? 0 : v));
+      break;
+#if CAP_MICROSD
+    case WADA_DESK_MAP_TILES_SD: {
+      const int r = mapApplyTilesFromSd(on);
+      if (g_lv.task) {
+        if (r < 0)       g_lv.task->showAlert(TR("Current tile transfer is busy - retry"), 1800);
+        else if (r == 0) g_lv.task->showAlert(TR("SD card unavailable"), 1600);
+        else             g_lv.task->showAlert(on ? TR("Map tiles: microSD") : TR("Map tiles: server"), 1400);
+      }
+      break;
+    }
+#endif
+    default: break;
+  }
+}
+static_assert(WADA_DESK_MAP_FILE_NAME == TOUCH_MAP_PMTILES_MAXLEN, "a map file's name is the saved choice's");
+int wadaDeskMapFiles(char (*names)[WADA_DESK_MAP_FILE_NAME], int max, int* selected) {
+  if (selected) *selected = -1;
+#if CAP_MAP_PMTILES
+  if (!mapSdStorageReady()) return -1;
+  pmTilesScan();
+  const int n = s_pmtiles_count < max ? s_pmtiles_count : max;
+  for (int i = 0; i < n; ++i) strlcpy(names[i], s_pmtiles[i].name, WADA_DESK_MAP_FILE_NAME);
+  if (selected) *selected = s_pmtiles_sel < n ? s_pmtiles_sel : -1;
+  return n;
+#else
+  (void)names; (void)max;
+  return -1;
+#endif
+}
+// mapPmTilesPickCb, without its LVGL.
+void wadaDeskMapSelectFile(int index) {
+#if CAP_MAP_PMTILES
+  if (index >= s_pmtiles_count) return;   // the card changed under the menu
+  pmTilesSelect(index);
+  if (index >= 0 && s_tiles_from_sd && s_map_style == 0) {
+    const PmTiles::Header& h = s_pmtiles[index].header;
+    const uint8_t lo = h.min_zoom > k_map_zoom_min ? h.min_zoom : k_map_zoom_min;
+    const uint8_t hi = h.max_zoom < k_map_zoom_max ? h.max_zoom : k_map_zoom_max;
+    if (lo <= hi && (s_map_zoom < lo || s_map_zoom > hi)) {
+      s_map_zoom = s_map_zoom < lo ? lo : hi;
+      touchPrefsSetMapZoom(s_map_zoom);
+    }
+  }
+  freeMapTiles();
+  renderMapTiles();
+  if (g_lv.task) {
+    char m[64];
+    snprintf(m, sizeof m, "%s: %s", TR("Map file"),
+             index < 0 ? TR("Folder tiles only") : s_pmtiles[index].name);
+    g_lv.task->showAlert(m, 1400);
+  }
+#else
+  (void)index;
+#endif
+}
+// onMapTabActivated's first look: on this node, once it has a position.
+void wadaDeskMapView(WadaDeskMapView& out) {
+  const bool have_center = !(s_map_center_lat == 0.0 && s_map_center_lon == 0.0);
+  if (!s_route_active && (!s_map_view_inited || !have_center) && g_lv.task) {   // a replay keeps its fit
+    const double la = g_lv.task->getNodeLat(), lo = g_lv.task->getNodeLon();
+    if (!(la == 0.0 && lo == 0.0)) {
+      s_map_center_lat = la;
+      s_map_center_lon = lo;
+      s_map_view_inited = true;
+    }
+  }
+  out.lat = s_map_center_lat;
+  out.lon = s_map_center_lon;
+  out.zoom = s_map_zoom;
+}
+void wadaDeskSetMapView(const WadaDeskMapView& v) {
+  s_map_center_lat = v.lat;
+  s_map_center_lon = v.lon;
+  if (!(v.lat == 0.0 && v.lon == 0.0)) s_map_view_inited = true;
+  int z = v.zoom;
+  if (z < k_map_zoom_min) z = k_map_zoom_min;
+  if (z > k_map_zoom_max) z = k_map_zoom_max;
+  if (z != s_map_zoom) {
+    s_map_zoom = (uint8_t)z;
+    touchPrefsSetMapZoom(s_map_zoom);   // as mapZoomStep keeps it
+  }
+}
+bool wadaDeskMapShowContact(int mesh_idx) {   // actionSheetShowOnMapCb, without the tab switch
+  ContactInfo c;
+  if (mesh_idx < 0 || !the_mesh.getContactByIdx((uint32_t)mesh_idx, c)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Contact gone"), 1200);
+    return false;
+  }
+  if (c.gps_lat == 0 && c.gps_lon == 0) {
+    if (g_lv.task) g_lv.task->showAlert(TR("No location for this contact"), 1500);
+    return false;
+  }
+  s_map_center_lat = (double)c.gps_lat / 1.0e6;
+  s_map_center_lon = (double)c.gps_lon / 1.0e6;
+  s_map_view_inited = true;
+  if (s_map_zoom < k_map_zoom_max) s_map_zoom = (uint8_t)(s_map_zoom + 1);
+  return true;
+}
+void wadaDeskMapOpenAt(double lat, double lon) {
+  s_map_location_valid = true;
+  s_map_location_lat = lat;
+  s_map_location_lon = lon;
+  s_map_center_lat = lat;
+  s_map_center_lon = lon;
+  s_map_view_inited = true;
+  s_map_zoom = 15;
+}
+bool wadaDeskMapPin(double* lat, double* lon) {
+  if (lat) *lat = s_map_location_lat;
+  if (lon) *lon = s_map_location_lon;
+  return s_map_location_valid;
+}
+void wadaDeskMapRemovePin() {
+  s_map_location_valid = false;
+  s_map_location_lat = 0.0;
+  s_map_location_lon = 0.0;
+}
+bool wadaDeskSelfPosition(double* lat, double* lon) {
+  const double la = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
+  const double lo = g_lv.task ? g_lv.task->getNodeLon() : 0.0;
+  if (lat) *lat = la;
+  if (lon) *lon = lo;
+  return !(la == 0.0 && lo == 0.0);
+}
+// renderMapMarkers' mapHidesContact, and mapContactsFillList's distance and age.
+int wadaDeskMapNodes(bool filtered, WadaDeskMapNode* out, int max, int* positioned) {
+  if (positioned) *positioned = 0;
+  uint8_t fav_buf[TOUCH_FAVORITES_MAX * TOUCH_FAVORITE_KEY_BYTES];
+  const int fav_count = touchPrefsCopyFavorites(fav_buf);
+  uint8_t ign_buf[TOUCH_IGNORED_MAX * TOUCH_IGNORE_KEY_BYTES];
+  const int ign_count = touchPrefsCopyIgnored(ign_buf);
+  double self_lat = 0.0, self_lon = 0.0;
+  const bool self_has = wadaDeskSelfPosition(&self_lat, &self_lon);
+  uint32_t now = 0;
+  { mesh::RTCClock* rtc = the_mesh.getRTCClock(); if (rtc) now = rtc->getCurrentTime(); }
+  const uint32_t total = the_mesh.getNumContacts();
+  int n = 0;
+  for (uint32_t i = 0; i < total; ++i) {
+    ContactInfo c;
+    if (!the_mesh.getContactByIdx(i, c)) continue;
+    if (c.gps_lat == 0 && c.gps_lon == 0) continue;
+    if (positioned) ++*positioned;
+    const bool fav = touchPrefsFavoritesSnapshotContains(fav_buf, fav_count, c.id.pub_key);
+    if (filtered && (!s_map_show_contacts || (s_map_direct_only && pathHops(c.out_path_len) != 0) ||
+                     (s_map_fav_only && !fav)))
+      continue;
+    if (!out || n >= max) continue;
+    WadaDeskMapNode& m = out[n++];
+    memset(&m, 0, sizeof m);
+    m.mesh_idx = (int)i;
+    m.type = c.type;
+    m.fav = fav;
+    for (int b = 0; b < ign_count; ++b)
+      if (memcmp(&ign_buf[b * TOUCH_IGNORE_KEY_BYTES], c.id.pub_key, TOUCH_IGNORE_KEY_BYTES) == 0) { m.blocked = true; break; }
+    m.lat = (double)c.gps_lat / 1.0e6;
+    m.lon = (double)c.gps_lon / 1.0e6;
+    m.km = self_has ? contactDistanceKm(self_lat, self_lon, m.lat, m.lon) : -1.0;
+    m.age = (now > c.last_advert_timestamp && c.last_advert_timestamp != 0) ? now - c.last_advert_timestamp : 0;
+    snprintf(m.name, sizeof m.name, "%s", contactShownName(c.id.pub_key, c.name));
+    if (self_has) formatDistanceBadge(m.dist, sizeof m.dist, self_lat, self_lon, c.gps_lat, c.gps_lon);
+    formatAgeBadge(m.age_text, sizeof m.age_text, m.age);
+  }
+  return n;
+}
+// The tiles: what renderMapTiles reads and queues, for the desktop's own drawing.
+static bool deskTileInWorld(int z, int x, int y) {
+  if (z < k_map_zoom_min || z > k_map_zoom_max) return false;
+  const int32_t span = (int32_t)1 << z;
+  return x >= 0 && y >= 0 && x < span && y < span;
+}
+size_t wadaDeskMapTile(int z, int x, int y, bool fetch, uint8_t* out, size_t cap, bool* repairable) {
+  if (repairable) *repairable = false;
+  if (!out || !deskTileInWorld(z, x, y)) return 0;
+  uint8_t* data = nullptr;
+  size_t len = 0;
+  bool rep = false;
+  if (!loadTileJpeg((uint8_t)z, x, y, &data, &len, &rep) || !data) {
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+    if (fetch) queueTileForFetch((uint8_t)z, x, y);   // no-op offline; dedup'd while in flight
+#else
+    (void)fetch;
+#endif
+    return 0;
+  }
+  const size_t n = len <= cap ? len : 0;
+  if (n) memcpy(out, data, n);
+  lvglPsramFree(data);
+  if (repairable) *repairable = rep;
+  return n;
+}
+void wadaDeskMapTileBad(int z, int x, int y) {   // renderMapTiles' repairable_cache path
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  if (!deskTileInWorld(z, x, y)) return;
+  char bad_path[48];
+  snprintf(bad_path, sizeof(bad_path), "%s/%u/%ld/%ld.jpg", mapTileRoot(), (unsigned)z, (long)x, (long)y);
+  tileCacheRemove(bad_path);
+  tileFetchForget((uint8_t)z, x, y);
+  queueTileForFetch((uint8_t)z, x, y);
+#else
+  (void)z; (void)x; (void)y;
+#endif
+}
+bool wadaDeskMapTilesLanded() {   // the LVGL map takes it only while its tab shows, never here
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  if (!s_tile_fetch_dirty) return false;
+  s_tile_fetch_dirty = false;
+  return true;
+#else
+  return false;
+#endif
+}
+void wadaDeskMapTileState(WadaDeskMapTiles& out) {
+  out.pending = 0;
+  out.online = false;
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  out.pending = tileFetchPendingLoad();
+  out.online = WiFi.status() == WL_CONNECTED;   // mapTileFetchCanFill
+#endif
+  out.storage = s_tiles_fs_ready;
+}
+void wadaDeskMapPrefetch() {
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  queueZoomPackForCenter();
+#endif
+}
+int wadaDeskMapReloadTiles(int z, int x0, int y0, int x1, int y1) {   // mapReloadVisibleTiles
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  if (s_map_center_lat == 0.0 && s_map_center_lon == 0.0) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Set your location first"), 1600);
+    return 0;
+  }
+  if (x1 < x0 || y1 < y0 || x1 - x0 > 31 || y1 - y0 > 31) return 0;   // a view's worth, never an area
+  int n = 0;
+  for (int dz = -1; dz <= 1; ++dz) {
+    const int zz = z + dz;
+    if (zz < (int)k_map_zoom_min || zz > (int)k_map_zoom_max) continue;
+    // The same ground at zz: half as many tiles a side above, twice as many below.
+    const int32_t ax0 = dz < 0 ? (x0 >> 1) : dz > 0 ? x0 * 2 : x0;
+    const int32_t ay0 = dz < 0 ? (y0 >> 1) : dz > 0 ? y0 * 2 : y0;
+    const int32_t ax1 = dz < 0 ? (x1 >> 1) : dz > 0 ? x1 * 2 + 1 : x1;
+    const int32_t ay1 = dz < 0 ? (y1 >> 1) : dz > 0 ? y1 * 2 + 1 : y1;
+    for (int32_t ty = ay0; ty <= ay1; ++ty) {
+      for (int32_t tx = ax0; tx <= ax1; ++tx) {
+        if (!deskTileInWorld(zz, tx, ty)) continue;
+        char path[48];
+        snprintf(path, sizeof(path), "%s/%u/%ld/%ld.jpg", mapTileRoot(), (unsigned)zz, (long)tx, (long)ty);
+        if (s_tiles_fs_ready && tileCacheExists(path)) {
+          tileCacheRemove(path);
+          ++n;
+        }
+        tileFetchForget((uint8_t)zz, tx, ty);   // so the next miss queues it again
+      }
+    }
+  }
+  if (g_lv.task) {
+    if (WiFi.status() == WL_CONNECTED) {
+      char msg[44]; snprintf(msg, sizeof(msg), "Reloading %d tiles\xE2\x80\xA6", n);
+      g_lv.task->showAlert(msg, 1600);
+    } else {
+      g_lv.task->showAlert(TR("Tiles cleared \xE2\x80\x94 reconnect Wi-Fi to re-download"), 2400);
+    }
+  }
+  return n;
+#else
+  (void)z; (void)x0; (void)y0; (void)x1; (void)y1;
+  if (g_lv.task) g_lv.task->showAlert(TR("Tile reload needs Wi-Fi build"), 1800);
+  return 0;
+#endif
+}
+void wadaDeskMapCredits(char* out, size_t cap) {
+  if (out && cap) mapCreditsText(out, cap);
+}
+
+// ---- Settings ----------------------------------------------------------------------
+static void deskBumpAll() {
+  ++s_avatar_gen;
+  ++s_desk_gens.theme; ++s_desk_gens.threads; ++s_desk_gens.timeline; ++s_desk_gens.contacts;
+}
+// The clock moved (zone, offset): the lists' times again, the rest as it was.
+static void deskBumpTimes() {
+  ++s_desk_gens.threads; ++s_desk_gens.timeline;
+}
+
+static_assert(WADA_DESK_NAV_BOTTOM == TOUCH_NAV_BOTTOM && WADA_DESK_NAV_RIGHT == TOUCH_NAV_RIGHT &&
+              WADA_DESK_NAV_TOP == TOUCH_NAV_TOP && WADA_DESK_NAV_LEFT == TOUCH_NAV_LEFT,
+              "the desktop's navigation bar places are the saved ones");
+uint32_t wadaDeskSetting(uint8_t which) {
+  const NodePrefs* np = the_mesh.getNodePrefs();
+  switch (which) {
+    case WADA_DESK_SET_THEME_MODE:       return touchPrefsGetThemeMode();
+    case WADA_DESK_SET_ACCENT:           return touchPrefsGetAccentColor();
+    case WADA_DESK_SET_MORE_COLORS:      return touchPrefsGetMoreColors();
+    case WADA_DESK_SET_COLOR_STYLE:      return touchPrefsGetColorStyle();
+    case WADA_DESK_SET_RAINBOW:          return touchPrefsGetRainbow();
+    case WADA_DESK_SET_MUTED:            return touchPrefsGetMuted();
+    case WADA_DESK_SET_MUTE_TONE:        return touchPrefsGetMuteTone();
+    case WADA_DESK_SET_MUTE_WHOLE:       return touchPrefsGetMuteTint();
+    case WADA_DESK_SET_BACKGROUND:       return touchPrefsGetBackground();
+    case WADA_DESK_SET_BG_COLOR:         return touchPrefsGetBackgroundColor();
+    case WADA_DESK_SET_BG_DIM:           return touchPrefsGetBackgroundDim();
+    case WADA_DESK_SET_GLASS:            return touchPrefsGetGlassTiles();
+    case WADA_DESK_SET_CHAT_ICONS:       return touchPrefsGetChatIcons();
+    case WADA_DESK_SET_COLORFUL_BUBBLES: return touchPrefsGetColorfulBubbles();
+    case WADA_DESK_SET_COMPACT_CHAT:     return touchPrefsGetCompactChat();
+    case WADA_DESK_SET_TEXT_SIZE:        return touchPrefsGetUiScale();
+    case WADA_DESK_SET_CLOCK_12H:        return touchPrefsGetClock12h();
+    case WADA_DESK_SET_MILES:            return touchPrefsGetUseMiles();
+    case WADA_DESK_SET_ENTER_SENDS:      return touchPrefsGetEnterSends();
+    case WADA_DESK_SET_SOUND:            return g_lv.task && !g_lv.task->isBuzzerQuiet();
+    case WADA_DESK_SET_SOUND_MESSAGES:   return touchPrefsGetSoundMessages();
+    case WADA_DESK_SET_SOUND_DIRECT:     return touchPrefsGetSoundDirect();
+    case WADA_DESK_SET_SOUND_MENTIONS:   return touchPrefsGetSoundMentions();
+    case WADA_DESK_SET_DND:              return touchPrefsGetDndEnabled();
+    case WADA_DESK_SET_DND_START:        return touchPrefsGetDndStartSlot();
+    case WADA_DESK_SET_DND_END:          return touchPrefsGetDndEndSlot();
+    case WADA_DESK_SET_LANGUAGE:         return touchPrefsGetUiLang();
+    case WADA_DESK_SET_HIDE_NAME:        return touchPrefsGetHideNodeName();
+    case WADA_DESK_SET_TIMEZONE:         return touchPrefsGetTimezone();
+    case WADA_DESK_SET_TIME_OFFSET:      return (uint32_t)(int32_t)touchPrefsGetTimeOffsetHours();
+    case WADA_DESK_SET_NAV_POS:          return touchPrefsGetNavPos();
+    case WADA_DESK_SET_TELEMETRY:        return np && np->telemetry_mode_base != 0;
+    case WADA_DESK_SET_IGNORE_TINY:      return touchPrefsGetIgnoreTinyMsgs();
+    case WADA_DESK_SET_HIDE_TAK:         return touchPrefsGetHideTakTexts();
+    case WADA_DESK_SET_LOC_SHARE:        // as the page reads it: an unknown mode is Never
+      return np && np->telemetry_mode_loc <= TELEM_MODE_ALLOW_ALL ? np->telemetry_mode_loc : TELEM_MODE_DENY;
+    case WADA_DESK_SET_TELEM_LOC_EXACT:  return touchPrefsGetTelemLocExact();
+    case WADA_DESK_SET_PATH_HASH:        return np && np->path_hash_mode <= 2 ? np->path_hash_mode : 0;
+    case WADA_DESK_SET_SCOPE_DIRECT:     return touchPrefsGetScopeDirect();
+    case WADA_DESK_SET_RX_QUEUE:         return touchPrefsGetRxQueue();
+    case WADA_DESK_SET_RETRY_ECHO:       return touchPrefsGetRetryEcho();
+    case WADA_DESK_SET_SIG_PROBE:        return touchPrefsGetSigProbeEnabled();
+    case WADA_DESK_SET_SIG_MOVING:       return touchPrefsGetSigProbeMoving();
+    case WADA_DESK_SET_MULTI_ACKS:       return np && np->multi_acks;
+    case WADA_DESK_SET_CLIENT_REPEAT:    return np && np->client_repeat;
+    case WADA_DESK_SET_RX_BOOST:         return np && np->rx_boosted_gain;
+    case WADA_DESK_SET_BOOT_ADVERT:      return touchPrefsGetBootAdvert();
+    case WADA_DESK_SET_FLOOD_ADVERT:
+      return advertDdIdx(kAutoFloodHrs, (int)(sizeof kAutoFloodHrs / sizeof kAutoFloodHrs[0]), touchPrefsGetFloodAdvHrs());
+    case WADA_DESK_SET_LOCAL_ADVERT:
+      return advertDdIdx(kAutoLocalMin, (int)(sizeof kAutoLocalMin / sizeof kAutoLocalMin[0]), touchPrefsGetLocalAdvMin());
+    case WADA_DESK_SET_GPS:              return g_lv.task && g_lv.task->getGPSState();
+#if defined(ESP32)
+    case WADA_DESK_SET_GPS_FUZZ:
+      for (uint32_t i = 0; i < 4; ++i)
+        if (kGpsFuzzM[i] == touchPrefsGetGpsFuzzM()) return i;
+      return 0;
+#endif
+    case WADA_DESK_SET_HIST_CAP:   // 250, the default, when the saved one is not in the list
+      for (uint32_t i = 0; i < sizeof k_hist_cap_opts / sizeof k_hist_cap_opts[0]; ++i)
+        if (k_hist_cap_opts[i] == touchPrefsGetHistPerChat()) return i;
+      return 1;
+    case WADA_DESK_SET_HIST_SYNC:   // 2, the default
+      for (uint32_t i = 0; i < sizeof k_hist_sync_opts; ++i)
+        if (k_hist_sync_opts[i] == touchPrefsGetHistSyncAfter()) return i;
+      return 2;
+    case WADA_DESK_SET_BACKUP_STAMP:     return s_backup_append_timestamp;
+#if CAP_CITY_LOCATOR
+    case WADA_DESK_SET_CITY_ON_HOME:     return touchPrefsGetCityOnHome();
+#endif
+    case WADA_DESK_SET_HOME_DRAWER:      return s_home_is_drawer;
+    case WADA_DESK_SET_APP_GRID_LARGE:   return touchPrefsGetAppGridLarge();
+    case WADA_DESK_SET_QUIET_NOW:        return s_quiet_manual;
+    default:                             return 0;
+  }
+}
+
+void wadaDeskSetSetting(uint8_t which, uint32_t v) {
+  const bool on = v != 0;
+  switch (which) {
+    // Settings > Theme: saved as its Apply saves them, then taken up at once.
+    case WADA_DESK_SET_THEME_MODE:
+      if (v > TOUCH_THEME_NIGHT_HIGH_CONTRAST || !touchPrefsSetThemeMode((uint8_t)v)) {
+        if (g_lv.task) g_lv.task->showAlert(TR("Theme save failed"), 1600);
+        return;
+      }
+      break;
+    case WADA_DESK_SET_ACCENT:      touchPrefsSetAccentColor(v & 0xFFFFFFu); break;
+    case WADA_DESK_SET_MORE_COLORS:
+      touchPrefsSetMoreColors(on);
+      if (!on) touchPrefsSetRainbow(false);   // the rainbow rides on MORE COLORS!
+      break;
+    case WADA_DESK_SET_COLOR_STYLE: touchPrefsSetColorStyle(v <= TOUCH_LOOK_MAX ? (uint8_t)v : TOUCH_LOOK_REGULAR); break;
+    case WADA_DESK_SET_RAINBOW:
+      touchPrefsSetRainbow(on);
+      if (on) {
+        touchPrefsSetMoreColors(true);
+        if (g_lv.task) g_lv.task->showAlert(TR("Taste the rainbow!"), 1500);
+      }
+      break;
+    case WADA_DESK_SET_MUTED:       touchPrefsSetMuted(on); break;
+    case WADA_DESK_SET_MUTE_TONE:   touchPrefsSetMuteTone(v < TOUCH_MUTE_TONE_N ? (uint8_t)v : 0); break;
+    case WADA_DESK_SET_MUTE_WHOLE:  touchPrefsSetMuteTint(on); break;
+    case WADA_DESK_SET_BACKGROUND:  touchPrefsSetBackground(v <= TOUCH_BG_NONE ? (uint8_t)v : TOUCH_BG_AURORA); break;
+    case WADA_DESK_SET_BG_COLOR:    touchPrefsSetBackgroundColor(v); break;
+    case WADA_DESK_SET_BG_DIM:      touchPrefsSetBackgroundDim(v <= TOUCH_DIM_STRONG ? (uint8_t)v : 0); break;
+    case WADA_DESK_SET_GLASS:       touchPrefsSetGlassTiles(on); break;
+    case WADA_DESK_SET_CHAT_ICONS:  touchPrefsSetChatIcons(on ? 1 : 0); break;
+    case WADA_DESK_SET_COLORFUL_BUBBLES:
+      touchPrefsSetColorfulBubbles(on);
+      if (g_lv.task) g_lv.task->showAlert(on ? TR("Bubbles in colour") : TR("Bubbles plain"), 1000);
+      break;
+    case WADA_DESK_SET_COMPACT_CHAT:     touchPrefsSetCompactChat(on); break;
+    // The rest change how things read, not the palette.
+    case WADA_DESK_SET_TEXT_SIZE:
+      if (v > 2 || !touchPrefsSetUiScale((uint8_t)v)) {
+        if (g_lv.task) g_lv.task->showAlert(TR("Save failed"), 1200);
+        return;
+      }
+      deskBumpAll();
+      return;
+    // The desktop moves its bar at once; the LVGL screen, built round it, at its next start.
+    case WADA_DESK_SET_NAV_POS:
+      if (v > TOUCH_NAV_LEFT || !touchPrefsSetNavPos((uint8_t)v)) {
+        if (g_lv.task) g_lv.task->showAlert(TR("Save failed"), 1200);
+        return;
+      }
+      deskBumpAll();
+      return;
+    case WADA_DESK_SET_CLOCK_12H: touchPrefsSetClock12h(on); deskBumpAll(); return;
+    case WADA_DESK_SET_MILES:     touchPrefsSetUseMiles(on); deskBumpAll(); return;
+    case WADA_DESK_SET_ENTER_SENDS:    touchPrefsSetEnterSends(on); return;
+    case WADA_DESK_SET_SOUND:
+      if (g_lv.task && g_lv.task->isBuzzerQuiet() == on) g_lv.task->toggleBuzzer();
+#if defined(HAS_UI_SOUND)
+      if (on) uiPlayNotify();   // a preview, as toggleBuzzerCb plays one
+#endif
+      return;
+    case WADA_DESK_SET_SOUND_MESSAGES: touchPrefsSetSoundMessages(on); return;
+    case WADA_DESK_SET_SOUND_DIRECT:   touchPrefsSetSoundDirect(on); return;
+    case WADA_DESK_SET_SOUND_MENTIONS: touchPrefsSetSoundMentions(on); return;
+    case WADA_DESK_SET_DND:            touchPrefsSetDndEnabled(on); return;
+    case WADA_DESK_SET_DND_START:      if (v < 48) touchPrefsSetDndStartSlot((uint8_t)v); return;
+    case WADA_DESK_SET_DND_END:        if (v < 48) touchPrefsSetDndEndSlot((uint8_t)v); return;
+    case WADA_DESK_SET_LANGUAGE:
+      // As the Settings picker does (a built-in replaces any language file), minus its
+      // restart: the GTK screens rebuild their words from TR() when the gens move.
+      if (v >= LANG_COUNT) return;
+      touchPrefsSetLangFile("");
+#if CAP_LUA_APPS
+      // A language file's words come first in TR(): drop them too, or its language stayed
+      // until a restart. Its buffers stay allocated: words already handed out point into them.
+      i18nSetFileOverlay(nullptr, 0);
+      s_langfile_name[0] = '\0';
+#endif
+      touchPrefsSetUiLang((uint8_t)v);
+      i18nSetLang((uint8_t)v);
+      kbApplyUiLangDefault((uint8_t)v);
+      deskBumpAll();
+      return;
+    // As Settings > Display and Clock & time: the toasts too. The status bar reads
+    // the name's switch each time it draws.
+    case WADA_DESK_SET_HIDE_NAME:
+      touchPrefsSetHideNodeName(on);
+      if (g_lv.task) g_lv.task->showAlert(on ? TR("Device name hidden") : TR("Device name shown"), 1000);
+      return;
+    case WADA_DESK_SET_TIMEZONE:
+      if (v >= 256) return;
+      touchPrefsSetTimezone((uint8_t)v);
+      applyTimeOffsetNow();
+      if (g_lv.task) {
+        char m[48];
+        snprintf(m, sizeof m, TR("Time zone: %s"), touchPrefsTimezoneLabel((int)v));
+        g_lv.task->showAlert(m, 1100);
+      }
+      deskBumpTimes();
+      return;
+    case WADA_DESK_SET_TIME_OFFSET: {
+      int off = (int)(int32_t)v;
+      off = off < -23 ? -23 : off > 23 ? 23 : off;
+      touchPrefsSetTimeOffsetHours(off);
+      applyTimeOffsetNow();
+      if (g_lv.task) {
+        char m[28];
+        snprintf(m, sizeof m, TR("Time offset: %+d h"), off);
+        g_lv.task->showAlert(m, 900);
+      }
+      deskBumpTimes();
+      return;
+    }
+    // Settings > Radio & Mesh, as its rows save them.
+    case WADA_DESK_SET_TELEMETRY:
+      if (!g_lv.task) return;
+      g_lv.task->setTelemetryAllow(on);
+      g_lv.task->showAlert(on ? TR("Telemetry requests allowed") : TR("Telemetry requests off"), 1400);
+      return;
+    case WADA_DESK_SET_IGNORE_TINY:
+      if (!g_lv.task) return;
+      touchPrefsSetIgnoreTinyMsgs(on);
+      g_lv.task->showAlert(on ? TR("1-character messages will be ignored")
+                              : TR("1-character messages will be shown"), 1600);
+      return;
+    case WADA_DESK_SET_HIDE_TAK:
+      if (!g_lv.task) return;
+      touchPrefsSetHideTakTexts(on);
+      g_lv.task->showAlert(on ? TR("MediaMesh and TAK texts will be hidden")
+                              : TR("MediaMesh and TAK texts will be shown"), 1600);
+      return;
+    case WADA_DESK_SET_LOC_SHARE:   // sharing may turn Answer telemetry requests on too
+      if (!g_lv.task || v > TELEM_MODE_ALLOW_ALL) return;
+      g_lv.task->setLocationTelemetryMode((uint8_t)v);
+      g_lv.task->showAlert(v == TELEM_MODE_ALLOW_ALL   ? TR("Location shared with anyone who asks")
+                         : v == TELEM_MODE_ALLOW_FLAGS ? TR("Location shared with chosen contacts only")
+                                                       : TR("Location sharing off"), 1600);
+      return;
+    case WADA_DESK_SET_TELEM_LOC_EXACT:
+      touchPrefsSetTelemLocExact(on);
+      if (g_lv.task) g_lv.task->showAlert(on ? TR("Answering with your exact position")
+                                             : TR("Answering with your displaced position"), 1600);
+      return;
+    case WADA_DESK_SET_PATH_HASH: {
+      if (!g_lv.task || v > 2) return;
+      g_lv.task->setPathHashMode((uint8_t)v);   // clamps to 0..2 and saves
+      char m[40];
+      snprintf(m, sizeof m, TR("Path hash: %u byte%s"), (unsigned)(v + 1), v ? "s" : "");
+      g_lv.task->showAlert(m, 1400);
+      return;
+    }
+    case WADA_DESK_SET_SCOPE_DIRECT:
+      touchPrefsSetScopeDirect(on);
+      the_mesh.setScopeDirectFloods(on);
+      return;
+    case WADA_DESK_SET_RX_QUEUE:
+      touchPrefsSetRxQueue(on);
+      radio_driver.rxQueueEnable(on);
+      return;
+    case WADA_DESK_SET_RETRY_ECHO:
+      touchPrefsSetRetryEcho(on);
+      the_mesh.setCompanionRetryEnabled(on);
+      return;
+    case WADA_DESK_SET_SIG_PROBE:  touchPrefsSetSigProbeEnabled(on); return;
+    case WADA_DESK_SET_SIG_MOVING: touchPrefsSetSigProbeMoving(on); return;
+    // saveExperimentalCb saves the three as one: the other two as they are.
+    case WADA_DESK_SET_MULTI_ACKS:
+    case WADA_DESK_SET_CLIENT_REPEAT:
+    case WADA_DESK_SET_RX_BOOST: {
+      const NodePrefs* p = the_mesh.getNodePrefs();
+      if (!g_lv.task || !p) return;
+      uint8_t multi = p->multi_acks ? 1u : 0u, repeat = p->client_repeat ? 1u : 0u;
+      uint8_t boost = p->rx_boosted_gain ? 1u : 0u;
+      if (which == WADA_DESK_SET_MULTI_ACKS) multi = on ? 1u : 0u;
+      else if (which == WADA_DESK_SET_CLIENT_REPEAT) repeat = on ? 1u : 0u;
+      else boost = on ? 1u : 0u;
+      g_lv.task->setExperimentalFlags(multi, repeat, boost);
+      refreshStatusLabels();
+      return;
+    }
+    case WADA_DESK_SET_BOOT_ADVERT: touchPrefsSetBootAdvert(on); return;
+    case WADA_DESK_SET_FLOOD_ADVERT:
+      if (v < sizeof kAutoFloodHrs / sizeof kAutoFloodHrs[0]) touchPrefsSetFloodAdvHrs(kAutoFloodHrs[v]);
+      return;
+    case WADA_DESK_SET_LOCAL_ADVERT:
+      if (v < sizeof kAutoLocalMin / sizeof kAutoLocalMin[0]) touchPrefsSetLocalAdvMin(kAutoLocalMin[v]);
+      return;
+    case WADA_DESK_SET_GPS:   // toggleGpsCb
+      if (!g_lv.task || on == g_lv.task->getGPSState()) return;
+      g_lv.task->toggleGPS();
+      g_lv.task->showAlert(g_lv.task->getGPSState() ? TR("GPS on") : TR("GPS off"), 900);
+      refreshStatusLabels();
+      return;
+#if defined(ESP32)
+    case WADA_DESK_SET_GPS_FUZZ:   // gpsFuzzPickCb
+      if (v >= 4 || kGpsFuzzM[v] == touchPrefsGetGpsFuzzM()) return;
+      touchPrefsSetGpsFuzzM(kGpsFuzzM[v]);
+      if (g_lv.task) g_lv.task->showAlert(v == 0 ? TR("Advertising your exact position")
+                                                 : TR("Advertised position displaced"), 1400);
+      return;
+#endif
+    // histCapPickCb, once its confirm said yes to No limit (the page asks first).
+    case WADA_DESK_SET_HIST_CAP:
+      if (v >= sizeof k_hist_cap_opts / sizeof k_hist_cap_opts[0]) return;
+      touchPrefsSetHistPerChat(k_hist_cap_opts[v]);
+      if (k_hist_cap_opts[v] == 0 && g_lv.task) g_lv.task->showAlert(TR("History limit off"), 1200);
+      return;
+    case WADA_DESK_SET_HIST_SYNC:   // histSyncPickCb
+      if (v < sizeof k_hist_sync_opts) touchPrefsSetHistSyncAfter(k_hist_sync_opts[v]);
+      return;
+    case WADA_DESK_SET_BACKUP_STAMP:   // backupAppendTimestampCb
+      s_backup_append_timestamp = on;
+      return;
+#if CAP_CITY_LOCATOR
+    case WADA_DESK_SET_CITY_ON_HOME:   // as the LVGL page's switch
+      s_city_on_home = on;
+      touchPrefsSetCityOnHome(on);
+      deskBumpAll();
+      return;
+#endif
+    case WADA_DESK_SET_HOME_DRAWER:   // appGridHomeCb; the GTK Home turns itself
+#if defined(ESP32)
+      touchPrefsSetHomeIsDrawer(on);
+#endif
+      s_home_is_drawer = on;
+      if (on) s_home_drawer_mode = true;
+      return;
+    case WADA_DESK_SET_APP_GRID_LARGE: touchPrefsSetAppGridLarge(on); return;   // appGridChooseCb
+    case WADA_DESK_SET_QUIET_NOW:      // ccDndCb
+      s_quiet_manual = on;
+      if (g_lv.task) g_lv.task->showAlert(on ? TR("Do Not Disturb on") : TR("Do Not Disturb off"), 800);
+      refreshStatusLabels();
+      deskBumpAll();
+      return;
+    default: return;
+  }
+  wadaDeskThemeReload();
+}
+
+bool wadaDeskLanguageFile(char* name, size_t cap) {
+  if (name && cap) name[0] = '\0';
+#if CAP_LUA_APPS
+  char code[12];
+  touchPrefsGetLangFile(code, sizeof code);
+  const uint8_t l = touchPrefsGetUiLang();
+  if (!code[0] || (l < LANG_COUNT && !strcmp(code, kUiLangCodes[l]))) return false;   // none, or a built-in's own
+  if (name && cap) snprintf(name, cap, "%s", s_langfile_name);
+  return true;
+#else
+  (void)cap;
+  return false;
+#endif
+}
+
+void wadaDeskDeviceSummary(char* out, size_t cap) {
+  if (out && cap) deviceSummary(out, cap);
+}
+void wadaDeskHardware(char* out, size_t cap) {
+  if (out && cap) deviceHardwareText(out, cap);
+}
+bool wadaDeskUpdateAvailable() { return s_update_available; }
+// A development build as the page says it; a release by its tag, without the update
+// check's news (the package manager updates this one). On the Zero, the store's news.
+void wadaDeskFirmware(char* out, size_t cap) {
+  if (!out || !cap) return;
+#if ZERO_STORE_UPDATES
+  zeroUpdateText(out, cap);
+  if ((uint8_t)out[0] == 0xEF && out[1] && out[2]) {   // the LVGL symbol in front: not in the GTK fonts
+    const char* t = out + 3;
+    while (*t == ' ') t++;
+    memmove(out, t, strlen(t) + 1);
+  }
+  return;
+#endif
+  const char* f = TR("Firmware %s\nDevelopment build: the update check is off.");
+  if (firmwareReleaseN() < 0) {
+    snprintf(out, cap, f, FIRMWARE_VERSION);
+    return;
+  }
+  char head[64];
+  const char* nl = strchr(f, '\n');
+  size_t n = nl ? (size_t)(nl - f) : strlen(f);
+  if (n >= sizeof head) n = sizeof head - 1;
+  memcpy(head, f, n);
+  head[n] = '\0';
+  snprintf(out, cap, head, FIRMWARE_RELEASE_TAG);
+}
+
+void wadaDeskProfile(WadaDeskProfile& out) {
+  memset(&out, 0, sizeof out);
+  if (!g_lv.task) return;
+  const char* nm = g_lv.task->getNodeNameCstr();
+  snprintf(out.name, sizeof out.name, "%s", nm ? nm : "");
+  snprintf(out.lat, sizeof out.lat, "%.6f", g_lv.task->getNodeLat());
+  snprintf(out.lon, sizeof out.lon, "%.6f", g_lv.task->getNodeLon());
+  const NodePrefs* p = the_mesh.getNodePrefs();
+  out.share_loc = p && p->advert_loc_policy;
+  const uint8_t* pk = the_mesh.getSelfPubKey();
+  for (int i = 0; i < (int)PUB_KEY_SIZE; ++i) snprintf(out.key + i * 2, 3, "%02x", pk[i]);
+}
+void wadaDeskSaveName(const char* name) {
+  if (!g_lv.task || !name) return;
+  const char* cur = g_lv.task->getNodeNameCstr();
+  if (strcmp(name, cur ? cur : "") == 0) return;   // nothing edited: no save, no toast (#570)
+  if (g_lv.task->setNodeName(name)) {
+    g_lv.task->showAlert(TR("Name saved"), 1000);
+    refreshStatusLabels();
+  } else {
+    g_lv.task->showAlert(TR("Couldn't save the name to storage"), 2200);
+  }
+}
+void wadaDeskSavePosition(const char* lat, const char* lon, bool quiet) {
+  if (!g_lv.task || !lat || !lon) return;
+  char cur_lat[24], cur_lon[24];
+  snprintf(cur_lat, sizeof cur_lat, "%.6f", g_lv.task->getNodeLat());
+  snprintf(cur_lon, sizeof cur_lon, "%.6f", g_lv.task->getNodeLon());
+  if (strcmp(lat, cur_lat) == 0 && strcmp(lon, cur_lon) == 0) return;
+  float la = 0.0f, lo = 0.0f;
+  if (!parseFloatText(lat, la) || !parseFloatText(lon, lo)) {
+    if (!quiet) g_lv.task->showAlert(TR("Invalid lat/lon"), 1200);
+    return;
+  }
+  if (g_lv.task->setPosition(static_cast<double>(la), static_cast<double>(lo))) {
+    g_lv.task->showAlert(TR("Position saved"), 1000);
+    refreshStatusLabels();
+  }
+}
+void wadaDeskSetShareLocation(bool on) {
+  if (!g_lv.task) return;
+  g_lv.task->setAdvertLocationPolicy(on ? 1u : 0u);
+  refreshStatusLabels();
+}
+void wadaDeskAutoAdd(WadaDeskAutoAdd& out) {
+  memset(&out, 0, sizeof out);
+  if (const NodePrefs* p = the_mesh.getNodePrefs()) {
+    const bool all = (p->manual_add_contacts & 1) == 0;   // the old "add everything" mode
+    auto on = [&](uint8_t bit) { return all || (p->autoadd_config & bit) != 0; };
+    out.chat = on(AUTO_ADD_CHAT);
+    out.repeater = on(AUTO_ADD_REPEATER);
+    out.room = on(AUTO_ADD_ROOM_SERVER);
+    out.sensor = on(AUTO_ADD_SENSOR);
+    out.overwrite = (p->autoadd_config & AUTO_ADD_OVERWRITE_OLDEST) != 0;
+    out.max_hops = p->autoadd_max_hops;
+  }
+#if CAP_CONTACT_PURGE
+  out.has_purge = true;
+  out.purge = touchPrefsGetContactPurge();
+  out.purge_days = touchPrefsGetContactPurgeDays();
+#endif
+}
+static void deskSaveAutoAdd(const WadaDeskAutoAdd& s, int hops) {
+  uint8_t mask = 0;
+  if (s.overwrite) mask |= AUTO_ADD_OVERWRITE_OLDEST;
+  if (s.chat) mask |= AUTO_ADD_CHAT;
+  if (s.repeater) mask |= AUTO_ADD_REPEATER;
+  if (s.room) mask |= AUTO_ADD_ROOM_SERVER;
+  if (s.sensor) mask |= AUTO_ADD_SENSOR;
+  if (hops < 0) hops = 0;
+  if (hops > 64) hops = 64;
+  g_lv.task->setAutoAddConfig(mask, static_cast<uint8_t>(hops), 1u);   // always selective
+}
+void wadaDeskSetAutoAdd(const WadaDeskAutoAdd& sw, const char* hops) {
+  if (!g_lv.task) return;
+  int h = 3;
+  int v = 0;
+  if (parseIntText(hops, v)) h = v;
+  deskSaveAutoAdd(sw, h);
+}
+void wadaDeskSaveMaxHops(const WadaDeskAutoAdd& sw, const char* hops, bool quiet) {
+  if (!g_lv.task) return;
+  int h = 0;
+  if (!parseIntText(hops, h)) {
+    if (!quiet) g_lv.task->showAlert(TR("Invalid max hops"), 1200);
+    return;
+  }
+  if (quiet) {   // leaving the field unedited saves nothing (#570)
+    const NodePrefs* p = the_mesh.getNodePrefs();
+    if (p && (h < 0 ? 0 : h > 64 ? 64 : h) == p->autoadd_max_hops) return;
+  }
+  deskSaveAutoAdd(sw, h);
+  if (!quiet) g_lv.task->showAlert(TR("Auto-add saved"), 1000);
+  refreshStatusLabels();
+}
+void wadaDeskSetContactPurge(bool on) {
+#if CAP_CONTACT_PURGE
+  touchPrefsSetContactPurge(on);
+  if (on) contactPurgeRequestSoon();
+  if (g_lv.task) g_lv.task->showAlert(on ? TR("Auto-delete: on") : TR("Auto-delete: off"), 1100);
+#else
+  (void)on;
+#endif
+}
+int wadaDeskSaveContactPurgeDays(const char* text) {
+#if CAP_CONTACT_PURGE
+  int d = atoi(text ? text : "");
+  if (d < TOUCH_CT_PURGE_MIN_DAYS) d = TOUCH_CT_PURGE_MIN_DAYS;
+  if (d > TOUCH_CT_PURGE_MAX_DAYS) d = TOUCH_CT_PURGE_MAX_DAYS;
+  if (d == (int)touchPrefsGetContactPurgeDays()) return d;
+  touchPrefsSetContactPurgeDays((uint16_t)d);
+  if (touchPrefsGetContactPurge()) contactPurgeRequestSoon();
+  if (g_lv.task) {
+    char msg[40];
+    snprintf(msg, sizeof msg, TR("Delete after %d days"), d);
+    g_lv.task->showAlert(msg, 1100);
+  }
+  return d;
+#else
+  (void)text;
+  return 0;
+#endif
+}
+
+// ---- Settings > Radio & Mesh ---------------------------------------------------------
+static_assert(WADA_DESK_REGION_MAX >= TOUCH_REGION_SCOPE_MAXLEN, "the region field holds a stored region");
+static_assert(WADA_DESK_REGION_MAX >= (int)RegionDiscoveryResults::MAX_PUBLIC_NAME_BYTES + 2,
+              "a region holds a found region's name");
+void wadaDeskRadio(WadaDeskRadio& out) {
+  memset(&out, 0, sizeof out);
+  if (const NodePrefs* p = the_mesh.getNodePrefs()) {   // as buildRadioSettings fills the fields
+    snprintf(out.freq, sizeof out.freq, "%.3f", p->freq);
+    snprintf(out.bw, sizeof out.bw, "%.1f", p->bw);
+    snprintf(out.sf, sizeof out.sf, "%u", static_cast<unsigned>(p->sf));
+    snprintf(out.cr, sizeof out.cr, "%u", static_cast<unsigned>(p->cr));
+    snprintf(out.tx, sizeof out.tx, "%d", static_cast<int>(p->tx_power_dbm));
+    snprintf(out.af, sizeof out.af, "%.2f", p->airtime_factor);
+    const int match = displayedMeshRadioPreset(p);
+    out.preset = match < 0 ? 0 : match + 1;
+  }
+  char r[TOUCH_REGION_SCOPE_MAXLEN];
+  if (touchPrefsGetRegionScope(r, sizeof r) > 0 && r[0]) snprintf(out.region, sizeof out.region, "%s", r);
+  radioAirtimeText(out.duty, sizeof out.duty, out.toa, sizeof out.toa);
+#if CAP_GPS
+  out.has_gps = true;
+#endif
+  out.sig_poll_mins = touchPrefsGetSigPollMins();
+}
+int wadaDeskRadioPresets() { return (int)k_mesh_radio_preset_count; }
+const char* wadaDeskRadioPresetName(int i) {
+  return i >= 0 && i < (int)k_mesh_radio_preset_count ? k_mesh_radio_presets[i].label : "";
+}
+bool wadaDeskRadioSave(const WadaDeskRadioForm& form, bool quiet, char* tx, size_t cap) {
+  if (!g_lv.task) return false;
+  const RadioFormText f = {form.freq, form.bw, form.sf, form.cr, form.tx, form.af, form.region};
+  bool clamped = false;
+  saveRadioForm(f, quiet, quiet, &clamped);   // a field left unedited saves nothing (#570)
+  if (clamped && tx && cap) snprintf(tx, cap, "%d", (int)MAX_LORA_TX_POWER);
+  return clamped;
+}
+void wadaDeskRadioPickPreset(int pick, const char* region, WadaDeskRadio& form) {
+  if (pick <= 0) { rememberMeshRadioPreset(""); return; }   // "Custom (manual)"
+  const unsigned idx = static_cast<unsigned>(pick - 1);
+  if (idx >= k_mesh_radio_preset_count) return;
+  RadioFieldText t;
+  meshRadioPresetText(idx, t);
+  static_assert(sizeof form.freq == sizeof t.freq && sizeof form.bw == sizeof t.bw &&
+                sizeof form.sf == sizeof t.sf && sizeof form.cr == sizeof t.cr &&
+                sizeof form.tx == sizeof t.tx && sizeof form.af == sizeof t.af,
+                "the desktop's radio fields are the page's");
+  memcpy(form.freq, t.freq, sizeof t.freq);
+  memcpy(form.bw, t.bw, sizeof t.bw);
+  memcpy(form.sf, t.sf, sizeof t.sf);
+  memcpy(form.cr, t.cr, sizeof t.cr);
+  memcpy(form.tx, t.tx, sizeof t.tx);
+  memcpy(form.af, t.af, sizeof t.af);
+  rememberMeshRadioPreset(k_mesh_radio_presets[idx].label);
+  if (!g_lv.task) return;
+  const RadioFormText f = {t.freq, t.bw, t.sf, t.cr, t.tx, t.af, region};
+  saveRadioForm(f, false, false, nullptr);
+}
+int wadaDeskSaveSigPollMins(const char* text) {
+  int m = atoi(text ? text : "");
+  if (m < 1)    m = 1;
+  if (m > 1440) m = 1440;
+  if (m == (int)touchPrefsGetSigPollMins()) return m;   // nothing edited: no save, no toast (#570)
+  touchPrefsSetSigPollMins((uint16_t)m);
+  if (g_lv.task) {
+    char msg[40];
+    snprintf(msg, sizeof msg, TR("Poll every %d min"), m);
+    g_lv.task->showAlert(msg, 1100);
+  }
+  return m;
+}
+
+// Known regions (openRegionsModal): the same lists, adds and scan as the LVGL page.
+int wadaDeskRegions(WadaDeskRegion* out, int max) {
+  RegionRegistry& reg = the_mesh.regionRegistry();
+  int n = 0;
+  for (uint8_t slot = 1; slot <= REGION_SLOT_MAX && n < max; ++slot) {
+    if (!reg.isActive(slot)) continue;
+    const char* name = reg.nameForSlot(slot);
+    if (!name || !name[0]) continue;
+    out[n].id = slot;
+    snprintf(out[n].name, sizeof out[n].name, "%s", name);
+    ++n;
+  }
+  return n;
+}
+int wadaDeskRegionFinds(WadaDeskRegion* out, int max) {
+  int n = 0;
+  for (uint8_t i = 0; i < s_region_candidates.count() && n < max; ++i) {
+    const char* name = s_region_candidates.name(i);
+    if (!name || regionsNameIsActive(name)) continue;
+    out[n].id = i;
+    snprintf(out[n].name, sizeof out[n].name, "%s", name);
+    ++n;
+  }
+  return n;
+}
+bool wadaDeskRegionAdd(const char* name) {
+  if (!RegionDiscoveryResults::validPublicScope(name ? name : "", false)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Enter a region name"), 1400);
+    return false;
+  }
+  RegionRegistry& reg = the_mesh.regionRegistry();
+  if (reg.ensureRegion(name) == REGION_SLOT_NONE) {
+    if (g_lv.task) g_lv.task->showAlert(reg.isFull() ? TR("Region list is full")
+                                                     : TR("Enter a region name"), 2000);
+    return false;
+  }
+  regionsRenderList();
+  return true;
+}
+void wadaDeskRegionRemove(int slot) {
+  if (slot < 1 || slot > REGION_SLOT_MAX) return;
+  the_mesh.regionRegistry().retire((uint8_t)slot);
+  regionsRenderList();
+}
+void wadaDeskRegionAddFound(int index) {
+  if (index < 0 || index >= (int)s_region_candidates.count()) return;
+  const char* name = s_region_candidates.name((uint8_t)index);
+  if (!name) return;
+  if (the_mesh.regionRegistry().ensureRegion(name) == REGION_SLOT_NONE) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Region list is full"), 1800);
+    return;
+  }
+  regionsRenderList();
+}
+void wadaDeskRegionScan() { regionsScanStart(); }
+bool wadaDeskRegionScanStatus(char* out, size_t cap) {
+  if (out && cap) snprintf(out, cap, "%s", s_regions_scan_text);
+  return s_region_scan_phase != RegionScanPhase::Idle;
+}
+void wadaDeskRegionScanStop() {
+  regionsScanStop();
+  regionsScanIdleStatus();
+}
+uint32_t wadaDeskRegionsGen() { return s_regions_gen; }
+
+// The Advertise app's buttons (advertFloodCb, advertZeroHopCb).
+bool wadaDeskAdvertApp(bool flood) {
+  if (!g_lv.task) return false;
+  const bool ok = flood ? g_lv.task->sendAdvertFlood() : g_lv.task->sendAdvertZeroHop();
+  g_lv.task->showAlert(ok ? (flood ? TR("Flood advert sent") : TR("Zero-hop advert sent")) : TR("Advert failed"), 1000);
+  return ok;
+}
+// Settings > General's Send advert now (advertNowCb).
+bool wadaDeskAdvertNow() {
+  if (!g_lv.task) return false;
+  const bool ok = g_lv.task->sendAdvertNow();
+  g_lv.task->showAlert(ok ? TR("Advert sent") : TR("Advert failed"), 900);
+  return ok;
+}
+
+// Settings > GPS (buildGpsPage): the status line as the page re-texts it, the landing's
+// state as fixed navigation's tile words it, and the page's two height probes.
+void wadaDeskGps(WadaDeskGps& out) {
+  snprintf(out.line, sizeof out.line, "%s", gpsStatusStr());
+  out.state[0] = '\0';
+#if CAP_FIXED_NAVIGATION
+  fixedSettingsCatValue(CAT_GPS, out.state, sizeof out.state, false);
+#endif
+  snprintf(out.probe_search, sizeof out.probe_search, "%s 00m00s\n%s", TR("GPS: searching"), gpsSearchHint());
+  snprintf(out.probe_fix, sizeof out.probe_fix, "%s \xc2\xb7 00 sats \xc2\xb7 0000 m\n00.00000, 000.00000",
+           TR("GPS: fix"));
+}
+bool wadaDeskHasCityLocator() { return CAP_CITY_LOCATOR != 0; }
+int wadaDeskSystemVolume(bool* muted) {
+  if (muted) *muted = false;
+#if defined(WADA_ZERO_DESKTOP)
+  return zeroSysVolumePct(muted);
+#else
+  return -2;
+#endif
+}
+
+// Settings > Backups (buildBackupsSettings): the saved backups as its list labels
+// them, and its actions.
+int wadaDeskBackups(WadaDeskBackup* out, int max) {
+  backupScan();
+  if (!out || max <= 0) return 0;
+  char (*lbl)[64] = backupListLabelsNew();   // nullptr: the file names, as the page shows then
+  const int n = s_backup_count < max ? s_backup_count : max;
+  for (int i = 0; i < n; ++i) {
+    snprintf(out[i].label, sizeof out[i].label, "%s", lbl ? lbl[i] : s_backup_disp[i]);
+    snprintf(out[i].path, sizeof out[i].path, "%s", s_backup_paths[i]);
+  }
+  heap_caps_free(lbl);
+  return n;
+}
+void wadaDeskBackupExport() { doExportBackupNow(); }
+void wadaDeskBackupDelete(const char* path) {
+  if (!path || !*path) return;
+  snprintf(s_backup_del_path, sizeof s_backup_del_path, "%s", path);
+  doDeleteBackup();   // says "Delete failed" itself
+}
+bool wadaDeskBackupImport(const char* path) {
+  if (!path || !*path) return false;
+  snprintf(s_backup_chosen, sizeof s_backup_chosen, "%s", path);
+  doBackupImportChosen();   // the outcome's toast, and on success the reboot armed
+  return s_backup_reboot_at != 0;
+}
+void wadaDeskFactoryReset() { doFactoryReset(); }
+
+// Settings > App permissions (buildAppPermsSettings): the apps it lists, each with its
+// grants and its row's summary, the switches it opens to, and a switch's flip.
+bool wadaDeskAppPermsOnBoard() { return CAP_LUA_SDK_EXT != 0; }   // settingsCatOnBoard
+int wadaDeskAppPerms(WadaDeskAppPerm* out, int max) {
+#if CAP_LUA_SDK_EXT
+  // The installed list as the device's page has it: the boot's scan, on the worker
+  // (which a forced scan here could race), or one now if that hasn't run.
+  luaStoreScanInstalled(false);
+  const int n = appPermsCollect();
+  int k = 0;
+  for (; out && k < n && k < max; ++k) {
+    const char* id = s_appperm_ids[k];
+    WadaDeskAppPerm& a = out[k];
+    snprintf(a.id, sizeof a.id, "%s", id);
+    snprintf(a.name, sizeof a.name, "%s", appPermsTitle(id));
+    a.mask = luaHostAppPerms(id, &a.asked);
+    appPermsSummary(id, a.summary, sizeof a.summary);
+  }
+  return k;
+#else
+  (void)out; (void)max;
+  return 0;
+#endif
+}
+const char* wadaDeskAppPermName(int i, int* bit) {
+#if CAP_LUA_SDK_EXT
+  if (i < 0 || i >= (int)(sizeof k_app_perms / sizeof k_app_perms[0])) return nullptr;
+  if (bit) *bit = k_app_perms[i].bit;
+  return k_app_perms[i].label;
+#else
+  (void)i; (void)bit;
+  return nullptr;
+#endif
+}
+void wadaDeskAppPermSet(const char* id, int bit, bool on) {
+#if CAP_LUA_SDK_EXT
+  luaPermSetBit(id, bit, on);   // appPermsToggleCb: writing also records the decision
+#else
+  (void)id; (void)bit; (void)on;
+#endif
+}
+
+// Settings > MQTT bridge: the page's settings (mqttReadSaved) and its Save
+// (mqttSaveSettings), with mqttSaveCb's toast.
+bool wadaDeskMqtt(WadaDeskMqtt& out) {
+  memset(&out, 0, sizeof out);
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  MqttSaved s;
+  mqttReadSaved(s);
+  out.consent = s.consent;
+  out.en = s.en;
+  out.ch = s.ch;
+  out.dm = s.dm;
+  snprintf(out.host, sizeof out.host, "%s", s.host);
+  snprintf(out.port, sizeof out.port, "%s", s.port);
+  snprintf(out.user, sizeof out.user, "%s", s.user);
+  snprintf(out.pwd, sizeof out.pwd, "%s", s.pwd);
+  snprintf(out.psk, sizeof out.psk, "%s", s.psk);
+  return true;
+#else
+  return false;
+#endif
+}
+void wadaDeskMqttSave(const WadaDeskMqttForm& f) {
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  auto s = [](const char* t) { return t ? t : ""; };
+  const bool on = mqttSaveSettings(s(f.host), s(f.port), s(f.user), s(f.pwd), s(f.psk), f.consent, f.en, f.ch, f.dm);
+  if (g_lv.task) g_lv.task->showAlert(on ? TR("MQTT bridge saved and on") : TR("MQTT bridge saved, off"), 1400);
+#else
+  (void)f;
+#endif
+}
+bool wadaDeskMqttListed() {
+#if CAP_LUA_APPS
+  return !(touchPrefsGetAppHide() & APPHIDE_MQTT);   // as fixedSettingsLandingShow, settingsApplyHiddenCats
+#else
+  return true;
+#endif
+}
+
+void wadaDeskBackgroundImage(char* out, size_t cap) {
+  if (!out || !cap) return;
+  out[0] = '\0';
+#if CAP_BG_IMAGE
+  if (touchPrefsGetBackgroundImage(out, (int)cap) <= 0) out[0] = '\0';
+#endif
+}
+bool wadaDeskCanPicture() { return CAP_BG_IMAGE != 0; }
+bool wadaDeskSetBackgroundImage(const char* path) {
+#if CAP_BG_IMAGE
+  if (!touchPrefsSetBackgroundImage(path ? path : "")) return false;
+  wadaDeskThemeReload();
+  return true;
+#else
+  (void)path;
+  return false;
+#endif
+}
+
+bool wadaDeskLooksLocked() {
+  const uint8_t m = touchPrefsGetThemeMode();
+  return touchPrefsGetMuted() || m == TOUCH_THEME_DAY_HIGH_CONTRAST || m == TOUCH_THEME_NIGHT_HIGH_CONTRAST;
+}
+int wadaDeskAccentSwatches(const uint32_t** out) {
+  if (out) *out = kThemeColors;
+  return kThemeColorN;
+}
+int wadaDeskMuteTones(WadaDeskTone* out, int max) {
+  const uint8_t mode = touchPrefsGetThemeMode();
+  int n = 0;
+  for (int i = 0; i < TOUCH_MUTE_TONE_N && n < max; ++i) {
+    // As the Theme page's tone tiles: the tone's sky and glow in the current mode.
+    ThemeTokens tt;
+    themeTokensFor(mode, kMuteTones[i].accent, false, TOUCH_LOOK_REGULAR, tt);
+    themeTokensMute(tt, (uint8_t)i, true);
+    WadaDeskTone& t = out[n++];
+    t.name = TR(kMuteTones[i].name);
+    t.accent = kMuteTones[i].accent;
+    t.bg = tt.bg;
+    t.glow = tt.glow;
+    t.border = tt.border;
+  }
+  return n;
+}
+void wadaDeskLookFor(uint8_t mode, bool more, uint8_t style, bool as_set, WadaDeskLook& out) {
+  const bool muted = as_set && touchPrefsGetMuted() && !themeModeIsHc(mode);
+  const uint8_t tone = touchPrefsGetMuteTone();
+  ThemeTokens t;
+  themeTokensFor(mode, muted ? muteTone(tone).accent : touchPrefsGetAccentColor(), more, style, t);
+  if (muted) themeTokensMute(t, tone, touchPrefsGetMuteTint());
+  const uint32_t bg_col = touchPrefsGetBackgroundColor();
+  out = { t.bg, t.panel, t.sub, t.text, t.border, t.glow, t.hue[HUE_PEOPLE], t.hue[HUE_RADIO],
+          bgSafeColor(bg_col == 0xFFFFFFFFu ? t.glow : bg_col, themeModeIsDay(mode)) };
+}
+// ---- The app drawer (renderAppDrawer) ----------------------------------------------
+static_assert(WADA_DESK_APP_CHATS == APPACT_CHATS && WADA_DESK_APP_CONTACTS == APPACT_CONTACTS &&
+              WADA_DESK_APP_MAP == APPACT_MAP && WADA_DESK_APP_SETTINGS == APPACT_SETTINGS &&
+              WADA_DESK_APP_ADVERT == APPACT_ADVERT && WADA_DESK_APP_POWER == APPACT_POWER &&
+              WADA_DESK_APP_MENTIONS == APPACT_MENTIONS && WADA_DESK_APP_HOME == APPACT_CMDCENTER &&
+              WADA_DESK_APP_SIGNAL == APPACT_SIGNAL && WADA_DESK_APP_DISCOVER == APPACT_DISCOVER &&
+              WADA_DESK_APP_STORE == APPACT_STORE && WADA_DESK_APP_WEB == APPACT_READER &&
+              WADA_DESK_APP_REMOTE == APPACT_REMOTE &&
+              WADA_DESK_APP_LUA == APPACT_LUA_BASE,
+              "the drawer's numbers");
+
+// luaAppIconGlyph's names, as the Lucide icons the GTK side draws (it has no LV_SYMBOLs).
+static const char* deskLuaIcon(const char* name) {
+  static const struct { const char* name; const char* glyph; } kMap[] = {
+    { "gps", UI_ICON_MAP_PIN },     { "compass", UI_ICON_MAP_PIN },  { "map", UI_ICON_MAP_PIN },
+    { "radio", UI_ICON_ANTENNA },   { "signal", UI_ICON_WIFI },      { "chart", UI_ICON_IMAGE },
+    { "list", UI_ICON_LIST_CHECKS },{ "message", UI_ICON_MAIL },     { "person", UI_ICON_USER },
+    { "group", UI_ICON_USERS },     { "bell", UI_ICON_BELL },        { "star", UI_ICON_STAR },
+    { "search", UI_ICON_SEARCH },   { "settings", UI_ICON_SETTINGS },{ "battery", UI_ICON_ZAP },
+    { "game", UI_ICON_GAMEPAD_2 },  { "music", UI_ICON_AUDIO_LINES },
+  };
+  if (name)
+    for (const auto& e : kMap) if (strcmp(e.name, name) == 0) return e.glyph;
+  return UI_ICON_GAMEPAD_2;   // LV_SYMBOL_PLAY, the generic app
+}
+
+static bool deskAppOnDesk(int act) {
+  switch (act) {
+    case APPACT_CHATS: case APPACT_CONTACTS: case APPACT_MENTIONS: case APPACT_MAP:
+    case APPACT_ADVERT: case APPACT_SIGNAL: case APPACT_DISCOVER: case APPACT_SETTINGS:
+    case APPACT_STORE: case APPACT_CMDCENTER: case APPACT_POWER:
+#if defined(WADA_ZERO_DESKTOP)
+    case APPACT_REMOTE:   // the phone app link (web/gtk/apps.cpp)
+#endif
+#if CAP_WEB_BROWSER
+    case APPACT_READER:   // in the Lua apps' canvas (wadaDeskLuaOpen)
+#endif
+      return true;
+    default:
+      return false;   // Terminal, Files, Spectrum, Remote, ...: LVGL screens only
+  }
+}
+
+int wadaDeskApps(WadaDeskApp* out, int max) {
+  const int unread   = g_lv.task ? g_lv.task->getUnreadTotal()        : 0;
+  const int mentions = g_lv.task ? g_lv.task->getUnreadMentionCount() : 0;
+  const uint32_t hide = touchPrefsGetAppHide();
+  const uint32_t kMsg = COLOR_HUE[HUE_MSG];
+  // The order first, as the drawer's: n is the count Taste the rainbow spreads over.
+  int order[kAppTiles + kLuaInstMax];
+  int n = 0;
+  for (int i = 0; i < kAppTiles; ++i) {
+    if (!deskAppOnDesk(k_app_tiles[i].act) || (hide & appHideBitFor(k_app_tiles[i].act))) continue;
+    order[n++] = i;
+  }
+#if CAP_LUA_APPS
+  if (luaStoreTablesReady()) {
+    luaStoreScanInstalled();
+    for (int i = 0; i < s_lua_inst_n && n < kAppTiles + kLuaInstMax; ++i) order[n++] = -(i + 1);
+  }
+#endif
+  int m = 0;
+  for (int i = 0; i < n && m < max; ++i) {
+    WadaDeskApp& a = out[m++];
+    memset(&a, 0, sizeof a);
+    const uint32_t rb = lookRainbow(i, n);
+    if (order[i] < 0) {
+#if CAP_LUA_APPS
+      const LuaInstApp& la = s_lua_inst[-order[i] - 1];
+      a.act = APPACT_LUA_BASE + (-order[i] - 1);
+      snprintf(a.label, sizeof a.label, "%s", la.name);
+      a.glyph = deskLuaIcon(la.icon);
+      a.color = s_look_rainbow ? rb : s_look_more ? kMsg : 0x15B6A6;
+      a.removable = !luaBuiltinHas(la.id);
+#endif
+    } else {
+      const AppTileDef& t = k_app_tiles[order[i]];
+      a.act = t.act;
+      snprintf(a.label, sizeof a.label, "%s", TR(t.label));
+      a.glyph = t.icon;
+      a.color = s_look_rainbow ? rb : appTileColor(t.hue);
+      a.badge = t.act == APPACT_CHATS ? unread : t.act == APPACT_MENTIONS ? mentions
+              : t.act == APPACT_SETTINGS ? (s_update_available ? -1 : 0)
+              : t.act == APPACT_STORE ? s_store_updates : 0;
+      a.hideable = appHideBitFor(t.act) != 0;
+    }
+    if (s_theme_high_contrast) a.color = COLOR_TEXT;
+  }
+  return m;
+}
+bool wadaDeskAppGridLarge() { return touchPrefsGetAppGridLarge(); }
+bool wadaDeskHomeIsDrawer() { return s_home_is_drawer; }
+void wadaDeskAppHide(int act) {
+  const uint32_t bit = appHideBitFor(act);
+  if (!bit) return;
+  touchPrefsSetAppHide(touchPrefsGetAppHide() | bit);   // luaTileHideConfirmed
+  settingsApplyHiddenCats();
+  if (g_lv.task) g_lv.task->showAlert(TR("Hidden - turn it back on in the Lua Store"), 2000);
+}
+void wadaDeskAppRemove(int act) {
+#if CAP_LUA_APPS
+  const int idx = act - APPACT_LUA_BASE;
+  if (idx < 0 || idx >= s_lua_inst_n || luaBuiltinHas(s_lua_inst[idx].id)) return;
+  luaStoreRemoveApp(idx);
+#else
+  (void)act;
+#endif
+}
+
+// ---- Signal (openSignalInfoPopup) ---------------------------------------------------
+void wadaDeskSignal(WadaDeskSignal& s) {
+  memset(&s, 0, sizeof s);
+  const uint32_t sms = the_mesh.uiSignalMs();
+  const uint32_t age = sms ? millis() - sms : 0;
+  s.heard = sms != 0;
+  s.stale = !s.heard || age > 300000UL;
+  snprintf(s.head, sizeof s.head, "%s", s.stale && s.heard ? TR("Signal (stale)") : TR("Signal"));
+  if (s.heard) {
+    const float snr = the_mesh.uiSignalSnrQ4() / 4.0f;
+    const int level = s.stale ? 0 : snr >= 5 ? 4 : snr >= 0 ? 3 : snr >= -7 ? 2 : 1;
+    char ago[16];
+    if (age < 60000UL)        snprintf(ago, sizeof ago, "%lus ago", (unsigned long)(age / 1000));
+    else if (age < 3600000UL) snprintf(ago, sizeof ago, "%lum ago", (unsigned long)(age / 60000));
+    else                      snprintf(ago, sizeof ago, "%luh ago", (unsigned long)(age / 3600000UL));
+    snprintf(s.snr, sizeof s.snr, "SNR   %.1f dB", (double)snr);
+    snprintf(s.rssi, sizeof s.rssi, "RSSI  %d dBm", the_mesh.uiSignalRssi());
+    snprintf(s.bars, sizeof s.bars, "Bars  %d / 4", level);
+    snprintf(s.ago, sizeof s.ago, TR("Heard %s"), ago);
+  } else {
+    snprintf(s.ago, sizeof s.ago, "%s", TR("nothing heard yet"));
+  }
+  s.probe = touchPrefsGetSigProbeEnabled();
+  s.moving = touchPrefsGetSigProbeMoving();
+  s.has_gps = CAP_GPS != 0;
+  s.poll_mins = touchPrefsGetSigPollMins();
+  snprintf(s.traffic, sizeof s.traffic,
+           TR("Traffic (since boot)\n  Sent   %u flood, %u direct\n  Recv   %u flood, %u direct"),
+           (unsigned)the_mesh.getNumSentFlood(), (unsigned)the_mesh.getNumSentDirect(),
+           (unsigned)the_mesh.getNumRecvFlood(), (unsigned)the_mesh.getNumRecvDirect());
+}
+void wadaDeskSignalSetProbe(bool on) {
+  touchPrefsSetSigProbeEnabled(on);
+  if (g_lv.task) g_lv.task->showAlert(on ? TR("Auto-discover on") : TR("Auto-discover off"), 900);
+}
+void wadaDeskSignalProbeNow() {
+  if (!g_lv.task) return;
+  g_lv.task->sendSignalProbe();
+  g_lv.task->showAlert(TR("Probing neighbours\xE2\x80\xA6"), 900);
+}
+
+// ---- Discover (openDiscoverPage) ----------------------------------------------------
+static bool s_desk_disc_open = false;
+
+// A "#7A7F87 text#" the LVGL label recolours, as plain text.
+static void deskPlainRecolor(char* out, size_t cap, const char* src) {
+  if (src[0] == '#' && strlen(src) > 8 && src[7] == ' ') src += 8;
+  snprintf(out, cap, "%s", src);
+  const size_t l = strlen(out);
+  if (l && out[l - 1] == '#') out[l - 1] = 0;
+}
+
+void wadaDeskDiscoverOpen() {
+  the_mesh.discoverClear();
+  s_discover_scanning = true;
+  s_disc_sweep_n = 0;
+  s_discover_last_scan_ms = 0;   // the first sweep on the first tick
+  s_desk_disc_open = true;
+}
+void wadaDeskDiscoverClose() {
+  s_desk_disc_open = false;
+  s_discover_scanning = true;
+  s_disc_sweep_n = 0;
+}
+// discoverTimerCb. Its airtime gate is left out: the companion node keeps its own
+// duty cycle, and the link's stand-in reports no budget.
+void wadaDeskDiscoverTick() {
+  if (!s_desk_disc_open) return;
+  const uint32_t now = millis();
+  if (s_discover_scanning &&
+      (s_discover_last_scan_ms == 0 || (now - s_discover_last_scan_ms) >= discoverSweepInterval())) {
+    the_mesh.uiStartDiscoverScan(0);
+    s_discover_last_scan_ms = now;
+    if (s_disc_sweep_n < 250) s_disc_sweep_n++;
+  }
+  discoverWardriveTick();
+}
+void wadaDeskDiscoverToggle() {
+  s_discover_scanning = !s_discover_scanning;
+  if (s_discover_scanning) {
+    s_discover_last_scan_ms = 0;
+    s_disc_sweep_n = 0;
+  }
+}
+int wadaDeskDiscoverRows(WadaDeskDiscover& st, WadaDeskDiscoverRow* out, int max) {
+  memset(&st, 0, sizeof st);
+  const uint32_t now = millis();
+  static MyMesh::DiscoverHit hits[MyMesh::DISCOVER_MAX];
+  static uint8_t idx[MyMesh::DISCOVER_MAX];
+  uint8_t m = 0;
+  const uint8_t n = the_mesh.discoverCount();
+  for (uint8_t i = 0; i < n && m < MyMesh::DISCOVER_MAX; i++)
+    if (the_mesh.discoverGet(i, hits[m])) { idx[m] = m; m++; }
+  for (uint8_t a = 0; a < m; a++)   // strongest first, as discoverBuildFeed
+    for (uint8_t b = (uint8_t)(a + 1); b < m; b++)
+      if (hits[idx[b]].our_rssi > hits[idx[a]].our_rssi) { uint8_t t = idx[a]; idx[a] = idx[b]; idx[b] = t; }
+  int rows = 0, rpt = 0, comp = 0;
+  for (uint8_t k = 0; k < m; k++) {
+    const MyMesh::DiscoverHit& h = hits[idx[k]];
+    if (k >= DISC_MAXROWS || rows >= max) break;
+    if (h.node_type == ADV_TYPE_REPEATER) rpt++;
+    else if (h.node_type == ADV_TYPE_CHAT) comp++;
+    WadaDeskDiscoverRow& r = out[rows++];
+    memset(&r, 0, sizeof r);
+    memcpy(r.key, h.pubkey, 32);
+    r.type = h.node_type;
+    ContactInfo* c = the_mesh.lookupContactByPubKey((uint8_t*)h.pubkey, 6);
+    if (c && c->name[0]) copyUtf8ReplacingMissingGlyphs(nullptr, r.name, sizeof r.name, c->name);
+    else                 snprintf(r.name, sizeof r.name, "Node \xC2\xB7%02X%02X", h.pubkey[0], h.pubkey[1]);
+    r.known = the_mesh.lookupContactByPubKey((uint8_t*)h.pubkey, PUB_KEY_SIZE) != nullptr;
+    r.name_fg = lightSurfaceTextRgb(discTypeColor(h.node_type));
+    snprintf(r.type_short, sizeof r.type_short, "%s", discTypeShort(h.node_type));
+    snprintf(r.signal, sizeof r.signal, "%ddBm %.1f", (int)h.our_rssi, (double)h.our_snr_q4 / 4.0);
+    r.direct = pathHops(h.path_len) == 0;
+    r.direct_fg = lightSurfaceTextRgb(0x53C06B);
+    if (c && g_lv.task && g_lv.task->getGpsFix())
+      formatDistanceBadge(r.dist, sizeof r.dist, g_lv.task->getNodeLat(), g_lv.task->getNodeLon(),
+                          c->gps_lat, c->gps_lon);
+    const uint32_t age = (now - h.last_ms) / 1000;
+    if (age < 60) snprintf(r.ago, sizeof r.ago, "%us", (unsigned)age);
+    else          snprintf(r.ago, sizeof r.ago, "%um", (unsigned)(age / 60));
+  }
+  st.scanning = s_discover_scanning;
+  snprintf(st.status, sizeof st.status, TR("%s \xC2\xB7 %d nearby (%d rpt, %d comp)"),
+           s_discover_scanning ? TR("Scanning\xE2\x80\xA6") : TR("Paused"), (int)m, rpt, comp);
+  deskPlainRecolor(st.empty, sizeof st.empty, TR("#7A7F87 Scanning\xE2\x80\xA6 nothing has answered yet#"));
+  UITask* task = g_lv.task;
+  const bool fix = task && task->getGpsFix();
+  char footer[192];
+  if (!fix) snprintf(footer, sizeof footer, "%s", TR("#7A7F87 Wardrive: waiting for GPS fix\xE2\x80\xA6#"));
+  else      snprintf(footer, sizeof footer, TR("#7A7F87 Wardrive: %d coverage pts \xC2\xB7 %lu logged to SD#"),
+                     s_disc_track_n > k_disc_track_max ? k_disc_track_max : s_disc_track_n,
+                     (unsigned long)s_disc_log_count);
+  deskPlainRecolor(st.footer, sizeof st.footer, footer);
+  return rows;
+}
+void wadaDeskDiscoverAdd(const WadaDeskDiscoverRow& r) {
+  if (the_mesh.lookupContactByPubKey((uint8_t*)r.key, PUB_KEY_SIZE) != nullptr) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Already in contacts"), 1100);
+    return;
+  }
+  if (the_mesh.uiAddDiscoveredContact(r.key, r.type, r.name)) {
+    if (g_lv.task) {
+      char msg[44];
+      snprintf(msg, sizeof msg, "%s %s", TR("Added"), r.name);
+      g_lv.task->showAlert(msg, 1400);
+    }
+    ++s_desk_gens.contacts;
+  } else if (g_lv.task) {
+    g_lv.task->showAlert(TR("Could not add"), 1100);
+  }
+}
+
+// ---- Store (openLuaStorePage) -------------------------------------------------------
+#if CAP_LUA_APPS
+static bool s_desk_store_open = false;
+#endif
+
+void wadaDeskStoreOpen() {
+#if CAP_LUA_APPS
+  luaStoreTablesReady();
+  s_desk_store_open = true;
+  s_luastore_query[0] = 0;
+  s_luascan_request = true;
+  if (s_lua_cat_n <= 0) {
+    s_lua_cat_n = 0;
+    s_luacat_done = false;
+    s_luacat_request = true;
+  }
+  if (!ensureTileFetchTaskRunning()) {   // no worker: say so rather than load forever
+    s_lua_cat_n = -1;
+    s_luacat_request = false;
+  }
+  luaStoreCountUpdates();
+#endif
+}
+void wadaDeskStoreClose() {
+#if CAP_LUA_APPS
+  s_desk_store_open = false;
+  s_luastore_query[0] = 0;
+#endif
+}
+void wadaDeskStoreRefresh() {
+#if CAP_LUA_APPS
+  if (s_luacat_request) return;
+  s_lua_cat_n = 0;
+  s_luacat_done = false;
+  s_luacat_request = true;
+  if (!ensureTileFetchTaskRunning()) {
+    s_lua_cat_n = -1;
+    s_luacat_request = false;
+  }
+#endif
+}
+// luaStorePollCb (its toasts too); the rows' state folded into a number.
+uint32_t wadaDeskStorePoll() {
+#if CAP_LUA_APPS
+  if (!s_desk_store_open) return 0;
+  luaStorePollCb(nullptr);
+  uint32_t h = 2166136261u;
+  auto mix = [&h](const void* p, size_t n) {
+    for (size_t i = 0; i < n; ++i) h = (h ^ ((const uint8_t*)p)[i]) * 16777619u;
+  };
+  mix(&s_lua_cat_n, sizeof s_lua_cat_n);
+  mix(&s_lua_inst_n, sizeof s_lua_inst_n);
+  const bool busy = s_luastore_busy;
+  mix(&busy, sizeof busy);
+  mix(&s_store_updates, sizeof s_store_updates);
+  const bool worker = s_tile_fetch_task != nullptr;
+  mix(&worker, sizeof worker);
+  for (int i = 0; i < s_lua_inst_n; ++i) {
+    mix(s_lua_inst[i].id, strlen(s_lua_inst[i].id));
+    mix(s_lua_inst[i].ver, strlen(s_lua_inst[i].ver));
+  }
+  return h;
+#else
+  return 0;
+#endif
+}
+int wadaDeskStoreRows(WadaDeskStoreRow* out, int max) {
+  int n = 0;
+#if CAP_LUA_APPS
+  auto add = [&](uint8_t kind, const char* title) -> WadaDeskStoreRow* {
+    if (n >= max) return nullptr;
+    WadaDeskStoreRow& r = out[n++];
+    memset(&r, 0, sizeof r);
+    r.kind = kind;
+    snprintf(r.title, sizeof r.title, "%s", title ? title : "");
+    return &r;
+  };
+  if (!luaStoreTablesReady()) return 0;
+  if (s_lua_cat_n <= 0) {
+    WadaDeskStoreRow* r = add(WADA_DESK_STORE_NOTE, s_lua_cat_n < 0 ? TR("Catalog unavailable")
+                                                                    : TR("Loading catalog\xE2\x80\xA6"));
+    if (r) {
+      r->warn = s_lua_cat_n < 0;
+      if (s_lua_cat_n < 0 && s_tile_fetch_task == nullptr)
+        snprintf(r->text, sizeof r->text, "%s\nfree %u KB, largest block %u KB (needs 8 KB)",
+                 TR("Not enough free memory to fetch it. Reboot and try again."),
+                 (unsigned)(ESP.getFreeHeap() / 1024),
+                 (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) / 1024));
+      else
+        snprintf(r->text, sizeof r->text, "%s", s_lua_cat_n < 0
+                 ? TR("Turn Wi-Fi on, then tap refresh. Apps already installed still work.")
+                 : TR("Fetching the app list from firmware.wadamesh.com"));
+    }
+  }
+  const char* q = s_luastore_query;
+  int* const view = s_lua_view;
+  if (!view || !s_lua_keys) return n;
+  int vn = 0, pinned = 0;
+  for (int i = 0; i < s_lua_cat_n; i++) {
+    const LuaInstApp* in = luaStoreFindInstalled(s_lua_cat[i].id);
+    s_lua_keys[i] = { s_lua_cat[i].name, s_lua_cat[i].released,
+                      CAP_STORE_SEARCH && in && luaVerNewer(s_lua_cat[i].ver, in->ver) };
+    if (!storefilter::appMatches(s_lua_cat[i].name, s_lua_cat[i].id, s_lua_cat[i].desc, q)) continue;
+    view[vn++] = i;
+    if (s_lua_keys[i].update) pinned++;
+  }
+  if (CAP_STORE_SEARCH) storefilter::sortView(view, vn, s_lua_keys, s_luastore_sort);
+  for (int k = 0; k < vn; k++) {
+    const int i = view[k];
+    if (pinned > 0 && k == 0) add(WADA_DESK_STORE_SECTION, TR("Updates"));
+    if (pinned > 0 && pinned < vn && k == pinned) add(WADA_DESK_STORE_SECTION, TR("Apps"));
+    char title[64];
+    snprintf(title, sizeof title, "%s  %s", s_lua_cat[i].name, s_lua_cat[i].ver);
+    WadaDeskStoreRow* r = add(WADA_DESK_STORE_APP, title);
+    if (!r) break;
+    snprintf(r->text, sizeof r->text, "%s", s_lua_cat[i].desc);
+    const LuaInstApp* inst = luaStoreFindInstalled(s_lua_cat[i].id);
+    const bool cur = inst && strcmp(inst->ver, s_lua_cat[i].ver) == 0;
+    const bool runnable = luaStoreBoardMeets(s_lua_cat[i].requires_cap) &&
+                          (CAP_RADIO_TOOLS || strcmp(s_lua_cat[i].radio, "own") != 0);
+    if (!runnable && !inst) {
+      r->action = WADA_DESK_STORE_NA;
+      snprintf(r->text, sizeof r->text, "%s", TR("This board cannot run this app."));
+    } else if (inst && cur) {
+      r->action = WADA_DESK_STORE_REMOVE;
+      r->arg = (int)(inst - s_lua_inst);
+    } else {
+      r->action = !runnable ? WADA_DESK_STORE_NA : inst ? WADA_DESK_STORE_UPDATE : WADA_DESK_STORE_GET;
+      r->arg = i;
+    }
+    r->busy = s_luastore_busy && s_luainst_id[0] && strcmp(s_luainst_id, s_lua_cat[i].id) == 0;
+  }
+  auto sideShown = [&](int i) {
+    for (int c = 0; c < s_lua_cat_n; c++)
+      if (strcmp(s_lua_cat[c].id, s_lua_inst[i].id) == 0) return false;
+    return storefilter::appMatches(s_lua_inst[i].name, s_lua_inst[i].id, nullptr, q);
+  };
+  int side_n = 0;
+  for (int i = 0; i < s_lua_inst_n; i++) if (sideShown(i)) side_n++;
+  if (side_n > 0) add(WADA_DESK_STORE_SECTION, TR("Your own apps"));
+  for (int i = 0; i < s_lua_inst_n; i++) {
+    if (!sideShown(i)) continue;
+    char head[64];
+    snprintf(head, sizeof head, "%s  %s", s_lua_inst[i].name, s_lua_inst[i].ver);
+    WadaDeskStoreRow* r = add(WADA_DESK_STORE_OWN, head);
+    if (!r) break;
+    r->action = WADA_DESK_STORE_REMOVE;
+    r->arg = i;
+  }
+  if (CAP_STORE_SEARCH && q[0] && vn == 0 && side_n == 0 && s_lua_cat_n > 0) {
+    char msg[160];
+    snprintf(msg, sizeof msg, TR("No apps match \"%s\""), q);
+    if (WadaDeskStoreRow* r = add(WADA_DESK_STORE_NOMATCH, msg)) r->action = WADA_DESK_STORE_CLEAR;
+  }
+#else
+  (void)out;
+  (void)max;
+#endif
+  return n;
+}
+void wadaDeskStoreAct(uint8_t action, int arg) {
+#if CAP_LUA_APPS
+  if (action == WADA_DESK_STORE_CLEAR) { s_luastore_query[0] = 0; return; }
+  if (s_luastore_busy) return;
+  if (action == WADA_DESK_STORE_REMOVE) {   // luaStoreRemoveBtnCb
+    luaStoreRemoveApp(arg);
+    luaStoreRebuildList();
+  } else if (action == WADA_DESK_STORE_GET || action == WADA_DESK_STORE_UPDATE) {   // luaStoreInstallBtnCb
+    if (arg < 0 || arg >= s_lua_cat_n) return;
+    snprintf(s_luainst_id, sizeof s_luainst_id, "%s", s_lua_cat[arg].id);
+    snprintf(s_luainst_ver, sizeof s_luainst_ver, "%s", s_lua_cat[arg].ver);
+    s_luastore_busy = true;
+    s_luainst_done = false;
+    s_luainst_request = true;
+    ensureTileFetchTaskRunning();
+    if (g_lv.task) g_lv.task->showAlert(TR("Installing\xE2\x80\xA6"), 1200);
+  }
+#else
+  (void)action;
+  (void)arg;
+#endif
+}
+bool wadaDeskStoreQuery(const char* text) {
+#if CAP_LUA_APPS
+  char q[sizeof s_luastore_query];
+  storefilter::trimQuery(q, sizeof q, text ? text : "");
+  if (strcmp(q, s_luastore_query) == 0) return false;
+  snprintf(s_luastore_query, sizeof s_luastore_query, "%s", q);
+  return true;
+#else
+  (void)text;
+  return false;
+#endif
+}
+void wadaDeskStoreSortLabel(char* out, size_t cap) {
+#if CAP_LUA_APPS
+  luaStoreSortLabelText(out, cap, s_luastore_sort, false);
+#else
+  if (cap) out[0] = 0;
+#endif
+}
+void wadaDeskStoreNextSort() {
+#if CAP_LUA_APPS
+  s_luastore_sort = storefilter::nextSort(s_luastore_sort);
+#endif
+}
+bool wadaDeskStoreSearchable() { return CAP_STORE_SEARCH != 0; }
+int wadaDeskStoreBuiltins(WadaDeskStoreBuiltin* out, int max) {
+  // The page's Built-in list (luaStoreRebuildList), in its order.
+  static const struct { const char* name; uint32_t bit; } kBuiltins[] = {
+    { "Spectrum", APPHIDE_SPECTRUM }, { "Discover", APPHIDE_DISCOVER },
+#if CAP_REMOTE_ACCESS
+    { "Remote", APPHIDE_REMOTE },
+#endif
+#if defined(MULTI_TRANSPORT_COMPANION) && CAP_WEB_BROWSER
+    { "Web", APPHIDE_READER },
+#endif
+    { "Signal", APPHIDE_SIGNAL }, { "Mentions", APPHIDE_MENTIONS },
+#if defined(HAS_TOUCH_UI)
+    { "Terminal", APPHIDE_TERMINAL },
+#endif
+#if CAP_FILESYSTEM || defined(TLORA_PAGER)
+    { "Files", APPHIDE_FILES },
+#endif
+#if WADA_WEB_FILE_TRANSFER
+    { "Transfer", APPHIDE_FILE_TRANSFER },
+#endif
+#if CAP_USB_FILES
+    { "USB Files", APPHIDE_USB_FILES },
+#endif
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+    { "MQTT bridge", APPHIDE_MQTT },
+#endif
+  };
+  const uint32_t hide = touchPrefsGetAppHide();
+  int n = 0;
+  for (const auto& b : kBuiltins) {
+    if (n >= max) break;
+    WadaDeskStoreBuiltin& o = out[n++];
+    snprintf(o.name, sizeof o.name, "%s", b.name);
+    o.bit = b.bit;
+    o.shown = !(hide & b.bit);
+  }
+  return n;
+}
+void wadaDeskStoreSetShown(uint32_t bit, bool shown) {   // luaStoreHideSwitchCb
+  uint32_t mask = touchPrefsGetAppHide();
+  if (shown) mask &= ~bit;
+  else       mask |= bit;
+  touchPrefsSetAppHide(mask);
+  settingsApplyHiddenCats();
+}
+
+// ---- Lua apps -------------------------------------------------------------------
+bool wadaDeskLuaOpen(int act) {
+  if (deskCanvasOpen()) return false;
+#if CAP_WEB_BROWSER
+  if (act == APPACT_READER) {
+    openReaderPage();
+    s_desk_lua_live = s_reader_root != nullptr;
+    deskLuaRefresh();
+    display.takeDirty();
+    return s_desk_lua_live;
+  }
+#endif
+#if CAP_LUA_APPS
+  const int i = act - APPACT_LUA_BASE;
+  if (i < 0 || i >= s_lua_inst_n) return false;
+  const LuaInstApp& a = s_lua_inst[i];   // appLaunch
+  const char* emb = luaBuiltinSrc(a.id);
+  luaAppLaunchFile(a.id, a.name, emb, emb ? strlen(emb) : 0);
+  s_desk_lua_live = luaAppIsOpen();
+  deskLuaRefresh();
+  display.takeDirty();   // the next frame is the app's
+  return s_desk_lua_live;
+#else
+  (void)act;
+  return false;
+#endif
+}
+bool wadaDeskLuaIsOpen() { return deskCanvasOpen(); }
+void wadaDeskLuaClose() {
+#if CAP_WEB_BROWSER
+  if (s_reader_root) closeReaderPage();
+  else
+#endif
+    luaAppDismiss();
+  if (!deskCanvasOpen()) s_desk_lua_live = false;
+  deskLuaRefresh();
+}
+bool wadaDeskLuaFrame(const uint16_t** fb, int* fw, int* x, int* y, int* w, int* h) {
+  *fb = display.framebuffer();
+  *fw = WADA_WEB_W;
+  int x1 = 0, y1 = STATUSBAR_H, x2 = WADA_WEB_W - 1, y2 = WADA_WEB_H - 1;
+  lv_obj_t* body = luaAppBody();
+#if CAP_WEB_BROWSER
+  if (s_reader_root) body = s_reader_root;
+#endif
+  if (body) {
+    lv_area_t a;
+    lv_obj_get_coords(body, &a);
+    x1 = LV_MAX(0, a.x1); y1 = LV_MAX(0, a.y1);
+    x2 = LV_MIN(WADA_WEB_W - 1, a.x2); y2 = LV_MIN(WADA_WEB_H - 1, a.y2);
+  }
+#if CAP_WEB_BROWSER
+  // The Reader sits under the tall bar, whose "‹ Web" the GTK header already shows.
+  if (s_reader_root) y1 = LV_MIN(y2, LV_MAX(y1, (int)statusBarCurH()));
+#endif
+  *x = x1;
+  *y = y1;
+  *w = LV_MAX(1, x2 - x1 + 1);
+  *h = LV_MAX(1, y2 - y1 + 1);
+  return display.takeDirty();
+}
+void wadaDeskLuaPointer(bool down, int x, int y) { webPointer(down, x, y); }
+void wadaDeskLuaWheel(int x, int y, int dy) { webWheel(x, y, dy); }
+void wadaDeskLuaKey(int code) { webKeyPush(code); }
+void wadaDeskLuaText(const char* utf8) { if (utf8) webTextPush(utf8); }
+
+#endif  // WADA_GTK

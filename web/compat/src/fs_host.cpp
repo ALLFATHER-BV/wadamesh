@@ -238,8 +238,102 @@ size_t fs::LittleFSFS::usedBytes() { return g_lfs_vol.mounted ? duBytes(g_lfs_vo
 void fs::LittleFSFS::end() { lfsImpl()->mountpoint(NULL); g_lfs_vol.mounted = false; }
 fs::LittleFSFS LittleFS;
 
-// ---- SD: no card (compat/SD.h) ---------------------------------------------------
+// ---- SD (compat/SD.h): no card in a browser, a folder natively ------------------------
 #include "SD.h"
-namespace { std::shared_ptr<VFSImpl> g_sd_impl = std::make_shared<VFSImpl>(); }   // never mounted
-fs::SDFS::SDFS() : FS(g_sd_impl) {}
+#if !defined(__EMSCRIPTEN__)
+#include <sys/statvfs.h>
+#include <mutex>
+#endif
+
+const std::string& wadaHostCardDir() {
+#if defined(__EMSCRIPTEN__)
+  static const std::string none;
+  return none;
+#else
+  static const std::string dir = [] {
+    const char* e = getenv("WADA_CARD_DIR");
+    std::string d = (e && *e) ? e : wadaHostDataDir() + "/card";
+    while (d.size() > 1 && d.back() == '/') d.pop_back();
+    return d;
+  }();
+  return dir;
+#endif
+}
+
+namespace {
+#if defined(__EMSCRIPTEN__)
+std::shared_ptr<VFSImpl>& sdImpl() { static auto p = std::make_shared<VFSImpl>(); return p; }   // never mounted
+#else
+// A card's file system: real folders (no SPIFFS flattening, a write needs its folder as
+// on FAT), and nothing outside the folder: a ".." segment never names anything on a card.
+class CardVFSImpl : public VFSImpl {
+public:
+  FileImplPtr open(const char* path, const char* mode, const bool create) override {
+    if (escapes(path)) return FileImplPtr();
+    return VFSImpl::open(path, mode, create);
+  }
+  bool exists(const char* path) override { return !escapes(path) && VFSImpl::exists(path); }
+  bool rename(const char* from, const char* to) override {
+    return !escapes(from) && !escapes(to) && VFSImpl::rename(from, to);
+  }
+  bool remove(const char* path) override { return !escapes(path) && VFSImpl::remove(path); }
+  bool mkdir(const char* path) override { return !escapes(path) && VFSImpl::mkdir(path); }
+  bool rmdir(const char* path) override { return !escapes(path) && VFSImpl::rmdir(path); }
+private:
+  static bool escapes(const char* p) {
+    if (!p) return true;
+    for (const char* s = p; (s = strstr(s, "..")) != nullptr; s += 2)
+      if ((s == p || s[-1] == '/') && (s[2] == '/' || s[2] == '\0')) return true;
+    return false;
+  }
+};
+std::shared_ptr<CardVFSImpl>& sdImpl() { static auto p = std::make_shared<CardVFSImpl>(); return p; }
+std::mutex g_card_mu;
+bool g_card_mounted = false;
+// Mounted on first use, from any task. A folder that cannot be made (a read-only data
+// dir, a WADA_CARD_DIR on a missing drive) is looked for again on the next call, and one
+// that went away reads as a card pulled out until it can be made again.
+bool cardMount() {
+  std::lock_guard<std::mutex> lock(g_card_mu);
+  const std::string& dir = wadaHostCardDir();
+  if (dir.empty()) return false;
+  struct stat st;
+  if (g_card_mounted && stat(dir.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) return true;
+  if (!wadaHostMkdirs(dir)) return false;
+  sdImpl()->mountpoint(dir.c_str());
+  g_card_mounted = true;
+  return true;
+}
+bool cardStat(struct statvfs& st) {
+  return cardMount() && statvfs(wadaHostCardDir().c_str(), &st) == 0;
+}
+#endif
+}  // namespace
+
+fs::SDFS::SDFS() : FS(sdImpl()) {}
+#if defined(__EMSCRIPTEN__)
+bool fs::SDFS::begin(uint8_t, SPIClass*, uint32_t, const char*, uint8_t, bool) { return false; }
+sdcard_type_t fs::SDFS::cardType() { return CARD_NONE; }
+uint64_t fs::SDFS::cardSize() { return 0; }
+uint64_t fs::SDFS::totalBytes() { return 0; }
+uint64_t fs::SDFS::usedBytes() { return 0; }
+#else
+bool fs::SDFS::begin(uint8_t, SPIClass*, uint32_t, const char*, uint8_t, bool) {
+  if (!cardMount()) return false;
+  _pdrv = 0;
+  return true;
+}
+sdcard_type_t fs::SDFS::cardType() { return begin() ? CARD_SDHC : CARD_NONE; }
+// The folder's file system stands in for the card: its size, and what is used on it
+// (by anything, not only the folder), so "free" is what can still be copied in.
+uint64_t fs::SDFS::cardSize() { return totalBytes(); }
+uint64_t fs::SDFS::totalBytes() {
+  struct statvfs st;
+  return cardStat(st) ? (uint64_t)st.f_blocks * st.f_frsize : 0;
+}
+uint64_t fs::SDFS::usedBytes() {
+  struct statvfs st;
+  return cardStat(st) ? (uint64_t)(st.f_blocks - st.f_bfree) * st.f_frsize : 0;
+}
+#endif
 fs::SDFS SD;

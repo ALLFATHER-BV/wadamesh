@@ -1,0 +1,188 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Runs MeshCoreRPI's companion (raspberrypimc-companion) only while WADAMESH is open, so the
+# Cap LoRa-1262 is free for other apps (camillia-mt, meshtasticd, ...) the rest of the time.
+#   wadamesh-radio up         start the companion (it isn't started at boot), unless another
+#                             app has the radio's pins
+#   wadamesh-radio down       stop it, unless a WADAMESH is still open; meshzero.service comes
+#                             back if it's enabled (the companion's drop-in stops it while it runs)
+#   wadamesh-radio status
+#   wadamesh-radio phone on [PORT]|off|status
+#                             the phone app link: on opens the companion's TCP port (5000, or
+#                             PORT, 1024-65535, which restarts it there) to the LAN (it's
+#                             localhost-only otherwise) so the MeshCore app can connect; off
+#                             closes it and restarts the companion on 5000, so a phone still
+#                             connected can't keep it from WADAMESH
+#   wadamesh-radio pins-free     exit 1 if another program holds the radio's pins (the
+#                                companion's ExecCondition: it doesn't start then)
+#   wadamesh-radio release-pins  unexport the pins the companion left in /sys/class/gpio
+#                                (its ExecStopPost; needs root or the gpio group)
+# Every WADAMESH front end calls up before it opens and down after it closes. Without root,
+# systemctl asks polkit: 50-wadamesh-radio.rules lets the spi group do just these.
+UNIT=raspberrypimc-companion.service
+OTHER=meshzero.service
+ENV=/etc/raspberrypimc/companion.env
+# A WADAMESH that's open: the LCD or launcher copy, the boot service's loop (it waits while
+# another copy has the radio), or the desktop app (wadamesh-gtk).
+open_copies() { pgrep -f '/wadamesh-(zero|zero-run|gtk)( |$)' >/dev/null; }
+# The phone app link's port, read through the drop-in's EnvironmentFile; WADAMESH's own
+# connection is always on 5000, so it's only there while the link is on.
+PORTENV=/var/lib/wadamesh-radio/companion-port.env
+port() { p=$(sed -n 's/^RPI_COMPANION_TCP_PORT=//p' "$PORTENV" 2>/dev/null); echo "${p:-5000}"; }
+listening() { ss -tln 2>/dev/null | grep -q ":$(port) "; }
+ctl() { systemctl --no-ask-password "$@"; }
+companion_running() { pgrep -f '^/usr/lib/raspberrypimc/companion/program( |$)' >/dev/null; }
+# Who may reach its TCP port, on top of the drop-in's IPAddressDeny=any. The empty assignment
+# resets the list (they append otherwise); --runtime: back to localhost-only at every boot.
+gate() { ctl set-property --runtime "$UNIT" IPAddressAllow= "IPAddressAllow=$1"; }
+gate_open() { systemctl show -p IPAddressAllow "$UNIT" 2>/dev/null | grep -q '0\.0\.0\.0/0'; }
+wait_listening() { i=0; while [ $i -lt 10 ] && ! listening; do sleep 1; i=$((i + 1)); done; }
+
+# The companion drives the radio's reset, BUSY and DIO1 (and any TXEN/RXEN/CS) through the
+# sysfs GPIO interface and never unexports them: while they stay exported no other program
+# can request them (camillia-mt's sends fail). These are its BCM pin numbers, from its env.
+pins() {
+  for k in RESET BUSY IRQ TXEN RXEN CS; do
+    v=$(sed -n "s/^[[:space:]]*RPI_${k}_PIN=[\"']\{0,1\}\([0-9-]*\).*/\1/p" "$ENV" 2>/dev/null | tail -n 1)
+    case "$v" in ''|-*) ;; *) echo "$v" ;; esac
+  done
+}
+# sysfs numbers the SoC's lines from its chip's base (512 on recent kernels, 0 on older ones).
+sysfs_base() {
+  dev=$(dirname "$(readlink -f /sys/bus/gpio/devices/gpiochip0 2>/dev/null)")
+  for c in /sys/class/gpio/gpiochip*; do
+    [ "$(readlink -f "$c/device" 2>/dev/null)" = "$dev" ] && { cat "$c/base"; return 0; }
+  done
+  return 1
+}
+# Who holds a line: "" when free, "sysfs" for an export, else the program's label;
+# "?" when gpioinfo (package gpiod) can't tell.
+consumer() {
+  out=$(gpioinfo -c gpiochip0 "$1" 2>/dev/null) || { echo "?"; return; }
+  case "$out" in *consumer=\"*) echo "$out" | sed 's/.*consumer="\([^"]*\)".*/\1/' ;; *) echo "" ;; esac
+}
+# Exports some process still has a file open in (a sysfs user other than the companion).
+open_exports() {
+  find /proc/[0-9]*/fd -maxdepth 1 -lname '*/gpio/gpio[0-9]*/*' -printf '%l\n' 2>/dev/null |
+    sed 's#.*/gpio/\(gpio[0-9]*\)/.*#\1#' | sort -u
+}
+
+pins_free() {
+  P=$(pins); [ -n "$P" ] || return 0
+  B=$(sysfs_base) || B=""
+  held=$(open_exports)
+  busy=""
+  for p in $P; do
+    c=$(consumer "$p")
+    case "$c" in
+      ""|"?") ;;
+      sysfs) [ -n "$B" ] && echo "$held" | grep -qx "gpio$((B + p))" && busy="$busy GPIO$p (a program using /sys/class/gpio)" ;;
+      *) busy="$busy GPIO$p ($c)" ;;
+    esac
+  done
+  [ -z "$busy" ] && return 0
+  echo "wadamesh-radio: the Cap's radio is in use by another app:$busy" >&2
+  return 1
+}
+
+release_pins() {
+  companion_running && return 0     # still has them
+  P=$(pins); [ -n "$P" ] || return 0
+  B=$(sysfs_base) || return 0
+  held=$(open_exports)
+  for p in $P; do
+    n=$((B + p))
+    [ -e "/sys/class/gpio/gpio$n" ] || continue
+    c=$(consumer "$p")
+    [ "$c" = sysfs ] || [ "$c" = "?" ] || continue    # a driver's export, not the companion's
+    echo "$held" | grep -qx "gpio$n" && continue      # another program is using it
+    echo "$n" > /sys/class/gpio/unexport 2>/dev/null || echo "wadamesh-radio: couldn't release GPIO$p" >&2
+  done
+  return 0
+}
+
+case "${1:-}" in
+  up)
+    systemctl cat "$UNIT" >/dev/null 2>&1 || exit 0   # not installed: wadamesh-zero-setup-radio says how
+    gate localhost 2>/dev/null || true   # in case a crash left the phone app link on
+    if [ -e "$PORTENV" ]; then
+      rm -f "$PORTENV"
+      if systemctl is-active --quiet "$UNIT"; then ctl stop "$UNIT" || true; fi   # back to 5000
+    fi
+    if ! systemctl is-active --quiet "$UNIT"; then
+      pins_free || exit 1               # don't reset the radio under another app
+      ctl start "$UNIT" || {
+        echo "wadamesh-radio: couldn't start $UNIT (is $(id -un) in the spi group?)" >&2
+        exit 1
+      }
+      # its ExecCondition skips the start when another app took the pins meanwhile
+      systemctl is-active --quiet "$UNIT" || {
+        pins_free && echo "wadamesh-radio: $UNIT didn't start (journalctl -u $UNIT)" >&2
+        exit 1
+      }
+    fi
+    wait_listening
+    ;;
+  down)
+    open_copies && exit 0
+    if systemctl is-active --quiet "$UNIT"; then ctl stop "$UNIT" || exit 1; fi
+    gate localhost 2>/dev/null || true
+    rm -f "$PORTENV"
+    # exports an older setup (no ExecStopPost) left behind; quietly skipped without access
+    [ -w /sys/class/gpio/unexport ] && release_pins
+    if systemctl is-enabled --quiet "$OTHER" 2>/dev/null && ! systemctl is-active --quiet "$OTHER"; then
+      ctl start "$OTHER" || true
+    fi
+    ;;
+  status)
+    if systemctl is-active --quiet "$UNIT"; then echo "companion: running"; else echo "companion: stopped"; fi
+    if open_copies; then echo "WADAMESH: open"; else echo "WADAMESH: closed"; fi
+    for p in $(pins); do
+      c=$(consumer "$p")
+      case "$c" in
+        "") c=free ;;
+        sysfs) if systemctl is-active --quiet "$UNIT"; then c="the companion"; else c="left exported (wadamesh-radio down frees it)"; fi ;;
+        "?") c="unknown (install gpiod)" ;;
+      esac
+      echo "GPIO$p: $c"
+    done
+    ;;
+  phone)
+    case "${2:-}" in
+      on)
+        want=${3:-5000}
+        case "$want" in ''|*[!0-9]*) want=0 ;; esac
+        [ "$want" -ge 1024 ] && [ "$want" -le 65535 ] || {
+          echo "wadamesh-radio: the port must be 1024-65535" >&2; exit 2; }
+        systemctl is-active --quiet "$UNIT" || {
+          echo "wadamesh-radio: the companion isn't running (open WADAMESH first)" >&2; exit 1; }
+        if [ "$want" != "$(port)" ]; then
+          if [ "$want" = 5000 ]; then rm -f "$PORTENV"
+          else echo "RPI_COMPANION_TCP_PORT=$want" > "$PORTENV" || {
+            echo "wadamesh-radio: couldn't save the port (run wadamesh-zero-setup-radio)" >&2; exit 1; }
+          fi
+          ctl stop "$UNIT" && ctl start "$UNIT" || {
+            rm -f "$PORTENV"; echo "wadamesh-radio: couldn't restart $UNIT" >&2; exit 1; }
+          wait_listening
+          listening || { echo "wadamesh-radio: the companion isn't listening on port $want" >&2; exit 1; }
+        fi
+        gate any || { echo "wadamesh-radio: couldn't open the companion's port" >&2; exit 1; }
+        ;;
+      off)
+        gate localhost || { echo "wadamesh-radio: couldn't close the companion's port" >&2; exit 1; }
+        rm -f "$PORTENV"
+        if systemctl is-active --quiet "$UNIT"; then
+          ctl stop "$UNIT" || exit 1
+          ctl start "$UNIT" || { echo "wadamesh-radio: couldn't restart $UNIT" >&2; exit 1; }
+          wait_listening
+        fi
+        ;;
+      status) if gate_open; then echo "phone link: on, port $(port)"; else echo "phone link: off"; fi ;;
+      *) echo "usage: wadamesh-radio phone on [PORT]|off|status" >&2; exit 2 ;;
+    esac
+    ;;
+  pins-free) pins_free ;;
+  release-pins) release_pins ;;
+  *)
+    echo "usage: wadamesh-radio up|down|status|pins-free|release-pins, or wadamesh-radio phone on [PORT]|off|status" >&2; exit 2 ;;
+esac

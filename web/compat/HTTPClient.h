@@ -1,8 +1,9 @@
 #pragma once
 // HTTPClient for the web board: every request goes through wadaHttpRequest()
 // (compat/wada_http.h, the one network hook) and the reply is served from memory.
-// That hook serves the map tile server only (see wada_http.h); every other request is
-// refused with HTTPC_ERROR_CONNECTION_REFUSED and takes its offline path.
+// What it may reach is decided there (see wada_http.h); a refused request fails with
+// HTTPC_ERROR_CONNECTION_REFUSED and takes its offline path. The client passed to
+// begin() is ignored: natively https:// goes over TLS there, whatever the client.
 #include "Arduino.h"
 #include "WiFiClient.h"
 #include "wada_http.h"
@@ -61,8 +62,8 @@ public:
   void setAuthorization(const char*, const char*) {}
   void setTimeout(uint16_t ms) { _timeout = ms; }
   void setConnectTimeout(int32_t) {}
-  void setFollowRedirects(followRedirects_t) {}
-  void setRedirectLimit(uint16_t) {}
+  void setFollowRedirects(followRedirects_t f) { _follow = f; }
+  void setRedirectLimit(uint16_t n) { _redirectLimit = n; }
   void useHTTP10(bool = true) {}
   void addHeader(const String& n, const String& v, bool = false, bool = true) {
     _headers.push_back(std::string(n.c_str()) + ": " + v.c_str());
@@ -74,7 +75,8 @@ public:
   int POST(const uint8_t* p, size_t n) { return sendRequest("POST", p, n); }
   int POST(const String& p) { return sendRequest("POST", (const uint8_t*)p.c_str(), p.length()); }
   int sendRequest(const char* method, const uint8_t* p = nullptr, size_t n = 0) {
-    const int code = wadaHttpRequest(method, std::string(_url.c_str()), _headers, p, n, _timeout, _reply);
+    const int code = wadaHttpRequest(method, std::string(_url.c_str()), _headers, p, n, _timeout, _reply,
+                                     _follow == HTTPC_DISABLE_FOLLOW_REDIRECTS ? 0 : _redirectLimit);
     _stream.load(code > 0 ? &_reply.body : nullptr);
     return code;
   }
@@ -96,6 +98,8 @@ public:
 private:
   String _url;
   uint32_t _timeout = 5000;
+  followRedirects_t _follow = HTTPC_DISABLE_FOLLOW_REDIRECTS;   // the ESP32 core's defaults
+  uint16_t _redirectLimit = 10;
   std::vector<std::string> _headers;
   WadaHttpReply _reply;
   WadaBodyClient _stream;

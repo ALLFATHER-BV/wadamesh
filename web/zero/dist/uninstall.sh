@@ -12,6 +12,7 @@ DATA=/var/lib/wadamesh-zero
 DEB=0; dpkg -s wadamesh >/dev/null 2>&1 && DEB=1
 
 pkill -TERM -f /usr/local/bin/wadamesh-desktop 2>/dev/null || true
+pkill -TERM -f /usr/local/bin/wadamesh-gtk 2>/dev/null || true
 pkill -TERM -f /usr/local/bin/wadamesh-hdmi 2>/dev/null || true
 if [ -f /etc/systemd/system/wadamesh-zero.service ]; then
   sudo systemctl disable --now wadamesh-zero 2>/dev/null || true
@@ -19,13 +20,18 @@ if [ -f /etc/systemd/system/wadamesh-zero.service ]; then
   sudo systemctl daemon-reload
 fi
 pkill -TERM -f /usr/local/bin/wadamesh-zero 2>/dev/null || true
+sleep 1
+# the radio's companion runs only while WADAMESH is open: leave the Cap free
+[ ! -x /usr/local/bin/wadamesh-radio ] || sudo /usr/local/bin/wadamesh-radio down || true
 # the service pauses M5Stack's launcher while it runs; make sure it's running again
 sudo pkill -CONT -f M5CardputerZero 2>/dev/null || true
 
-for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-hdmi wadamesh-cli wadamesh-launch; do
+for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-gtk wadamesh-hdmi wadamesh-cli wadamesh-launch wadamesh-zero-setup-radio wadamesh-radio; do
   sudo rm -f "/usr/local/bin/$f"
 done
+sudo rm -f /etc/polkit-1/rules.d/50-wadamesh-radio.rules
 sudo rm -f /usr/share/applications/wadamesh.desktop /etc/sudoers.d/wadamesh
+sudo rm -rf /usr/local/share/wadamesh
 rm -f "$HOME/.config/autostart/wadamesh.desktop"
 # The launcher icon: the .deb owns the same files, so leave them if it's installed.
 if [ "$DEB" = 0 ] && [ -d /usr/share/APPLaunch ]; then
@@ -35,6 +41,7 @@ fi
 
 if [ "$PURGE" = 1 ]; then
   sudo rm -rf "$DATA"
+  [ "$DEB" = 1 ] || sudo rm -rf /var/lib/wadamesh-zero-setup-radio   # the radio setup's stamp
   echo "WADAMESH and its data are removed."
 else
   echo "WADAMESH is removed. Its data is still in $DATA (./uninstall.sh --purge deletes it)."

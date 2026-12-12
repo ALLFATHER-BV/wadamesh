@@ -2558,6 +2558,11 @@ Searching…	Procurando…
 Position found	Posição encontrada
 Scrolling	Rolagem
 Fixed	Fixa
+Set in the system Settings	Ajuste nos Ajustes do sistema
+These follow the system Settings.	Seguem os Ajustes do sistema.
+Volume follows the system Settings.	O volume segue os Ajustes do sistema.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	O Wi-Fi é do sistema: ligue-o e conecte-se a redes nos ajustes do sistema ou com o nmtui no terminal.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	O Bluetooth é do sistema: ligue-o e pareie dispositivos nos ajustes do sistema ou com o bluetoothctl no terminal.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Todos os dias entre estes horários, as mensagens chegam sem som, vibração ou tela acesa.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Não perturbe até você desligar. O botão DND no painel de controle faz o mesmo.
 press the top BOOT button to unlock	pressione o botão BOOT de cima para desbloquear
@@ -2837,3 +2842,35 @@ s	s
 this radio	este rádio
 waiting for the answer	aguardando resposta
 yes	sim
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Atualização disponível: %s\nVocê tem %s. Atualize o WADAMESH na loja CardputerZero.
+Up to date (%s)	Atualizado (%s)
+Version %s\nNot in the CardputerZero store yet.	Versão %s\nAinda não está na loja CardputerZero.
+Version %s\nCouldn't reach the CardputerZero store	Versão %s\nNão foi possível acessar a loja CardputerZero
+Version %s\nChecking the CardputerZero store…	Versão %s\nVerificando a loja CardputerZero…
+Add to contacts	Adicionar aos contatos
+Quit	Sair
+%dh %02dm left	restam %dh %02dm
+%dm left	restam %dm
+Update available	Atualização disponível
+not found	não encontrado
+timed out	tempo esgotado
+Show password	Mostrar senha
+This network needs a user name (802.1X): set it up in the system's network settings.	Esta rede exige um nome de usuário (802.1X): configure-a nas configurações de rede do sistema.
+No Wi-Fi adapter found.	Nenhum adaptador Wi-Fi encontrado.
+Turned off by a hardware switch	Desligado por uma chave física
+Not connected	Não conectado
+NetworkManager does not let this user change the network.	O NetworkManager não permite que este usuário altere a rede.
+Disconnect	Desconectar
+Forget %s?	Esquecer %s?
+Pairing…	Pareando…
+bluetoothctl ended	bluetoothctl encerrou
+%s not available	%s indisponível
+Paired, but not connected	Pareado, mas não conectado
+Does the other device show this code?	O outro dispositivo mostra este código?
+Enter the device's PIN:	Digite o PIN do dispositivo:
+Enter the passkey the device shows:	Digite a senha que o dispositivo mostra:
+Keyboards paired here work in the WADAMESH app too.	Teclados pareados aqui também funcionam no app WADAMESH.
+Devices	Dispositivos
+Other devices	Outros dispositivos
+No devices found	Nenhum dispositivo encontrado
+connected	conectados

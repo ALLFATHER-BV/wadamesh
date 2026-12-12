@@ -87,6 +87,8 @@ add_library(wada_thirdparty STATIC
   ${CRYPTO}/Crypto.cpp ${CRYPTO}/Hash.cpp ${CRYPTO}/SHA256.cpp ${CRYPTO}/SHA512.cpp
   ${CRYPTO}/BlockCipher.cpp ${CRYPTO}/AESCommon.cpp ${CRYPTO}/AES128.cpp ${CRYPTO}/AES192.cpp ${CRYPTO}/AES256.cpp
   ${CRYPTO}/Ed25519.cpp ${CRYPTO}/Curve25519.cpp ${CRYPTO}/BigNumberUtil.cpp ${CRYPTO}/SHA3.cpp ${CRYPTO}/KeccakCore.cpp
+  # AES-GCM: the MQTT bridge's sealed payloads (compat/src/gcm_host.cpp, mbedtls/gcm.h)
+  ${CRYPTO}/Cipher.cpp ${CRYPTO}/AuthenticatedCipher.cpp ${CRYPTO}/GCM.cpp ${CRYPTO}/GHASH.cpp ${CRYPTO}/GF128.cpp
   ${TP}/CayenneLPP/src/CayenneLPP.cpp
   ${TP}/miniz/miniz.c ${TP}/miniz/miniz_tinfl.c ${TP}/miniz/miniz_tdef.c   # ROM tinfl stand-in + the PNG writer
   # the String/Print/Stream/FS layer of arduino-esp32 2.0.17, unmodified
@@ -126,6 +128,7 @@ set(APP_SRCS
   ${SRC}/helpers/esp32/SdNvsPrefs.cpp
   ${SRC}/helpers/esp32/WebMirror.cpp
   ${SRC}/helpers/esp32/WifiRuntimeStore.cpp
+  ${SRC}/helpers/esp32/MqttBridge.cpp   # the real bridge natively; a no-op in a browser (MQTT_BRIDGE_STUB)
   ${SRC}/helpers/ui/UIColorPalette.cpp
   # core helpers whose file layer is fs::FS (needs the ESP32 define, so they build with the app)
   ${CORE}/helpers/RegionMap.cpp
@@ -138,6 +141,12 @@ if(EMSCRIPTEN)
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")
 else()
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/web_main\\.cpp$")
+  # The MQTT bridge's client (src/helpers/esp32/MqttBridge.cpp; a page has no sockets, so
+  # not in a browser). Built with the app: its callback type follows the ESP32 define.
+  if(NOT EXISTS ${TP}/PubSubClient/src/PubSubClient.h)
+    message(FATAL_ERROR "PubSubClient missing: run web/fetch-deps.sh")
+  endif()
+  list(APPEND APP_SRCS ${TP}/PubSubClient/src/PubSubClient.cpp)
 endif()
 
 # Version strings: the defaults src/MyMesh.h carries (release.sh refreshes them), so the
@@ -210,24 +219,45 @@ if(WADA_ZERO)
   set(WADA_SIM_PAGER ON)
   list(APPEND WADA_APP_DEFS WADA_ZERO=1)
   list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")
-  list(APPEND WEB_SRCS ${WEB}/zero/zero_main.cpp ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_audio.cpp ${WEB}/zero/zero_term.cpp ${WEB}/zero/zero_sys.cpp ${WEB}/zero/zero_ctl.cpp ${SRC}/helpers/CityLocator.cpp)
+  list(APPEND WEB_SRCS ${WEB}/zero/zero_main.cpp ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_hw.cpp ${WEB}/zero/zero_audio.cpp ${WEB}/zero/zero_term.cpp ${WEB}/zero/zero_sys.cpp ${WEB}/zero/zero_phone.cpp ${WEB}/zero/zero_ctl.cpp ${WEB}/zero/zero_settings.cpp ${WEB}/zero/zero_update.cpp ${WEB}/zero/instance_lock.cpp ${SRC}/helpers/CityLocator.cpp)
 endif()
 if(WADA_SIM_PAGER)
   list(APPEND WADA_APP_DEFS WADA_SIM_PAGER=1 TLORA_PAGER=1 HAS_PAGER_KEYBOARD=1 HAS_PAGER_ENCODER=1)
   list(REMOVE_ITEM WADA_APP_DEFS HAS_CARDKB=1)   # keys arrive through the Pager keyboard's queue
 endif()
 
-# wadamesh-desktop for the Cardputer Zero's HDMI (-DWADA_DESKTOP_DLSDL=ON): the normal SDL2
-# host app, with SDL2 loaded at run time (desktop/sdl2_dlshim.c) so it cross-compiles
-# with only the SDL2 headers.
-option(WADA_DESKTOP_DLSDL "load SDL2 with dlopen at run time (cross builds)" OFF)
-if(EMSCRIPTEN OR WADA_ZERO)
+# wadamesh-gtk (-DWADA_GTK=ON, #980): the same host app with its LVGL screens kept off the
+# display, under native GTK3 screens (web/gtk) drawn from src/ui-touch/DesktopBridge.h.
+# The Cardputer Zero's HDMI desktop (-DWADA_GTK_ZERO=ON names the board as such), and any
+# Linux or macOS desktop with gtkmm-3.0. The fonts: web/gtk/fetch-fonts.sh.
+option(WADA_GTK "build wadamesh-gtk, the GTK3 desktop app (gtkmm-3.0)" OFF)
+option(WADA_GTK_ZERO "wadamesh-gtk for the Cardputer Zero's HDMI desktop" OFF)
+if(WADA_GTK)
+  if(EMSCRIPTEN OR WADA_ZERO OR WADA_SIM_PAGER OR WADA_HOST_BOARD)
+    message(FATAL_ERROR "WADA_GTK is a build of its own: not with EMSCRIPTEN, WADA_ZERO, WADA_SIM_PAGER or WADA_HOST_BOARD")
+  endif()
+  if(NOT EXISTS ${TP}/fonts/Montserrat-Medium.ttf OR NOT EXISTS ${TP}/fonts/lucide.ttf)
+    message(FATAL_ERROR "the GTK app's fonts are missing: run web/gtk/fetch-fonts.sh")
+  endif()
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(GTKMM REQUIRED gtkmm-3.0)
+  pkg_check_modules(FONTCONFIG REQUIRED fontconfig)
+  list(APPEND WADA_APP_DEFS WADA_GTK=1)
+  if(WADA_GTK_ZERO)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      message(FATAL_ERROR "WADA_GTK_ZERO is the Cardputer Zero's (Linux) build")
+    endif()
+    # The board's name (platform/WebBoard.h), and the Zero's battery, GPS, sound, city
+    # locator, store update check and Wi-Fi / Bluetooth state, as wadamesh-zero has them (only one of the two runs at a time).
+    list(APPEND WADA_APP_DEFS WADA_ZERO_DESKTOP=1)
+    list(APPEND WEB_SRCS ${WEB}/zero/zero_battery.cpp ${WEB}/zero/zero_gps.cpp ${WEB}/zero/zero_audio.cpp
+                         ${WEB}/zero/zero_settings.cpp ${WEB}/zero/zero_update.cpp ${WEB}/zero/zero_hw.cpp
+                         ${WEB}/zero/zero_phone.cpp ${SRC}/helpers/CityLocator.cpp)
+  endif()
+  list(FILTER WEB_SRCS EXCLUDE REGEX "/platform/host_main\\.cpp$")   # web/gtk/main_gtk.cpp is main()
+endif()
+if(EMSCRIPTEN OR WADA_ZERO OR WADA_GTK)
   set(SDL2_LIBS "")   # the page / the framebuffer is the window: no SDL
-elseif(WADA_DESKTOP_DLSDL)
-  set(SDL2_LIBS dl)
-  include_directories(${WADA_SDL2_INCLUDE})
-  list(APPEND WADA_APP_DEFS WADA_ZERO_DESKTOP=1)
-  list(APPEND WEB_SRCS ${WEB}/desktop/sdl2_dlshim.c)
 else()
   find_package(SDL2 REQUIRED)
   set(SDL2_LIBS SDL2::SDL2)
@@ -240,9 +270,16 @@ target_include_directories(wadamesh-host PRIVATE
   ${WADA_COMPAT_INC}
   ${SRC} ${UI} ${REPO}/include
   ${CORE}
-  ${TP}/ArduinoJson/src)
+  ${TP}/ArduinoJson/src
+  $<$<NOT:$<BOOL:${EMSCRIPTEN}>>:${TP}/PubSubClient/src>)
 target_compile_definitions(wadamesh-host PRIVATE ${WADA_APP_DEFS} ${WADA_VERSION_DEFS})
 target_link_libraries(wadamesh-host PRIVATE wada_core wada_lvgl wada_lua wada_thirdparty ${SDL2_LIBS})
+if(NOT EMSCRIPTEN)
+  # Natively the HTTP hook is libcurl (compat/src/http_host.cpp): http:// and https://,
+  # verified against the system's CA store. Debian: libcurl4-openssl-dev.
+  find_package(CURL REQUIRED)
+  target_link_libraries(wadamesh-host PRIVATE CURL::libcurl)
+endif()
 if(WADA_SIM_PAGER)
   # The stubs come first so <driver/i2s.h>, "Es8311Codec.h", ... resolve to them.
   target_include_directories(wadamesh-host BEFORE PRIVATE ${WEB}/sim_pager)
@@ -251,12 +288,40 @@ if(WADA_SIM_PAGER)
   endif()
   target_sources(wadamesh-host PRIVATE ${WEB}/sim_pager/SimPager.cpp ${SRC}/helpers/HardwareRtcClock.cpp ${SRC}/helpers/esp32/WebFileTransfer.cpp)
 endif()
+if(WADA_GTK_ZERO)
+  target_include_directories(wadamesh-host PRIVATE ${WEB}/zero)
+endif()
 # The UI is warning-clean under the firmware's GCC flags, not under clang -Wall; keep
 # the host build readable. Errors are what matter here (they are the drift alarm).
 target_compile_options(wadamesh-host PRIVATE -w -fno-strict-aliasing)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   # 81k-line UITask.cpp: keep clang's bracket-nesting / constexpr limits out of the way.
   target_compile_options(wadamesh-host PRIVATE -fbracket-depth=512)
+endif()
+
+if(WADA_GTK)
+  # The GTK screens see only plain headers of the app (DesktopBridge.h, the prefs, i18n,
+  # the icon codepoints), never the compat layer's Arduino.h: GTK's headers and the
+  # app's stay apart, and the GTK sources build with warnings on.
+  file(GLOB GTK_SRCS CONFIGURE_DEPENDS ${WEB}/gtk/*.cpp)
+  add_library(wada_gtk_ui OBJECT ${GTK_SRCS} ${WEB}/zero/instance_lock.cpp)
+  target_include_directories(wada_gtk_ui PRIVATE ${UI} ${SRC}/helpers/esp32 ${WEB}/mesh ${WEB}/platform ${WEB}/zero)
+  target_include_directories(wada_gtk_ui SYSTEM PRIVATE ${GTKMM_INCLUDE_DIRS} ${FONTCONFIG_INCLUDE_DIRS})
+  target_compile_options(wada_gtk_ui PRIVATE ${GTKMM_CFLAGS_OTHER} ${FONTCONFIG_CFLAGS_OTHER} -Wall -Wno-deprecated-declarations)
+  target_compile_definitions(wada_gtk_ui PRIVATE WADA_GTK=1 ${WADA_VERSION_DEFS}
+                             $<$<BOOL:${WADA_GTK_ZERO}>:WADA_GTK_ZERO=1>)
+  target_sources(wadamesh-host PRIVATE $<TARGET_OBJECTS:wada_gtk_ui>)
+  # The full library paths, not the include dirs: those stay off the app's sources. dl:
+  # main_gtk.cpp finds Xlib's XSetIOErrorHandler at run time (glibc before 2.34).
+  target_link_libraries(wadamesh-host PRIVATE ${GTKMM_LINK_LIBRARIES} ${FONTCONFIG_LINK_LIBRARIES} ${CMAKE_DL_LIBS})
+  set_target_properties(wadamesh-host PROPERTIES OUTPUT_NAME wadamesh-gtk)
+  # The fonts next to the program (main_gtk.cpp looks there, then in ../share/wadamesh/fonts),
+  # with their licenses.
+  file(GLOB GTK_FONTS ${TP}/fonts/*.ttf)
+  add_custom_command(TARGET wadamesh-host POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:wadamesh-host>/fonts
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${GTK_FONTS} ${WEB}/gtk/FONT_LICENSES.txt
+            $<TARGET_FILE_DIR:wadamesh-host>/fonts/)
 endif()
 
 if(EMSCRIPTEN)

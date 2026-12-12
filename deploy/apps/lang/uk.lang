@@ -2558,6 +2558,11 @@ Searching…	Пошук…
 Position found	Позицію знайдено
 Scrolling	Прокручування
 Fixed	Фіксована
+Set in the system Settings	Задається в системних Налаштуваннях
+These follow the system Settings.	Відповідають системним Налаштуванням.
+Volume follows the system Settings.	Гучність відповідає системним Налаштуванням.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi належить системі: вмикайте його та під'єднуйтеся до мереж у системних налаштуваннях або командою nmtui в оболонці.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth належить системі: вмикайте його та створюйте пари з пристроями в системних налаштуваннях або командою bluetoothctl в оболонці.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Щодня в ці години повідомлення надходять без звуку, вібрації та ввімкнення екрана.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Не турбувати, доки ви не вимкнете. Плитка DND на панелі керування робить те саме.
 press the top BOOT button to unlock	натисніть верхню кнопку BOOT для розблокування
@@ -2835,3 +2840,35 @@ s	с
 this radio	це радіо
 waiting for the answer	очікування відповіді
 yes	так
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Доступне оновлення: %s\nУ вас %s. Оновіть WADAMESH у магазині CardputerZero.
+Up to date (%s)	Актуально (%s)
+Version %s\nNot in the CardputerZero store yet.	Версія %s\nУ магазині CardputerZero ще немає.
+Version %s\nCouldn't reach the CardputerZero store	Версія %s\nМагазин CardputerZero недоступний
+Version %s\nChecking the CardputerZero store…	Версія %s\nПеревірка магазину CardputerZero…
+Add to contacts	Додати до контактів
+Quit	Вийти
+%dh %02dm left	лишилось %d год %02d хв
+%dm left	лишилось %d хв
+Update available	Доступне оновлення
+not found	не знайдено
+timed out	час вичерпано
+Show password	Показати пароль
+This network needs a user name (802.1X): set it up in the system's network settings.	Ця мережа потребує імені користувача (802.1X): налаштуйте її в мережевих налаштуваннях системи.
+No Wi-Fi adapter found.	Адаптер Wi-Fi не знайдено.
+Turned off by a hardware switch	Вимкнено апаратним перемикачем
+Not connected	Не підключено
+NetworkManager does not let this user change the network.	NetworkManager не дозволяє цьому користувачу змінювати мережу.
+Disconnect	Відключити
+Forget %s?	Забути %s?
+Pairing…	Сполучення…
+bluetoothctl ended	bluetoothctl завершився
+%s not available	%s недоступний
+Paired, but not connected	Сполучено, але не підключено
+Does the other device show this code?	Інший пристрій показує цей код?
+Enter the device's PIN:	Введіть PIN-код пристрою:
+Enter the passkey the device shows:	Введіть ключ, який показує пристрій:
+Keyboards paired here work in the WADAMESH app too.	Клавіатури, сполучені тут, працюють і в застосунку WADAMESH.
+Devices	Пристрої
+Other devices	Інші пристрої
+No devices found	Пристроїв не знайдено
+connected	підключено

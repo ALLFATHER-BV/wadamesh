@@ -2558,6 +2558,11 @@ Searching…	Търсене…
 Position found	Позицията е намерена
 Scrolling	Превъртане
 Fixed	Фиксирано
+Set in the system Settings	Задава се в системните Настройки
+These follow the system Settings.	Следват системните Настройки.
+Volume follows the system Settings.	Силата на звука следва системните Настройки.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi е на системата: включвайте го и се свързвайте с мрежи от системните настройки или с nmtui в обвивката.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth е на системата: включвайте го и сдвоявайте устройства от системните настройки или с bluetoothctl в обвивката.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Между тези часове всеки ден съобщенията пристигат без звук, вибрация или светнал екран.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	„Не безпокой“ до изключване. Бутонът DND в контролния панел прави същото.
 press the top BOOT button to unlock	натиснете горния бутон BOOT за отключване
@@ -2835,3 +2840,35 @@ s	s
 this radio	това радио
 waiting for the answer	чакам отговора
 yes	да
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Има обновление: %s\nИмате %s. Обновете WADAMESH от магазина CardputerZero.
+Up to date (%s)	Актуална (%s)
+Version %s\nNot in the CardputerZero store yet.	Версия %s\nОще не е в магазина CardputerZero.
+Version %s\nCouldn't reach the CardputerZero store	Версия %s\nМагазинът CardputerZero е недостъпен
+Version %s\nChecking the CardputerZero store…	Версия %s\nПроверка в магазина CardputerZero…
+Add to contacts	Добави в контакти
+Quit	Изход
+%dh %02dm left	остават %d ч %02d мин
+%dm left	остават %d мин
+Update available	Има обновление
+not found	не е намерен
+timed out	изтече времето
+Show password	Покажи паролата
+This network needs a user name (802.1X): set it up in the system's network settings.	Тази мрежа изисква потребителско име (802.1X): настройте я в мрежовите настройки на системата.
+No Wi-Fi adapter found.	Не е намерен Wi-Fi адаптер.
+Turned off by a hardware switch	Изключено от хардуерен превключвател
+Not connected	Няма връзка
+NetworkManager does not let this user change the network.	NetworkManager не позволява на този потребител да променя мрежата.
+Disconnect	Прекъсни
+Forget %s?	Да се забрави %s?
+Pairing…	Сдвояване…
+bluetoothctl ended	bluetoothctl спря
+%s not available	%s не е наличен
+Paired, but not connected	Сдвоено, но без връзка
+Does the other device show this code?	Другото устройство показва ли този код?
+Enter the device's PIN:	Въведете PIN кода на устройството:
+Enter the passkey the device shows:	Въведете ключа, който показва устройството:
+Keyboards paired here work in the WADAMESH app too.	Клавиатурите, сдвоени тук, работят и в приложението WADAMESH.
+Devices	Устройства
+Other devices	Други устройства
+No devices found	Няма намерени устройства
+connected	свързани

@@ -16,6 +16,7 @@
 #include "BackendSelect.h"
 #include "helpers/esp32/TouchPrefsStore.h"
 #include "helpers/esp32/SdNvsPrefs.h"
+#include "helpers/esp32/MqttBridge.h"
 #include "wada_host.h"
 #include <time.h>
 
@@ -61,6 +62,7 @@ WiFiClass WiFi;
 UITask ui_task(&board, &s_serial);
 static MyMesh s_mesh(rtc_clock, &ui_task);
 MyMesh& the_mesh = s_mesh;
+void wadaShowAlert(const char* text) { ui_task.showAlert(text, 4000); }
 
 // src/main.cpp / DataStore.cpp / MultiTransportCompanionInterface.cpp symbols the UI reads.
 bool g_identity_restored_from_copy = false;
@@ -96,11 +98,12 @@ void wadaBoardBegin(const WadaBackendChoice& choice) {
   Serial.println("[BOOT] ui ready");
 }
 
-// UI first, then the mesh (same order as src/main.cpp, same reason).
+// UI first, then the mesh, then the MQTT bridge (same order as src/main.cpp, same reason).
 void wadaBoardStep() {
   webWheelTick();
   ui_task.loop();
   the_mesh.loop();
+  mqtt_bridge.loop();
 }
 
 void wadaBoardFlush() { ui_task.persistHistoryNow(); }

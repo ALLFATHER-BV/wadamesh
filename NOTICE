@@ -39,6 +39,11 @@ RadioLib
     Copyright (c) Jan Gromeš
     MIT License — https://github.com/jgromes/RadioLib
 
+PubSubClient (the MQTT bridge's client: firmware, and the Linux apps through
+web/fetch-deps.sh)
+    Copyright (c) 2008-2020 Nicholas O'Leary
+    MIT License — https://github.com/knolleary/PubSubClient
+
 Noto Color Emoji (emoji glyph artwork, baked to image data)
     Copyright (c) Google, Inc.
     SIL Open Font License 1.1 — https://github.com/googlefonts/noto-emoji
@@ -144,6 +149,24 @@ src/ui-touch/spell_dict_en.h)
     CC-BY-SA-4.0 — https://github.com/hermitdave/FrequencyWords
     Cleaned and extended (mesh vocabulary, contractions) by
     scripts/build/build_spell_wordlist.py; the list stays under CC-BY-SA-4.0.
+
+libcurl (HTTP and HTTPS for the native desktop and Cardputer Zero builds,
+web/compat/src/http_host.cpp; linked dynamically from the system, not vendored)
+    Copyright (c) Daniel Stenberg and many contributors
+    curl license (MIT/X derivative) — https://curl.se/docs/copyright.html
+
+MeshCoreRPI (wadamesh-node's TCP companion server and SX1262 Linux driver,
+web/node/LinuxTcpSerialInterface.* and web/node/SX1262LinuxRadio.*)
+    Copyright (c) 2025 Scott Powell / rippleradios.com, with modifications by
+    Bernhard Marker to run the base code on a native Raspberry Pi
+    MIT License — https://github.com/engperini/MeshCoreRPI
+    Adapted from host/rpi_native_cli/src at commit f68e48d; the adapted files
+    keep the MIT license notice.
+
+base64 (densaugeo/base64_arduino; MeshCore's BaseChatMesh uses it, fetched by
+web/fetch-deps.sh for the native wadamesh-node build)
+    Copyright (c) 2016 Densaugeo
+    MIT License — https://github.com/Densaugeo/base64_arduino
 
 This list is not exhaustive and is expanded as dependencies are vendored or
 added.

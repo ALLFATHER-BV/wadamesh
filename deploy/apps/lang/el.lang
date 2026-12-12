@@ -2558,6 +2558,11 @@ Searching…	Αναζήτηση…
 Position found	Η θέση βρέθηκε
 Scrolling	Κύλιση
 Fixed	Σταθερή
+Set in the system Settings	Ορίζεται στις Ρυθμίσεις συστήματος
+These follow the system Settings.	Ακολουθούν τις Ρυθμίσεις συστήματος.
+Volume follows the system Settings.	Η ένταση ακολουθεί τις Ρυθμίσεις συστήματος.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Το Wi-Fi ανήκει στο σύστημα: ενεργοποιήστε το και συνδεθείτε σε δίκτυα από τις ρυθμίσεις συστήματος ή με το nmtui στο κέλυφος.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Το Bluetooth ανήκει στο σύστημα: ενεργοποιήστε το και αντιστοιχίστε συσκευές από τις ρυθμίσεις συστήματος ή με το bluetoothctl στο κέλυφος.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Κάθε μέρα ανάμεσα σε αυτές τις ώρες, τα μηνύματα φτάνουν χωρίς ήχο, δόνηση ή αναμμένη οθόνη.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Μην ενοχλείτε μέχρι να το απενεργοποιήσετε. Το πλακίδιο DND στον πίνακα ελέγχου κάνει το ίδιο.
 press the top BOOT button to unlock	πατήστε το επάνω κουμπί BOOT για ξεκλείδωμα
@@ -2835,3 +2840,35 @@ s	δ
 this radio	αυτό το ραδιό
 waiting for the answer	αναμονή απάντησης
 yes	ναι
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Διαθέσιμη ενημέρωση: %s\nΈχετε %s. Ενημερώστε το WADAMESH από το κατάστημα CardputerZero.
+Up to date (%s)	Ενημερωμένο (%s)
+Version %s\nNot in the CardputerZero store yet.	Έκδοση %s\nΔεν υπάρχει ακόμη στο κατάστημα CardputerZero.
+Version %s\nCouldn't reach the CardputerZero store	Έκδοση %s\nΤο κατάστημα CardputerZero δεν είναι προσβάσιμο
+Version %s\nChecking the CardputerZero store…	Έκδοση %s\nΈλεγχος του καταστήματος CardputerZero…
+Add to contacts	Προσθήκη στις επαφές
+Quit	Έξοδος
+%dh %02dm left	απομένουν %dω %02dλ
+%dm left	απομένουν %dλ
+Update available	Διαθέσιμη ενημέρωση
+not found	δεν βρέθηκε
+timed out	λήξη χρόνου
+Show password	Εμφάνιση κωδικού
+This network needs a user name (802.1X): set it up in the system's network settings.	Αυτό το δίκτυο ζητά όνομα χρήστη (802.1X): ρυθμίστε το στις ρυθμίσεις δικτύου του συστήματος.
+No Wi-Fi adapter found.	Δεν βρέθηκε προσαρμογέας Wi-Fi.
+Turned off by a hardware switch	Απενεργοποιήθηκε από διακόπτη υλικού
+Not connected	Μη συνδεδεμένο
+NetworkManager does not let this user change the network.	Το NetworkManager δεν επιτρέπει σε αυτόν τον χρήστη να αλλάξει το δίκτυο.
+Disconnect	Αποσύνδεση
+Forget %s?	Διαγραφή του %s;
+Pairing…	Σύζευξη…
+bluetoothctl ended	το bluetoothctl τερματίστηκε
+%s not available	%s μη διαθέσιμο
+Paired, but not connected	Σε σύζευξη, αλλά όχι συνδεδεμένο
+Does the other device show this code?	Δείχνει η άλλη συσκευή αυτόν τον κωδικό;
+Enter the device's PIN:	Εισαγάγετε το PIN της συσκευής:
+Enter the passkey the device shows:	Εισαγάγετε το κλειδί που δείχνει η συσκευή:
+Keyboards paired here work in the WADAMESH app too.	Τα πληκτρολόγια σε σύζευξη εδώ λειτουργούν και στην εφαρμογή WADAMESH.
+Devices	Συσκευές
+Other devices	Άλλες συσκευές
+No devices found	Δεν βρέθηκαν συσκευές
+connected	συνδεδεμένες

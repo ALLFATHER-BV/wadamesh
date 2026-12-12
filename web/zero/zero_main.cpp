@@ -3,12 +3,17 @@
 // TCA8418 keyboard), driving a MeshCore companion (e.g. MeshCoreRPI on the same Pi)
 // over TCP or serial. No SDL, no desktop: the UI renders at the T-LoRa Pager's
 // 480x222 layout (keyboard-only, the closest shipping wadamesh form factor) and is
-// scaled straight into the Linux framebuffer; keys come from evdev.
+// scaled straight into the Linux framebuffer; keys come from evdev: the Zero's own
+// keyboard and any USB or Bluetooth keyboard (--kbd reads just one device).
 //
 //   wadamesh-zero [--tcp HOST[:PORT] | --serial PATH] [--read-only]
 //                 [--fb /dev/fb0] [--kbd /dev/input/eventN] [--size 480x222]
 //                 [--rotate 0|180] [--no-grab]
 //   $WADA_DATA_DIR  the virtual flash (default ./wadamesh-data)
+//
+// One WADAMESH at a time: the desktop app (wadamesh-gtk) shares the settings and the
+// radio. While it is open the boot service's copy waits for it to close, the launcher's
+// says so on the LCD and goes back, and one started by hand exits with status 75.
 //
 // Keys (evdev keycodes -> the Pager's keyboard + knob, see sim_pager/SimPager.cpp):
 //   F X Z C (fn + them while typing)  up / down / left / right, 2D like the T-Deck trackball
@@ -17,22 +22,28 @@
 //   4 5 6 7 8          the tabs under the screen (Messages, Contacts, Home, Map, Settings)
 //   1                  system HUD (G: GPX track log, W: Wi-Fi log, S: shell)
 //   2                  drop to a Linux shell on the LCD; `exit` comes back
-//   fn+H key help      fn+J screenshot      fn+U/I brightness      Ctrl+Q quit
+//   fn+H key help      fn+J screenshot      fn+U/I brightness (shown)  Ctrl+Q quit
 //   (1, 2, F X Z C and 4-8 type normally in a text field, the PIN pad and Lua apps)
+// Other keyboards (USB, Bluetooth) type as on a PC: real arrows, Esc, Enter, Tab, and
+// letters and digits always type; Home backs out to Home, Ctrl+Q quits.
 #include <Arduino.h>
 #include "WebDisplay.h"
 #include "WebInput.h"
 #include "WebPlatform.h"
 #include "BackendSelect.h"
 #include "wada_host.h"
+#include "instance_lock.h"
 #include "lvgl.h"
 #include "miniz.h"
 #include "zero_help.h"
 #include "zero_gps.h"
+#include "zero_hw.h"
 #include "zero_term.h"
 #include "zero_sys.h"
+#include "zero_phone.h"
 #include "zero_ctl.h"
 #include "zero_battery.h"
+#include "zero_settings.h"
 #include "BackendSelect.h"
 #include "WebMesh.h"
 
@@ -63,6 +74,7 @@ extern WebDisplay display;   // board.cpp
 void wadaZeroNavArrow(int dir);   // src/ui-touch/UITask.cpp (WADA_ZERO): 2D focus move
 bool wadaZeroUiWantsKeys();       // ... a text field, the PIN pad or a Lua app has the keys
 bool wadaZeroPhosphor();          // ... the Phosphor look is on
+void wadaZeroShowBrightness();    // ... the brightness level pill (read-only: the system's)
 extern MyMesh& the_mesh;
 extern void (*g_wada_restart_hook)();   // compat/src/arduino_host.cpp: ESP.restart() calls it
 
@@ -71,7 +83,7 @@ volatile sig_atomic_t s_quit = 0;
 void onSignal(int) { s_quit = 1; }
 
 // ---- overlays: screens of our own over the UI (help, boot log, HUD, the easter egg) ----
-enum Overlay { OV_NONE, OV_HELP, OV_BOOT, OV_HUD, OV_EGG };
+enum Overlay { OV_NONE, OV_HELP, OV_BOOT, OV_HUD, OV_EGG, OV_QUIT };
 Overlay s_ov = OV_NONE;
 bool s_ov_dirty = false;
 TermCanvas s_cv;
@@ -232,33 +244,82 @@ void ttyGraphics(bool on) {
   ioctl(s_tty, KDSETMODE, on ? KD_GRAPHICS : KD_TEXT);
 }
 
-// ---- keyboard (evdev) ----------------------------------------------------------------
-int s_kbd = -1;
+// ---- keyboards (evdev) ---------------------------------------------------------------
+// Every keyboard is read: the Zero's own TCA8418 matrix, and USB or Bluetooth keyboards,
+// also ones plugged in or paired later (/dev/input is rescanned every 2 s). The Zero's
+// keyboard gets its key guide's shortcuts (F X Z C arrows, 4-8 tabs, 1 and 2); the others
+// type as on a PC.
+struct Kbd { int fd; std::string path; bool zero, arrows; };
+std::vector<Kbd> s_kbds;
+std::string s_kbd_pin;            // --kbd: only this device
+uint32_t s_kbd_scan_ms = 0;
+bool s_kbd_zero = true, s_kbd_arrows = true;   // the device of the key being handled
 bool s_shift = false, s_ctrl = false, s_alt = false, s_caps = false, s_fn = false;
+bool s_grab = true;
+pid_t s_shell_pid = -1;
+uint32_t s_esc_down_ms = 0;   // ESC: short press = Back, long press (guide) = Home, 3 s = quit
+constexpr uint32_t kKbdScanMs = 2000;
 
-std::string findKeyboard() {
-  // Prefer the Cardputer Zero's own TCA8418 matrix; else the first device with letter keys.
-  std::string fallback;
+bool kbdOpened(const std::string& p) {
+  for (const auto& k : s_kbds) if (k.path == p) return true;
+  return false;
+}
+
+// Opens `p` if it is a keyboard (letter keys; `any` takes whatever it is) and adds it.
+bool kbdAdd(const std::string& p, bool any) {
+  const int fd = open(p.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+  if (fd < 0) {
+    if (any && errno != ENOENT) fprintf(stderr, "[zero] open %s: %s\n", p.c_str(), strerror(errno));
+    return false;
+  }
+  char name[128] = {0};
+  ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+  unsigned long keys[(KEY_MAX + 8 * sizeof(long)) / (8 * sizeof(long))] = {0};
+  ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
+  auto has = [&](int k) { return (keys[k / (8 * sizeof(long))] >> (k % (8 * sizeof(long)))) & 1; };
+  const bool zero = strstr(name, "tca8418") != nullptr;
+  if (!any && !zero && !(has(KEY_A) && has(KEY_Z) && has(KEY_ENTER) && has(KEY_SPACE))) { close(fd); return false; }
+  if (s_grab && s_shell_pid <= 0 && ioctl(fd, EVIOCGRAB, 1))
+    fprintf(stderr, "[zero] EVIOCGRAB %s: %s\n", p.c_str(), strerror(errno));
+  s_kbds.push_back({fd, p, zero, has(KEY_UP) && has(KEY_DOWN) && has(KEY_LEFT) && has(KEY_RIGHT)});
+  fprintf(stderr, "[zero] keyboard %s (%s)%s\n", p.c_str(), name, zero ? ": the Zero's own" : "");
+  return true;
+}
+
+void kbdScan() {
+  s_kbd_scan_ms = millis();
+  if (!s_kbd_pin.empty()) {
+    if (s_kbds.empty()) kbdAdd(s_kbd_pin, true);
+    return;
+  }
   DIR* d = opendir("/dev/input");
-  if (!d) return "";
+  if (!d) return;
   std::vector<std::string> names;
   for (dirent* e; (e = readdir(d));) if (!strncmp(e->d_name, "event", 5)) names.push_back(e->d_name);
   closedir(d);
   for (auto& n : names) {
-    std::string p = "/dev/input/" + n;
-    int fd = open(p.c_str(), O_RDONLY | O_NONBLOCK);
-    if (fd < 0) continue;
-    char name[128] = {0};
-    ioctl(fd, EVIOCGNAME(sizeof name), name);
-    unsigned long keys[(KEY_MAX + 8 * sizeof(long)) / (8 * sizeof(long))] = {0};
-    ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
-    close(fd);
-    auto has = [&](int k) { return (keys[k / (8 * sizeof(long))] >> (k % (8 * sizeof(long)))) & 1; };
-    if (strstr(name, "tca8418")) { fprintf(stderr, "[zero] keyboard %s (%s)\n", p.c_str(), name); return p; }
-    if (fallback.empty() && has(KEY_A) && has(KEY_Z) && has(KEY_ENTER)) fallback = p;
+    const std::string p = "/dev/input/" + n;
+    if (!kbdOpened(p)) kbdAdd(p, false);
   }
-  if (!fallback.empty()) fprintf(stderr, "[zero] keyboard %s\n", fallback.c_str());
-  return fallback;
+}
+
+void kbdGrabAll(bool on) {
+  if (!s_grab) return;
+  for (const auto& k : s_kbds) ioctl(k.fd, EVIOCGRAB, on ? 1 : 0);
+}
+
+void kbdCloseAll() {
+  for (const auto& k : s_kbds) { ioctl(k.fd, EVIOCGRAB, 0); close(k.fd); }
+  s_kbds.clear();
+}
+
+std::string kbdSummary() {
+  std::string out;
+  for (const auto& k : s_kbds) {
+    if (!out.empty()) out += ", ";
+    out += (k.zero ? "tca8418 " : "") + k.path;
+  }
+  return out;
 }
 
 // US layout: keycode -> {plain, shifted}
@@ -274,6 +335,40 @@ const KeyMap kMap[] = {
   {KEY_V,'v','V'},{KEY_B,'b','B'},{KEY_N,'n','N'},{KEY_M,'m','M'},{KEY_COMMA,',','<'},{KEY_DOT,'.','>'},
   {KEY_SLASH,'/','?'},{KEY_SPACE,' ',' '},
 };
+
+// The Zero's own keyboard has no punctuation keys: its driver sends the sym layer's
+// symbols as these keycodes (several of them other keys on a US layout: 26 is "!" here,
+// not "["). The system keymap says which; this is the stock one, in case it's missing.
+char s_zero_sym[256];
+void zeroSymLoad() {
+  static const struct { uint8_t code; char c; } kStock[] = {
+    {26,'!'},{27,'@'},{39,'#'},{40,'$'},{41,'%'},{43,'^'},{51,'&'},{52,'*'},{53,'('},{94,')'},
+    {55,'~'},{69,'`'},{70,'_'},{71,'-'},{72,'+'},{73,'='},{74,'['},{75,']'},{76,'{'},{77,'}'},
+    {79,';'},{80,':'},{81,'\''},{82,'"'},{83,'<'},{85,'>'},{86,'\\'},{89,'|'},
+    {90,','},{91,'.'},{92,'/'},{93,'?'},
+  };
+  for (const auto& s : kStock) s_zero_sym[s.code] = s.c;
+  static const struct { const char* name; char c; } kNames[] = {
+    {"exclam",'!'},{"at",'@'},{"numbersign",'#'},{"dollar",'$'},{"percent",'%'},{"asciicircum",'^'},
+    {"ampersand",'&'},{"asterisk",'*'},{"parenleft",'('},{"parenright",')'},{"asciitilde",'~'},
+    {"grave",'`'},{"underscore",'_'},{"minus",'-'},{"plus",'+'},{"equal",'='},{"bracketleft",'['},
+    {"bracketright",']'},{"braceleft",'{'},{"braceright",'}'},{"semicolon",';'},{"colon",':'},
+    {"apostrophe",'\''},{"quoteright",'\''},{"quotedbl",'"'},{"less",'<'},{"greater",'>'},
+    {"backslash",'\\'},{"bar",'|'},{"comma",','},{"period",'.'},{"slash",'/'},{"question",'?'},
+  };
+  FILE* f = fopen("/usr/share/keymaps/tca8418_keypad_m5stack_keymap.map", "r");
+  if (!f) return;
+  char line[256], name[64];
+  unsigned code;
+  while (fgets(line, sizeof line, f)) {
+    if (sscanf(line, " keycode %u = %63s", &code, name) != 2 || code >= 256) continue;
+    if ((code >= KEY_1 && code <= KEY_0) || code == KEY_SPACE) continue;
+    if ((code >= KEY_Q && code <= KEY_P) || (code >= KEY_A && code <= KEY_L) || (code >= KEY_Z && code <= KEY_M)) continue;
+    const char* n = name[0] == '+' ? name + 1 : name;
+    for (const auto& k : kNames) if (!strcmp(n, k.name)) s_zero_sym[code] = k.c;
+  }
+  fclose(f);
+}
 
 
 
@@ -321,45 +416,6 @@ bool typingNow() {
   return focusedTextareaIn(lv_layer_top(), 0) || focusedTextareaIn(lv_scr_act(), 0);
 }
 
-// Fn + U / I: the LCD backlight (first /sys/class/backlight device), in 10 % steps.
-void backlightStep(int dir) {
-  DIR* d = opendir("/sys/class/backlight");
-  if (!d) return;
-  std::string dev;
-  for (dirent* e; (e = readdir(d));) if (e->d_name[0] != '.') { dev = std::string("/sys/class/backlight/") + e->d_name; break; }
-  closedir(d);
-  if (dev.empty()) return;
-  int cur = 0, max = 0;
-  if (FILE* f = fopen((dev + "/max_brightness").c_str(), "r")) { fscanf(f, "%d", &max); fclose(f); }
-  if (FILE* f = fopen((dev + "/brightness").c_str(), "r")) { fscanf(f, "%d", &cur); fclose(f); }
-  if (max <= 0) return;
-  int step = max / 10 > 0 ? max / 10 : 1;
-  int v = cur + dir * step;
-  if (v < step) v = step;   // never fully dark
-  if (v > max) v = max;
-  if (FILE* f = fopen((dev + "/brightness").c_str(), "w")) { fprintf(f, "%d", v); fclose(f); }
-}
-
-// At start: a backlight left at 0 (the stock launcher's screen-off) shows nothing at all.
-void backlightEnsureOn() {
-  DIR* d = opendir("/sys/class/backlight");
-  if (!d) return;
-  for (dirent* e; (e = readdir(d));) {
-    if (e->d_name[0] == '.') continue;
-    std::string dev = std::string("/sys/class/backlight/") + e->d_name;
-    int cur = 0, max = 0;
-    if (FILE* f = fopen((dev + "/max_brightness").c_str(), "r")) { fscanf(f, "%d", &max); fclose(f); }
-    if (FILE* f = fopen((dev + "/brightness").c_str(), "r")) { fscanf(f, "%d", &cur); fclose(f); }
-    if (FILE* f = fopen((dev + "/bl_power").c_str(), "w")) { fprintf(f, "0"); fclose(f); }
-    if (max > 0 && cur == 0) {
-      if (FILE* f = fopen((dev + "/brightness").c_str(), "w")) { fprintf(f, "%d", max * 8 / 10); fclose(f); }
-      fprintf(stderr, "[zero] backlight %s was 0, set to %d/%d\n", e->d_name, max * 8 / 10, max);
-    }
-  }
-  closedir(d);
-}
-
-
 // ---- key help (fn + H) -----------------------------------------------------------------
 void showHelp() {
   s_cv.resize(s_fb.w, s_fb.h);
@@ -406,7 +462,7 @@ void bootProbe(const std::string& kbd) {
   s_ov = OV_BOOT; s_boot_start = millis();
   char b[160];
   snprintf(b, sizeof b, "lcd: fb0 %dx%d %d bpp", s_fb.w, s_fb.h, s_fb.bpp); bootAdd(0, b);
-  bootAdd(kbd.empty() ? 2 : 0, kbd.empty() ? "kbd: none found" : "kbd: tca8418 " + kbd);
+  bootAdd(kbd.empty() ? 2 : 0, kbd.empty() ? "kbd: none found" : "kbd: " + kbd);
   const ZeroBattery& bat = zeroBattery();
   if (bat.valid) { snprintf(b, sizeof b, "bat: bq27220 %d%% %.2fV %s", bat.soc, bat.mv / 1000.0, bat.charging ? "charging" : ""); bootAdd(0, b); }
   else bootAdd(1, "bat: no gauge");
@@ -423,7 +479,15 @@ void bootProbe(const std::string& kbd) {
 }
 void bootAfterBegin() {
   const ZeroGpsStatus g = zeroGpsStatus();
-  bootAdd(g.port ? 0 : 1, g.port ? "gps: " + g.path : "gps: not reading (port busy or absent)");
+  bootAdd(g.source.empty() ? 1 : 0, "gps: " + zeroGpsSourceText(g));
+  const ZeroHw h = zeroHw();
+  if (h.valid) {
+    char b[160];
+    snprintf(b, sizeof b, "rf: wifi %s, bt %s", !h.wifi.present ? "none" : h.wifi.blocked ? "off" : h.wifi.connected ? h.wifi.ssid.c_str() : "on",
+             !h.bt.present ? "none" : (h.bt.blocked || !h.bt.powered) ? "off" : "on");
+    bootAdd(0, b);
+    for (const ZeroUsbDevice& u : h.usb) bootAdd(0, "usb: " + u.id + " " + u.name);
+  }
   bootAdd(3, "mesh: linking companion ...");
 }
 void bootTick() {
@@ -475,8 +539,27 @@ void hudDraw() {
   snprintf(b, sizeof b, "%d%% %.2fV %+dmA%s", bat.soc, bat.mv / 1000.0, bat.ma, bat.charging ? " chg" : bat.full ? " full" : "");
   row("batt", b, bat.soc < 15 ? C_RED : C_TEXT);
   if (g.fix) snprintf(b, sizeof b, "%.5f,%.5f %dsat", g.lat, g.lon, g.sats);
-  else snprintf(b, sizeof b, "%s", g.nmea ? "searching sky..." : g.port ? "no nmea" : "off");
+  else if (g.nmea) snprintf(b, sizeof b, "searching sky... %s", g.source == "gpsd" ? "(gpsd)" : "");
+  else snprintf(b, sizeof b, "%s", zeroGpsSourceText(g).c_str());
   row("gps", b, g.fix ? C_TEXT : C_AMBER);
+  const ZeroHw hw = zeroHw();
+  {
+    std::string rf = "wifi ";
+    if (!hw.wifi.present) rf += "none";
+    else if (hw.wifi.blocked) rf += hw.wifi.hard_blocked ? "off (switch)" : "off";
+    else if (hw.wifi.connected) rf += hw.wifi.dbm ? std::to_string(hw.wifi.dbm) + "dBm" : "up";
+    else rf += "on";
+    rf += "  bt ";
+    if (!hw.bt.present) rf += "none";
+    else if (hw.bt.blocked || !hw.bt.powered) rf += "off";
+    else rf += hw.bt.connected.empty() ? "on" : std::to_string(hw.bt.connected.size()) + " conn";
+    row("rf", rf, C_TEXT);
+    std::string hs;
+    for (const ZeroSensorReading& r : hw.sensors) hs += (hs.empty() ? "" : " ") + r.text;
+    if (!hw.usb.empty()) hs += (hs.empty() ? "" : "  ") + std::string("usb ") + std::to_string(hw.usb.size());
+    if (hs.empty()) hs = hw.motion.empty() ? "no sensors" : "imu";
+    row("hw", hs, C_TEXT);
+  }
   if (sy.cpu_temp_c > 0) snprintf(b, sizeof b, "%.1fC load %.2f up %s", sy.cpu_temp_c, sy.load1, zeroUptimeText(sy.uptime_s).c_str());
   else snprintf(b, sizeof b, "load %.2f up %s", sy.load1, zeroUptimeText(sy.uptime_s).c_str());
   row("cpu", b, sy.cpu_temp_c > 70 ? C_AMBER : C_TEXT);
@@ -565,10 +648,8 @@ bool konamiFeed(char tok) {   // true: the key was the code's B or A (swallow it
 }
 
 // ---- a Linux shell on the LCD (key 2), back with `exit` ---------------------------------
-pid_t s_shell_pid = -1;
 int s_shell_vt = -1, s_home_vt = -1, s_shell_fd = -1;
 uint32_t s_shell_esc_down = 0;
-bool s_grab = true;
 
 bool fbconOnLcd() {
   // The kernel's text console must be drawing on fb0, or the shell would be invisible.
@@ -622,7 +703,7 @@ bool startShell(std::string& err) {
     _exit(127);
   }
   s_shell_pid = pid; s_shell_fd = fd; s_shell_vt = freevt; s_home_vt = st.v_active;
-  if (s_kbd >= 0 && s_grab) ioctl(s_kbd, EVIOCGRAB, 0);   // the console reads the keyboard now
+  kbdGrabAll(false);   // the console reads the keyboards now
   ioctl(tty0, VT_ACTIVATE, freevt);
   ioctl(tty0, VT_WAITACTIVE, freevt);
   close(tty0);
@@ -640,7 +721,7 @@ void endShell() {
   }
   if (s_shell_fd >= 0) { close(s_shell_fd); s_shell_fd = -1; }
   ttyGraphics(true);
-  if (s_kbd >= 0 && s_grab) ioctl(s_kbd, EVIOCGRAB, 1);
+  kbdGrabAll(true);
   s_ov = OV_NONE;
   fbPresent(true);
   fprintf(stderr, "[zero] back from the shell\n");
@@ -659,7 +740,35 @@ std::string ctlScreenshot();   // below
 void ctlHud() { openHud(); }
 void ctlSac() { eggStart(); }
 
-uint32_t s_esc_down_ms = 0;   // ESC: short press = Back, long press (guide) = Home
+// Holding ESC quits WADAMESH (as Ctrl+Q), like the other Cardputer Zero apps. From 1 s a
+// countdown says so; letting go before 3 s is still the long press (Home).
+constexpr uint32_t kEscQuitShowMs = 1000, kEscQuitMs = 3000;
+int s_quit_shown = -1;
+void escHoldTick() {
+  if (!s_esc_down_ms || (s_ov != OV_NONE && s_ov != OV_QUIT)) return;
+  const uint32_t held = millis() - s_esc_down_ms;
+  if (held >= kEscQuitMs) {
+    fprintf(stderr, "[zero] ESC held 3 s: quitting\n");
+    s_esc_down_ms = 0;
+    s_quit = 1;
+    return;
+  }
+  if (held < kEscQuitShowMs) return;
+  const int left = (int)((kEscQuitMs - held + 999) / 1000);
+  if (s_ov == OV_QUIT && left == s_quit_shown) return;
+  s_ov = OV_QUIT; s_quit_shown = left;
+  s_cv.resize(s_fb.w, s_fb.h);
+  s_cv.clear(C_BG);
+  const int cw = TermCanvas::cellW();
+  char b[32];
+  snprintf(b, sizeof b, "%d", left);
+  s_cv.text((s_cv.w - cw * 2) / 2, s_cv.h / 2 - 34, b, C_AMBER, 2);
+  const char* l1 = "keep holding ESC: quit";
+  const char* l2 = "let go: Home";
+  s_cv.text((s_cv.w - (int)strlen(l1) * cw) / 2, s_cv.h / 2 + 4, l1, C_TEXT);
+  s_cv.text((s_cv.w - (int)strlen(l2) * cw) / 2, s_cv.h / 2 + 22, l2, C_DIM);
+  s_ov_dirty = true;
+}
 
 void keyEvent(int code, int value) {
   const bool down = value != 0;   // 1 press, 2 autorepeat
@@ -687,6 +796,7 @@ void keyEvent(int code, int value) {
     if (value == 0 && s_esc_down_ms) {
       const bool longp = millis() - s_esc_down_ms >= 600;
       s_esc_down_ms = 0;
+      if (s_ov == OV_QUIT) { s_quit_shown = -1; closeOverlay(); }
       if (longp) { for (int i = 0; i < 4; ++i) webKeyPush(0x1B); webKeyPush('h'); }
       else webKeyPush(0x1B);
     }
@@ -706,6 +816,10 @@ void keyEvent(int code, int value) {
   if (!down) return;
   if (s_ov == OV_HELP) { closeOverlay(); return; }   // any key closes the key help
   if (code == KEY_HELP) { showHelp(); return; }      // fn + H
+  if (s_kbd_zero && !s_alt && code > 0 && code < 256 && s_zero_sym[code]) {
+    webKeyPush((uint8_t)s_zero_sym[code]);
+    return;
+  }
   switch (code) {
     case KEY_KPASTERISK: webKeyPush('*'); return;
     case KEY_KPPLUS: webKeyPush('+'); return;
@@ -716,9 +830,9 @@ void keyEvent(int code, int value) {
     case KEY_PAGEUP: for (int i = 0; i < 5; ++i) webKeyPush(0xB5); return;
     case KEY_PAGEDOWN: for (int i = 0; i < 5; ++i) webKeyPush(0xB6); return;
     case KEY_HOME: webKeyPush(0x1B); webKeyPush(0x1B); webKeyPush(0x1B); return;   // back out to Home
-    case KEY_BRIGHTNESSUP: backlightStep(+1); return;     // fn + I
-    case KEY_BRIGHTNESSDOWN: backlightStep(-1); return;   // fn + U
-    case KEY_VOLUMEUP: case KEY_VOLUMEDOWN: case KEY_MUTE:   // fn + D / S / A: no sound here yet
+    case KEY_BRIGHTNESSUP: case KEY_BRIGHTNESSDOWN:       // fn + I / U: the launcher's Settings set it
+      wadaZeroShowBrightness(); return;
+    case KEY_VOLUMEUP: case KEY_VOLUMEDOWN: case KEY_MUTE:   // fn + D / S / A: the system's volume
     case KEY_PLAYPAUSE: case KEY_PREVIOUSSONG: case KEY_NEXTSONG: return;
     case KEY_SYSRQ: saveScreenshot(); return;   // fn + J (PrintScreen)
     case KEY_END: case KEY_INSERT: return;
@@ -738,9 +852,9 @@ void keyEvent(int code, int value) {
     case KEY_RIGHT: konamiFeed('R'); wadaZeroNavArrow(3); return;
     default: break;
   }
-  // Cardputer-style arrows if the keyboard has none of its own: Fn (or Alt) + ; . , /
-  // (the keys printed with arrows), Fn + ` = Esc, Fn + Backspace = Delete (as Backspace).
-  if (s_alt) {
+  // Cardputer-style arrows on the Zero, or a keyboard with none of its own: Alt + ; . , /
+  // (the keys printed with arrows), Alt + ` = Esc.
+  if (s_alt && (s_kbd_zero || !s_kbd_arrows)) {
     switch (code) {
       case KEY_SEMICOLON: wadaZeroNavArrow(0); return;
       case KEY_DOT:       wadaZeroNavArrow(1); return;
@@ -750,9 +864,10 @@ void keyEvent(int code, int value) {
       default: break;
     }
   }
-  // Outside a text field (CardputerZero key guide): F Z X C are the arrows without fn,
-  // and 4 5 6 7 8 (the keys right under the screen) pick the five tabs along its bottom.
-  if (!s_shift && !s_ctrl && !s_alt && !typingNow()) {
+  // Outside a text field (CardputerZero key guide, the Zero's own keyboard only): F Z X C
+  // are the arrows without fn, and 4 5 6 7 8 (the keys right under the screen) pick the
+  // five tabs along its bottom.
+  if (s_kbd_zero && !s_shift && !s_ctrl && !s_alt && !typingNow()) {
     switch (code) {
       case KEY_F: konamiFeed('U'); wadaZeroNavArrow(0); return;   // up
       case KEY_X: konamiFeed('D'); wadaZeroNavArrow(1); return;   // down
@@ -782,19 +897,129 @@ void keyEvent(int code, int value) {
 }
 
 void pumpKeys() {
-  if (s_kbd < 0) return;
+  if (millis() - s_kbd_scan_ms >= kKbdScanMs) kbdScan();
   input_event ev[32];
-  for (;;) {
-    const ssize_t n = read(s_kbd, ev, sizeof ev);
-    if (n <= 0) break;
-    for (size_t i = 0; i < (size_t)n / sizeof(input_event); ++i) {
-      if (ev[i].type != EV_KEY) continue;
-      if (getenv("WADA_ZERO_KEYDEBUG")) fprintf(stderr, "[zero] key %d %d\n", ev[i].code, ev[i].value);
-      keyEvent(ev[i].code, ev[i].value);
+  for (size_t k = 0; k < s_kbds.size();) {
+    ssize_t n;
+    while ((n = read(s_kbds[k].fd, ev, sizeof ev)) > 0) {
+      s_kbd_zero = s_kbds[k].zero; s_kbd_arrows = s_kbds[k].arrows;
+      for (size_t i = 0; i < (size_t)n / sizeof(input_event); ++i) {
+        if (ev[i].type != EV_KEY) continue;
+        if (getenv("WADA_ZERO_KEYDEBUG")) fprintf(stderr, "[zero] key %d %d (%s)\n", ev[i].code, ev[i].value, s_kbds[k].path.c_str());
+        keyEvent(ev[i].code, ev[i].value);
+      }
     }
+    if (n < 0 && (errno == EAGAIN || errno == EINTR)) { ++k; continue; }
+    // Unplugged or unpaired (ENODEV): drop it, and let go of anything it held down.
+    fprintf(stderr, "[zero] keyboard %s gone (%s)\n", s_kbds[k].path.c_str(), n < 0 ? strerror(errno) : "EOF");
+    close(s_kbds[k].fd);
+    s_kbds.erase(s_kbds.begin() + k);
+    s_shift = s_ctrl = s_alt = s_fn = false;
+    s_esc_down_ms = 0; s_shell_esc_down = 0;
+    if (s_ov == OV_QUIT) { s_quit_shown = -1; closeOverlay(); }
   }
 }
 std::string ctlScreenshot() { return saveScreenshot(); }
+
+// ---- one WADAMESH at a time (#980) ----------------------------------------------------
+// The desktop app (wadamesh-gtk, on the HDMI screen or a remote desktop) and the copies
+// here share one settings folder and one radio link. Whoever runs holds the instance
+// lock (instance_lock.h); the desktop app takes it over from the boot service's copy.
+int s_lock = -1;
+constexpr int kNotOpened = 75;   // EX_TEMPFAIL, as wadamesh-gtk's
+
+// Which copy this is, by what started it: the boot service ("service"), the launcher
+// icon ("launcher") or a terminal ("lcd").
+std::string instanceKind() {
+  const std::string parent = wadaProcProg((long)getppid());
+  if (parent == "wadamesh-zero-run") return "service";
+  if (parent == "wadamesh-launch") return "launcher";
+  return "lcd";
+}
+
+// A wadamesh-gtk on the same radio that has WADAMESH without holding this folder's lock
+// (it holds the lock on a data folder of its own): its pid, or 0. One that holds no lock
+// has not opened: it is starting, saying why it doesn't open, or asking to take over.
+long desktopOnLink(const std::string& link) {
+  DIR* dp = link.empty() ? nullptr : opendir("/proc");
+  if (!dp) return 0;
+  long found = 0;
+  while (dirent* de = found ? nullptr : readdir(dp)) {
+    char* end = nullptr;
+    const long pid = strtol(de->d_name, &end, 10);
+    if (!end || *end || pid <= 0 || pid == (long)getpid()) continue;
+    const std::vector<std::string> a = wadaProcArgv(pid);
+    const std::string prog = wadaProcProg(a);
+    if (prog == "wadamesh-gtk" && wadaLinkOf(a) == link && wadaProcHoldsLock(pid))
+      found = pid;
+  }
+  closedir(dp);
+  return found;
+}
+
+// Why the launcher's copy doesn't open, on the LCD in the boot log's terminal for a few
+// seconds; then the launcher's own screen comes back.
+void desktopNotice(const std::string& fb_path, int rotate) {
+  if (!fbOpen(fb_path.c_str(), rotate)) return;
+  fbBuildMaps();
+  ttyGraphics(true);
+  bootAdd(1, "WADAMESH is open on the desktop");
+  bootAdd(3, "close it there, then open it here again");
+  s_boot_shown = s_boot.size();
+  s_ov = OV_BOOT;
+  for (int i = 0; i < 40 && !s_quit; ++i) {
+    bootDraw();
+    fbPresent(false);
+    usleep(100 * 1000);
+  }
+  memset(s_fb.mem, 0, s_fb.len);
+  ttyGraphics(false);
+}
+
+// Takes WADAMESH for this copy: -1 to go on, else the exit status. The boot service's
+// copy waits until nobody else has it; the launcher's waits up to 10 s for the boot
+// service's to save and close.
+int claimInstance(const std::string& link, const std::string& fb_path, int rotate) {
+  const std::string dir = wadaHostDataDir(), kind = instanceKind();
+  bool said = false;
+  for (int tries = 0;; ++tries) {
+    WadaInstanceHolder h{};
+    long desk = desktopOnLink(link);
+    if (!desk) {
+      s_lock = wadaInstanceLock(dir.c_str(), kind.c_str(), &h);
+      if (s_lock == -2) fprintf(stderr, "[zero] no instance lock in %s: running unguarded\n", dir.c_str());
+      if (s_lock != -1) {
+        if (!said) return -1;
+        // After a wait the boot service's copy gives it two more seconds before it takes the
+        // screen and the radio: Open Here on another desktop closes one desktop copy to open
+        // the next, and that one closes this copy first.
+        for (int i = kind == "service" ? 20 : 0; i > 0 && !s_quit; --i) usleep(100 * 1000);
+        if (s_quit) return 0;
+        fprintf(stderr, "[zero] free again: opening here\n");
+        return -1;
+      }
+      if (!strcmp(h.kind, "desktop")) desk = h.pid;
+    }
+    const bool service = !desk && !strcmp(h.kind, "service");
+    const char* who = desk ? "the desktop app" : service ? "the boot service's copy"
+                    : !strcmp(h.kind, "launcher") ? "the launcher's copy" : "another copy";
+    const long pid = desk ? desk : h.pid;
+    if (kind == "service" || (kind == "launcher" && service && tries < 100)) {
+      if (!said) fprintf(stderr, "[zero] %s has WADAMESH (pid %ld): waiting for it to close\n", who, pid);
+      said = true;
+      for (int i = kind == "service" ? 10 : 1; i > 0 && !s_quit; --i) usleep(100 * 1000);   // the service: 1 s
+      if (s_quit) return 0;
+      continue;
+    }
+    fprintf(stderr, "[zero] %s has WADAMESH (pid %ld): not opening here%s\n", who, pid,
+            service ? " (stop the wadamesh-zero service first)" : "");
+    if (desk && kind == "launcher") {
+      desktopNotice(fb_path, rotate);
+      return 0;
+    }
+    return kNotOpened;
+  }
+}
 
 // ESP.restart() (a new theme, a factory reset, Power > Restart): come back as a fresh
 // process in place, the way the device reboots, instead of just exiting.
@@ -804,10 +1029,12 @@ void zeroRestart() {
   if (s_shell_pid > 0) endShell();
   zeroCtlShutdown();
   zeroGpsShutdown();
-  if (s_kbd >= 0) { ioctl(s_kbd, EVIOCGRAB, 0); close(s_kbd); s_kbd = -1; }
+  zeroHwShutdown();
+  kbdCloseAll();
   if (s_fb.mem) { munmap(s_fb.mem, s_fb.len); s_fb.mem = nullptr; }
   if (s_fb.fd >= 0) close(s_fb.fd);
   if (s_tty >= 0) close(s_tty);
+  wadaInstanceLockKeepOnExec(s_lock);   // held across: no other copy slips in
   fflush(stdout); fflush(stderr);
   execv("/proc/self/exe", s_argv);
   fprintf(stderr, "[zero] respawn failed: %s\n", strerror(errno));
@@ -819,15 +1046,19 @@ bool wadaHostStep() {
   pumpKeys();
   zeroGpsPoll();
   zeroCtlPoll();
+  wadaZeroPhoneLinkPoll();
   wadaBoardStep();
   shellTick();
   if (s_shell_pid > 0) {   // the shell owns the LCD; a 2 s ESC hold takes it back
+    zeroBacklightFollow(zeroSysBrightnessPct());   // lit, whatever the idle UI behind it did
     if (s_shell_esc_down && millis() - s_shell_esc_down > 2000) { s_shell_esc_down = 0; endShell(); }
     return !s_quit;
   }
   bootTick();
   hudTick();
   eggTick();
+  escHoldTick();
+  zeroBacklightFollow(display.brightness());   // the UI's level: the system's, or 0 while asleep
   fbPresent(false);
   return !s_quit;
 }
@@ -861,11 +1092,12 @@ int main(int argc, char** argv) {
   signal(SIGPIPE, SIG_IGN);
 
   s_src_w = sw; s_src_h = sh;   // the region of the canvas the Pager layout uses
+  if (const int rc = claimInstance(wadaLinkKey(choice.kind, choice.arg), fb_path, rotate); rc >= 0) return rc;
 
   if (!fbOpen(fb_path.c_str(), rotate)) return 1;
   fbBuildMaps();
   ttyGraphics(true);
-  backlightEnsureOn();
+  zeroSysRestoreBacklight();   // lit at the system's level (the launcher's screen-off leaves it at 0)
   // Another program drawing to the same framebuffer (the stock M5CardputerZero launcher)
   // overwrites us; say so, since the fix is to stop it.
   if (FILE* p = popen("fuser /dev/fb0 2>/dev/null", "r")) {
@@ -876,18 +1108,15 @@ int main(int argc, char** argv) {
   }
 
   s_grab = grab;
-  if (kbd_path.empty()) kbd_path = findKeyboard();
-  if (!kbd_path.empty()) {
-    s_kbd = open(kbd_path.c_str(), O_RDONLY | O_NONBLOCK);
-    if (s_kbd < 0) fprintf(stderr, "[zero] open %s: %s\n", kbd_path.c_str(), strerror(errno));
-    else if (grab && ioctl(s_kbd, EVIOCGRAB, 1)) fprintf(stderr, "[zero] EVIOCGRAB: %s\n", strerror(errno));
-  } else {
-    fprintf(stderr, "[zero] no keyboard found (use --kbd /dev/input/eventN)\n");
-  }
+  s_kbd_pin = kbd_path;
+  zeroSymLoad();
+  kbdScan();
+  if (s_kbds.empty()) fprintf(stderr, "[zero] no keyboard yet (one plugged in or paired is picked up; --kbd /dev/input/eventN for one device)\n");
 
   const char* bl = getenv("WADA_ZERO_BOOTLOG");
   const bool bootlog = !(bl && !strcmp(bl, "0"));
-  if (bootlog) { bootProbe(kbd_path); bootTick(); fbPresent(true); }
+  zeroHwBegin();   // before the UI, so its Wi-Fi / Bluetooth / Hardware pages have the state
+  if (bootlog) { bootProbe(kbdSummary()); bootTick(); fbPresent(true); }
   g_wada_link_hook = [](int state, const char* name, const char* via, const char*) {
     s_link_up = state != 0;
     s_link_name = s_link_up ? std::string(name) + " via " + via : "";
@@ -908,9 +1137,11 @@ int main(int argc, char** argv) {
   if (s_shell_pid > 0) endShell();
   zeroCtlShutdown();
   zeroGpsShutdown();
+  zeroHwShutdown();
   wadaBoardFlush();
-  if (s_kbd >= 0) { ioctl(s_kbd, EVIOCGRAB, 0); close(s_kbd); }
+  kbdCloseAll();
   if (s_fb.mem) memset(s_fb.mem, 0, s_fb.len);
+  zeroSysRestoreBacklight();   // lit at the system's level for the launcher, even if we quit asleep
   ttyGraphics(false);
   fflush(stdout);
   _exit(0);

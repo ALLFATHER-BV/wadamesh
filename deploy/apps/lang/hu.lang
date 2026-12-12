@@ -2567,6 +2567,11 @@ Searching…	Keresés…
 Position found	Pozíció megtalálva
 Scrolling	Görgetés
 Fixed	Rögzített
+Set in the system Settings	A rendszer Beállításaiban állítható
+These follow the system Settings.	Ezek a rendszer Beállításait követik.
+Volume follows the system Settings.	A hangerő a rendszer Beállításait követi.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	A Wi-Fi a rendszeré: a rendszer beállításaiban vagy a shellben az nmtui-val kapcsold és csatlakozz hálózatokhoz.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	A Bluetooth a rendszeré: a rendszer beállításaiban vagy a shellben a bluetoothctl-lel kapcsold és párosíts eszközöket.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Minden nap ezek között az időpontok között az üzenetek hang, rezgés és a képernyő bekapcsolása nélkül érkeznek.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Ne zavarj, amíg ki nem kapcsolod. A vezérlőpult DND csempéje ugyanezt teszi.
 press the top BOOT button to unlock	a feloldáshoz nyomja meg a felső BOOT gombot
@@ -2843,3 +2848,35 @@ s	mp
 this radio	ez a rádió
 waiting for the answer	várakozás a válaszra
 yes	igen
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Frissítés érhető el: %s\nNálad: %s. Frissítsd a WADAMESH-t a CardputerZero áruházban.
+Up to date (%s)	Naprakész (%s)
+Version %s\nNot in the CardputerZero store yet.	Verzió: %s\nMég nincs a CardputerZero áruházban.
+Version %s\nCouldn't reach the CardputerZero store	Verzió: %s\nA CardputerZero áruház nem érhető el
+Version %s\nChecking the CardputerZero store…	Verzió: %s\nA CardputerZero áruház ellenőrzése…
+Add to contacts	Hozzáadás a névjegyekhez
+Quit	Kilépés
+%dh %02dm left	még %d ó %02d p
+%dm left	még %d p
+Update available	Frissítés érhető el
+not found	nem található
+timed out	időtúllépés
+Show password	Jelszó megjelenítése
+This network needs a user name (802.1X): set it up in the system's network settings.	Ehhez a hálózathoz felhasználónév kell (802.1X): állítsd be a rendszer hálózati beállításaiban.
+No Wi-Fi adapter found.	Nem található WiFi-adapter.
+Turned off by a hardware switch	Hardverkapcsolóval kikapcsolva
+Not connected	Nincs csatlakoztatva
+NetworkManager does not let this user change the network.	A NetworkManager nem engedi, hogy ez a felhasználó módosítsa a hálózatot.
+Disconnect	Leválasztás
+Forget %s?	Elfelejted: %s?
+Pairing…	Párosítás…
+bluetoothctl ended	a bluetoothctl leállt
+%s not available	%s nem érhető el
+Paired, but not connected	Párosítva, de nincs csatlakoztatva
+Does the other device show this code?	A másik eszköz ezt a kódot mutatja?
+Enter the device's PIN:	Add meg az eszköz PIN-kódját:
+Enter the passkey the device shows:	Add meg az eszköz által mutatott kulcsot:
+Keyboards paired here work in the WADAMESH app too.	Az itt párosított billentyűzetek a WADAMESH appban is működnek.
+Devices	Eszközök
+Other devices	Más eszközök
+No devices found	Nem található eszköz
+connected	csatlakoztatva

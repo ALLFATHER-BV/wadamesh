@@ -29,13 +29,17 @@ struct MqttBridgeStatus {
     uint32_t retryAtMs = 0;
 };
 
-#if defined(HAS_TANMATSU) || defined(HAS_TDISPLAY_P4) || defined(HAS_CROWPANEL_P4_101) || defined(WADA_WEB)
-// (WADA_WEB: the browser build has no sockets of its own yet; same no-op bridge.)
+#if defined(HAS_TANMATSU) || defined(HAS_TDISPLAY_P4) || defined(HAS_CROWPANEL_P4_101) || \
+    (defined(WADA_WEB) && defined(__EMSCRIPTEN__))
+#define MQTT_BRIDGE_STUB 1   // MqttBridge.cpp then defines only the instance
 // ---- MQTT DISABLED on the ESP32-P4 boards (Tanmatsu + T-Display P4) ----
 // The P4's Wi-Fi runs through the esp-hosted C6 co-processor; the Arduino WiFiClient / PubSubClient
 // path this bridge uses is not wired for that and crashed at boot. Provide a no-op bridge with the
 // SAME public API so the shared companion + settings code links without pulling PubSubClient into
 // the P4 build. Re-enable once esp-hosted TCP is proven on the P4.
+// (WADA_WEB in a browser: a page has no sockets; same no-op bridge. The native web-board
+// builds, the desktop apps and the Cardputer Zero, run the real one: web/compat backs
+// WiFiClient with a POSIX socket.)
 class MqttBridge {
 public:
     void begin(const char* /*nodeHex*/) {}
@@ -49,6 +53,7 @@ public:
     void reloadConfig() {}
 };
 #else
+#include <atomic>
 #include <PubSubClient.h>
 #include <WiFiClient.h>
 
@@ -129,8 +134,10 @@ private:
     uint16_t _port        = 1883;
     uint32_t _lastReconnectMs = 0;
     // True while the one-shot connect task owns _mqtt/_wc. The loop thread must
-    // not touch either until it clears (PubSubClient is not thread-safe).
-    volatile bool _connecting = false;
+    // not touch either until it clears (PubSubClient is not thread-safe). Atomic:
+    // its clearing also publishes the task's writes to them (on a multi-core host
+    // a volatile flag would not order those).
+    std::atomic<bool> _connecting{false};
     mutable portMUX_TYPE _statusMux = portMUX_INITIALIZER_UNLOCKED;
     MqttBridgeStatus _status;
 
@@ -147,7 +154,7 @@ private:
     bool sealToB64(const char* plain, char* out, size_t outCap);
     static void escapeJson(const char* src, char* dst, size_t dstLen);
 };
-#endif // HAS_TANMATSU (no-op stub) vs real MqttBridge
+#endif // MQTT_BRIDGE_STUB (no-op stub) vs real MqttBridge
 
 extern MqttBridge mqtt_bridge;
 

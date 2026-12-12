@@ -33,16 +33,25 @@
   #define CAP_TOUCH        0   // keyboard + rotary encoder only, as on the device
   #define CAP_ROTATABLE    0
   #define CAP_LARGE_SCREEN 0   // native 480x222
-  #define CAP_SD           0   // no card in the simulator
+#if defined(__EMSCRIPTEN__)
+  #define CAP_SD           0   // no card in a browser
+#else
+  #define CAP_SD           1   // natively (the Cardputer Zero): a folder is the card (web/compat/SD.h)
+#endif
   #define CAP_FILESYSTEM   0
   #define CAP_GPS          1
   #define CAP_GPS_RECEIVER 0
   #define CAP_OTA          0
   #define CAP_LOCK_SCREEN  1
   #define CAP_USB_FILES    0
-  #define CAP_RADIO_TOOLS  0
+  #define CAP_RADIO_TOOLS  1   // through the node (web/mesh/CompanionBackend.cpp)...
+  #define CAP_SPECTRUM     0   // ...but no sweep: the SX1262's driver is the node's
   #define CAP_SCREEN_MIRROR 0
+#if defined(__EMSCRIPTEN__)
   #define CAP_WEB_BROWSER  0
+#else
+  #define CAP_WEB_BROWSER  1   // native (the Cardputer Zero): https over libcurl, as the web block below
+#endif
   #define CAP_WIFI_SETUP   0
   #define CAP_BT_SETUP     0
   #define CAP_USB_FLASH    0
@@ -51,7 +60,11 @@
   #define CAP_BUILTIN_LANGS    1
   #define CAP_BUILTIN_LUA_APPS 1
   #define CAP_STORE_DOWNLOADS  1
+#if defined(WADA_ZERO)
+  #define CAP_FW_UPDATE_CHECK  1   // the Cardputer Zero: the CardputerZero store's newest package (web/zero/zero_update.h)
+#else
   #define CAP_FW_UPDATE_CHECK  0
+#endif
 
 #elif defined(WADA_WEB)                  // ===== Browser / desktop host build (web/, WEB_BUILD.md) =====
   // A virtual touch panel whose size the page picks at boot (WEB_BUILD.md "Phones and
@@ -65,17 +78,32 @@
   #define CAP_ROTATABLE    0   // no rotation setting: the page follows the window, and a turn
                                // of the phone restarts the UI in the other layout (data kept)
   #define CAP_LARGE_SCREEN 1   // large-panel layouts and the UI-size fonts at every size
+#if defined(__EMSCRIPTEN__)
   #define CAP_SD           0   // no card; storage is the host directory behind SPIFFS
+#else
+  #define CAP_SD           1   // natively (host, wadamesh-gtk): a folder is the card, <data>/card or
+                               // $WADA_CARD_DIR (web/compat/SD.h): offline maps, Lua wada.sd, backups
+#endif
   #define CAP_FILESYSTEM   0
   #define CAP_GPS          1   // the computer's / phone's location (web/platform/WebLocation.h)
   #define CAP_GPS_RECEIVER 0   // ...not a serial receiver: no baud rate, no rest between checks
   #define CAP_OTA          0   // updated by reloading the page
-  #define CAP_LOCK_SCREEN  0   // no unlock button
+  #define CAP_LOCK_SCREEN  0   // no unlock button (the Cardputer Zero's desktop locks itself)
+#if defined(WADA_ZERO_DESKTOP)
+  #define CAP_BATTERY      1   // the Cardputer Zero's HDMI desktop app: its fuel gauge (web/zero)
+#else
   #define CAP_BATTERY      0
+#endif
   #define CAP_USB_FILES    0
-  #define CAP_RADIO_TOOLS  0   // no radio of its own: no Signal / Discover / Spectrum
+  #define CAP_RADIO_TOOLS  1   // Signal / Discover / RF Monitor through the node it drives...
+  #define CAP_SPECTRUM     0   // ...but no sweep: that needs the radio's own driver
   #define CAP_SCREEN_MIRROR 0  // it IS the browser view: no Remote / VNC
+#if defined(__EMSCRIPTEN__)
   #define CAP_WEB_BROWSER  0   // a page cannot fetch arbitrary sites (CORS)
+#else
+  #define CAP_WEB_BROWSER  1   // native (host, wadamesh-gtk): the Web app and Lua https over libcurl,
+                               // certificates checked against the system's CA store (compat/src/http_host.cpp)
+#endif
   #define CAP_WIFI_SETUP   0   // the page's bar picks the node and the link; the browser is online
   #define CAP_BT_SETUP     0
   #define CAP_USB_FLASH    0   // no bootloader to reboot into: no "Download mode"
@@ -84,7 +112,12 @@
   #define CAP_BUILTIN_LANGS    1   // the translations and the catalog's apps ship in the
   #define CAP_BUILTIN_LUA_APPS 1   // build (offline, first load), and...
   #define CAP_STORE_DOWNLOADS  1   // ...the Store still installs and updates (same-origin proxy)
+#if defined(WADA_ZERO_DESKTOP)
+  #define CAP_FW_UPDATE_CHECK  1   // the Zero's desktop app: the CardputerZero store's newest package
+                               // (web/zero/zero_update.h); news only, the store installs it
+#else
   #define CAP_FW_UPDATE_CHECK  0   // a reload is the update: no firmware check, no reports
+#endif
   #define CAP_FIXED_NAVIGATION 1   // the V4-R8's fixed menus, to try them in the browser (#924)
 
 #elif defined(HAS_CROWPANEL_35)          // ===== Elecrow CrowPanel Advance 3.5 (ESP32-S3) =====
@@ -366,7 +399,7 @@
 // "Now in <city>" (CITY_LOCATOR.md): the GPS fix looked up in a boundary file from the
 // SD card, held in PSRAM. Not the T-LoRa Pager: its app slot is full.
 #if (CAP_SD && CAP_GPS && defined(BOARD_HAS_PSRAM) && defined(ESP32) && !defined(TLORA_PAGER)) || \
-    defined(WADA_ZERO)   // Cardputer Zero: Linux, cities.bin from the data folder (web/zero)
+    defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)   // Cardputer Zero: cities.bin from the data folder (web/zero)
   #define CAP_CITY_LOCATOR 1
 #else
   #define CAP_CITY_LOCATOR 0
@@ -693,7 +726,7 @@
 // compiler command line, so they are all genuinely visible at this point.
 #if defined(HAS_TDECK_GT911) || defined(HELTEC_V4_BUZZER_PIN) || defined(TLORA_PAGER) || \
     defined(THINKNODE_M9_BUZZER_PIN) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
-    defined(HAS_WIO_TRACKER_L2)
+    defined(HAS_WIO_TRACKER_L2) || defined(WADA_ZERO_DESKTOP)
   #define CAP_SOUND 1
 #else
   #define CAP_SOUND 0
@@ -745,7 +778,8 @@
 // UITask.cpp kLuaTlsRoots), because an app sends a password or a bearer token.
 // Off on the P4 boards: TLS runs on the C6 there and setCACert is a no-op, so the
 // chain is not checked before a password goes out. Off on the 2 MB Heltec V4: it
-// cannot fit the handshake (the V4-R8, 8 MB, keeps it).
+// cannot fit the handshake (the V4-R8, 8 MB, keeps it). The native host builds (web/,
+// not a browser) verify against the system's CA store instead of kLuaTlsRoots.
 #ifndef CAP_LUA_HTTPS
   #if defined(HAS_TDISPLAY_P4) || defined(HAS_CROWPANEL_P4_101) || \
       (defined(HELTEC_LORA_V4_TFT) && !defined(HELTEC_LORA_V4_R8))
@@ -756,11 +790,15 @@
 #endif
 
 // ---- Radio tools + screen mirror ----------------------------------------------
-// The drawer's Signal / Discover / Spectrum tiles drive the board's OWN LoRa radio,
-// and Remote / VNC serve this screen to a browser. Every radio board has both; a
-// board without its own radio (the browser build, WADA_WEB) opts out in its block.
+// The drawer's Signal / Discover tiles and the RF Monitor / Airtime / Wardrive apps
+// use the mesh radio: the board's own, or the companion node's (WADA_WEB builds).
+// Spectrum sweeps the SX1262 directly, so only a board with its own radio has it.
+// Remote / VNC serve this screen to a browser; the WADA_WEB builds opt out.
 #ifndef CAP_RADIO_TOOLS
   #define CAP_RADIO_TOOLS 1
+#endif
+#ifndef CAP_SPECTRUM
+  #define CAP_SPECTRUM CAP_RADIO_TOOLS
 #endif
 #ifndef CAP_SCREEN_MIRROR
   #define CAP_SCREEN_MIRROR 1
@@ -992,8 +1030,9 @@
 // board that bakes them in (CAP_BUILTIN_*) shows a picker instead, unless it can also
 // reach the Store (the browser build: CAP_STORE_DOWNLOADS 1, the baked copies are the
 // offline first load and a download wins, as everywhere). CAP_FW_UPDATE_CHECK: the
-// firmware version check (and the beta report / install count it carries); off, the
-// Store's update badge fetches the catalog on its own. Defined after
+// firmware version check (and the beta report / install count it carries); on the
+// Cardputer Zero, the CardputerZero store's newest package instead (news only, no
+// reports); off, the Store's update badge fetches the catalog on its own. Defined after
 // CAP_BUILTIN_LUA_APPS, which it reads: above it, an undefined macro reads 0 and the
 // 2 MB V4 would get the downloading Store instead of its picker.
 #ifndef CAP_STORE_DOWNLOADS
@@ -1051,7 +1090,7 @@
 // 3.6 V), for packs that brown out early. Not where a fuel gauge gives the charge
 // (the Pager, the T-Display P4).
 #ifndef CAP_BATT_EMPTY_PICK
-  #if CAP_BATTERY && !defined(TLORA_PAGER) && !defined(HAS_TDISPLAY_P4)
+  #if CAP_BATTERY && !defined(TLORA_PAGER) && !defined(HAS_TDISPLAY_P4) && !defined(WADA_ZERO_DESKTOP)
     #define CAP_BATT_EMPTY_PICK 1
   #else
     #define CAP_BATT_EMPTY_PICK 0

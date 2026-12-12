@@ -2559,6 +2559,11 @@ Searching…	Se caută…
 Position found	Poziție găsită
 Scrolling	Derulare
 Fixed	Fixă
+Set in the system Settings	Se setează în Setările sistemului
+These follow the system Settings.	Urmează Setările sistemului.
+Volume follows the system Settings.	Volumul urmează Setările sistemului.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi aparține sistemului: pornește-l și conectează-te la rețele din setările sistemului sau cu nmtui în shell.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth aparține sistemului: pornește-l și asociază dispozitive din setările sistemului sau cu bluetoothctl în shell.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	În fiecare zi, între aceste ore, mesajele sosesc fără sunet, vibrație sau ecran aprins.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Nu deranja până îl oprești. Butonul DND din panoul de control face același lucru.
 press the top BOOT button to unlock	apasă butonul BOOT de sus pentru deblocare
@@ -2836,3 +2841,35 @@ s	s
 this radio	acest radio
 waiting for the answer	se așteaptă răspunsul
 yes	da
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Actualizare disponibilă: %s\nAi %s. Actualizează WADAMESH din magazinul CardputerZero.
+Up to date (%s)	La zi (%s)
+Version %s\nNot in the CardputerZero store yet.	Versiunea %s\nÎncă nu e în magazinul CardputerZero.
+Version %s\nCouldn't reach the CardputerZero store	Versiunea %s\nMagazinul CardputerZero nu răspunde
+Version %s\nChecking the CardputerZero store…	Versiunea %s\nSe verifică magazinul CardputerZero…
+Add to contacts	Adaugă la contacte
+Quit	Ieșire
+%dh %02dm left	%dh %02dm rămase
+%dm left	%dm rămase
+Update available	Actualizare disponibilă
+not found	negăsit
+timed out	timp expirat
+Show password	Arată parola
+This network needs a user name (802.1X): set it up in the system's network settings.	Această reţea cere un nume de utilizator (802.1X): configureaz-o în setările de reţea ale sistemului.
+No Wi-Fi adapter found.	Niciun adaptor Wi-Fi găsit.
+Turned off by a hardware switch	Oprit de un comutator hardware
+Not connected	Neconectat
+NetworkManager does not let this user change the network.	NetworkManager nu permite acestui utilizator să modifice reţeaua.
+Disconnect	Deconectează
+Forget %s?	Uiţi %s?
+Pairing…	Asociere…
+bluetoothctl ended	bluetoothctl s-a oprit
+%s not available	%s indisponibil
+Paired, but not connected	Asociat, dar neconectat
+Does the other device show this code?	Celălalt dispozitiv arată acest cod?
+Enter the device's PIN:	Introdu PIN-ul dispozitivului:
+Enter the passkey the device shows:	Introdu cheia afișată de dispozitiv:
+Keyboards paired here work in the WADAMESH app too.	Tastaturile asociate aici funcţionează și în aplicaţia WADAMESH.
+Devices	Dispozitive
+Other devices	Alte dispozitive
+No devices found	Niciun dispozitiv găsit
+connected	conectate

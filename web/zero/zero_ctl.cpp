@@ -17,6 +17,7 @@
 #include "WebMesh.h"
 #include "zero_battery.h"
 #include "zero_gps.h"
+#include "zero_hw.h"
 #include "zero_sys.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -32,6 +33,8 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/prctl.h>
+#include <ctype.h>
+#include <algorithm>
 #include <deque>
 #include <string>
 #include <vector>
@@ -123,11 +126,29 @@ std::string statusText() {
            b.charging ? "  charging" : b.full ? "  full" : "",
            g.fix ? (std::to_string(g.lat).substr(0, 9) + ", " + std::to_string(g.lon).substr(0, 10) + "  " +
                     std::to_string(g.sats) + " sats").c_str()
-                 : g.nmea ? "searching" : g.port ? "no data" : "off",
+                 : g.nmea ? "searching" : "no fix",
            s.iface.empty() ? "offline" : s.iface.c_str(), s.ip.c_str(), s.ssid.c_str(), s.host.c_str(),
            zeroUptimeText(s.uptime_s).c_str(), s.load1, s.cpu_temp_c, s.mem_total_mb - s.mem_avail_mb,
            s.mem_total_mb);
-  return buf;
+  // The system's hardware, as Settings > Device > Hardware shows it, one "key  value" a line.
+  std::string out = buf;
+  char hw[1024];
+  wadaZeroHardwareText(hw, sizeof hw);
+  for (const char* p = hw; *p;) {
+    const char* nl = strchr(p, '\n');
+    std::string l(p, nl ? (size_t)(nl - p) : strlen(p));
+    const size_t c = l.find(":  ");
+    if (c != std::string::npos) {
+      std::string k = l.substr(0, c);
+      for (char& ch : k) ch = (char)tolower((unsigned char)ch);
+      if (k == "gps") k = "gps src";
+      k.resize(std::max<size_t>(k.size() + 1, 9), ' ');
+      out += k + l.substr(c + 3) + "\n";
+    }
+    if (!nl) break;
+    p = nl + 1;
+  }
+  return out;
 }
 
 void command(Client& c, const std::string& line) {

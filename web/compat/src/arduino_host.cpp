@@ -20,17 +20,24 @@
 
 namespace {
 using Clock = std::chrono::steady_clock;
-const Clock::time_point g_boot = Clock::now();
+// A function-local static, not a namespace-scope one: global constructors in other
+// files (a mesh's Dispatcher stamps millis()) can run before this file's initialisers
+// and would read a zero epoch, i.e. the machine's uptime.
+Clock::time_point boot() {
+  static const Clock::time_point t = Clock::now();
+  return t;
+}
+const Clock::time_point g_boot_init = boot();   // starts the clock at load at the latest
 }
 
 extern "C" unsigned long millis(void) {
-  return (unsigned long)(uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - g_boot).count();
+  return (unsigned long)(uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - boot()).count();
 }
 extern "C" unsigned long micros(void) {
-  return (unsigned long)(uint32_t)std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - g_boot).count();
+  return (unsigned long)(uint32_t)std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - boot()).count();
 }
 extern "C" int64_t esp_timer_get_time(void) {
-  return (int64_t)std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - g_boot).count();
+  return (int64_t)std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - boot()).count();
 }
 #if defined(WADA_NO_THREADS)
 // One thread (compat/src/freertos_coop.cpp): a task's delay yields to the others; the UI

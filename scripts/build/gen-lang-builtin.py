@@ -23,6 +23,10 @@ import lang_reach   # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LANGDIR = os.path.join(ROOT, 'deploy/apps/lang')
 OUT = os.path.join(ROOT, 'src/ui-touch/i18n_builtin.h')
+# Desktop keys a library linked into the V4 also emits as a plain string (AsyncTCP's
+# "Not connected"): the V4 never looks them up, but --check-objects cannot tell, so
+# they stay in the firmware table too (a few dozen bytes).
+FIRMWARE_TOO = {'Not connected'}
 
 # The baked table used to be pinned to a frozen copy of the .lang files: beta_93 pushed
 # the Heltec V4 5.6 KB over its flash, so it kept the beta_92 table (lang-pin-beta92/).
@@ -90,7 +94,7 @@ def check_objects(build_dir):
     emitted into the V4's objects must be in the baked table."""
     langs = load_langs()
     allkeys = set().union(*[set(r) for r in langs.values()])
-    keep = lang_reach.reachable_keys(ROOT, allkeys)
+    keep = lang_reach.reachable_keys(ROOT, allkeys) | (FIRMWARE_TOO & allkeys)
     miss = lang_reach.oracle_missing(build_dir, allkeys, keep)
     if miss:
         print('i18n: %d key(s) in the V4 objects were trimmed from i18n_builtin.h:' % len(miss))
@@ -106,7 +110,11 @@ def main():
     langs = load_langs()
     allkeys = set().union(*[set(r) for r in langs.values()])
     try:
-        keep = lang_reach.reachable_keys(ROOT, allkeys)
+        keep = lang_reach.reachable_keys(ROOT, allkeys) | (FIRMWARE_TOO & allkeys)
+        # The desktop builds (host, GTK, the Zero, the browser) bake the same header and
+        # also look web/gtk's own labels up; the V4 never runs them, so those rows go in
+        # a table only the desktop compiles and the V4's flash pays nothing for them.
+        keep_desk = lang_reach.reachable_keys(ROOT, allkeys, desktop=True)
     except RuntimeError as e:
         # Never trim blind, and never fail a build over it: boards other than the V4 do
         # not even compile the table. The V4's post-link check catches a stale one.
@@ -123,36 +131,50 @@ def main():
          '// one raw-deflated blob of sorted "key\\0value\\0" rows per language (i18n.cpp).',
          '#pragma once', '#include <stdint.h>', '#include "i18n.h"', '',
          'struct I18nBlob { const uint8_t* z; uint32_t zlen; uint32_t len; uint16_t count; };', '']
-    blobs = {}
-    for code in CODES[1:]:
-        rows = langs.get(code, {})
-        # A row whose translation IS the key does nothing: TR() already returns the
-        # key when it finds no match. The .lang files carry those deliberately, as
-        # placeholders telling translators the string exists, but baking them costs
-        # flash on exactly the board that needs the flash.
-        keys = [k for k in sorted(rows, key=lambda x: x.encode('utf-8'))   # TR() strcmp-searches
-                if rows[k] != k and k in keep]
-        if not keys:
-            continue
-        raw = b''.join(k.encode('utf-8') + b'\0' + rows[k].encode('utf-8') + b'\0' for k in keys)
-        c = zlib.compressobj(9, zlib.DEFLATED, -15)
-        z = c.compress(raw) + c.flush()
-        sym = 'kI18nZ_' + code.replace('-', '_')
-        blobs[code] = (sym, len(z), len(raw), len(keys))
-        w.append('static const uint8_t %s[%d] = {  // %d rows, %d B' % (sym, len(z), len(keys), len(raw)))
-        for i in range(0, len(z), 24):
-            w.append('  ' + ','.join('0x%02x' % x for x in z[i:i + 24]) + ',')
+
+    def table(keep, prefix, name):
+        blobs = {}
+        for code in CODES[1:]:
+            rows = langs.get(code, {})
+            # A row whose translation IS the key does nothing: TR() already returns the
+            # key when it finds no match. The .lang files carry those deliberately, as
+            # placeholders telling translators the string exists, but baking them costs
+            # flash on exactly the board that needs the flash.
+            keys = [k for k in sorted(rows, key=lambda x: x.encode('utf-8'))   # TR() strcmp-searches
+                    if rows[k] != k and k in keep]
+            if not keys:
+                continue
+            raw = b''.join(k.encode('utf-8') + b'\0' + rows[k].encode('utf-8') + b'\0' for k in keys)
+            c = zlib.compressobj(9, zlib.DEFLATED, -15)
+            z = c.compress(raw) + c.flush()
+            sym = prefix + code.replace('-', '_')
+            blobs[code] = (sym, len(z), len(raw), len(keys))
+            w.append('static const uint8_t %s[%d] = {  // %d rows, %d B' % (sym, len(z), len(keys), len(raw)))
+            for i in range(0, len(z), 24):
+                w.append('  ' + ','.join('0x%02x' % x for x in z[i:i + 24]) + ',')
+            w.append('};')
+        w.append('')
+        w.append('static const I18nBlob %s[LANG_COUNT] = {' % name)
+        w.append('  { nullptr, 0, 0, 0 },')                       # LANG_EN: the key is the English
+        for code in CODES[1:]:
+            if code in blobs:
+                sym, zl, rl, n = blobs[code]
+                w.append('  { %s, %d, %d, %d },' % (sym, zl, rl, n))
+            else:
+                w.append('  { nullptr, 0, 0, 0 },')
         w.append('};')
-    w.append('')
-    w.append('static const I18nBlob kBuiltinBlob[LANG_COUNT] = {')
-    w.append('  { nullptr, 0, 0, 0 },')                       # LANG_EN: the key is the English
-    for code in CODES[1:]:
-        if code in blobs:
-            sym, zl, rl, n = blobs[code]
-            w.append('  { %s, %d, %d, %d },' % (sym, zl, rl, n))
-        else:
-            w.append('  { nullptr, 0, 0, 0 },')
-    w.append('};')
+        return blobs
+
+    blobs = table(keep, 'kI18nZ_', 'kBuiltinBlob')
+    extra = keep_desk - keep
+    if extra:
+        # A second, small table only the desktop builds compile: TR() looks there when
+        # the main one has no row (i18n.cpp).
+        w.append('')
+        w.append("#if !defined(ESP_PLATFORM)   // the desktop builds: web/gtk's own labels")
+        w.append('#define I18N_BUILTIN_EXTRA 1')
+        table(extra, 'kI18nX_', 'kBuiltinExtra')
+        w.append('#endif')
     w.append('')
 
     text = '\n'.join(w)
@@ -162,8 +184,8 @@ def main():
     else:
         os.utime(OUT)   # unchanged: mark it current so the pre-build check stops asking
     total = sum(sum(1 for k, v in r.items() if v != k and k in keep) for r in langs.values())
-    print('%s: %d languages, %d translated rows (%d of %d keys reachable), %d B deflated from %d B%s' %
-          (os.path.relpath(OUT, ROOT), len(langs), total, len(keep), len(allkeys),
+    print('%s: %d languages, %d translated rows (%d of %d keys reachable, +%d desktop-only), %d B deflated from %d B%s' %
+          (os.path.relpath(OUT, ROOT), len(langs), total, len(keep), len(allkeys), len(extra),
            sum(b[1] for b in blobs.values()), sum(b[2] for b in blobs.values()),
            '' if text != old else ', unchanged'))
 

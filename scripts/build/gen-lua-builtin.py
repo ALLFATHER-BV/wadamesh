@@ -123,7 +123,7 @@ def main():
         # is baked in only where it can (CAP_LUA_SDK_EXT, every board but the 2 MB
         # Heltec V4, the one with the least flash to give). Likewise an app that reads
         # the board's OWN LoRa radio ("radio": "own": RF Monitor, Airtime, Wardrive)
-        # only where there is one (CAP_RADIO_TOOLS; not the browser build).
+        # or the companion node's (CAP_RADIO_TOOLS).
         conds = []
         if app.get('requires') == 'sdk_ext':
             conds.append('CAP_LUA_SDK_EXT')

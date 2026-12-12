@@ -2557,6 +2557,11 @@ Searching…	Recherche…
 Position found	Position trouvée
 Scrolling	Défilement
 Fixed	Fixe
+Set in the system Settings	Se règle dans les Paramètres du système
+These follow the system Settings.	Ils suivent les Paramètres du système.
+Volume follows the system Settings.	Le volume suit les Paramètres du système.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Le Wi-Fi appartient au système : activez-le et rejoignez des réseaux dans les paramètres du système, ou avec nmtui dans le shell.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Le Bluetooth appartient au système : activez-le et appairez des appareils dans les paramètres du système, ou avec bluetoothctl dans le shell.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Chaque jour entre ces heures, les messages arrivent sans son, sans vibration et sans allumer l'écran.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Ne pas déranger jusqu'à ce que vous le désactiviez. La tuile DND du panneau de contrôle fait de même.
 press the top BOOT button to unlock	appuyez sur le bouton BOOT du haut pour déverrouiller
@@ -2834,3 +2839,35 @@ s	s
 this radio	cette radio
 waiting for the answer	attente de la réponse
 yes	oui
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Mise à jour disponible : %s\nVous avez %s. Mettez à jour WADAMESH dans la boutique CardputerZero.
+Up to date (%s)	À jour (%s)
+Version %s\nNot in the CardputerZero store yet.	Version %s\nPas encore dans la boutique CardputerZero.
+Version %s\nCouldn't reach the CardputerZero store	Version %s\nBoutique CardputerZero injoignable
+Version %s\nChecking the CardputerZero store…	Version %s\nVérification de la boutique CardputerZero…
+Add to contacts	Ajouter aux contacts
+Quit	Quitter
+%dh %02dm left	%dh %02dm restantes
+%dm left	%dm restantes
+Update available	Mise à jour disponible
+not found	introuvable
+timed out	délai dépassé
+Show password	Afficher le mot de passe
+This network needs a user name (802.1X): set it up in the system's network settings.	Ce réseau demande un nom d'utilisateur (802.1X) : configurez-le dans les paramètres réseau du système.
+No Wi-Fi adapter found.	Aucun adaptateur Wi-Fi trouvé.
+Turned off by a hardware switch	Désactivé par un interrupteur matériel
+Not connected	Non connecté
+NetworkManager does not let this user change the network.	NetworkManager n'autorise pas cet utilisateur à modifier le réseau.
+Disconnect	Déconnecter
+Forget %s?	Oublier %s ?
+Pairing…	Appairage…
+bluetoothctl ended	bluetoothctl s'est arrêté
+%s not available	%s non disponible
+Paired, but not connected	Appairé, mais non connecté
+Does the other device show this code?	L'autre appareil affiche-t-il ce code ?
+Enter the device's PIN:	Saisissez le code PIN de l'appareil :
+Enter the passkey the device shows:	Saisissez la clé affichée par l'appareil :
+Keyboards paired here work in the WADAMESH app too.	Les claviers appairés ici fonctionnent aussi dans l'app WADAMESH.
+Devices	Appareils
+Other devices	Autres appareils
+No devices found	Aucun appareil trouvé
+connected	connectés

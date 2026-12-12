@@ -128,7 +128,7 @@ bool changesNode(uint8_t cmd) {
     case CMD_SET_RADIO_TX_POWER: case CMD_RESET_PATH: case CMD_SET_ADVERT_LATLON: case CMD_REMOVE_CONTACT:
     case CMD_IMPORT_CONTACT: case CMD_REBOOT: case CMD_SET_TUNING_PARAMS: case CMD_SET_CHANNEL:
     case CMD_SET_DEVICE_PIN: case CMD_SET_OTHER_PARAMS: case CMD_FACTORY_RESET: case CMD_SET_PATH_HASH_MODE:
-    case CMD_SET_DEFAULT_FLOOD_SCOPE:
+    case CMD_SET_DEFAULT_FLOOD_SCOPE: case CMD_SET_AUTOADD_CONFIG:
       return true;
     default:
       return false;
@@ -154,6 +154,8 @@ bool replyFits(uint8_t cmd, uint8_t code) {
     case CMD_GET_BATT_AND_STORAGE: return code == RESP_BATT_AND_STORAGE;
     case CMD_RUN_CLI_COMMAND: return code == RESP_CLI_REPLY;
     case CMD_GET_STATS: return code == RESP_STATS;
+    case CMD_GET_TUNING_PARAMS: return code == RESP_TUNING_PARAMS;
+    case CMD_GET_AUTOADD_CONFIG: return code == RESP_AUTOADD_CONFIG;
     default: return code == RESP_OK;
   }
 }
@@ -174,6 +176,10 @@ const char* cmdName(uint8_t c) {
     case CMD_SEND_TELEMETRY_REQ: return "SEND_TELEMETRY_REQ"; case CMD_SEND_ANON_REQ: return "SEND_ANON_REQ";
     case CMD_SEND_BINARY_REQ: return "SEND_BINARY_REQ";
     case CMD_RUN_CLI_COMMAND: return "RUN_CLI_COMMAND"; case CMD_SET_DEVICE_PIN: return "SET_DEVICE_PIN";
+    case CMD_SET_TUNING_PARAMS: return "SET_TUNING_PARAMS"; case CMD_GET_TUNING_PARAMS: return "GET_TUNING_PARAMS";
+    case CMD_SET_PATH_HASH_MODE: return "SET_PATH_HASH_MODE"; case CMD_SET_FLOOD_SCOPE: return "SET_FLOOD_SCOPE";
+    case CMD_SET_AUTOADD_CONFIG: return "SET_AUTOADD_CONFIG"; case CMD_GET_AUTOADD_CONFIG: return "GET_AUTOADD_CONFIG";
+    case CMD_SEND_CONTROL_DATA: return "SEND_CONTROL_DATA"; case CMD_GET_STATS: return "GET_STATS";
     default: return "CMD";
   }
 }
@@ -187,7 +193,8 @@ public:
   const char* name() const override { return _name; }
 
   void begin(MeshBackendEvents& ev, NodePrefs& prefs, uint8_t self_pub_key[32]) override {
-    (void)prefs; (void)self_pub_key;   // placeholders until the node's SELF_INFO (beSelfInfo)
+    (void)self_pub_key;   // placeholders until the node's SELF_INFO (beSelfInfo)
+    _local = prefs;       // stands in for what a node can't report (GET_TUNING_PARAMS etc. refused)
     _ev = &ev;
     if (!_t) return;
     _t->setListener(this);
@@ -213,6 +220,7 @@ public:
       if (_t->isConnected() && !_ready) startHandshake();
     }
     serviceRequest(now_ms);
+    pollStats();
   }
 
   // ---- sending ----------------------------------------------------------------------
@@ -390,6 +398,15 @@ public:
     _node_prefs.ble_pin = pin;
     return true;
   }
+  bool sendControlData(const uint8_t* data, size_t len) override {
+    if (!_ready || !data || !len || !(data[0] & 0x80)) return false;
+    std::vector<uint8_t> f = {CMD_SEND_CONTROL_DATA};
+    f.insert(f.end(), data, data + len);
+    send(f, [](const uint8_t* r, size_t) {
+      if (!r || r[0] != RESP_OK) fprintf(stderr, "[companion] discovery request not sent (%s)\n", r ? "node refused" : "no reply");
+    });
+    return true;
+  }
   bool shareContact(const uint8_t pub_key[32]) override {
     if (!_ready) return false;
     std::vector<uint8_t> f = {CMD_SHARE_CONTACT};
@@ -402,6 +419,7 @@ public:
   bool ownsPrefs() const override { return _have_self; }
   bool busy() const override { return _t && _t->isConnected() && (_inflight || !_q.empty()); }
   void prefsChanged(const NodePrefs& p) override {
+    _local = p;
     if (!_have_self || !_ready) return;   // nothing to compare against yet: never write placeholders
     NodePrefs& b = _node_prefs;
     if (strncmp(p.node_name, b.node_name, sizeof b.node_name) != 0 && p.node_name[0]) {
@@ -410,15 +428,33 @@ public:
       send(f, nullptr);
       StrHelper::strncpy(b.node_name, p.node_name, sizeof b.node_name);
     }
-    if (fabsf(p.freq - b.freq) > 0.0005f || fabsf(p.bw - b.bw) > 0.0005f || p.sf != b.sf || p.cr != b.cr) {
-      std::vector<uint8_t> f = {CMD_SET_RADIO_PARAMS};
-      wr32(f, (uint32_t)lroundf(p.freq * 1000.0f));
-      wr32(f, (uint32_t)lroundf(p.bw * 1000.0f));
-      f.push_back(p.sf);
-      f.push_back(p.cr);
-      if (_proto_ver >= 9) f.push_back(b.client_repeat);
-      send(f, nullptr);
+    const bool repeat_changed = _proto_ver >= 9 && (p.client_repeat != 0) != (b.client_repeat != 0);
+    if (fabsf(p.freq - b.freq) > 0.0005f || fabsf(p.bw - b.bw) > 0.0005f || p.sf != b.sf || p.cr != b.cr ||
+        repeat_changed) {
+      const uint8_t repeat = _proto_ver >= 9 ? (p.client_repeat ? 1 : 0) : 0;
+      sendRadioParams(p.freq, p.bw, p.sf, p.cr, repeat);
       b.freq = p.freq; b.bw = p.bw; b.sf = p.sf; b.cr = p.cr;
+      if (_proto_ver >= 9) b.client_repeat = repeat;
+    }
+    if (fabsf(p.rx_delay_base - b.rx_delay_base) > 0.0005f || fabsf(p.airtime_factor - b.airtime_factor) > 0.0005f) {
+      std::vector<uint8_t> f = {CMD_SET_TUNING_PARAMS};
+      wr32(f, (uint32_t)lroundf(p.rx_delay_base * 1000.0f));
+      wr32(f, (uint32_t)lroundf(p.airtime_factor * 1000.0f));
+      send(f, nullptr);
+      b.rx_delay_base = p.rx_delay_base; b.airtime_factor = p.airtime_factor;
+    }
+    if (_has_path_hash && p.path_hash_mode != b.path_hash_mode) {
+      const uint8_t mode = p.path_hash_mode, old = b.path_hash_mode;
+      send({CMD_SET_PATH_HASH_MODE, 0, mode}, [this, old](const uint8_t* r, size_t) {
+        if (r && r[0] == RESP_ERR)
+          refused("the node does not support that multi-byte routing mode", [old](NodePrefs& n) { n.path_hash_mode = old; });
+      });
+      b.path_hash_mode = mode;
+    }
+    if (p.autoadd_config != b.autoadd_config || p.autoadd_max_hops != b.autoadd_max_hops) {
+      const uint8_t hops = p.autoadd_max_hops > 64 ? 64 : p.autoadd_max_hops;
+      send({CMD_SET_AUTOADD_CONFIG, p.autoadd_config, hops}, nullptr);
+      b.autoadd_config = p.autoadd_config; b.autoadd_max_hops = hops;
     }
     if (p.tx_power_dbm != b.tx_power_dbm) {
       send({CMD_SET_RADIO_TX_POWER, (uint8_t)p.tx_power_dbm}, nullptr);
@@ -491,7 +527,113 @@ public:
     send(f, nullptr);
   }
 
+  // ---- flood scope ------------------------------------------------------------------
+  // MeshCore's companion protocol has one session scope (CMD_SET_FLOOD_SCOPE) that the
+  // node puts on every flood it sends. src/MyMesh.cpp scopes channel floods with the
+  // region (or the channel's own) and leaves floods to a contact unscoped unless
+  // "scope direct msgs" is on, so the scope is set before each send that floods.
+  void setFloodScope(const uint8_t default_key[16], bool scope_direct) override {
+    memcpy(_default_scope, default_key, 16);
+    _scope_direct = scope_direct;
+    if (_ready) applyScope(idleScope());
+  }
+  void setChannelScope(const uint8_t* key16) override {
+    _chan_scope_on = key16 != nullptr;
+    if (key16) memcpy(_chan_scope, key16, 16);
+  }
+
 private:
+  typedef std::array<uint8_t, 16> ScopeKey;
+  ScopeKey idleScope() const {
+    ScopeKey k{};
+    if (_scope_direct) memcpy(k.data(), _default_scope, 16);
+    return k;
+  }
+  ScopeKey channelScope() const {
+    ScopeKey k{};
+    memcpy(k.data(), _chan_scope_on ? _chan_scope : _default_scope, 16);
+    return k;
+  }
+  void applyScope(const ScopeKey& k) {
+    if (_scope_unsupported || (_scope_known && k == _scope_on_node)) return;
+    static const ScopeKey none{};
+    std::vector<uint8_t> f = {CMD_SET_FLOOD_SCOPE, 0};
+    if (k != none) f.insert(f.end(), k.begin(), k.end());
+    _scope_on_node = k;
+    _scope_known = true;
+    // Straight onto the queue: send() would scope this command too.
+    _q.push_back(Cmd{f, f[0], [this](const uint8_t* r, size_t n) {
+      if (r && r[0] == RESP_OK) return;
+      _scope_known = false;
+      if (r && r[0] == RESP_ERR && n >= 2 && r[1] == 1) {   // ERR_CODE_UNSUPPORTED_CMD
+        _scope_unsupported = true;
+        fprintf(stderr, "[companion] this node has no flood scope command: floods go out unscoped\n");
+      }
+    }, 6000});
+  }
+  static bool floodsToContact(uint8_t cmd) {
+    switch (cmd) {
+      case CMD_SEND_TXT_MSG: case CMD_SEND_LOGIN: case CMD_SEND_STATUS_REQ: case CMD_SEND_TELEMETRY_REQ:
+      case CMD_SEND_BINARY_REQ: case CMD_SEND_ANON_REQ:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  // ---- radio stats ------------------------------------------------------------------
+  // GET_STATS (MeshCore 1.12+): the noise floor, airtime and packet counts the radio
+  // tools show. Asked for every 10 s while nothing else waits.
+  void pollStats() {
+    if (!_ready || _stats_unsupported || _inflight || !_q.empty() || (uint32_t)(_now - _stats_at) < 10000) return;
+    _stats_at = _now;
+    send({CMD_GET_STATS, 1}, [this](const uint8_t* r, size_t n) {
+      if (r && r[0] == RESP_ERR) { _stats_unsupported = true; return; }
+      if (!r || r[0] != RESP_STATS || n < 14 || r[1] != 1) return;
+      _stats.noise_floor = (int16_t)(r[2] | (r[3] << 8));
+      _stats.last_rssi = (int8_t)r[4];
+      _stats.last_snr_q4 = (int8_t)r[5];
+      _stats.tx_air_s = rd32(r + 6);
+      _stats.rx_air_s = rd32(r + 10);
+      send({CMD_GET_STATS, 2}, [this](const uint8_t* r2, size_t n2) {
+        if (!r2 || r2[0] != RESP_STATS || n2 < 30 || r2[1] != 2) return;
+        _stats.recv = rd32(r2 + 2); _stats.sent = rd32(r2 + 6);
+        _stats.sent_flood = rd32(r2 + 10); _stats.sent_direct = rd32(r2 + 14);
+        _stats.recv_flood = rd32(r2 + 18); _stats.recv_direct = rd32(r2 + 22);
+        _stats.recv_errors = rd32(r2 + 26);
+        _stats.valid = true;
+        if (_ev) _ev->beRadioStats(_stats);
+      }, 3000);
+    }, 3000);
+  }
+
+  void sendRadioParams(float freq, float bw, uint8_t sf, uint8_t cr, uint8_t repeat) {
+    std::vector<uint8_t> f = {CMD_SET_RADIO_PARAMS};
+    wr32(f, (uint32_t)lroundf(freq * 1000.0f));
+    wr32(f, (uint32_t)lroundf(bw * 1000.0f));
+    f.push_back(sf);
+    f.push_back(cr);
+    if (_proto_ver >= 9) f.push_back(repeat);
+    send(f, [this, freq, bw, sf, cr, repeat](const uint8_t* r, size_t) {
+      if (!r || r[0] != RESP_ERR || !repeat) return;
+      // The node only repeats on the frequencies its region allows; it refuses the whole
+      // command, so the radio settings go again without client repeat.
+      sendRadioParams(freq, bw, sf, cr, 0);
+      refused("client repeat is not allowed on this frequency, so it stays off",
+              [](NodePrefs& b) { b.client_repeat = 0; });
+    });
+  }
+  // The node turned a setting down: put the node's value back on screen (beSelfInfo)
+  // and say why.
+  void refused(const char* why, const std::function<void(NodePrefs&)>& fix) {
+    fix(_node_prefs);
+    fprintf(stderr, "[companion] %s\n", why);
+    if (!_ev) return;
+    _ev->beTerminalLine(why);
+    _ev->beSettingRefused(why);
+    _ev->beSelfInfo(_node_prefs, _self_key, _self_lat, _self_lon);
+  }
+
   // ---- the command queue ---------------------------------------------------------------
   struct Cmd {
     std::vector<uint8_t> frame;
@@ -506,7 +648,11 @@ private:
       if (done) { const uint8_t err[2] = {RESP_ERR, 0}; done(err, 2); }
       return;
     }
+    const bool channel = f[0] == CMD_SEND_CHANNEL_TXT_MSG;
+    if (channel) applyScope(channelScope());
+    else if (floodsToContact(f[0])) applyScope(idleScope());
     _q.push_back(Cmd{f, f[0], std::move(done), timeout_ms});
+    if (channel) applyScope(idleScope());   // the node's own floods (ACKs, path returns) follow the idle scope
     pump();
   }
   void pump() {
@@ -540,7 +686,14 @@ private:
   void onTransportConnected() override {
     _link_up = true;
     _ready = false;
+    _scope_unsupported = _stats_unsupported = false;   // it may be another node
     startHandshake();
+  }
+  void setLinkParked(bool parked, const char* why) override {
+    if (!_t) return;
+    if (!parked) { _t->open(); return; }
+    _t->close();   // (doesn't report a disconnect itself)
+    onTransportDisconnected(why);
   }
   void onTransportDisconnected(const char* why) override {
     _link_up = false;
@@ -596,6 +749,30 @@ private:
         if (!_link_up) return;
         if (!r2 || r2[0] != RESP_SELF_INFO || n2 < 58) { _handshake_retry_at = _now + 1500; return; }
         onSelfInfo(r2, n2);
+        // Settings SELF_INFO leaves out. A node without the GET keeps this app's values.
+        send({CMD_GET_TUNING_PARAMS}, [this](const uint8_t* r5, size_t n5) {
+          NodePrefs& p = _node_prefs;
+          if (r5 && r5[0] == RESP_TUNING_PARAMS && n5 >= 9) {
+            p.rx_delay_base = (float)rd32(r5 + 1) / 1000.0f;
+            p.airtime_factor = (float)rd32(r5 + 5) / 1000.0f;
+          } else {
+            p.rx_delay_base = _local.rx_delay_base;
+            p.airtime_factor = _local.airtime_factor;
+          }
+        }, 2500);
+        send({CMD_GET_AUTOADD_CONFIG}, [this](const uint8_t* r5, size_t n5) {
+          if (!_link_up) return;
+          NodePrefs& p = _node_prefs;
+          if (r5 && r5[0] == RESP_AUTOADD_CONFIG && n5 >= 3) {
+            p.autoadd_config = r5[1];
+            p.autoadd_max_hops = r5[2];
+          } else {
+            p.autoadd_config = _local.autoadd_config;
+            p.autoadd_max_hops = _local.autoadd_max_hops;
+          }
+          _have_self = true;
+          if (_ev) _ev->beSelfInfo(p, _self_key, _self_lat, _self_lon);
+        }, 2500);
         send({CMD_GET_DEVICE_TIME}, [this](const uint8_t* r3, size_t n3) { onDeviceTime(r3, n3); });
         fetchContacts();
         fetchChannels();
@@ -604,6 +781,9 @@ private:
           if (r4 && r4[0] == RESP_BATT_AND_STORAGE && n4 >= 3) _batt_mv = (uint16_t)(r4[1] | (r4[2] << 8));
           // Everything above is in: the link is ready, then the waiting messages.
           _ready = true;
+          _scope_known = false;   // whatever the last session left on the node
+          applyScope(idleScope());
+          pump();
           char line[160];
           snprintf(line, sizeof line, "%s over %s %s, %s, %d contacts, %d channels%s", _node_prefs.node_name,
                    _t->name(), _t->describe(), _fw_version, (int)_known.size(), _n_channels,
@@ -626,7 +806,8 @@ private:
     if (n >= 20) memcpy(build, r + 8, 12);
     if (n >= 60) memcpy(model, r + 20, 40);
     _node_prefs.client_repeat = n > 80 ? r[80] : 0;
-    _node_prefs.path_hash_mode = n > 81 ? r[81] : 0;
+    _has_path_hash = n > 81;
+    _node_prefs.path_hash_mode = _has_path_hash ? r[81] : _local.path_hash_mode;
     fprintf(stderr, "[companion] node: %s, firmware %s (%s), protocol v%u, %u channel slots\n", model,
             _fw_version[0] ? _fw_version : "?", build, (unsigned)_proto_ver, (unsigned)_max_channels);
   }
@@ -634,7 +815,8 @@ private:
     NodePrefs& p = _node_prefs;
     p.tx_power_dbm = (int8_t)r[2];
     memcpy(_self_key, r + 4, PUB_KEY_SIZE);
-    const int32_t lat = (int32_t)rd32(r + 36), lon = (int32_t)rd32(r + 40);
+    _self_lat = (int32_t)rd32(r + 36);
+    _self_lon = (int32_t)rd32(r + 40);
     p.multi_acks = r[44];
     p.advert_loc_policy = r[45];
     p.telemetry_mode_base = r[46] & 0x03;
@@ -647,10 +829,8 @@ private:
     p.cr = r[57];
     memset(p.node_name, 0, sizeof p.node_name);
     memcpy(p.node_name, r + 58, std::min(n - 58, sizeof p.node_name - 1));
-    _have_self = true;
     fprintf(stderr, "[companion] self: %s %s, %.3f MHz BW %.1f SF%u CR%u, %d dBm\n", p.node_name,
             hex(_self_key, 4).c_str(), p.freq, p.bw, p.sf, p.cr, p.tx_power_dbm);
-    if (_ev) _ev->beSelfInfo(p, _self_key, lat, lon);
   }
   void onDeviceTime(const uint8_t* r, size_t n) {
     if (!r || r[0] != RESP_CURR_TIME || n < 5) return;
@@ -800,6 +980,9 @@ private:
         return;
       case PUSH_MSG_WAITING:
         syncMessages();
+        return;
+      case PUSH_CONTROL_DATA:
+        if (n >= 4 && _ev) _ev->beControlData((int8_t)f[1], (int8_t)f[2], f[3], f + 4, n - 4);
         return;
       case PUSH_SEND_CONFIRMED: {
         if (n < 5) return;
@@ -1057,7 +1240,20 @@ private:
   char _fw_version[24] = {0};
   uint16_t _batt_mv = 0;
   NodePrefs _node_prefs{};
+  NodePrefs _local{};   // this app's settings, as last saved
+  bool _has_path_hash = false;
   uint8_t _self_key[PUB_KEY_SIZE] = {0};
+  int32_t _self_lat = 0, _self_lon = 0;
+
+  uint8_t _default_scope[16] = {0};
+  bool _scope_direct = false;
+  uint8_t _chan_scope[16] = {0};
+  bool _chan_scope_on = false;
+  ScopeKey _scope_on_node{};
+  bool _scope_known = false, _scope_unsupported = false;
+  NodeRadioStats _stats;
+  uint32_t _stats_at = 0;
+  bool _stats_unsupported = false;
 
   std::map<Key, ContactInfo> _known;   // the node's contact table, as last reported
   std::set<Key> _list_seen;

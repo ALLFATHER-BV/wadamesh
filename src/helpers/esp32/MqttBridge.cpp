@@ -2,10 +2,11 @@
 #include "MqttBridge.h"
 
 // The single global bridge instance (extern in the header). Defined for every board: the header
-// makes MqttBridge a no-op stub on the Tanmatsu, and the real bridge below on all other boards.
+// makes MqttBridge a no-op stub on the P4 boards and in a browser (MQTT_BRIDGE_STUB), and the
+// real bridge below everywhere else.
 MqttBridge mqtt_bridge;
 
-#if !defined(HAS_TANMATSU) && !defined(HAS_TDISPLAY_P4) && !defined(HAS_CROWPANEL_P4_101)   // ---- real PubSubClient/WiFiClient implementation; NOT built on the P4 boards ----
+#if !defined(MQTT_BRIDGE_STUB)   // ---- real PubSubClient/WiFiClient implementation ----
 #include "SdNvsPrefs.h"   // NOT raw NVS Preferences: the touch firmware abandoned NVS (tiny, shared,
                          // doesn't survive Launcher) for a file-backed store. MQTT was the last setting
                          // still on NVS, so its writes silently failed / didn't persist (GH #128).
@@ -26,6 +27,11 @@ MqttBridge mqtt_bridge;
 size_t MqttNbClient::write(const uint8_t* buf, size_t size) {
     int fd_ = fd();
     if (fd_ < 0) return 0;
+#if defined(WADA_WEB)
+    // The desktop build: poll(), as a desktop process's descriptors can pass FD_SETSIZE.
+    struct pollfd p = { fd_, POLLOUT, 0 };
+    if (poll(&p, 1, 0) <= 0 || !(p.revents & POLLOUT)) return 0;
+#else
     fd_set wset;
     FD_ZERO(&wset);
     FD_SET(fd_, &wset);
@@ -33,6 +39,7 @@ size_t MqttNbClient::write(const uint8_t* buf, size_t size) {
     tv.tv_sec = 0;
     tv.tv_usec = 0;
     if (select(fd_ + 1, NULL, &wset, NULL, &tv) <= 0 || !FD_ISSET(fd_, &wset)) return 0;
+#endif
     return WiFiClient::write(buf, size);
 }
 
@@ -114,6 +121,17 @@ void MqttBridge::deriveKey() {
 }
 
 void MqttBridge::begin(const char* nodeHex) {
+    // Begun again for another node (the desktop builds follow the companion node they
+    // link to): wait out a connect in flight, then end the old node's session, marked
+    // offline as its will would mark it (a clean disconnect does not fire the will).
+    while (_connecting) delay(10);
+    if (_nodeHex[0] && strcmp(_nodeHex, nodeHex) != 0 && _mqtt.connected()) {
+        char lwtTopic[80];
+        snprintf(lwtTopic, sizeof(lwtTopic), "wadamesh/%s/status", _nodeHex);
+        _mqtt.publish(lwtTopic, "offline", true);
+        _mqtt.disconnect();
+        _lastReconnectMs = 0;   // the new node's session on the next loop()
+    }
     strncpy(_nodeHex, nodeHex, sizeof(_nodeHex) - 1);
     _nodeHex[sizeof(_nodeHex) - 1] = '\0';
 
@@ -174,7 +192,9 @@ void MqttBridge::reconnectTask(void* arg) {
 }
 
 void MqttBridge::loop() {
-    if (!_enabled || _connecting) return;
+    // !_nodeHex[0]: not begun (a desktop build whose node has not reported yet, or its
+    // demo): no identity to name the client and topics after, so nothing to connect.
+    if (!_enabled || _connecting || !_nodeHex[0]) return;
     uint32_t now = millis();
     if (WiFi.status() != WL_CONNECTED) {
         if (_mqtt.connected()) _mqtt.loop();
@@ -333,5 +353,5 @@ void MqttBridge::reloadConfig() {
                   _host, _port, (int)_enabled, (int)_pubDm, (int)_pubChannel, (int)_encOn);
 }
 
-#endif // !HAS_TANMATSU (real implementation)
+#endif // !MQTT_BRIDGE_STUB (real implementation)
 #endif // ESP32 && MULTI_TRANSPORT_COMPANION

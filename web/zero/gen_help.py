@@ -15,7 +15,7 @@ rows=[
  ('1','system HUD','2','Linux shell'),
  ('fn+FZXC','arrows (typing)','fn+J','screenshot'),
  ('fn+U / I','brightness','fn+H','this help'),
- ('Ctrl+Q','quit','ssh','wadamesh-cli'),
+ ('Ctrl+Q','quit (hold ESC 3s)','ssh','wadamesh-cli'),
 ]
 y=24
 for a,b,c,e in rows:

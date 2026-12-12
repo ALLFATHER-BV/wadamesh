@@ -48,18 +48,20 @@ The web build is a board like any other: `-DWADA_WEB` selects a block in
 | CAP_LARGE_SCREEN | 1 | the large-panel layouts and UI-size fonts, at every size the page picks (800x480 on a computer, the screen's own size on a phone or tablet) |
 | CAP_ROTATABLE | 0 | no rotation setting: the page picks portrait or landscape from the window, and a turn restarts the UI in the other layout |
 | CAP_NATIVE_KEYBOARD (new) | 1 | on a touch device the phone's own keyboard types (`boardNativeKeyboard()`): the UI's on-screen keys, focus ring and tab hotkeys stay away |
-| CAP_SD, CAP_FILESYSTEM | 0 | storage is the host directory behind SPIFFS |
+| CAP_SD | 0 in a browser, 1 native | in a browser storage is the host directory behind SPIFFS. Native builds (the host app, `wadamesh-gtk`, `wadamesh-zero`) have a folder as the card (`web/compat/SD.h`): `<data dir>/card`, or `$WADA_CARD_DIR`, made if missing. With it come `CAP_MICROSD`, `CAP_MAP_PMTILES` (offline maps from `card/maps/<name>/<name>.pmtiles`, read with `pread`; `wadamesh-gtk`'s map has the same Tiles from SD card and Map file options) and Lua's `sd.list` / `sd.read`. Nothing formats, ejects or moves the device's data to that folder |
+| CAP_FILESYSTEM | 0 | no Files app (`wadamesh-zero` has the Pager's, which shows the card folder as SD card) |
 | CAP_GPS | 1 | the computer's or phone's location (see "Location") |
 | CAP_GPS_RECEIVER (new) | 0 | not a serial receiver: Settings > GPS has no baud rate and no rest-between-checks saver |
-| CAP_BATTERY, CAP_LOCK_SCREEN, CAP_OTA, CAP_USB_FILES | 0 | no such hardware; a page updates by reloading |
+| CAP_BATTERY, CAP_LOCK_SCREEN, CAP_OTA, CAP_USB_FILES | 0 | no such hardware; a page updates by reloading. The Cardputer Zero's HDMI desktop app (`wadamesh-gtk` built with `-DWADA_GTK_ZERO=ON`, which defines `WADA_ZERO_DESKTOP`) is the exception: it has `CAP_BATTERY`, `CAP_SOUND` and `CAP_CITY_LOCATOR` on, and its GPS is the Zero's (gpsd or the Cap's receiver), as `wadamesh-zero` has them. `CAP_LOCK_SCREEN` stays off there: the desktop locks |
 | CAP_WIFI_SETUP, CAP_BT_SETUP (new) | 0 | the page's bar picks the node and the link: Settings > Wi-Fi / Bluetooth explain that instead of showing switches that change nothing |
 | CAP_USB_FLASH (new) | 0 | no bootloader: the Power menu has no "Download mode" |
-| CAP_RADIO_TOOLS (new) | 0 | no own radio: no Signal / Discover / Spectrum tiles |
+| CAP_RADIO_TOOLS (new) | 1 | Signal / Discover tiles and the RF Monitor / Airtime / Wardrive apps, through the companion node |
+| CAP_SPECTRUM (new) | 0 | no Spectrum tile: the sweep needs the radio's own driver |
 | CAP_SCREEN_MIRROR (new) | 0 | it is the browser view: no Remote tile |
-| CAP_WEB_BROWSER | 0 | a page cannot fetch arbitrary sites (CORS) |
+| CAP_WEB_BROWSER | 0 | a page cannot fetch arbitrary sites (CORS). Native builds (the host app, `wadamesh-gtk`, `wadamesh-zero`) have it, and with it `CAP_LUA_HTTPS`: there http and https go through libcurl, certificates checked against the system's CA store. `wadamesh-gtk` opens Web from its drawer in the Lua apps' canvas |
 | CAP_BUILTIN_LANGS, CAP_BUILTIN_LUA_APPS | 1 | translations and catalog apps are baked in: the offline first load |
 | CAP_STORE_DOWNLOADS (new) | 1 | ...and the Store installs and updates anyway (Apps tab, language downloads) |
-| CAP_FW_UPDATE_CHECK (new) | 0 | a reload is the update: no firmware check, no beta report, no install count; the Store badge fetches the catalog itself |
+| CAP_FW_UPDATE_CHECK (new) | 0 | a reload is the update: no firmware check, no beta report, no install count; the Store badge fetches the catalog itself. On the Cardputer Zero (`wadamesh-zero`, and `wadamesh-gtk` with `WADA_ZERO_DESKTOP`) it is 1: the check compares the CardputerZero store's newest `wadamesh` (its APT index on `cardputerzero.github.io/packages`, `web/zero/zero_update.cpp`) with the installed package (`dpkg-query`) and shows the update badge and the Device page's line; it only tells, the store installs |
 | CAP_FILE_HANDOFF (new) | 1 | an exported backup is downloaded by the browser; "Import from this computer" opens its file picker |
 | CAP_EXT_KEYBOARD, CAP_KEYPAD_NAV | 1 (derived) | the computer keyboard is the UI's external keyboard (`HAS_CARDKB`) |
 
@@ -93,7 +95,7 @@ Every change is behaviour-neutral for the device builds (they never define
 | `src/ui-touch/UITask.cpp:9855-9859` | `CAP_NATIVE_KEYBOARD`: a second tap on a field does not summon the UI's keys while the phone's keyboard types | the page reopens the phone keyboard instead |
 | `src/ui-touch/UITask.cpp:49627` | `cardKbUiKey` passes `BLE_KEY_TEXT \| code point` through | text in any script and emoji from the page (a CardKB only ever sends bytes, never that bit) |
 | `src/ui-touch/UITask.cpp:51733-51748` | `CAP_NATIVE_KEYBOARD`: the phone's keyboard counts as an external keyboard for typing, but turns on no focus ring and no tab hotkeys or their letters | a phone keyboard has no keys to navigate by |
-| `src/ui-touch/UITask.cpp:55254-55262` | Signal/Discover/Spectrum tiles under `CAP_RADIO_TOOLS`; Remote also under `CAP_SCREEN_MIRROR` | capability gates, not board names |
+| `src/ui-touch/UITask.cpp:55254-55262` | Signal/Discover tiles under `CAP_RADIO_TOOLS`, Spectrum under `CAP_SPECTRUM`; Remote also under `CAP_SCREEN_MIRROR` | capability gates, not board names |
 | `src/ui-touch/UITask.cpp:4189-4193` | the GPS "searching" hint: sky + cold start under `CAP_GPS_RECEIVER`, else "allow this page to use your location" | the browser's GPS has no sky |
 | `src/ui-touch/UITask.cpp:17639, 17679` | Settings > GPS: the Receiver (baud) and Battery (saver) cards under `CAP_GPS_RECEIVER` | settings of a serial receiver |
 | `src/ui-touch/UITask.cpp:19243-19251` | Settings > Bluetooth: `!CAP_BT_SETUP` shows where the connection is set | no switches that change nothing |
@@ -110,7 +112,7 @@ Every change is behaviour-neutral for the device builds (they never define
 | `src/ui-touch/device_caps.h:561-565` (new) | `CAP_NATIVE_KEYBOARD` default 0 | every device board's value |
 | `src/ui-touch/device_caps.h:507` (CAP_WEB_BROWSER) | wrapped in `#ifndef` so a board block can preset it | like CAP_LUA_APPS |
 | `src/ui-touch/device_caps.h:519-555, 657-675` (new) | `CAP_RADIO_TOOLS`, `CAP_SCREEN_MIRROR`, `CAP_WIFI_SETUP`, `CAP_BT_SETUP`, `CAP_USB_FLASH`, `CAP_GPS_RECEIVER`, `CAP_FW_UPDATE_CHECK` default 1; `CAP_FILE_HANDOFF` default 0; `CAP_STORE_DOWNLOADS` default `!CAP_BUILTIN_LUA_APPS` | each a board's value today (behaviour-neutral) |
-| `src/helpers/esp32/MqttBridge.h:32` | `|| defined(WADA_WEB)` on the P4 no-op bridge | no sockets of its own yet |
+| `src/helpers/esp32/MqttBridge.h:32-33` | `|| (defined(WADA_WEB) && defined(__EMSCRIPTEN__))` on the P4 no-op bridge; native builds run the real bridge | a page has no sockets |
 | `src/ui-touch/ui_font_18.c`, `_20.c`, `_24.c` (guard lines) + `scripts/build/gen-touch-fonts.sh:418` | `|| defined(WADA_WEB)` in the big-font board list | an 800x480 board carries the UI-size fonts; the generator and its output stay in step |
 
 That is five `WADA_WEB` sites in UITask.cpp, all at places where every board
@@ -149,21 +151,20 @@ Everything that needs the network goes through one interface,
 - **CompanionBackend**: a real MeshCore companion node, over the protocol the
   phone apps use (next section).
 
-Of the 100 members, 77 have the device's semantics with a companion node behind
+Of the 100 members, 88 have the device's semantics with a companion node behind
 them (contacts, channels, sending, ACKs, repeats heard with the repeaters' names,
 RX metadata and route, signal, the RX log, advert routes, status / telemetry /
 trace / regions requests, admin login and CLI, room sessions, prefs, the node's
-CLI in the Terminal). The demo backend leaves the network-only ones (login, CLI,
-RX log, advert routes) unanswered. 23 are inert because nothing behind a
+CLI in the Terminal, Signal and Discover, airtime, region scopes). The demo backend
+leaves the network-only ones (login, CLI, RX log, advert routes, discovery, stats)
+unanswered. 12 are inert because nothing behind a
 companion link can answer them:
 
 | Unavailable / inert | Returns |
 |---|---|
 | private key in a backup | the export writes `"private_key": ""` and the import never sends one: the demo has no key, a node keeps its own (export it on the node, behind its own setting) |
-| `uiSendSignalProbe`, `uiStartDiscoverScan`, `discoverCount/Get/Clear` | 0 / empty (no own radio; `CMD_SEND_CONTROL_DATA` could carry discovery later) |
-| `getTotalAirTime`, `getReceiveAirTime`, `getRemainingTxBudget`, `isRadioReceiving`, `getProtoNumClients` | 0 / false |
+| `getRemainingTxBudget`, `isRadioReceiving`, `getProtoNumClients` | 0 / false |
 | `getStore`, `getOrphanedBlobs` | nullptr / 0 (no local DataStore) |
-| `lastRxScopeIsHome`, `pushChannelScope`, `popChannelScope`, `setScopeDirectFloods` | the node's region key and per-send scope are not in the protocol (a wadamesh node applies each channel's scope itself) |
 | `uiIsMeshcomodRecipient` | false |
 | `uiRegisterExpectedAck` | no-op (the backend matches its own ACKs) |
 | `getNextCompanionRetryWakeDelay`, `hasPendingWork`, `persistSyncHistoryNow` | false / no-op (no companion retry or sync ring here) |
@@ -222,7 +223,9 @@ once), keeps a per-client sync cursor (we send client id `wadamesh-web` in
 
 | On link up | Frames |
 |---|---|
-| identity, radio, node prefs | `DEVICE_QUERY(3)` -> 13, `APP_START` -> 5 (`beSelfInfo`: the node's settings replace the stand-in's) |
+| identity, radio, node prefs | `DEVICE_QUERY(3)` -> 13, `APP_START` -> 5, `GET_TUNING_PARAMS` -> 23, `GET_AUTOADD_CONFIG` -> 25 (`beSelfInfo`: the node's settings replace the stand-in's; a node without the last two keeps this app's) |
+| region scope | `SET_FLOOD_SCOPE` (SHA-256 of `#name`): the default region while idle if "scope direct msgs" is on, a channel's own region (else the default) around each channel post |
+| radio stats | `GET_STATS` 1 (noise floor, airtime) and 2 (packet counts) every 10 s while idle, for RF Monitor, Airtime and the noise floor |
 | clock | `GET_DEVICE_TIME`; an UNSET node clock is set from the computer (as the phone apps do) |
 | contacts | `GET_CONTACTS` -> 2, 3 x N, 4 (contacts the node no longer has are dropped) |
 | channels | `GET_CHANNEL i` for every slot `DEVICE_INFO` reports |
@@ -239,7 +242,8 @@ once), keeps a per-client sync cursor (we send client id `wadamesh-web` in
 | regions | `SEND_ANON_REQ [01 00]`, `PUSH 0x8C` with the request tag | `onRegionListReply` |
 | adverts | `PUSH 0x80/0x81` -> `GET_CONTACT_BY_KEY`; `0x8A` (not added) | `discoveredContact` (Discovered list), thread refresh |
 | raw RX | `PUSH 0x88` | RX log ring, 0-hop signal, advert routes, message route + scope, repeats heard |
-| edits | `ADD_UPDATE_CONTACT` (favourite, telemetry perms, position, manual add), `REMOVE_CONTACT`, `RESET_PATH`, `SHARE_CONTACT`, `SET_CHANNEL`, `SEND_SELF_ADVERT`, `SET_ADVERT_NAME` / `SET_RADIO_PARAMS` / `SET_RADIO_TX_POWER` / `SET_OTHER_PARAMS` (only fields that differ from the node's), `SET_DEVICE_PIN`, `RUN_CLI_COMMAND` (Terminal) | |
+| Signal probe, Discover | `SEND_CONTROL_DATA` (zero-hop `NODE_DISCOVER_REQ` with our tag), `PUSH 0x8E` | `beControlData`: the probe's SNR, the Discover list |
+| edits | `ADD_UPDATE_CONTACT` (favourite, telemetry perms, position, manual add), `REMOVE_CONTACT`, `RESET_PATH`, `SHARE_CONTACT`, `SET_CHANNEL`, `SEND_SELF_ADVERT`, `SET_ADVERT_NAME` / `SET_RADIO_PARAMS` (with client repeat; a node that refuses it on this frequency turns it back off) / `SET_RADIO_TX_POWER` / `SET_OTHER_PARAMS` / `SET_TUNING_PARAMS` / `SET_PATH_HASH_MODE` / `SET_AUTOADD_CONFIG` (only fields that differ from the node's), `SET_DEVICE_PIN`, `RUN_CLI_COMMAND` (Terminal) | |
 
 **Repeats heard** work as on a device: a channel post's flood payload is
 deterministic (`sendGroupMessage` + `createGroupDatagram`), so the backend
@@ -351,9 +355,11 @@ The tile fetch task (`tile_fetch`, a pthread) downloads with the firmware's own 
   allow-list, identifying User-Agent, `Cache-Control: public, max-age=1209600`) and,
   for the public host, the `location ^~ /web/tiles/` block in
   `web/deploy/nginx-snippet.conf` (proxy_cache 14 days).
-- **Native**: plain HTTP/1.0 over a socket straight to the tile server; off in
-  `--headless` runs unless `WADA_NET=1` (the smoke tour stays offline).
-  `WADA_HTTP_DEBUG=1` logs every request.
+- **Native**: libcurl straight to the tile server (http and https; certificates checked
+  against the system's CA store, redirects followed when the caller asks, bodies capped at
+  4 MB); off in `--headless` runs unless `WADA_NET=1` (the smoke tour stays offline).
+  `WADA_HTTP_DEBUG=1` logs every request. A Linux build needs libcurl's headers
+  (`libcurl4-openssl-dev`); macOS has them in the SDK.
 - Tiles are cached as on a device, in the LittleFS "tiles" volume (here under the
   backend's data dir, so in IndexedDB: the map works offline afterwards), within the
   device's 4.75 MB budget.
@@ -424,7 +430,9 @@ the offline first load and turns the Store on; a downloaded copy wins, as everyw
   write counter, so the page persists after an install like after any write.
 - **wada.net** (HTTP from apps): no open proxy. A request to any other server is a
   direct browser fetch: it works when that server sends CORS headers and fails
-  cleanly otherwise (the app sees an error). No published app uses wada.net today.
+  cleanly otherwise (the app sees an error); `https://` URLs are refused in a page
+  (`CAP_LUA_HTTPS` 0). Natively it goes straight to the server, https included. No
+  published app uses wada.net today.
 - Apps that need the board's own radio are left out (below). The live catalog shows
   them greyed only once the `"radio"` field is published (deploy-apps).
 
@@ -455,8 +463,9 @@ Settings > Backups works with the firmware's own code:
 ## Lua apps that need the board's own radio
 
 RF Monitor (noise floor, margin), Airtime (channel load) and Wardrive (discovery
-scans) read the device's own LoRa radio, which the browser does not have. They are
-left out through the catalog: `"radio": "own"` in `deploy/apps/apps.json`, baked under
+scans) read the mesh radio. The browser and host builds get those figures from the
+companion node (`GET_STATS`, `SEND_CONTROL_DATA`), so they have them (#984). A board
+with no radio at all would leave them out through the catalog: `"radio": "own"` in `deploy/apps/apps.json`, baked under
 `#if CAP_RADIO_TOOLS` by `gen-lua-builtin.py`, and greyed in the Store's Apps tab.
 A separate field, not a `"requires": "radio"` value, because `requires` holds one
 name and Wardrive already needs `sdk_ext`: older firmware compares it as a whole
@@ -578,9 +587,15 @@ Small and honest; what is faked says so in its header.
   (`localIP()` 0.0.0.0, so the version check, File Transfer and Remote stay off);
   `HTTPClient` goes through one hook, `wadaHttpRequest()` (`wada_http.h`): the
   tile server and the Store same-origin (see "Map tiles", "Store"), other servers
-  directly (CORS), never the update check, OTA images or reports.
+  directly (CORS), never the update check, OTA images or reports. Natively that hook
+  is libcurl, so `HTTPClient` over a `WiFiClientSecure` does https (the system's CA
+  store, not the client's `setCACert`); `WiFiClient` is a POSIX TCP client (a bounded
+  connect over every resolved address, non-blocking reads, writes that wait at most
+  1 s) and a raw `WiFiClientSecure` never connects; with PubSubClient this runs the firmware's
+  MQTT bridge. In the browser the bridge is a no-op.
 - **Misc**: `mbedtls/md.h` (SHA-1/SHA-256 + HMAC for the PIN hash and the Lua
-  crypto API), `rom/miniz.h` (upstream miniz's tinfl for the baked language
+  crypto API; natively also `mbedtls/gcm.h` and `mbedtls/base64.h` for the MQTT
+  bridge's sealed payloads), `rom/miniz.h` (upstream miniz's tinfl for the baked language
   and app blobs), `Wire`/`SPI` with nothing attached, rweather/Crypto's `RNG`
   on the OS CSPRNG.
 

@@ -412,6 +412,9 @@ public:
   void composerTypingMode() { _composer_action_idx = -1; }
   /** Open DM thread for mesh contact index (e.g. Chats thread list / external hooks). */
   void openMeshContactDm(uint32_t mesh_contact_index);
+  /** openMeshContactDm's data half: makes the contact's thread the active one (no
+   *  screen change). Returns the thread, or -1 (unknown contact, or the list is full). */
+  int enterContactDmThread(uint32_t mesh_contact_index);
   /** Reset outbound path for active DM thread (maps to CMD_RESET_PATH companion use-case). */
   void resetActiveDmPath();
   /** LVGL: persist tab index and run light per-screen hooks. */

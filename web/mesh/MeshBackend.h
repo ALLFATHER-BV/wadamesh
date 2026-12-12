@@ -23,6 +23,7 @@
 // return at once (MSG_SEND_*, a tag), and the outcome arrives later as an event, exactly
 // like the radio answering a device. Members the backend cannot serve keep the defaults
 // below, which are the "unavailable" answers listed in WEB_BUILD.md.
+#include "../platform/WebRadio.h"   // NodeRadioStats
 #include <stdint.h>
 #include <stddef.h>
 #include <helpers/ContactInfo.h>
@@ -95,6 +96,12 @@ public:
   virtual void beLinkState(bool up, const char* detail) = 0;
   // A line for the Terminal (a node CLI reply).
   virtual void beTerminalLine(const char* text) = 0;
+  // The node turned a setting down (why, one line for the screen); beSelfInfo follows.
+  virtual void beSettingRefused(const char* why) = 0;
+  // The node's radio counters and noise floor (GET_STATS), as they change.
+  virtual void beRadioStats(const NodeRadioStats& s) = 0;
+  // A control packet the node heard (PUSH_CONTROL_DATA): node discovery answers.
+  virtual void beControlData(int8_t snr_q4, int8_t rssi, uint8_t path_len, const uint8_t* payload, size_t len) = 0;
 };
 
 class MeshBackend {
@@ -137,14 +144,24 @@ public:
   }
   // Zero-hop re-advert of a contact (CMD_SHARE_CONTACT).
   virtual bool shareContact(const uint8_t pub_key[32]) { (void)pub_key; return false; }
+  // A zero-hop control packet (data[0] has bit 7 set): node discovery requests.
+  virtual bool sendControlData(const uint8_t* data, size_t len) { (void)data; (void)len; return false; }
   // A command line for the node's own CLI (the Terminal); the reply comes back as
   // beTerminalLine. False = this backend has no CLI to run it on.
   virtual bool runNodeCli(const char* cmd) { (void)cmd; return false; }
   // The node's Bluetooth pairing PIN (0 = random per boot).
   virtual bool setBlePin(uint32_t pin) { (void)pin; return false; }
+  // Parked: drop the link to the node and don't reconnect (another client, the phone app,
+  // takes the node; `why` is the link state shown meanwhile). Unparked: connect again.
+  virtual void setLinkParked(bool parked, const char* why) { (void)parked; (void)why; }
 
   // ---- configuration pushed back to the node ----
   virtual void prefsChanged(const NodePrefs& p) { (void)p; }
+  // Flood scopes (src/MyMesh.cpp): channel floods carry the region's key, floods to a
+  // contact carry it only when scope_direct is on. setChannelScope overrides the region
+  // for the channel sends that follow, until it is called with nullptr.
+  virtual void setFloodScope(const uint8_t default_key[16], bool scope_direct) { (void)default_key; (void)scope_direct; }
+  virtual void setChannelScope(const uint8_t* key16) { (void)key16; }
   virtual void channelChanged(int idx, const ChannelDetails& ch) { (void)idx; (void)ch; }
   virtual void contactRemoved(const uint8_t pub_key[32]) { (void)pub_key; }
   // A contact was added or edited here (favourite, telemetry permissions, position,
