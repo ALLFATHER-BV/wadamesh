@@ -7651,8 +7651,11 @@ static bool navMoveDir(int dir) {
   }
   // The ranking itself is NavSpatial.h's navSpatialPick (host-tested): the nearest
   // candidate's row/column band, then alignment within it. Collect what may take focus.
-  static lv_obj_t* s_pick_obj[kNavMax];
-  static NavRect   s_pick_rect[kNavMax];
+  static lv_obj_t** s_pick_obj  = nullptr;
+  static NavRect*   s_pick_rect = nullptr;
+  if (!s_pick_obj)  s_pick_obj  = (lv_obj_t**)lvglPsramAlloc(sizeof(lv_obj_t*) * kNavMax);
+  if (!s_pick_rect) s_pick_rect = (NavRect*)lvglPsramAlloc(sizeof(NavRect) * kNavMax);
+  if (!s_pick_obj || !s_pick_rect) return false;
   int pick_n = 0;
   for (int i = 0; i < n; i++) {
     lv_obj_t* o = s_nav_objs[i];
@@ -34225,8 +34228,15 @@ static bool discoverRowsReady() {
 static void discoverBuildFeed() {
   if (!s_discover_feed) return;
   const uint32_t now = millis();
-  static MyMesh::DiscoverHit hits[MyMesh::DISCOVER_MAX];
-  static uint8_t idx[MyMesh::DISCOVER_MAX];
+  constexpr size_t kBufCap = 3200;
+  auto* hits = (MyMesh::DiscoverHit*)lvglPsramAlloc(sizeof(MyMesh::DiscoverHit) * MyMesh::DISCOVER_MAX);
+  char* buf  = (char*)lvglPsramAlloc(kBufCap);
+  if (!hits || !buf) {
+    lvglPsramFree(hits);
+    lvglPsramFree(buf);
+    return;
+  }
+  uint8_t idx[MyMesh::DISCOVER_MAX];
   uint8_t m = 0;
   uint8_t n = the_mesh.discoverCount();
   for (uint8_t i = 0; i < n && m < MyMesh::DISCOVER_MAX; i++) {
@@ -34236,11 +34246,10 @@ static void discoverBuildFeed() {
     for (uint8_t b = (uint8_t)(a + 1); b < m; b++)
       if (hits[idx[b]].our_rssi > hits[idx[a]].our_rssi) { uint8_t t = idx[a]; idx[a] = idx[b]; idx[b] = t; }
 
-  static char buf[3200];
   int q = 0, rpt = 0, comp = 0;
   const int MAXROWS = DISC_MAXROWS;
   s_disc_row_n = 0;
-  for (uint8_t k = 0; k < m && k < MAXROWS && q < (int)sizeof(buf) - 112; k++) {
+  for (uint8_t k = 0; k < m && k < MAXROWS && q < (int)kBufCap - 112; k++) {
     const MyMesh::DiscoverHit& h = hits[idx[k]];
     if (h.node_type == ADV_TYPE_REPEATER) rpt++;
     else if (h.node_type == ADV_TYPE_CHAT) comp++;
@@ -34279,15 +34288,17 @@ static void discoverBuildFeed() {
     char disp[15], disp_esc[30];
     copyUtf8ReplacingMissingGlyphs(&g_font_12, disp, sizeof disp, name);
     recolorEscape(disp_esc, sizeof disp_esc, disp);
-    q += snprintf(buf + q, sizeof(buf) - q,
+    q += snprintf(buf + q, kBufCap - q,
       "#%06X %s#  %s  %ddBm %.1f%s%s  \xC2\xB7 %s\n",
       (unsigned)discTypeColor(h.node_type), disp_esc, discTypeShort(h.node_type),
       (int)h.our_rssi, (double)h.our_snr_q4 / 4.0, direct, dist_seg, ago);
   }
-  if (q == 0) snprintf(buf, sizeof buf, TR("#7A7F87 Scanning\xE2\x80\xA6 nothing has answered yet#"));
+  if (q == 0) snprintf(buf, kBufCap, TR("#7A7F87 Scanning\xE2\x80\xA6 nothing has answered yet#"));
   else if (buf[q - 1] == '\n') buf[q - 1] = '\0';
   normalizeLightSurfaceRecolor(buf);
   lv_label_set_text(s_discover_feed, buf);
+  lvglPsramFree(buf);
+  lvglPsramFree(hits);
   if (s_discover_status)
     lv_label_set_text_fmt(s_discover_status, TR("%s \xC2\xB7 %d nearby (%d rpt, %d comp)"), s_discover_scanning ? TR("Scanning\xE2\x80\xA6") : TR("Paused"), (int)m, rpt, comp);
 }
@@ -68069,7 +68080,9 @@ static void statusBarLayoutOneRow() {
 static void chatHeaderSubtitle(char* out, size_t cap) {
   out[0] = '\0';
   if (!g_lv.task || !g_lv.task->hasActiveThread()) return;
-  static int idx[512];
+  static int* idx = nullptr;
+  if (!idx) idx = (int*)lvglPsramAlloc(sizeof(int) * 512);
+  if (!idx) return;
   const int n = g_lv.task->getActiveThreadMessageCount(idx, 512, true);
   const bool ch = g_lv.task->activeThreadIsChannel();
   mesh::RTCClock* rtc = the_mesh.getRTCClock();
@@ -85289,8 +85302,8 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
       // displays are fed by the CPU (Adafruit's FIFO writes, LovyanGFX copying into its own
       // DMA buffers, the Pager's pushColors), so it needs no DMA-capable RAM, and the
       // internal RAM it used to take pays for the faster LVGL build (perf_lvgl.py). Measured
-      // on the T-Deck with the frame benchmark (2026-10-09), the same pixels. The V4 keeps
-      // its internal 240x24 band (2 MB of quad PSRAM is too little and too slow).
+      // on the T-Deck with the frame benchmark (2026-10-09), the same pixels. The Heltec V4
+      // keeps its 240x24 band size, also in PSRAM so Wi-Fi + BLE have internal DRAM headroom.
       bool band_psram = false;
 #if defined(DOC_CAPTURE) && defined(BENCH_BAND_W)
       const int draw_band_w = BENCH_BAND_W;   // perf benchmark builds only
@@ -85323,10 +85336,12 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
       // band on top of that starves the LCD_CAM DMA and tears the picture.
       const int draw_band_w = 800;
       g_draw_buf_px = draw_band_w * 20;
-#elif defined(HELTEC_LORA_V4_R8)
-      // The R8's async flush byte-swaps each band into a 6144-px internal DMA buffer
-      // (LGFX_SWAP_BUF_PX) and the band has to fit it, so it stays 240x24; in PSRAM all the
-      // same, which gives its internal RAM to the faster LVGL build.
+#elif defined(HELTEC_LORA_V4_TFT)
+      // Both the plain V4 (TFT_eSPI pushPixels, CPU-driven SPI FIFO) and the R8 (LGFX
+      // async flush copies into its internal swap buffer) do not DMA directly out of the
+      // LVGL draw band. Keeping the 240x24 band (11.5 KB) in PSRAM leaves internal DRAM
+      // headroom for Wi-Fi + BLE coexistence (with BLE on, the plain V4 otherwise dropped
+      // to ~3.6 KB internal heap at WiFi.begin() and failed WPA3/auth with reason 202).
       const int draw_band_w = 240;
       g_draw_buf_px = draw_band_w * LV_DRAW_BUF_LINES;
       band_psram = true;

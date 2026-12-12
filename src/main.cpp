@@ -1877,7 +1877,15 @@ void setup() {
 static void wifiRoamPick(int8_t& slot, char* ssid, size_t ssid_cap, char* pwd, size_t pwd_cap) {
   char active[WIFI_CONFIG_SSID_MAX];
   wifiConfigGetSsid(active, sizeof active);
-  static TouchWifiNet nets[TOUCH_WIFI_NET_COUNT];   // static: ~800 B, off the loop stack
+  const size_t nets_sz = sizeof(TouchWifiNet) * TOUCH_WIFI_NET_COUNT;
+  TouchWifiNet* nets = (TouchWifiNet*)heap_caps_malloc(nets_sz, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!nets) nets = (TouchWifiNet*)malloc(nets_sz);
+  if (!nets) {
+    slot = -1;
+    strlcpy(ssid, active, ssid_cap);
+    wifiConfigGetPwd(pwd, pwd_cap);
+    return;
+  }
   WifiRoam::Net view[TOUCH_WIFI_NET_COUNT];
   for (int i = 0; i < TOUCH_WIFI_NET_COUNT; ++i) {
     touchPrefsGetWifiNet(i, nets[i]);
@@ -1891,6 +1899,7 @@ static void wifiRoamPick(int8_t& slot, char* ssid, size_t ssid_cap, char* pwd, s
     strlcpy(ssid, active, ssid_cap);
     wifiConfigGetPwd(pwd, pwd_cap);
   }
+  free(nets);
 }
 // A saved network the rejoin tried has joined: it becomes the active network, so the next
 // boot and every later rejoin start from it. Once per change of network, from the loop task.
