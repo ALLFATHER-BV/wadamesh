@@ -2835,3 +2835,8 @@ s	δ
 this radio	αυτό το ραδιό
 waiting for the answer	αναμονή απάντησης
 yes	ναι
+Capped at this frequency's limit when sent.	Περιορίζεται στο όριο αυτής της συχνότητας κατά την αποστολή.
+Expansion module	Μονάδα επέκτασης
+Sent at %d dBm: the limit at this frequency	Στάλθηκε με %d dBm: το όριο σε αυτή τη συχνότητα
+TX dBm is the power at the antenna: the radio chip plus %d dB from the amplifier.	Το TX dBm είναι η ισχύς στην κεραία: το τσιπ ραδιοφώνου συν %d dB από τον ενισχυτή.
+The two look the same. Pick Pager 1W for the 1 W module: its amplifier adds about 8 dB, and TX dBm then shows the power at the antenna.	Τα δύο μοιάζουν ίδια. Επιλέξτε Pager 1W για τη μονάδα 1 W: ο ενισχυτής της προσθέτει περίπου 8 dB και το TX dBm δείχνει τότε την ισχύ στην κεραία.

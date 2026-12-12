@@ -256,6 +256,14 @@ bool    touchPrefsSetAttakyNotifyRoomColor(uint8_t color);
 uint8_t touchPrefsGetAttakyNotifyDmColor();
 bool    touchPrefsSetAttakyNotifyDmColor(uint8_t color);
 
+/* Attaky LoRa Pager expansion (#955): Pager and Pager 1W share one pinout and cannot be
+ * told apart, so the user says which is fitted. Only sets the PA gain the touch UI adds to
+ * the stored chip power; NodePrefs.tx_power_dbm stays chip power either way. */
+static constexpr uint8_t TOUCH_ATTAKY_EXP_PAGER    = 0;
+static constexpr uint8_t TOUCH_ATTAKY_EXP_PAGER_1W = 1;
+uint8_t touchPrefsGetAttakyExpModule();
+bool    touchPrefsSetAttakyExpModule(uint8_t module);
+
 /* Advertise on boot (#76): fire one flood self-advert ~6s after boot so peers with auto-add on
  * refresh our pubkey (useful after a reflash wiped storage). Opt-in, default off. All boards. */
 bool    touchPrefsGetConsoleMode();   // boot into the LVGL-free console (CONSOLE_MODE.md)

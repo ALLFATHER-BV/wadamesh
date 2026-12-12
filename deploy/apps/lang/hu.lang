@@ -2843,3 +2843,8 @@ s	mp
 this radio	ez a rádió
 waiting for the answer	várakozás a válaszra
 yes	igen
+Capped at this frequency's limit when sent.	Küldéskor e frekvencia határértékére korlátozva.
+Expansion module	Bővítőmodul
+Sent at %d dBm: the limit at this frequency	Küldve %d dBm-mel: e frekvencia határértéke
+TX dBm is the power at the antenna: the radio chip plus %d dB from the amplifier.	A TX dBm az antennán mért teljesítmény: a rádiós chip plusz %d dB az erősítőtől.
+The two look the same. Pick Pager 1W for the 1 W module: its amplifier adds about 8 dB, and TX dBm then shows the power at the antenna.	A kettő egyformán néz ki. Az 1 W-os modulhoz válaszd a Pager 1W-ot: az erősítője kb. 8 dB-t ad hozzá, és a TX dBm ekkor az antennán mért teljesítményt mutatja.

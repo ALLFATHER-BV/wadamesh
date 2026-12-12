@@ -19,6 +19,7 @@
 #include <helpers/AdvertDataHelpers.h>
 #include <helpers/CoreChatRatchet.h>
 #include "helpers/CompanionRetryPolicy.h"
+#include "helpers/LoraPaGain.h"   // chip power to program behind an external PA (#955)
 #include "helpers/esp32/WdtHeavyGuard.h"   // eviction blob deletes are SPIFFS-GC-prone (#222)
 #include <helpers/HttpOtaDisplayState.h>
 #include <helpers/RepeaterTcpOtaEmit.h>
@@ -4215,7 +4216,7 @@ void MyMesh::applyRadioFromPrefs() {
   radio_driver.radioAcquire();
   radio_driver.setParams(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);
   radio_driver.radioRelease();
-  radio_driver.setTxPower(_prefs.tx_power_dbm);
+  radio_driver.setTxPower(loraEffectiveChipTxDbm(_prefs.freq, _prefs.tx_power_dbm));
 #if defined(USE_SX1262) || defined(USE_SX1268) || defined(USE_LR1110) || defined(USE_LR1121) || defined(USE_LR2021) || defined(RX_BOOSTED_GAIN)
   _prefs.rx_boosted_gain = _prefs.rx_boosted_gain ? 1 : 0;
   radio_driver.setRxBoostedGainMode(_prefs.rx_boosted_gain != 0);
@@ -5103,6 +5104,8 @@ void MyMesh::handleCmdFrame(size_t len) {
       radio_driver.setRxBoostedGainMode(_prefs.rx_boosted_gain != 0);
 #endif
       radio_driver.radioRelease();
+      // A new frequency can fall under a different regional cap for a PA board (no-op otherwise).
+      if (loraPaGainDb() > 0) radio_driver.setTxPower(loraEffectiveChipTxDbm(_prefs.freq, _prefs.tx_power_dbm));
       MESH_DEBUG_PRINTLN("OK: CMD_SET_RADIO_PARAMS: f=%d, bw=%d, sf=%d, cr=%d", freq, bw, (uint32_t)sf,
                          (uint32_t)cr);
 
@@ -5119,7 +5122,7 @@ void MyMesh::handleCmdFrame(size_t len) {
     } else {
       _prefs.tx_power_dbm = power;
       savePrefs();
-      radio_driver.setTxPower(_prefs.tx_power_dbm);
+      radio_driver.setTxPower(loraEffectiveChipTxDbm(_prefs.freq, _prefs.tx_power_dbm));
       writeOKFrame();
     }
   } else if (cmd_frame[0] == CMD_SET_TUNING_PARAMS) {
@@ -6075,7 +6078,7 @@ bool MyMesh::handleRadioCommand(const char* command, char* reply) {
     } else {
       _prefs.tx_power_dbm = dbm;
       savePrefs();
-      radio_driver.setTxPower(_prefs.tx_power_dbm);
+      radio_driver.setTxPower(loraEffectiveChipTxDbm(_prefs.freq, _prefs.tx_power_dbm));
       strcpy(reply, "OK");
     }
     return true;

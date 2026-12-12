@@ -141,7 +141,8 @@ int main() {
                     + sizeof(Config::report_ping) + sizeof(Config::report_done_n)
                     + sizeof(Config::condense_nav)
                     + sizeof(Config::ct_purge_on) + sizeof(Config::ct_purge_days)
-                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) == sizeof(Config),
+                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) +
+                    sizeof(Config::attaky_exp_module) == sizeof(Config),
                 "v53 is the current layout minus every byte appended since");
 
   Config v53 = safeDefaults();
@@ -231,7 +232,8 @@ int main() {
                     + sizeof(Config::report_ping) + sizeof(Config::report_done_n)
                     + sizeof(Config::condense_nav)
                     + sizeof(Config::ct_purge_on) + sizeof(Config::ct_purge_days)
-                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) == sizeof(Config),
+                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) +
+                    sizeof(Config::attaky_exp_module) == sizeof(Config),
                 "v55 is the current layout minus every byte appended since");
   Config v55 = safeDefaults();
   v55.ver = 55;
@@ -262,7 +264,8 @@ int main() {
                     + sizeof(Config::report_ping) + sizeof(Config::report_done_n)
                     + sizeof(Config::condense_nav)
                     + sizeof(Config::ct_purge_on) + sizeof(Config::ct_purge_days)
-                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) == sizeof(Config),
+                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) +
+                    sizeof(Config::attaky_exp_module) == sizeof(Config),
                 "v57 is the current layout minus the Attaky notification fields");
   Config v57 = safeDefaults();
   v57.ver = 57;
@@ -290,7 +293,8 @@ int main() {
                     + sizeof(Config::report_ping) + sizeof(Config::report_done_n)
                     + sizeof(Config::condense_nav)
                     + sizeof(Config::ct_purge_on) + sizeof(Config::ct_purge_days)
-                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) == sizeof(Config),
+                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) +
+                    sizeof(Config::attaky_exp_module) == sizeof(Config),
                 "v59 is the current layout minus the Home-key drawer option");
   Config v59 = safeDefaults();
   v59.ver = 59;
@@ -313,7 +317,8 @@ int main() {
                     + sizeof(Config::report_ping) + sizeof(Config::report_done_n)
                     + sizeof(Config::condense_nav)
                     + sizeof(Config::ct_purge_on) + sizeof(Config::ct_purge_days)
-                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) == sizeof(Config),
+                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) +
+                    sizeof(Config::attaky_exp_module) == sizeof(Config),
                 "v60 is the current layout minus the Bluetooth keyboard settings");
   Config v60 = safeDefaults();
   v60.ver = 60;
@@ -338,7 +343,8 @@ int main() {
                     + sizeof(Config::report_ping) + sizeof(Config::report_done_n)
                     + sizeof(Config::condense_nav)
                     + sizeof(Config::ct_purge_on) + sizeof(Config::ct_purge_days)
-                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) == sizeof(Config),
+                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) +
+                    sizeof(Config::attaky_exp_module) == sizeof(Config),
                 "v61 is the current layout minus the Back key");
   Config v61 = safeDefaults();
   v61.ver = 61;
@@ -362,7 +368,8 @@ int main() {
   // the purge stays off at its default days instead of whatever bytes followed.
   constexpr size_t v71_size = offsetof(Config, ct_purge_on);
   static_assert(v71_size + sizeof(Config::ct_purge_on) + sizeof(Config::ct_purge_days)
-                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) == sizeof(Config),
+                    + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) +
+                    sizeof(Config::attaky_exp_module) == sizeof(Config),
                 "v71 is the current layout minus the contact purge, the unread filter and the spell switch");
   Config v71 = safeDefaults();
   v71.ver = 71;
@@ -380,7 +387,8 @@ int main() {
   // v73 appends the Chats unread-only filter (#824). A v72 blob keeps its purge
   // settings; the filter starts off instead of inheriting a stray byte.
   constexpr size_t v72_size = offsetof(Config, chats_unread_only);
-  static_assert(v72_size + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) == sizeof(Config),
+  static_assert(v72_size + sizeof(Config::chats_unread_only) + sizeof(Config::spell_check) +
+                    sizeof(Config::attaky_exp_module) == sizeof(Config),
                 "v72 is the current layout minus the Chats unread-only filter and the spell switch");
   Config v72 = safeDefaults();
   v72.ver = 72;
@@ -398,7 +406,8 @@ int main() {
   // filter included; the switch keeps the current default (on) instead of whatever
   // byte followed the blob.
   constexpr size_t v73_size = offsetof(Config, spell_check);
-  static_assert(v73_size + sizeof(Config::spell_check) == sizeof(Config),
+  static_assert(v73_size + sizeof(Config::spell_check) +
+                    sizeof(Config::attaky_exp_module) == sizeof(Config),
                 "v73 is the current layout minus the spell check switch");
   Config v73 = safeDefaults();
   v73.ver = 73;
@@ -414,6 +423,21 @@ int main() {
   assert(migrated.ct_purge_days == 7);
   assert(migrated.chats_unread_only == 1);
   assert(migrated.spell_check == 1);
+
+  // v75 appends the Attaky expansion module (#955). A v74 blob keeps its spell
+  // switch; the module starts as the plain Pager (no PA gain) rather than a stray byte.
+  constexpr size_t v74_size = offsetof(Config, attaky_exp_module);
+  static_assert(v74_size + sizeof(Config::attaky_exp_module) == sizeof(Config),
+                "v74 is the current layout minus the Attaky expansion module");
+  Config v74 = safeDefaults();
+  v74.ver = 74;
+  v74.spell_check = 0;
+  v74.attaky_exp_module = 1;        // outside the stored v74 extent
+  migrated = safeDefaults();
+  assert(TouchPrefsSchema::overlayStored(migrated, &v74, v74_size, &stored_version));
+  assert(stored_version == 74);
+  assert(migrated.spell_check == 0);
+  assert(migrated.attaky_exp_module == 0);
 
   Config invalid = safeDefaults();
   uint8_t garbage[sizeof(Config)] = {};

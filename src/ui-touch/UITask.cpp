@@ -13,6 +13,7 @@
 #include "../RegionDiscovery.h"
 
 #include "device_caps.h"   // CAP_* capability flags (replaces device-name #ifs)
+#include "../helpers/LoraPaGain.h"   // output (chip + PA) TX power shown in the UI (#955)
 #if CAP_SPELLCHECK
 #include "spell.h"         // English spell suggestions over the chat composer
 #endif
@@ -99,8 +100,9 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
 #endif
 #if defined(HAS_CROWPANEL_35)
   #include <CrowPanel35SD.h>
-#elif defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8)
-  #include <SD.h>             // microSD — T-Deck/M9 on the LoRa SPI, V4-R8 on the TFT SPI
+#elif defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8) || \
+      defined(ATTAKY_MESH_SERIES)
+  #include <SD.h>             // microSD — T-Deck/M9/Attaky Pager on the LoRa SPI, V4-R8 on the TFT SPI
   #include "SdFastClock.h"    // post-mount operating-clock raise (SD_SPI_FAST_HZ boards)
   #include "sd_diskio.h"      // internal Arduino-SD drive helpers (sdcard_init / sd_*_raw)
   extern SPIClass* tdeckSharedSPI();
@@ -261,6 +263,7 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
   #endif
   #if defined(ATTAKY_MESH_SERIES)
     #include <AttakyMeshSeriesKeys.h>
+    #include <AttakyPager.h>        // LoRa Pager expansion: detection, shared SD bus, motor (#955)
   #endif
   #include "KeyboardLayouts.h"
   #include "i18n.h"
@@ -2741,6 +2744,49 @@ static void uiVibrateSlot(int slot, int style = -1) {
 }
 #endif
 
+#if defined(ATTAKY_MESH_SERIES)
+// Attaky LoRa Pager expansion: a plain on/off vibration motor on the AW9523 (P14), driven
+// from a throwaway task like the T-Display P4's. No drive strength, so the patterns differ
+// only in timing. Without a Pager (Junior) the motor and its settings are absent (#955).
+#define HAS_UI_VIBRATE 1
+struct AttakyVibStyle { uint16_t on1, gap1, on2, gap; };   // on2 == 0: single buzz per beat
+static const AttakyVibStyle kAttakyVibStyles[TOUCH_VIB_COUNT] = {
+  { 150,  0,   0, 150 },   // Pulse
+  {  70,  0,   0, 160 },   // Gentle
+  { 400,  0,   0, 220 },   // Long
+  {  80, 90, 150, 300 },   // Heartbeat
+};
+static volatile bool s_atk_vib_playing = false;
+static volatile int  s_atk_vib_slot    = TOUCH_SND_MSG;
+static volatile int  s_atk_vib_style   = TOUCH_VIB_PULSE;
+static void attakyBuzzFor(uint16_t ms) {
+  attakyPagerMotor(true);
+  vTaskDelay(pdMS_TO_TICKS(ms));
+  attakyPagerMotor(false);
+}
+static void attakyVibrateTaskFn(void*) {
+  const AttakyVibStyle& st = kAttakyVibStyles[s_atk_vib_style];
+  const int beats = NotifyAlert::vibBeats(s_atk_vib_slot);
+  for (int i = 0; i < beats; ++i) {
+    if (i) vTaskDelay(pdMS_TO_TICKS(st.gap));
+    attakyBuzzFor(st.on1);
+    if (st.on2) { vTaskDelay(pdMS_TO_TICKS(st.gap1)); attakyBuzzFor(st.on2); }
+  }
+  s_atk_vib_playing = false;
+  vTaskDelete(nullptr);
+}
+// `style` < 0: the saved one. Settings passes the tile just picked, for its preview.
+static void uiVibrateSlot(int slot, int style = -1) {
+  if (!attakyPagerDetected() || s_atk_vib_playing) return;
+  s_atk_vib_slot  = slot;
+  s_atk_vib_style = (style >= 0 && style < TOUCH_VIB_COUNT) ? style : touchPrefsGetVibratePattern();
+  s_atk_vib_playing = true;
+  if (xTaskCreate(attakyVibrateTaskFn, "vibrate", 3072, nullptr, 3, nullptr) != pdPASS) {
+    s_atk_vib_playing = false;
+  }
+}
+#endif
+
 #if defined(HAS_WIO_TRACKER_L2)
 // Wio Tracker L2: ES8311 codec + class-D amp (WioTrackerL2Audio.cpp in the variant). Same
 // three chime patterns as the T-Deck. The codec and amp are switched on this task and the
@@ -2764,11 +2810,15 @@ static void l2PlayNotifySlot(int slot) {
 }
 #endif
 
-#if defined(HELTEC_V4_BUZZER_PIN) || defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(HELTEC_V4_BUZZER_PIN) || defined(THINKNODE_M9_BUZZER_PIN) || defined(ATTAKY_BUZZER_PIN)
 #if defined(HELTEC_V4_BUZZER_PIN)
   #define UI_BUZZER_PIN HELTEC_V4_BUZZER_PIN
-#else
+#elif defined(THINKNODE_M9_BUZZER_PIN)
   #define UI_BUZZER_PIN THINKNODE_M9_BUZZER_PIN
+  #define UI_BUZZER_LEDC 1
+#else
+  #define UI_BUZZER_PIN ATTAKY_BUZZER_PIN   // Attaky LoRa Pager expansion's passive buzzer (#955)
+  #define UI_BUZZER_LEDC 1
 #endif
 // Simple piezo buzzer on a GPIO (Heltec V4 expansion kit, or the ThinkNode M9's onboard
 // buzzer/BUZZER_EN). Plays a short three-note chime on a throwaway task so its
@@ -2785,7 +2835,7 @@ static const V4Note kV4ChimeMessage[] = { {1000, 3200, 160}, {1500, 3700, 160}, 
 static volatile bool s_v4_beep_playing = false;
 static volatile bool s_v4_mention = false;
 static volatile bool s_v4_loud = false;
-#if defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(UI_BUZZER_LEDC)
 // M9: tone() is a fixed 50% square wave, so the piezo had no volume. LEDC lets the
 // duty follow the Volume setting instead: a lower duty puts less energy into the
 // piezo per cycle. 100% volume = 50% duty (128/255), the same drive tone() gave, so
@@ -2803,14 +2853,14 @@ static void v4BeepTaskFn(void* arg) {
   (void)arg;
   const V4Note* chime = s_v4_mention ? kV4ChimeMention : kV4ChimeMessage;
   const bool loud = s_v4_loud;
-#if defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(UI_BUZZER_LEDC)
   const uint32_t duty = s_v4_duty;
   ledcSetup(kM9BuzzCh, 2000, 8);
   ledcAttachPin(UI_BUZZER_PIN, kM9BuzzCh);
 #endif
   for (int i = 0; i < 3; ++i) {
     const uint32_t hz = loud ? chime[i].hz_loud : chime[i].hz_soft;
-#if defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(UI_BUZZER_LEDC)
     ledcChangeFrequency(kM9BuzzCh, hz, 8);
     ledcWrite(kM9BuzzCh, duty);
 #else
@@ -2818,7 +2868,7 @@ static void v4BeepTaskFn(void* arg) {
 #endif
     vTaskDelay(pdMS_TO_TICKS(chime[i].ms));
   }
-#if defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(UI_BUZZER_LEDC)
   ledcWrite(kM9BuzzCh, 0);
   ledcDetachPin(UI_BUZZER_PIN);
   pinMode(UI_BUZZER_PIN, OUTPUT);
@@ -2836,10 +2886,13 @@ static void v4BeepTaskFn(void* arg) {
 // press and get the default back.
 static void v4BuzzerBeep(bool mention) {
   if (s_v4_beep_playing) return;
+#if defined(ATTAKY_BUZZER_PIN)
+  if (!attakyPagerDetected()) return;   // the buzzer is on the Pager expansion, not the Junior
+#endif
 #if defined(ESP32)
   s_v4_loud = touchPrefsGetLoudAlerts();
 #endif
-#if defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(UI_BUZZER_LEDC)
   const uint32_t vol = touchPrefsGetSoundVolume();
   if (vol == 0) return;                 // 0% = silent: no task at all
   s_v4_duty = m9BuzzerDutyForVolume(vol);
@@ -2872,7 +2925,7 @@ static inline void uiPlaySlot(int slot) {
   l2PlayNotifySlot(slot);                // ES8311 codec chimes (same patterns as the T-Deck)
 #elif defined(TLORA_PAGER)
   pagerPlayNotifySlot(slot);
-#elif defined(HELTEC_V4_BUZZER_PIN) || defined(THINKNODE_M9_BUZZER_PIN)
+#elif defined(HELTEC_V4_BUZZER_PIN) || defined(THINKNODE_M9_BUZZER_PIN) || defined(ATTAKY_BUZZER_PIN)
   v4BuzzerBeep(slot == TOUCH_SND_MEN);   // mention = higher trill; msg/DM = the lower chime
 #elif defined(HAS_TANMATSU)
   tanBeep();   // single codec tick on these boards (no per-slot sounds)
@@ -5170,7 +5223,8 @@ static void applyMeshRadioPresetFields(unsigned preset_idx) {
   lv_textarea_set_text(g_set_modal.sf_ta, buf);
   snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(p.cr));
   lv_textarea_set_text(g_set_modal.cr_ta, buf);
-  snprintf(buf, sizeof(buf), "%d", static_cast<int>(meshPresetTxDbm(p)));   // already clamped: no "TX max" alert
+  // The field is output power (chip + PA gain, #955); the preset's value is chip power.
+  snprintf(buf, sizeof(buf), "%d", static_cast<int>(meshPresetTxDbm(p)) + loraPaGainDb());   // already clamped: no "TX max" alert
   lv_textarea_set_text(g_set_modal.tx_ta, buf);
   // #161: MeshCore's airtime_factor is a TX pacing multiplier -- the core's Dispatcher runs at
   // duty = 1/(1+af). A 10% duty limit therefore needs af = 9, NOT 0.10: the old pct/100 write
@@ -5181,6 +5235,7 @@ static void applyMeshRadioPresetFields(unsigned preset_idx) {
 }
 
 static void saveRadioParams(bool silent);   // defined with saveRadioParamsCb
+static void radioTxNoteRefresh();           // defined with the Radio settings page
 static void radioAirtimeRefresh();          // the Radio page's airtime readout
 
 static void radioPresetChangedCb(lv_event_t* e) {
@@ -15693,7 +15748,7 @@ static void toggleMentionSoundCb(lv_event_t* e) {
   }
 }
 #if defined(HAS_TDECK_GT911) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
-    defined(HAS_WIO_TRACKER_L2) || defined(THINKNODE_M9_BUZZER_PIN)
+    defined(HAS_WIO_TRACKER_L2) || defined(THINKNODE_M9_BUZZER_PIN) || defined(ATTAKY_BUZZER_PIN)
 // Volume +/- step buttons (user_data = step, e.g. +10 / -10). Clamps 0..100,
 // updates the readout, previews. Simpler + more reliable than a drag slider.
 static lv_obj_t* s_vol_val_lbl = nullptr;
@@ -16665,11 +16720,25 @@ static void saveRadioParams(bool silent) {
     if (!silent) g_lv.task->showAlert(TR("Invalid radio values"), 1200);
     return;
   }
-  if (tx > (int)MAX_LORA_TX_POWER) {   // radio can't exceed this — clamp + notify (else it appears to "reset" to the max on reboot)
-    tx = (int)MAX_LORA_TX_POWER;
+  // The field is OUTPUT power: chip + the PA gain of an external amplifier (0 on every
+  // board without one, #955). The stored pref stays chip power in -9..MAX_LORA_TX_POWER.
+  const int pa_gain = loraPaGainDb();
+  if (tx > (int)MAX_LORA_TX_POWER + pa_gain) {   // radio can't exceed this — clamp + notify (else it appears to "reset" to the max on reboot)
+    tx = (int)MAX_LORA_TX_POWER + pa_gain;
     char m[40]; snprintf(m, sizeof m, "TX max is %d dBm", tx);
     if (!silent) g_lv.task->showAlert(m, 1500);
     if (g_set_modal.tx_ta) { char v[8]; snprintf(v, sizeof v, "%d", tx); lv_textarea_set_text(g_set_modal.tx_ta, v); }   // reflect the clamp in the field
+  }
+  if (pa_gain > 0) {
+    // The regional cap is applied when the radio is programmed, not stored, so presets
+    // still match and a later move to another band gets the full power back.
+    const int lim = loraRegionOutputLimitDbm(freq);
+    if (!silent && lim != LORA_NO_REGION_LIMIT && tx > lim) {
+      char m[80]; snprintf(m, sizeof m, TR("Sent at %d dBm: the limit at this frequency"), lim);
+      g_lv.task->showAlert(m, 2200);
+    }
+    tx -= pa_gain;
+    if (tx < -9) tx = -9;
   }
   // Region scope — trimmed the same way it's persisted, so it can be compared below.
   char region[TOUCH_REGION_SCOPE_MAXLEN] = {0};
@@ -16719,6 +16788,7 @@ static void saveRadioParams(bool silent) {
 #endif
   bool ok = g_lv.task->setRadioParams(freq, bw, static_cast<uint8_t>(sf), static_cast<uint8_t>(cr),
                                       static_cast<int8_t>(tx), af);
+  radioTxNoteRefresh();   // the frequency may have moved into another regional limit
   // Region scope — independent of the freq/SF values above. Derive + persist the
   // flood-scope key from the typed "#region" (blank clears it back to unscoped),
   // and remember the display name for next time the form is shown.
@@ -18901,6 +18971,39 @@ static void tdmaxAntRow(lv_obj_t* c) {
   lv_obj_add_event_cb(s_tdmax_ant_sw, tdmaxAntDeleteCb, LV_EVENT_DELETE, nullptr);
 }
 #endif
+// Output power note under the TX field: only shown while a PA adds gain (#955).
+static lv_obj_t* s_radio_tx_note = nullptr;
+static void radioTxNoteDeleteCb(lv_event_t*) { s_radio_tx_note = nullptr; }
+static void radioTxNoteRefresh() {
+  if (!s_radio_tx_note) return;
+  const int gain = loraPaGainDb();
+  NodePrefs* prefs = the_mesh.getNodePrefs();
+  if (gain <= 0 || !prefs) { lv_obj_add_flag(s_radio_tx_note, LV_OBJ_FLAG_HIDDEN); return; }
+  char buf[200];
+  int n = snprintf(buf, sizeof buf, TR("TX dBm is the power at the antenna: the radio chip plus %d dB from the amplifier."), gain);
+  const int lim = loraRegionOutputLimitDbm(prefs->freq);
+  if (lim != LORA_NO_REGION_LIMIT && n > 0 && n < (int)sizeof buf)
+    snprintf(buf + n, sizeof buf - n, " %s", TR("Capped at this frequency's limit when sent."));
+  lv_label_set_text(s_radio_tx_note, buf);
+  lv_obj_clear_flag(s_radio_tx_note, LV_OBJ_FLAG_HIDDEN);
+}
+#if defined(ATTAKY_MESH_SERIES)
+static void attakyExpModulePickCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int i = setChoiceIndex(e);
+  if (i != TOUCH_ATTAKY_EXP_PAGER && i != TOUCH_ATTAKY_EXP_PAGER_1W) return;
+  touchPrefsSetAttakyExpModule((uint8_t)i);
+  setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
+  the_mesh.applyRadioFromPrefs();   // the regional cap depends on the gain
+  NodePrefs* prefs = the_mesh.getNodePrefs();
+  if (prefs && g_set_modal.tx_ta) {
+    char buf[8];
+    snprintf(buf, sizeof buf, "%d", static_cast<int>(prefs->tx_power_dbm) + loraPaGainDb());
+    lv_textarea_set_text(g_set_modal.tx_ta, buf);
+  }
+  radioTxNoteRefresh();
+}
+#endif
 #if defined(HELTEC_LORA_V4_TFT)
 // Heltec V4.3 high-gain FEM LNA (~17 dB external receive amp). Persists + applies live.
 static void radioFemLnaToggleCb(lv_event_t* e) {
@@ -19046,13 +19149,24 @@ static void buildRadioSettings() {
       snprintf(buf, sizeof(buf), "%.1f", prefs->bw); lv_textarea_set_text(g_set_modal.bw_ta, buf);
       snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(prefs->sf)); lv_textarea_set_text(g_set_modal.sf_ta, buf);
       snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(prefs->cr)); lv_textarea_set_text(g_set_modal.cr_ta, buf);
-      snprintf(buf, sizeof(buf), "%d", static_cast<int>(prefs->tx_power_dbm)); lv_textarea_set_text(g_set_modal.tx_ta, buf);
+      snprintf(buf, sizeof(buf), "%d", static_cast<int>(prefs->tx_power_dbm) + loraPaGainDb()); lv_textarea_set_text(g_set_modal.tx_ta, buf);
       snprintf(buf, sizeof(buf), "%.2f", prefs->airtime_factor); lv_textarea_set_text(g_set_modal.airtime_ta, buf);
     }
     lv_obj_t* const fields[] = { g_set_modal.freq_ta, g_set_modal.bw_ta, g_set_modal.sf_ta,
                                  g_set_modal.cr_ta, g_set_modal.tx_ta, g_set_modal.airtime_ta };
     for (lv_obj_t* ta : fields) lv_obj_add_event_cb(ta, saveRadioParamsCb, LV_EVENT_DEFOCUSED, nullptr);
     setNote(c, "SF is the spreading factor, CR the coding rate, AF the airtime factor. A field applies when you leave it.");
+#if defined(ATTAKY_MESH_SERIES)
+    if (attakyPagerDetected()) {
+      const char* mods[] = { "Pager", "Pager 1W" };
+      setChoiceRow(c, "Expansion module",
+                   "The two look the same. Pick Pager 1W for the 1 W module: its amplifier adds about 8 dB, and TX dBm then shows the power at the antenna.",
+                   mods, 2, touchPrefsGetAttakyExpModule(), attakyExpModulePickCb);
+    }
+#endif
+    s_radio_tx_note = setNote(c, "");
+    lv_obj_add_event_cb(s_radio_tx_note, radioTxNoteDeleteCb, LV_EVENT_DELETE, nullptr);
+    radioTxNoteRefresh();
     g_set_modal.radio_duty_val = setInfoRow(c, "Max duty cycle", "");
     g_set_modal.radio_toa_val  = setInfoRow(c, "Time on air", "");
     radioAirtimeRefresh();
@@ -21758,8 +21872,15 @@ static void buildSoundPage() {
     }
   }
 #endif
+#if defined(ATTAKY_MESH_SERIES)
+  // Buzzer and motor sit on the LoRa Pager expansion; a Junior has neither (#955).
+  const bool sound_hw = attakyPagerDetected();
+#else
+  const bool sound_hw = true;
+#endif
+  (void)sound_hw;
 #if defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)
-  {
+  if (sound_hw) {
     lv_obj_t* c = setCard("Sound");
     setSwitchRow(c, "Sound", "Off silences everything below.", g_lv.task && !g_lv.task->isBuzzerQuiet(), toggleBuzzerCb);
 #if defined(HAS_UI_SOUND)
@@ -21772,14 +21893,14 @@ static void buildSoundPage() {
                  toggleLoudAlertsCb);
 #endif
 #if defined(HAS_TDECK_GT911) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
-    defined(HAS_WIO_TRACKER_L2) || defined(THINKNODE_M9_BUZZER_PIN)
+    defined(HAS_WIO_TRACKER_L2) || defined(THINKNODE_M9_BUZZER_PIN) || defined(ATTAKY_BUZZER_PIN)
     s_vol_val_lbl = setStepperRow(c, "Volume", nullptr, LV_SYMBOL_MINUS, LV_SYMBOL_PLUS,
                                   volumeStepCb, volumeStepCb, (void*)(intptr_t)-10, (void*)(intptr_t)10);
     lv_label_set_text_fmt(s_vol_val_lbl, "%d%%", (int)touchPrefsGetSoundVolume());
 #endif
   }
 #if defined(HAS_UI_VIBRATE)
-  {
+  if (sound_hw) {
     lv_obj_t* c = setCard("Vibration");
     setSwitchRow(c, "Vibrate", "Buzz for new messages, even with Sound off. Respects Do Not Disturb.",
                  touchPrefsGetVibrate(), toggleVibrateCb);
@@ -21958,7 +22079,8 @@ static void buildGeneralPage() {
     setChoiceRow(c, "Save in the foreground after", "After this many failed background saves the chat is saved straight away, which can stutter the screen for a moment. Off keeps retrying in the background.",
                  tries, 6, sel, histSyncPickCb);
   }
-#if CAP_SD || defined(TLORA_PAGER)
+// Not the Attaky: its card slot is on a swappable expansion, so the data store stays internal.
+#if (CAP_SD || defined(TLORA_PAGER)) && !defined(ATTAKY_MESH_SERIES)
   {
     // Everything (identity, settings, contacts, channels) on the card under /meshcomod
     // instead of internal flash. Read at boot, so it applies after a restart.
@@ -30818,6 +30940,8 @@ static inline SPIClass* sdSharedSPI() { return tloraPagerSharedSPI(); }
 static inline SPIClass* sdSharedSPI() { return heltecV4R8SharedSPI(); }   // V4-R8: micro-SD shares the TFT FSPI bus (CS=3)
 #elif defined(HAS_THINKNODE_M9)
 static inline SPIClass* sdSharedSPI() { return m9SharedSPI(); }
+#elif defined(ATTAKY_MESH_SERIES)
+static inline SPIClass* sdSharedSPI() { return attakySharedSPI(); }   // nullptr without a Pager: no slot, no card
 #else
 static inline SPIClass* sdSharedSPI() { return tdeckSharedSPI(); }
 #endif
@@ -31122,7 +31246,8 @@ static void fmHideFormatOverlay() {
 //     retries the mount, and the alert it raises on failure points at the host.
 // Formatting a card on a computer is a 30-second task with no such risk. Revisit
 // only with a Pager in hand and a card that is safe to lose.
-#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8)   // SD format helpers resume (Arduino SD targets)
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8) || \
+    defined(ATTAKY_MESH_SERIES)   // SD format helpers resume (Arduino SD targets)
 // Confirm callback: paint the formatting notice, then defer the (blocking)
 // f_mkfs to UITask::loop so the notice is on-screen before the loop freezes.
 static void fmSdDoFormat() {
@@ -32616,7 +32741,8 @@ static void fmShowRoots() {
   fmStyleRow(b, COLOR_TEXT);
   lv_obj_add_event_cb(b, fmInternalClickCb, LV_EVENT_CLICKED, nullptr);
 
-#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8)  // microSD row (Arduino SD targets)
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8) || \
+    defined(ATTAKY_MESH_SERIES)  // microSD row (Arduino SD targets)
   // Probe the SD only when not in a mount-backoff window, so a persistently
   // unmountable card doesn't re-grind the full retry ladder on every render of
   // this page. Tapping the row below (fmSdMountOrFormatCb) bypasses the gate.
@@ -35170,7 +35296,7 @@ static void spectrumRestoreRadio() {
 #endif
   if (p) {
     radio_driver.setParams(p->freq, p->bw, p->sf, p->cr);
-    radio_driver.setTxPower(p->tx_power_dbm);
+    radio_driver.setTxPower(loraEffectiveChipTxDbm(p->freq, p->tx_power_dbm));
     radio_driver.setRxBoostedGainMode(p->rx_boosted_gain != 0);
   }
 #if defined(RADIO_CLASS)
@@ -62021,7 +62147,7 @@ static void refreshSettingsSectionSubtitles() {
   if (g_set_sec_sub[SEC_RADIO] && prefs) {
     lv_label_set_text_fmt(g_set_sec_sub[SEC_RADIO], TR("%.3f MHz · SF%u · TX %+ddBm"),
                           static_cast<double>(prefs->freq), static_cast<unsigned>(prefs->sf),
-                          static_cast<int>(prefs->tx_power_dbm));
+                          static_cast<int>(prefs->tx_power_dbm) + loraPaGainDb());
   } else if (g_set_sec_sub[SEC_RADIO]) {
     lv_label_set_text(g_set_sec_sub[SEC_RADIO], "—");
   }
@@ -92210,7 +92336,8 @@ void UITask::loop() {
       lv_group_focus_obj(s_nav_last);
   }
 #endif
-#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8)
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8) || \
+    defined(ATTAKY_MESH_SERIES)
   // Deferred microSD FAT32 format (runs a couple ticks after the notice paints).
   // f_mkfs blocks the loop for tens of seconds on a big card, so drop the loop
   // watchdog around it (CPU0 idle keeps running, so no reset) to avoid a
