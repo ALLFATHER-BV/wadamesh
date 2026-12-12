@@ -573,19 +573,24 @@ Painted::Painted() {
   set_hexpand(true);
 }
 
-Painted::~Painted() { holdCancel(); }
+static bool s_dragScrolled = false;   // the press now down scrolled: its release is no click
+static Painted* s_pressed = nullptr;  // the Painted the press now down began on
+
+Painted::~Painted() {
+  holdCancel();
+  if (s_pressed == this) s_pressed = nullptr;
+}
 
 // ---- dragScroll ---------------------------------------------------------------
-static bool s_dragScrolled = false;   // the press now down scrolled: its release is no click
 
 namespace {
 struct DragScroll {
   Glib::RefPtr<Gtk::GestureDrag> drag;
-  Glib::RefPtr<Gtk::Adjustment> adj;
+  Glib::RefPtr<Gtk::Adjustment> h, v;
   Gtk::ScrolledWindow* sw = nullptr;
   std::function<void()> onDrag;
   bool active = false;
-  double from = 0, lastY = 0, vel = 0;   // vel: px per µs, the content's way
+  double fromX = 0, fromY = 0, lastX = 0, lastY = 0, velX = 0, velY = 0;   // px per µs, the content's way
   gint64 lastT = 0;
   guint tick = 0;
 
@@ -593,63 +598,93 @@ struct DragScroll {
     if (tick) sw->remove_tick_callback(tick);
     tick = 0;
   }
-  void set(double v) { adj->set_value(std::clamp(v, adj->get_lower(), adj->get_upper() - adj->get_page_size())); }
+  static double room(const Glib::RefPtr<Gtk::Adjustment>& a) {
+    return a->get_upper() - a->get_page_size() - a->get_lower();
+  }
+  static bool set(const Glib::RefPtr<Gtk::Adjustment>& a, double to) {   // false: at an end
+    const double lo = a->get_lower(), hi = a->get_upper() - a->get_page_size();
+    a->set_value(std::clamp(to, lo, std::max(lo, hi)));
+    return to > lo && to < hi;
+  }
 };
 }
 
 void dragScroll(Gtk::ScrolledWindow& sw, std::function<void()> onDrag) {
+  if (auto* old = static_cast<DragScroll*>(g_object_get_data(G_OBJECT(sw.gobj()), "wada-drag-scroll"))) {
+    old->onDrag = std::move(onDrag);
+    return;
+  }
   auto* d = new DragScroll();
   d->sw = &sw;
-  d->adj = sw.get_vadjustment();
+  d->h = sw.get_hadjustment();
+  d->v = sw.get_vadjustment();
   d->onDrag = std::move(onDrag);
   if (Gtk::Widget* c = sw.get_child()) c->add_events(Gdk::BUTTON_PRESS_MASK | Gdk::BUTTON1_MOTION_MASK);
   d->drag = Gtk::GestureDrag::create(sw);
   d->drag->set_button(GDK_BUTTON_PRIMARY);
-  // Ahead of the rows, which take the press for their click and hold; never claimed,
-  // so they still get every event.
+  // Ahead of what is in it, which takes the press for its click and hold; claimed
+  // only once it scrolls, so until then they get every event.
   d->drag->set_propagation_phase(Gtk::PHASE_CAPTURE);
-  d->drag->signal_drag_begin().connect([d](double, double y) {
+  d->drag->signal_drag_begin().connect([d](double x, double y) {
     d->stopFling();
     d->active = false;
-    d->vel = 0;
+    d->velX = d->velY = 0;
+    d->lastX = x;
     d->lastY = y;
     d->lastT = g_get_monotonic_time();
     s_dragScrolled = false;
   });
-  d->drag->signal_drag_update().connect([d](double, double dy) {
+  d->drag->signal_drag_update().connect([d](double dx, double dy) {
+    const bool canH = DragScroll::room(d->h) > 0, canV = DragScroll::room(d->v) > 0;
     if (!d->active) {
-      const double slop = S.sc(10);   // Painted's hold slop: a scroll cancels the hold
-      if (std::abs(dy) <= slop) return;
+      // Painted's hold slop, along a way it can scroll: a slider's or a list's
+      // sideways drag stays theirs.
+      const double slop = S.sc(10);
+      const bool goV = canV && std::abs(dy) > slop && std::abs(dy) >= std::abs(dx);
+      const bool goH = canH && std::abs(dx) > slop && std::abs(dx) > std::abs(dy);
+      if (!goV && !goH) return;
       d->active = true;
       s_dragScrolled = true;
-      d->from = d->adj->get_value() + dy;   // no jump of the slop
+      if (s_pressed) s_pressed->cancelPress();
+      // Theirs no longer: a button, a list row, does not click on the lift.
+      d->drag->set_state(Gtk::EVENT_SEQUENCE_CLAIMED);
+      d->fromX = d->h->get_value() + dx;   // no jump of the slop
+      d->fromY = d->v->get_value() + dy;
       if (d->onDrag) d->onDrag();
     }
     double x0 = 0, y0 = 0;
     d->drag->get_start_point(x0, y0);
-    const double y = y0 + dy;
+    const double x = x0 + dx, y = y0 + dy;
     const gint64 t = g_get_monotonic_time();
-    if (t > d->lastT) d->vel = 0.7 * ((d->lastY - y) / (t - d->lastT)) + 0.3 * d->vel;
+    if (t > d->lastT) {
+      d->velX = 0.7 * ((d->lastX - x) / (t - d->lastT)) + 0.3 * d->velX;
+      d->velY = 0.7 * ((d->lastY - y) / (t - d->lastT)) + 0.3 * d->velY;
+    }
+    d->lastX = x;
     d->lastY = y;
     d->lastT = t;
-    d->set(d->from - dy);
+    if (canH) DragScroll::set(d->h, d->fromX - dx);
+    if (canV) DragScroll::set(d->v, d->fromY - dy);
   });
   d->drag->signal_drag_end().connect([d](double, double) {
     if (!d->active) return;
     d->active = false;
     if (g_get_monotonic_time() - d->lastT > 80000) return;   // held still before the lift
+    if (DragScroll::room(d->h) <= 0) d->velX = 0;
+    if (DragScroll::room(d->v) <= 0) d->velY = 0;
     d->lastT = 0;
     d->tick = d->sw->add_tick_callback([d](const Glib::RefPtr<Gdk::FrameClock>& clock) {
       const gint64 t = clock->get_frame_time();
       if (d->lastT) {
         const double dt = (double)(t - d->lastT);
-        d->set(d->adj->get_value() + d->vel * dt);
-        d->vel *= std::exp(-dt / 325000.0);   // a phone's fling: 325 ms to lose 63%
+        if (d->velX && !DragScroll::set(d->h, d->h->get_value() + d->velX * dt)) d->velX = 0;
+        if (d->velY && !DragScroll::set(d->v, d->v->get_value() + d->velY * dt)) d->velY = 0;
+        const double k = std::exp(-dt / 325000.0);   // a phone's fling: 325 ms to lose 63%
+        d->velX *= k;
+        d->velY *= k;
       }
       d->lastT = t;
-      const double v = d->adj->get_value();
-      if (std::abs(d->vel) * 1e6 < 20 || v <= d->adj->get_lower() ||
-          v >= d->adj->get_upper() - d->adj->get_page_size()) {
+      if (std::hypot(d->velX, d->velY) * 1e6 < 20) {
         d->tick = 0;
         return false;
       }
@@ -661,6 +696,44 @@ void dragScroll(Gtk::ScrolledWindow& sw, std::function<void()> onDrag) {
     d->tick = 0;   // the widget, and its tick callbacks, are going
     delete d;
   });
+}
+
+static bool hasTextView(GtkWidget* w) {
+  if (GTK_IS_TEXT_VIEW(w)) return true;
+  if (GTK_IS_BIN(w)) {
+    GtkWidget* c = gtk_bin_get_child(GTK_BIN(w));
+    return c && hasTextView(c);
+  }
+  return false;
+}
+
+void nativeScrolling() {
+  static bool on = false;
+  if (on) return;
+  on = true;
+  g_signal_add_emission_hook(
+      g_signal_lookup("realize", GTK_TYPE_WIDGET), 0,
+      +[](GSignalInvocationHint*, guint, const GValue* args, gpointer) -> gboolean {
+        auto* o = static_cast<GObject*>(g_value_get_object(&args[0]));
+        if (!GTK_IS_SCROLLED_WINDOW(o) || g_object_get_data(o, "wada-native-scroll")) return TRUE;
+        g_object_set_data(o, "wada-native-scroll", GINT_TO_POINTER(1));
+        auto* c = GTK_SCROLLED_WINDOW(o);
+        GtkPolicyType hp, vp;
+        gtk_scrolled_window_get_policy(c, &hp, &vp);
+        auto bar = [](GtkPolicyType p) { return p == GTK_POLICY_NEVER ? p : GTK_POLICY_EXTERNAL; };
+        gtk_scrolled_window_set_policy(c, bar(hp), bar(vp));
+        GtkWidget* child = gtk_bin_get_child(GTK_BIN(c));
+        if ((!child || !hasTextView(child)) && !g_object_get_data(o, "wada-drag-scroll")) dragScroll(*Glib::wrap(c));
+        return TRUE;
+      },
+      nullptr, nullptr);
+}
+
+void Painted::cancelPress() {
+  holdCancel();
+  if (s_pressed == this) s_pressed = nullptr;
+  press_ = held_ = false;
+  queue_draw();
 }
 
 void Painted::holdCancel() {
@@ -738,6 +811,7 @@ bool Painted::on_button_press_event(GdkEventButton* e) {
   }
   if (e->button != 1) return false;
   s_dragScrolled = false;
+  s_pressed = this;
   press_ = true;
   held_ = false;
   queue_draw();
@@ -771,6 +845,7 @@ bool Painted::on_motion_notify_event(GdkEventMotion* e) {
 }
 bool Painted::on_button_release_event(GdkEventButton* e) {
   if (e->button != 1) return false;
+  if (s_pressed == this) s_pressed = nullptr;
   holdCancel();
   if (held_) {
     held_ = false;

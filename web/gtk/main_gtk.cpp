@@ -625,6 +625,7 @@ int main(int argc, char** argv) {
   // The windows' icon, for an X11 taskbar (Wayland's comes from the menu entry): the
   // launcher's WADAMESH icon, or the menu entry's.
   app->signal_startup().connect([] {
+    wd::nativeScrolling();
     if (!gtk_window_set_default_icon_from_file(kIconFile, nullptr)) gtk_window_set_default_icon_name("network-wireless");
   });
   for (int sig : {SIGINT, SIGTERM, SIGHUP}) g_unix_signal_add(sig, onSignal, GINT_TO_POINTER(sig));

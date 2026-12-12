@@ -102,6 +102,8 @@ public:
   void setClickable(bool on);
   bool hovered() const { return hover_; }
   bool pressed() const { return press_; }
+  // The press now down went to a scroll (dragScroll): no click, no hold, unlit.
+  void cancelPress();
 
 protected:
   virtual int heightFor(int width) { (void)width; return 0; }
@@ -134,8 +136,13 @@ constexpr int kHoldMs = 400;
 // The content of `sw` follows a drag of the primary button and flings on, as LVGL's
 // scroll does: the Pi's labwc hands a touch screen over as a mouse (mouseEmulation),
 // whose drag GTK would not scroll by. A drag that scrolled is no click on what it
-// began on. onDrag runs as a drag starts to scroll.
+// began on. onDrag runs as a drag starts to scroll. Again on the same `sw`, it only
+// sets onDrag.
 void dragScroll(Gtk::ScrolledWindow& sw, std::function<void()> onDrag = nullptr);
+// Every scrolled window from now on, the app's and GTK's own: no bars over the
+// content (the wheel still scrolls it), and dragScroll, but over a text view, whose
+// drag selects.
+void nativeScrolling();
 
 Gtk::Label* label(const std::string& text, const char* cls = nullptr, bool wrap = false);
 Gtk::Label* iconLabel(const char* glyph, const char* cls = nullptr);
