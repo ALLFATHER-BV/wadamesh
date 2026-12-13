@@ -3395,11 +3395,162 @@ scenarios.mecp_encode = function()
     print(string.format("  %-24s %s", what, got))
     assert(got == want, what .. ": want " .. want .. ", got " .. got)
   end
-  check("added with a fix", { "M01" }, 2, true, true, "MECP/3/M01 P05 2pax 48.6520,20.1305")
-  check("picked, kept in place", { "P05", "M01" }, 2, true, true, "MECP/3/P05 M01 2pax 48.6520,20.1305")
+  local canonical = APP_PATH:find("/mecp/1.2/", 1, true)
+  local values = canonical and "48.652,20.1305 2pax" or "2pax 48.6520,20.1305"
+  check("added with a fix", { "M01" }, 2, true, true, "MECP/3/M01 P05 " .. values)
+  check("picked, kept in place", { "P05", "M01" }, 2, true, true, "MECP/3/P05 M01 " .. values)
   check("picked, no fix", { "M01", "P05" }, 2, true, false, "MECP/3/M01 P05 2pax")
   check("not picked, no fix", { "M01" }, 2, true, false, "MECP/3/M01 2pax")
   check("position off", { "M01" }, 2, false, true, "MECP/3/M01 2pax")
+  if canonical then
+    fix = function() return { lat = -10, lon = 100.05 } end
+    check("trailing zeros", { "P05" }, 0, true, true, "MECP/3/P05 -10.0,100.05")
+  end
+end
+
+-- JSON as a Lua table, through the equivalent Lua source. null becomes nil.
+local function read_json(path)
+  local json = assert(io.open(path)):read("a")
+  assert(not json:find("\\u[Dd][89A-Fa-f]"), "surrogate pairs are not supported")
+  json = json:gsub("\\\\", "\\u005C"):gsub('\\"', "\\u0022"):gsub("\\/", "/")
+  local lua = json:gsub('([^"]*)("?[^"]*"?)(%s*:?)', function(syntax, str, colon)
+    syntax = syntax:gsub("%[", "{"):gsub("%]", "}"):gsub("null", "nil")
+    str = str:gsub("\\u(%x%x%x%x)", "\\u{%1}")
+    return syntax .. (colon:find(":") and "[" .. str .. "]=" or str .. colon)
+  end)
+  return assert(load("return " .. lua))()
+end
+
+local MECP_PACK = APP_PATH:match("^(.*/)") .. "en.json"
+
+local function open_mecp(pack)
+  cfg = { w = 320, h = 240, caps = { sdk_ext = true } }
+  storekv = {}; wada = build_wada()
+  fsfiles["en.json"] = pack
+  wada.mesh.send = function() return true end
+  local app = load_app()
+  assert(guarded(BUDGET, app.on_open, cfg.w, cfg.h))
+  return app
+end
+
+local function open_mecp_with_pack() return open_mecp(assert(io.open(MECP_PACK)):read("a")) end
+
+scenarios.mecp_codes = function()
+  local pack, app = read_json(MECP_PACK), open_mecp_with_pack()
+  local codes = upvalue(upvalue(app.on_message, "decode"), "CODES")
+  local count = 0
+  for code, label in pairs(pack.codes) do
+    assert(codes[code] == label, code .. ": want " .. label .. ", got " .. tostring(codes[code]))
+    count = count + 1
+  end
+  for code in pairs(codes) do assert(pack.codes[code], code .. " is not in en.json") end
+
+  local severities = upvalue(upvalue(app.on_message, "decode"), "SEVERITIES")
+  for sev = 0, 3 do
+    local want = pack.severities[tostring(sev)]
+    assert(severities[sev].name == want["local"] and severities[sev].label == want.label, "severity " .. sev)
+  end
+
+  local categories = upvalue(upvalue(upvalue(app.on_open, "compose"), "pick_category"), "CATS")
+  local order = {}
+  for _, category in ipairs(categories) do
+    assert(category.name == pack.categories[category.id].name, category.id .. ": " .. category.name)
+    order[#order + 1] = category.id
+  end
+  assert(table.concat(order) == "MTWSPCRDLXHB", "categories: " .. table.concat(order))
+  print(string.format("  %d codes, %d categories", count, #order))
+
+  app = open_mecp(nil)
+  local shown = label_dump()
+  assert(shown:find("Code table missing", 1, true), "without en.json the app shows: " .. shown)
+  assert(guarded(BUDGET, app.on_message, { channel = "Public", sender = "Bob", text = "MECP/0/M01" }))
+end
+
+-- https://github.com/mecp-org/MECP/blob/3095e1f6179b09769a2180b14780f9469e3f551c/freetext/tests.json
+scenarios.mecp_conformance = function()
+  local decode = upvalue(open_mecp_with_pack().on_message, "decode")
+  local parse, replace_value = upvalue(decode, "parse"), upvalue(decode, "replace_value")
+  local here = debug.getinfo(1, "S").source:match("^@(.*/)")
+  local cases, bad = read_json(here .. "mecp-tests.json"), 0
+
+  local function summary(sev, codes, pax, time, lat, lon)
+    if not sev then return "not MECP" end
+    return string.format("%d/%s pax=%s time=%s gps=%s,%s", sev, table.concat(codes, " "), pax, time, lat, lon)
+  end
+  for _, case in ipairs(cases) do
+    local message, expect = case.message or {}, case.expect or {}
+    local gps = expect.gps or {}
+    local want = summary(message.severity, message.codes, expect.pax, expect.timestamp, gps.lat, gps.lon)
+
+    local sev, codes, freetext = parse(case.input)
+    local pax, time, lat, lon
+    for _, convention in ipairs(freetext and upvalue(decode, "CONVENTIONS") or {}) do
+      local words
+      freetext, words = replace_value(freetext, convention)
+      words = words or ""
+      pax = pax or tonumber(words:match("^(%d+) people$"))
+      time = time or words:match("^at (%d%d:%d%d)$")
+      if words:find(",") then
+        lat, lon = words:match("^at (.-), ?(.*)$")
+        lat, lon = tonumber(lat), tonumber(lon)
+      end
+    end
+    local got = summary(sev, codes, pax, time, lat, lon)
+    if got ~= want then
+      bad = bad + 1
+      print(string.format("  %s\n    %q: want %s, got %s", case.title, case.input, want, got))
+    end
+  end
+  assert(#cases > 0 and bad == 0, bad .. " of " .. #cases .. " cases wrong")
+  print(string.format("  %d cases", #cases))
+end
+
+-- What the app shows, and cases mecp-tests.json does not have.
+local MECP_SHOWN = {
+  { "M01 P05 2pax 48.6520,20.1305 trapped", 'Injury, At GPS coordinates "2 people at 48.6520,20.1305 trapped"' },
+  { "M01 2pax P05", 'Injury "2 people P05"' },
+  { "R03", "ETA [time]" },
+  { "W07 Z99", "Tornado, Z99" },
+  { "S01 (4 Pax), please", 'Need water "(4 people), please"' },
+  { "S01 4pax\u{3001}x", 'Need water "4 people\u{3001}x"' },
+  { "S01 @1430,4pax", 'Need water "at 14:30,4pax"' },  -- 30,4 could be a decimal
+  { "S01 @2400 @1260 @630", 'Need water "@2400 @1260 at 06:30"' },
+  { "P05 @6:30.5,8.5", 'At GPS coordinates "@6:at 30.5,8.5"' },  -- the position comes first, so not 06:30
+  { "T05 T05x", 'Landslide "T05x"' },
+  { "M01 T05  x", 'Injury "T05  x"' },
+  { "P05 95.0,20.0,8.5", 'At GPS coordinates "95.0,20.0,8.5"' },  -- not 20.0,8.5
+  { "P05 90.000001,0.0", 'At GPS coordinates "90.000001,0.0"' },  -- 90.0 as a 32-bit float
+}
+
+scenarios.mecp_shown = function()
+  local decode, bad = upvalue(open_mecp_with_pack().on_message, "decode"), 0
+  for _, case in ipairs(MECP_SHOWN) do
+    local got, want = decode("MECP/3/" .. case[1]), "ROUTINE: " .. case[2]
+    if got ~= want then
+      bad = bad + 1
+      print(string.format("  %s: want %s, got %s", case[1], want, tostring(got)))
+    end
+  end
+  assert(bad == 0, bad .. " of " .. #MECP_SHOWN .. " cases wrong")
+  print(string.format("  %d cases", #MECP_SHOWN))
+end
+
+-- End to end through on_message: a MAYDAY raises a toast, a text that only
+-- looks like one does not.
+scenarios.mecp_on_message = function()
+  local app = open_mecp_with_pack()
+  local function deliver(sender, text)
+    guarded(BUDGET, app.on_message, { kind = "channel", channel = "Public", sender = sender, text = text })
+  end
+  deliver("Alice", "MECP/0/")
+  deliver("Alice", "see MECP/0/M01")
+  deliver("Alice", "MECP/0/M01 x\nMECP/0/M01")
+  assert(#toasts == 0, "not MECP, but toasted: " .. tostring(toasts[#toasts]))
+  deliver("Bob", "MECP/0/M01 2pax\r\n")
+  local last = toasts[#toasts]
+  assert(last and last:find("Bob", 1, true) and last:find("2 people", 1, true),
+         "a MAYDAY must toast its sender and words, got: " .. tostring(last))
+  print("  toast: " .. last)
 end
 
 local function UNTESTED_APPS()
@@ -3437,6 +3588,8 @@ local order = APP_PATH:find("/sdscan/", 1, true)
   and { "ping_tdeck", "ping_v4", "ping_no_contacts", "ping_round_trip", "ping_auto_reply", "ping_cost" }
   or APP_PATH:find("/inputlen.lua", 1, true)
   and { "inputlen_random", "inputlen_input" }
+  or APP_PATH:find("/mecp/1.2/", 1, true)
+  and { "mecp_encode", "mecp_codes", "mecp_conformance", "mecp_shown", "mecp_on_message" }
   or APP_PATH:find("/mecp/", 1, true)
   and { "mecp_encode" }
   or APP_PATH:find("/mapfetch/", 1, true)
