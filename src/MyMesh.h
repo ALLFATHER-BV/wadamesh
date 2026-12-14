@@ -694,7 +694,7 @@ public:
   uint8_t  _echo_hop_n[UI_ECHO_SLOTS]  = {0};                 // count, 0..ECHO_MAX_HOPS
   uint8_t  _echo_idx = 0;
   uint32_t _last_sent_fp = 0;
-  uint8_t  _last_rx_path[32] = {0};
+  uint8_t  _last_rx_path[MAX_PATH_SIZE] = {0};
   uint8_t  _last_rx_path_n  = 0;
   uint16_t _last_rx_scope     = 0;     // transport_codes[0] of the last RX flood ("scope")
   bool     _last_rx_scope_home = false; // that code verified against OUR region key (#259)

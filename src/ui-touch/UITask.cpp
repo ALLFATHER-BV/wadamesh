@@ -43417,7 +43417,7 @@ static void applyMapTextVis() {
 // "me". All overlay widgets live on the map pan layer and are freed by
 // freeMapMarkers() at the start of the next render.
 struct RouteNode { double lat, lon; bool has_pos; char tag[6]; char name[36]; char id[9]; };
-static constexpr int k_route_max = 10;
+static constexpr int k_route_max = 22;   // 21 hops (a full path of 3-byte hashes) + this node
 static RouteNode*  s_route = (RouteNode*)psAlloc(sizeof(RouteNode) * k_route_max);   // PSRAM (0.7 KB off internal .bss)
 static int         s_route_n      = 0;       // nodes captured
 static int         s_route_reveal = 0;       // nodes shown so far (animation cursor)
@@ -49754,19 +49754,24 @@ static void openMessageInfoPopup(int msg_idx) {
   //   SNR    -3.5 dB             (or "—")
   //   RSSI   -101 dBm            (or "—")
   //   Status sent / delivered / failed   (only when outgoing DM)
-  char body[1400];  // headroom for the FULL per-hop route list + recolor markers (#RRGGBB ... #)
+  // Room for the whole per-hop route list + recolor markers (#RRGGBB ... #): a path is up to
+  // 64 hash bytes, 21 hops of 3-byte hashes or 64 of one. PSRAM, kept for the next time.
+  constexpr size_t kBodyCap = 6144;
+  static char* body = nullptr;
+  if (!body) body = (char*)psAlloc(kBodyCap);
+  if (!body) { closeMsgInfoPopup(); return; }
   int blen = 0;
   // Title is rendered as a separate label below — don't repeat it in body.
   // Time
   char tbuf[40];
   formatFullTimestamp(m.ts, tbuf, sizeof(tbuf));
-  blen += snprintf(body + blen, sizeof(body) - blen, TR("Time   %s"), tbuf);
+  blen += snprintf(body + blen, kBodyCap - blen, TR("Time   %s"), tbuf);
   // From (incoming only — outgoing is obviously us)
   if (!m.outgoing && m.sender[0]) {
-    blen += snprintf(body + blen, sizeof(body) - blen, "\nFrom   %s", m.sender);
+    blen += snprintf(body + blen, kBodyCap - blen, "\nFrom   %s", m.sender);
   }
   // Direction / channel/dm
-  blen += snprintf(body + blen, sizeof(body) - blen, "\nDir    %s%s",
+  blen += snprintf(body + blen, kBodyCap - blen, "\nDir    %s%s",
                     m.outgoing ? "outgoing" : "incoming",
                     m.channel  ? " (channel)" : " (DM)");
   // RX metadata: only meaningful for incoming messages received post-v4.
@@ -49774,16 +49779,16 @@ static void openMessageInfoPopup(int msg_idx) {
   if (has_rx) {
     const bool is_flood = (m.meta_flags & UITask::MSG_META_IS_FLOOD) != 0;
     if (is_flood) {
-      blen += snprintf(body + blen, sizeof(body) - blen,
+      blen += snprintf(body + blen, kBodyCap - blen,
                        "\nPath   flood, %u hops, %u-byte hash",
                        (unsigned)(m.path_len & 0x3F), (unsigned)((m.path_len >> 6) + 1));
     } else {
-      blen += snprintf(body + blen, sizeof(body) - blen,
+      blen += snprintf(body + blen, kBodyCap - blen,
                        "\nPath   direct (routed)");
     }
-    blen += snprintf(body + blen, sizeof(body) - blen,
+    blen += snprintf(body + blen, kBodyCap - blen,
                      "\nSNR    %.2f dB", (double)m.snr_q4 / 4.0);
-    blen += snprintf(body + blen, sizeof(body) - blen,
+    blen += snprintf(body + blen, kBodyCap - blen,
                      "\nRSSI   %d dBm", (int)m.rssi);
     if (m.meta_flags & UITask::MSG_META_HAS_SCOPE) {
       // The raw code is an HMAC of this packet under the sender's region key, so
@@ -49818,12 +49823,12 @@ static void openMessageInfoPopup(int msg_idx) {
       recolorEscape(region_esc, sizeof region_esc, region);
       // Key is "Scope" with no trailing space: TR() strips icon prefixes, NOT
       // trailing whitespace, so "Scope " would never match its .lang row.
-      blen += snprintf(body + blen, sizeof(body) - blen, "\n%s  %s", TR("Scope"), region_esc);
+      blen += snprintf(body + blen, kBodyCap - blen, "\n%s  %s", TR("Scope"), region_esc);
       // The raw code is RAM-only (UiHistoryMsg does not persist it), so after a reboot
       // it reads back 0, a value calcTransportCode reserves and never emits. Omit it
       // then rather than print a "0000" that was never on the air.
       if (m.in_scope)
-        blen += snprintf(body + blen, sizeof(body) - blen, " (%04X)", (unsigned)m.in_scope);
+        blen += snprintf(body + blen, kBodyCap - blen, " (%04X)", (unsigned)m.in_scope);
     }
     // Full inbound route — the repeaters this flood traversed. Resolve each hop's
     // hash to its repeater name when that contact is known. EVERY hop is listed
@@ -49835,10 +49840,10 @@ static void openMessageInfoPopup(int msg_idx) {
     if (is_flood && m.in_path_n > 0) {
       const uint8_t hsz = (uint8_t)((m.path_len >> 6) + 1);
       const uint8_t cnt = (uint8_t)(m.path_len & 0x3F);
-      blen += snprintf(body + blen, sizeof(body) - blen, "\nRoute");
+      blen += snprintf(body + blen, kBodyCap - blen, "\nRoute");
       int off = 0;
       for (uint8_t h = 0; h < cnt && off + (int)hsz <= m.in_path_n; ++h, off += hsz) {
-        if (blen >= (int)sizeof(body) - 128) break;    // hard guard: never overflow body[]
+        if (blen >= (int)kBodyCap - 128) break;    // hard guard: never overflow body[]
         // Always lead with the path-hash prefix, then the name when we know it.
         // The hash is what the node is actually keyed by on the wire, so it is
         // the part that stays true when a repeater is named misleadingly or two
@@ -49848,19 +49853,19 @@ static void openMessageInfoPopup(int msg_idx) {
         for (uint8_t b = 0; b < hsz && b < 4; ++b)
           snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", m.in_path[off + b]);
         char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
-        blen += snprintf(body + blen, sizeof(body) - blen, "\n %u. ", (unsigned)(h + 1));
+        blen += snprintf(body + blen, kBodyCap - blen, "\n %u. ", (unsigned)(h + 1));
         if (the_mesh.uiHopName(&m.in_path[off], hsz, nm, sizeof(nm))) {
           char nm_c[33], words[48];
           copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
           snprintf(words, sizeof words, "%s %s", hashstr, nm_c);
-          blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(nm), words, &g_font_12, card_w - 28);
+          blen = recolorWords(body, blen, (int)kBodyCap, nodeSigColorHex(nm), words, &g_font_12, card_w - 28);
         } else {
-          blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(hashstr), hashstr, &g_font_12, card_w - 28);
+          blen = recolorWords(body, blen, (int)kBodyCap, nodeSigColorHex(hashstr), hashstr, &g_font_12, card_w - 28);
         }
       }
     }
   } else if (!m.outgoing) {
-    blen += snprintf(body + blen, sizeof(body) - blen,
+    blen += snprintf(body + blen, kBodyCap - blen,
                      "\nPath   \xe2\x80\x94"
                      "\nSNR    \xe2\x80\x94"
                      "\nRSSI   \xe2\x80\x94");
@@ -49874,18 +49879,18 @@ static void openMessageInfoPopup(int msg_idx) {
       case UITask::DELIV_DELIVERED: ds = "delivered"; break;
       case UITask::DELIV_FAILED:    ds = "failed";    break;
     }
-    blen += snprintf(body + blen, sizeof(body) - blen, "\nStatus %s", ds);
+    blen += snprintf(body + blen, kBodyCap - blen, "\nStatus %s", ds);
   }
   // "Repeats heard": echoes of our sent flood re-broadcast by nearby repeaters,
   // counted live this session. Shown for any tracked outgoing flood.
   if (m.outgoing && m.sent_fp) {
-    blen += snprintf(body + blen, sizeof(body) - blen,
+    blen += snprintf(body + blen, kBodyCap - blen,
                      "\nRepeats heard: %u", (unsigned)the_mesh.uiRepeatsForFp(m.sent_fp));
     // List the repeaters we caught echoing it (name where known, else the hash).
     // Bounded (<= ECHO_MAX_HOPS) + hard buffer guard + read-only lookup -> no risk.
     uint8_t rhc = the_mesh.uiRepeatHopCount(m.sent_fp);
     for (uint8_t r = 0; r < rhc; r++) {
-      if (blen >= (int)sizeof(body) - 128) break;  // the name's runs + markers must fit whole
+      if (blen >= (int)kBodyCap - 128) break;  // the name's runs + markers must fit whole
       uint8_t hh[4];
       uint8_t hsz = the_mesh.uiRepeatHop(m.sent_fp, r, hh, sizeof(hh));
       if (hsz == 0) continue;
@@ -49893,18 +49898,18 @@ static void openMessageInfoPopup(int msg_idx) {
       for (uint8_t b = 0; b < hsz && b < 4; ++b)
         snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", hh[b]);
       char nm[33];   // ContactInfo.name is 32B; hold the full name (emoji eat 4B each)
-      blen += snprintf(body + blen, sizeof(body) - blen, "\n  ");
+      blen += snprintf(body + blen, kBodyCap - blen, "\n  ");
       if (the_mesh.uiHopName(hh, hsz, nm, sizeof(nm))) {
         // #223 class: a broken UTF-8 tail in a name desyncs every colour block after
         // it; recolorWords() leaves a word with a '#' untinted (and escaped).
         char nm_c[33];
         copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
-        blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(nm), nm_c, &g_font_12, card_w - 28);   // name resolved -> no redundant hash
+        blen = recolorWords(body, blen, (int)kBodyCap, nodeSigColorHex(nm), nm_c, &g_font_12, card_w - 28);   // name resolved -> no redundant hash
       } else
-        blen = recolorWords(body, blen, (int)sizeof(body), nodeSigColorHex(hashstr), hashstr, &g_font_12, card_w - 28);
+        blen = recolorWords(body, blen, (int)kBodyCap, nodeSigColorHex(hashstr), hashstr, &g_font_12, card_w - 28);
     }
   }
-  if (blen >= (int)sizeof(body)) blen = sizeof(body) - 1;
+  if (blen >= (int)kBodyCap) blen = kBodyCap - 1;
   body[blen] = '\0';
 
   // Title row at top-left, sized to clear the close-X (top-right 32 px). Pinned.
@@ -89426,7 +89431,7 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
   if (luaAppIsOpen()) {
     const char* kind = channel ? "channel" : (have_sender_override ? "room" : "dm");
     // path_len is the packed wire byte: hop count below, bytes per hash above.
-    uint8_t hop_path[32], hop_bytes = 0;
+    uint8_t hop_path[MAX_UI_PATH], hop_bytes = 0;
     const bool flood = (meta_flags & MSG_META_IS_FLOOD) != 0;
     if (flood) hop_bytes = the_mesh.lastRxPath(hop_path, sizeof hop_path);
     luaAppMessage(kind, channel ? thread : "", sender, body, flood ? (path_len & 0x3F) : -1,
