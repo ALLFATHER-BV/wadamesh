@@ -358,6 +358,23 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
         #define WiFiClient       C6Client
         #define WiFiClientSecure C6ClientSecure
       #endif
+      // The Arduino 2.x TLS client leaves its socket at 0, not -1, after stop() (stop_ssl_socket
+      // zeroes the whole context), so the next stop() closes file descriptor 0. A request stops
+      // its client two or three times (http.end(), ~HTTPClient, ~WiFiClientSecure), and fd 0 is
+      // whatever file is open at that moment: #982 crashed in the contacts save, its file closed
+      // underneath it by an app's https request. Always use this class for TLS.
+      #if !defined(WiFiClientSecure) && defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR < 3
+        class TlsClient : public WiFiClientSecure {
+         public:
+          ~TlsClient() { TlsClient::stop(); }   // before the base destructor's own stop()
+          void stop() override {
+            WiFiClientSecure::stop();
+            sslclient->socket = -1;
+          }
+        };
+      #else
+        typedef WiFiClientSecure TlsClient;
+      #endif
     #endif
   #endif
   #if defined(WADA_WEB)
@@ -33427,7 +33444,7 @@ static void readerFetchTaskFn(void*) {
       HTTPClient httpc;
       httpc.setReuse(false); httpc.setConnectTimeout(9000); httpc.setTimeout(15000);
       httpc.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS); httpc.setUserAgent("wadamesh-reader");
-      WiFiClientSecure scli; WiFiClient pcli; bool began;
+      TlsClient scli; WiFiClient pcli; bool began;
       if (https) { scli.setInsecure(); began = httpc.begin(scli, url); }
       else       {                       began = httpc.begin(pcli, url); }
       if (began) { httpc.addHeader("Accept-Encoding", "identity"); code = httpc.GET(); }
@@ -40029,7 +40046,7 @@ static const char kLuaTlsRoots[] =
 static void luaNetTlsTaskFn(void*) {
   extern void luaNetWorkerService(void* client, void* http);
   {
-    WiFiClientSecure scli;
+    TlsClient scli;
     scli.setCACert(kLuaTlsRoots);
     HTTPClient http;
     luaNetWorkerService(static_cast<WiFiClient*>(&scli), &http);
