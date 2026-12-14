@@ -5668,6 +5668,10 @@ void MyMesh::handleCmdFrame(size_t len) {
       out_frame[i++] = RESP_CODE_STATS;
       out_frame[i++] = STATS_TYPE_RADIO;
       int16_t noise_floor = (int16_t)_radio->getNoiseFloor();
+      // 0 while it is being measured again after a receiver reset: send the last one.
+      static int16_t last_noise_floor = 0;
+      if (noise_floor != 0) last_noise_floor = noise_floor;
+      else                  noise_floor = last_noise_floor;
       int8_t last_rssi = (int8_t)radio_driver.getLastRSSI();
       int8_t last_snr = (int8_t)(radio_driver.getLastSNR() * 4); // scaled by 4 for 0.25 dB precision
       uint32_t tx_air_secs = getTotalAirTime() / 1000;
@@ -6124,6 +6128,7 @@ bool MyMesh::handleRadioCommand(const char* command, char* reply) {
     return true;
   }
 
+#if !defined(HAS_TANMATSU)   // its radio sits behind the C6, which has no receiver reset
   if (strcmp(command, "get agc.reset.interval") == 0) {
     sprintf(reply, "> %d", (int)agcResetSecs());
     return true;
@@ -6138,10 +6143,14 @@ bool MyMesh::handleRadioCommand(const char* command, char* reply) {
     }
     return true;
   }
+#endif
 
   // No field in meshcomod's prefs (CAD and interference threshold are fixed off in the companion).
   static const char* const unsupported[] = {
-    "cad", "int.thresh", "txdelay", "direct.txdelay"
+    "cad", "int.thresh", "txdelay", "direct.txdelay",
+#if defined(HAS_TANMATSU)
+    "agc.reset.interval",
+#endif
   };
   for (const char* name : unsupported) {
     size_t n = strlen(name);

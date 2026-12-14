@@ -1209,6 +1209,31 @@ static_assert(sizeof(kb_p4_special) / sizeof(kb_p4_special[0]) ==
 
 #endif  // HAS_TDISPLAY_P4
 
+#if defined(HELTEC_LORA_V4_TFT) && defined(HELTEC_LORA_V4_R8)
+// LVGL's own symbols page, to put back when large keys go off: lv_keyboard_set_map() writes
+// LVGL's global table, so setting the large page replaced the stock one until a reboot.
+static const char* const kb_stock_special[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
+    "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+    "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""
+};
+static const lv_btnmatrix_ctrl_t kb_stock_special_ctrl[] = {
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    LV_BTNMATRIX_CTRL_CHECKED | 2,
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, LV_BTNMATRIX_CTRL_CHECKED | 2, 6,
+    LV_BTNMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BTN_FLAGS | 2
+};
+static_assert(sizeof(kb_stock_special) / sizeof(kb_stock_special[0]) ==
+              sizeof(kb_stock_special_ctrl) / sizeof(kb_stock_special_ctrl[0]) + 4,
+              "stock symbols page: map and control map out of step");
+#endif
+
 void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id) {
     if (static_cast<uint8_t>(id) >= KEYBOARD_LAYOUT_COUNT) id = KeyboardLayoutId::EN;
     // Track the active layout even with NO on-screen keyboard to re-map — the
@@ -1262,6 +1287,9 @@ void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id) {
   lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_UPPER, const_cast<const char**>(s_live_upper), s_live_upper_ctrl);
   lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_SPECIAL, const_cast<const char**>(kb_p4_special), kb_p4_special_ctrl);
 #else
+#if defined(HELTEC_LORA_V4_R8)
+  lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_SPECIAL, const_cast<const char**>(kb_stock_special), kb_stock_special_ctrl);
+#endif
   if (keyboardLayoutsAnySecondary()) {
     kbCopyMapWithLang(lo.lower_map, s_live_lower, &lower_lang_btn);
     kbCopyMapWithLang(lo.upper_map, s_live_upper, &s_lang_btn);   // same cell index in both

@@ -17873,6 +17873,15 @@ static lv_obj_t* setColumn(const char* title) {
 }
 static void settingsPageRefit();   // the open settings page, after its content changed size
 
+// The noise floor, or the last one measured while a new one is being sampled: a receiver
+// reset (Settings > Radio & Mesh) starts the measurement over, and it reads 0 until then.
+static int lastNoiseFloor() {
+  static int last = 0;
+  const int nf = radio_driver.getNoiseFloor();
+  if (nf != 0) last = nf;
+  return last;
+}
+
 static bool compactFixedSettings() {
   return fixedNavigationEnabled() && s_settings_inline_parent && !s_wc.on;
 }
@@ -18998,8 +19007,11 @@ static void radioRetryEchoToggleCb(lv_event_t* e) {
   touchPrefsSetRetryEcho(on);
   the_mesh.setCompanionRetryEnabled(on);
 }
-#if !defined(WADA_WEB)   // the browser build has no radio of its own
-// Receiver (AGC) reset (#996). Live: the next one is timed from the new interval.
+// The browser build has no radio of its own, and the Tanmatsu's sits behind its C6, which
+// has no receiver reset to ask for.
+#if !defined(WADA_WEB) && !defined(HAS_TANMATSU)
+// Receiver (AGC) reset (#996). Live: starts at once from Off; a change between two intervals
+// counts from the next reset or the next transmission, whichever comes first.
 static const uint16_t k_agc_secs[] = { 0, 4, 32, 120, 600 };
 static void radioAgcPickCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
@@ -19114,8 +19126,9 @@ static void radioSetupUse() {
   const RadioSetup& u = all[s_radio_setup_sel];
   kbMirrorSyncToReal();
   char b[24];
-  snprintf(b, sizeof b, "%.3f", (double)u.freq);    lv_textarea_set_text(g_set_modal.freq_ta, b);
-  snprintf(b, sizeof b, "%.1f", (double)u.bw);      lv_textarea_set_text(g_set_modal.bw_ta, b);
+  // Every digit a float holds: the fields are what gets saved, and "%.3f" moved 433.0625.
+  snprintf(b, sizeof b, "%.7g", (double)u.freq);    lv_textarea_set_text(g_set_modal.freq_ta, b);
+  snprintf(b, sizeof b, "%.5g", (double)u.bw);      lv_textarea_set_text(g_set_modal.bw_ta, b);
   snprintf(b, sizeof b, "%u", (unsigned)u.sf);      lv_textarea_set_text(g_set_modal.sf_ta, b);
   snprintf(b, sizeof b, "%u", (unsigned)u.cr);      lv_textarea_set_text(g_set_modal.cr_ta, b);
   snprintf(b, sizeof b, "%d", (int)u.tx);           lv_textarea_set_text(g_set_modal.tx_ta, b);
@@ -19136,6 +19149,7 @@ static void radioSetupRemove() {
   for (int i = s_radio_setup_sel; i + 1 < n; ++i) all[i] = all[i + 1];
   radioSetupsStore(all, n - 1);
   radioSetupsFill();
+  settingsPageRefit();   // here, not in the fill: while the page is being built this card is not its last
 }
 static void radioSetupRowCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
@@ -19169,6 +19183,7 @@ static void radioSetupSaveAs(const char* name) {
   if (at == n) ++n;
   radioSetupsStore(all, n);
   radioSetupsFill();
+  settingsPageRefit();
 }
 static void radioSetupSaveCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
@@ -19190,11 +19205,10 @@ static void radioSetupsFill() {
   const int n = radioSetupsLoad(all);
   for (int i = 0; i < n; ++i) {
     char v[40];
-    snprintf(v, sizeof v, "%.3f \xC2\xB7 SF%u \xC2\xB7 %.4g", (double)all[i].freq, (unsigned)all[i].sf, (double)all[i].bw);
+    snprintf(v, sizeof v, "%.7g \xC2\xB7 SF%u \xC2\xB7 %.4g", (double)all[i].freq, (unsigned)all[i].sf, (double)all[i].bw);
     setActionRowRaw(c, nullptr, all[i].name, v, radioSetupRowCb, (void*)(intptr_t)i);
   }
   setActionRow(c, LV_SYMBOL_SAVE, "Save the current settings", nullptr, radioSetupSaveCb, nullptr, SET_NORMAL, false);
-  settingsPageRefit();
 }
 
 static void buildRadioSettings() {
@@ -19239,8 +19253,8 @@ static void buildRadioSettings() {
     g_set_modal.airtime_ta = setField(r2, "AF", "AF", 6, setFieldW(4));
     if (prefs) {
       char buf[24];
-      snprintf(buf, sizeof(buf), "%.3f", prefs->freq); lv_textarea_set_text(g_set_modal.freq_ta, buf);
-      snprintf(buf, sizeof(buf), "%.1f", prefs->bw); lv_textarea_set_text(g_set_modal.bw_ta, buf);
+      snprintf(buf, sizeof(buf), "%.7g", (double)prefs->freq); lv_textarea_set_text(g_set_modal.freq_ta, buf);
+      snprintf(buf, sizeof(buf), "%.5g", (double)prefs->bw); lv_textarea_set_text(g_set_modal.bw_ta, buf);
       snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(prefs->sf)); lv_textarea_set_text(g_set_modal.sf_ta, buf);
       snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(prefs->cr)); lv_textarea_set_text(g_set_modal.cr_ta, buf);
       snprintf(buf, sizeof(buf), "%d", static_cast<int>(prefs->tx_power_dbm)); lv_textarea_set_text(g_set_modal.tx_ta, buf);
@@ -19370,7 +19384,7 @@ static void buildRadioSettings() {
 #endif
     setSwitchRow(c, "Buffered receive (experimental)", "Reads packets on a background task so a busy screen can't drop them.",
                  touchPrefsGetRxQueue(), radioRxQueueToggleCb);
-#if !defined(WADA_WEB)
+#if !defined(WADA_WEB) && !defined(HAS_TANMATSU)
     {
       const char* opts[] = { TR("Off"), "4 s", "32 s", "2 min", "10 min" };
       const uint16_t cur = the_mesh.agcResetSecs();
@@ -72002,7 +72016,7 @@ static void hwRadioUpdate(int i) {
   }
   const int pi = displayedMeshRadioPreset(p);
   const char* preset = pi >= 0 ? k_mesh_radio_presets[pi].label : TR("Custom");
-  const int nf = radio_driver.getNoiseFloor();
+  const int nf = lastNoiseFloor();
   if (nf < 0) snprintf(b, sizeof b, "SF%u \xC2\xB7 BW%s \xC2\xB7 NF %d", (unsigned)p->sf, bw, nf);
   else        snprintf(b, sizeof b, "SF%u \xC2\xB7 BW%s \xC2\xB7 CR%u", (unsigned)p->sf, bw, (unsigned)p->cr);
   snprintf(a, sizeof a, "%s", f);
@@ -82026,7 +82040,7 @@ int luaHostRxLogAt(int idx, uint32_t* ms_ago, int* ptype, int* rssi, float* snr,
 void luaHostRadioStats(float* rssi, float* noise, uint32_t* rx_air_s, uint32_t* tx_air_s,
                        uint32_t* rx_pkts, uint32_t* rx_err, int* budget_ms) {
   *rssi     = radio_driver.getCurrentRSSI();
-  *noise    = radio_driver.getNoiseFloor();
+  *noise    = lastNoiseFloor();
   *rx_air_s = (uint32_t)(the_mesh.getReceiveAirTime() / 1000UL);
   *tx_air_s = (uint32_t)(the_mesh.getTotalAirTime() / 1000UL);
   *rx_pkts  = radio_driver.getPacketsRecv();

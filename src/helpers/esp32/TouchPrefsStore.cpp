@@ -3281,6 +3281,9 @@ static int backupKeys(BkKey* out, int cap) {
   add(KEY_FAV, 'b'); add(KEY_IGN, 'b'); add(KEY_IGN_NAMES, 'b');
   add(KEY_CHM, 'b'); add(KEY_CHE, 'b'); add(KEY_RPW, 'b');
   add("radio_preset", 'b');   // Radio & mesh: the community preset last picked (UITask)
+  add("radio_saved", 'b');    // ...and the setups saved there
+  add("agc_int", 'b');        // ...and the receiver reset interval
+  add("kb_large", 'b');       // Keyboard: large keys (Heltec V4s)
   for (int i = 0; i < TOUCH_WIFI_NET_COUNT; ++i) {
     wifiNetKey(i, 's', k); add(k, 't');
     wifiNetKey(i, 'p', k); add(k, 't');
