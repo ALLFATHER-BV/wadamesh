@@ -3,21 +3,16 @@
 -- Version: 1.1, December 13th, 2026
 -- CHANGE LOG:
 -- 1.1:
---   * Moved storage from wada.store to wada.fs, file "todo.dat"
---     (the 255-byte store line limit no longer applies; the fs file
---     has no such per-line cap).
---   * Budget raised: PAYLOAD_MAX = 1024 bytes, reserve = 69 bytes,
---     so the usable budget is 955 bytes for all tasks and groups.
+--   * Room for 955 bytes of groups and tasks instead of 116.
 --   * Group names can be 5 char max.
---   * Added backup file "todo.dat.bak": on exit, the current todo.dat
---     is copied to todo.dat.bak before the new todo.dat is written;
---     on load, if todo.dat is missing or unreadable, the app recovers
---     from todo.dat.bak.
+--   * The list is kept in wada.store in pieces, since the store takes lines of
+--     up to 191 bytes. A 1.0 list is taken over at the first start.
+--   * Works with a D-pad on boards without touch (ThinkNode M9, T-LoRa Pager).
 -- 1.0:
 --   * Stores Tasks entries within the 175 bytes budget in todo.sav.
 --   * Budget readout for free space; lower limit 69 bytes.
 
-local ui, sys, fs = wada.ui, wada.sys, wada.fs
+local ui, sys, store = wada.ui, wada.sys, wada.store
 local C = ui.colors
 local C_WARN = C.warn or C.accent   -- yellow if available, else accent
 
@@ -41,6 +36,12 @@ local selected_cat     = nil
 
 local group_scroll = 0
 local task_scroll  = 0
+-- The D-pad's place, on boards without touch: a group, a task or a button of the bar.
+local focus = nil            -- { col = "left" | "right" | "bar", i = n }
+local focus_back = "left"    -- the column the bar's Up returns to
+local no_touch = false
+local C_FOCUS = C.warn or 0xE8A33D
+
 local drag_col = nil
 local drag_start_y = 0
 local drag_last_y  = 0
@@ -98,11 +99,15 @@ local selected_task
 local do_action
 local draw
 local draw_edit
+local focus_fix
+local BOTTOM_BUTTONS
 
 -- ---------------------------------------------------------------- storage
--- Single-file, versioned, compact payload stored with wada.fs in "todo.dat".
--- Backup file "todo.dat.bak" holds a copy of the previous todo.dat (the last
--- known-good file) so a missing or corrupt todo.dat can be recovered.
+-- One versioned, compact payload, cut into pieces "d1", "d2", ... of CHUNK bytes in
+-- wada.store, with their number in "dn". wada.store and not wada.fs: it is on every
+-- board, and it takes a second change right after the first (wada.fs refuses a write
+-- within a second of the last one). The firmware writes the store within 30 seconds
+-- and when the app closes, as one file.
 --
 -- Wire format:
 --
@@ -121,24 +126,11 @@ local draw_edit
 --             groupID : "A".."Z", index into the header labels (1-based)
 --             text    : any bytes except state markers, "," and "|"
 --
--- save() enforces PAYLOAD_MAX (1024) bytes. It refuses to write anything
--- larger, keeping the previous todo.dat intact.
---
--- save() writes the new payload directly to "todo.dat". Only after a
--- successful commit is "todo.dat.bak" refreshed with the *previous* good
--- bytes. The new state therefore never lives only in ".bak": it is either
--- in "todo.dat" (success) or was rolled back in memory (failure).
---
--- load() automatically recovers from "todo.dat.bak" when "todo.dat" is
--- missing, empty, oversized, undecodable, or (for the historical bug
--- where the newer payload was left in ".bak") when ".bak" clearly holds
--- more content than "todo.dat".
+-- save() refuses anything over PAYLOAD_MAX and keeps the last saved list.
 
-local DATA_FILE    = "todo.dat"
-local BAK_FILE     = "todo.dat.bak"
-local LEGACY_FILE  = "todo.sav"    -- v1.0 filename; read-only fallback
+local LEGACY_KEY = "list"    -- where 1.0 kept the whole list
+local CHUNK      = 170       -- "d1=" + "~" + CHUNK + newline stays under 192
 
-local PAYLOAD_KEY  = nil          -- unused in 1.1; kept for reference only
 local PAYLOAD_VER_LEGACY = 0x01
 local PAYLOAD_VER        = 0x02   -- current: 5-byte group labels
 local PAYLOAD_MAX  = 1024
@@ -150,14 +142,6 @@ local LABEL_W_LEGACY  = 3
 
 -- Default groups for a fresh install (and for undecodable data).
 local DEFAULT_CATEGORIES = { "Work", "Home", "Hobby", "Buy" }
-
--- Set on load when an unversioned, comma-less file was detected. The next
--- explicit save rewrites it in the current format.
-local legacy_unversioned = false
-
--- One-shot diagnostic: report the first write failure so we can tell a
--- size rejection from a storage-layer failure.
-local write_fail_diag_done = false
 
 local S_UP = "="
 local S_UD = "*"
@@ -285,14 +269,16 @@ local function decode_payload(s)
   local cats, tasks = {}, {}
   if type(s) ~= "string" or #s == 0 then return cats, tasks end
 
-  s = s:gsub("[\230\231\232\233]", function(c)
+  -- The markers of lists from before 1.0. Not in a current list: there those bytes are
+  -- part of somebody's text (Chinese, Japanese).
+  if s:byte(1) ~= PAYLOAD_VER then s = s:gsub("[\230\231\232\233]", function(c)
     local b = c:byte()
     if b == 230 then return "=" end
     if b == 231 then return "*" end
     if b == 232 then return "_" end
     if b == 233 then return "\\" end
     return c
-  end)
+  end) end
 
   local i = 1
   local vb = s:byte(1)
@@ -364,53 +350,37 @@ local function decode_payload(s)
   return cats, tasks
 end
 
--- Persist the current state.
---
---   1. Commit the new payload directly to todo.dat.
---   2. On success, refresh todo.dat.bak with the *previous* good bytes so
---      it is always a valid recovery point.
---   3. On failure, todo.dat is either the previous good state or partial;
---      load() recovers it from todo.dat.bak on the next start. Callers
---      must roll back their in-memory mutation when this returns false.
+-- Persist the current state. False when it does not fit: callers undo their change then.
 local function save(opts)
-  opts = opts or {}
   local payload = encode_payload()
   if #payload > PAYLOAD_MAX then
-    if not opts.quiet then
+    if not (opts and opts.quiet) then
       sys.toast("Too large to save (" .. #payload .. "B)", 2000)
     end
     return false
   end
-
-  local function attempt()
-    local prev = fs.read(DATA_FILE, 0, PAYLOAD_MAX + 1)
-    if not fs.write(DATA_FILE, payload) then return false, "commit" end
-    if prev and prev ~= "" then
-      pcall(function() fs.write(BAK_FILE, prev) end)
-    end
-    return true
+  local n = 0
+  for i = 1, #payload, CHUNK do
+    n = n + 1
+    -- "~" in front: a piece that reads as a number would come back as one.
+    store.set("d" .. n, "~" .. payload:sub(i, i + CHUNK - 1))
   end
-
-  local ok, why = attempt()
-  if not ok then
-    if sys.sleep then pcall(sys.sleep, 30) end
-    ok, why = attempt()
-  end
-
-  if not ok then
-    if not opts.quiet then
-      if not write_fail_diag_done then
-        write_fail_diag_done = true
-        sys.toast("Write failed at " .. tostring(why) .. " (" .. #payload .. "B)", 4000)
-      else
-        sys.toast("Write failed (" .. #payload .. "B)", 2000)
-      end
-    end
-    return false
-  end
-
-  legacy_unversioned = false
+  for i = n + 1, store.get("dn", 0) do store.set("d" .. i, nil) end
+  store.set("dn", n)
+  store.set(LEGACY_KEY, nil)
   return true
+end
+
+local function read_saved()
+  local n = tonumber(store.get("dn", 0)) or 0
+  if n < 1 then return store.get(LEGACY_KEY, nil) end
+  local parts = {}
+  for i = 1, n do
+    local v = store.get("d" .. i, nil)
+    if type(v) ~= "string" then return nil end
+    parts[i] = v:sub(2)
+  end
+  return table.concat(parts)
 end
 
 local function ensure_general()
@@ -424,62 +394,12 @@ local function install_defaults()
   next_id = 1
 end
 
--- Automatic recovery from todo.dat.bak. No user action required.
 local function load()
-  local raw = fs.read(DATA_FILE, 0, PAYLOAD_MAX + 1)
-
-  local need_recovery = (raw == nil or raw == "")
-  if not need_recovery and #raw > PAYLOAD_MAX then
-    need_recovery = true
-  end
-  if not need_recovery then
-    local c1, t1 = decode_payload(raw)
-    if #c1 == 0 and #t1 == 0 and not raw:find(",", 1, true) then
-      need_recovery = true
-    else
-      -- Recover when .bak demonstrably holds the newer state (the historical
-      -- case where a failed commit left the new payload in .bak).
-      local bak = fs.read(BAK_FILE, 0, PAYLOAD_MAX + 1)
-      if bak and bak ~= "" and #bak <= PAYLOAD_MAX then
-        local c2, t2 = decode_payload(bak)
-        if (#c2 > 0 or #t2 > 0) and (#c2 > #c1 or #t2 > #t1) then
-          need_recovery = true
-        end
-      end
-    end
-  end
-
-  if need_recovery then
-    local bak = fs.read(BAK_FILE, 0, PAYLOAD_MAX + 1)
-    if bak and bak ~= "" and #bak <= PAYLOAD_MAX then
-      sys.toast("Recovered from backup", 2000)
-      raw = bak
-    end
-  end
-
-  if raw == nil or raw == "" then
-    local legacy = fs.read(LEGACY_FILE, 0, PAYLOAD_MAX + 1)
-    if legacy and legacy ~= "" then
-      sys.toast("Recovered from todo.sav", 2000)
-      raw = legacy
-    end
-  end
-  if raw == nil or raw == "" then
+  local raw = read_saved()
+  if type(raw) ~= "string" or raw == "" then
     install_defaults()
     save()
     return
-  end
-  if #raw > PAYLOAD_MAX then
-    sys.toast("Data file too large; not loading", 2500)
-    install_defaults()
-    return
-  end
-
-  local vb = raw:byte(1)
-  legacy_unversioned = (vb ~= PAYLOAD_VER and vb ~= PAYLOAD_VER_LEGACY
-                        and vb ~= 0x03 and not raw:find(",", 1, true))
-  if legacy_unversioned then
-    sys.toast("Legacy file detected — Save to upgrade", 2000)
   end
 
   local cats, tasks = decode_payload(raw)
@@ -662,6 +582,11 @@ local function draw_scrollbar(x, y, h, total, visible, offset)
   cv:rect(x + 1, thumb_y, SCROLL_W - 2, thumb_h, C.accent, true, 3)
 end
 
+local function focus_box(x, y, w, h)
+  cv:rect(x, y, w, h, C_FOCUS, false, 4)
+  cv:rect(x + 1, y + 1, w - 2, h - 2, C_FOCUS, false, 3)
+end
+
 local function draw_left_column()
   local col_x = 4
   local col_w = LEFT_W
@@ -689,6 +614,9 @@ local function draw_left_column()
     local cw = text_px(cnt, 11, CH_W_LEFT_COUNT)
     cv:text(col_x + content_w - cw - TEXT_PAD, y + 6, cnt,
             (is_filter or is_sel) and C.bg or C.sub, 11)
+    if focus and focus.col == "left" and focus.i == i then
+      focus_box(col_x + 2, y, content_w - 2, ROW_H - 2)
+    end
     y = y + ROW_H
   end
 
@@ -743,6 +671,9 @@ local function draw_right_column()
       local tw = text_px(tag, 11, CH_W_RIGHT)
       cv:text(rx + content_w - tw - TEXT_PAD, y + 6, tag,
               selected and C.bg or C.sub, 11)
+    end
+    if focus and focus.col == "right" and focus.i == i then
+      focus_box(rx + 2, y, content_w - 2, ROW_H - 2)
     end
     y = y + ROW_H
   end
@@ -826,9 +757,13 @@ local function draw_confirm()
   cv:text(cx + 12, by + 8, "Delete", C.bg, 12)
   cv:rect(cx + 8 + bw, by, bw, 30, C.accent, true, 5)
   cv:text(cx + 8 + bw + 8, by + 8, "Cancel", C.bg, 12)
+  if focus then
+    focus_box(cx + (confirm_ctx.yes and 4 or 8 + bw), by, bw, 30)
+  end
 end
 
 function draw()
+  if focus and mode == "list" then focus_fix() end
   if mode == "confirm" then draw_confirm(); return end
   cv:fill(C.bg)
   if mode == "edit" then draw_edit(); return end
@@ -909,7 +844,7 @@ local CHAR = 7
 local BTN_LABEL_PAD = 9
 local BTN_TEXT_PAD  = 6
 
-local BOTTOM_BUTTONS = {
+BOTTOM_BUTTONS = {
   { label = "+Task",      action = "add"    },
   { label = "+Group",     action = "cats"   },
   { label = "Edit",       action = "edit"   },
@@ -943,6 +878,7 @@ function draw_bottom_bar()
   for i, b in ipairs(BOTTOM_BUTTONS) do
     cv:rect(xs[i], y, ws[i], 32, C.accent, true, 5)
     cv:text(xs[i] + BTN_TEXT_PAD, y + 9, b.label, C.bg, 12)
+    if focus and focus.col == "bar" and focus.i == i then focus_box(xs[i], y, ws[i], 32) end
   end
 end
 
@@ -1343,17 +1279,118 @@ function do_action(action)
   end
 end
 
+local function confirm_done(yes)
+  local kind = confirm_ctx.kind
+  confirm_ctx = nil; mode = "list"
+  if yes and kind == "cat" then delete_selected_cat() else draw() end
+end
+
+local function pick_cat(cat)
+  clear_snapshot()
+  if cat == "All" then
+    filter = "All"; selected_cat = nil; selected_task_id = nil
+  else
+    filter = cat
+    if selected_cat == cat then selected_cat = nil
+    else selected_cat = cat; selected_task_id = nil end
+  end
+  reclamp_scrolls(); draw()          -- UI state only; no save
+end
+
+local function pick_task(t)
+  selected_cat = nil
+  if selected_task_id == t.id then
+    t.done = not t.done
+    if not save() then
+      t.done = not t.done
+      toast("Not saved")
+    end
+  else
+    selected_task_id = t.id
+  end
+  clear_snapshot(); draw()
+end
+
+-- Keep the cursor on something that exists, and its row in view.
+function focus_fix()
+  if not focus then return end
+  local n = focus.col == "left" and #group_names()
+         or focus.col == "right" and #visible_todos() or #BOTTOM_BUTTONS
+  if n == 0 then focus.col = "left"; n = #group_names() end
+  focus.i = math.max(1, math.min(n, focus.i))
+  local function into_view(scroll)
+    if focus.i <= scroll then return focus.i - 1 end
+    if focus.i > scroll + VISIBLE_ROWS then return focus.i - VISIBLE_ROWS end
+    return scroll
+  end
+  if focus.col == "left" then group_scroll = into_view(group_scroll)
+  elseif focus.col == "right" then task_scroll = into_view(task_scroll) end
+end
+
+local function focus_move(dir)
+  local f = focus
+  if f.col == "bar" then
+    if dir == "left" then f.i = f.i - 1
+    elseif dir == "right" then f.i = f.i + 1
+    elseif dir == "up" then f.col = focus_back; f.i = 999 end   -- its last row
+  else
+    local n = f.col == "left" and #group_names() or #visible_todos()
+    if dir == "up" then f.i = f.i - 1
+    elseif dir == "down" then
+      if f.i < n then f.i = f.i + 1
+      else focus_back = f.col; f.col = "bar"; f.i = 1 end
+    elseif dir == "right" and f.col == "left" and #visible_todos() > 0 then
+      f.col = "right"; f.i = task_scroll + 1
+    elseif dir == "left" and f.col == "right" then
+      f.col = "left"; f.i = group_scroll + 1
+    end
+  end
+  focus_fix(); draw()
+end
+
+local function focus_press()
+  if focus.col == "bar" then
+    do_action(BOTTOM_BUTTONS[focus.i].action)
+  elseif focus.col == "left" then
+    pick_cat(group_names()[focus.i])
+  else
+    local id = visible_todos()[focus.i].id
+    pick_task(visible_todos()[focus.i])
+    for i, t in ipairs(visible_todos()) do if t.id == id then focus.i = i end end
+  end
+  if mode == "list" then focus_fix(); draw() end
+end
+
+-- Boards without touch. The D-pad arrives as "swipe" (or as arrow keys from an external
+-- keyboard), Enter as a key; "down" and "up" there are only the select key's other half.
+local function pad_input(ev)
+  local dir = ev.type == "swipe" and ev.dir or nil
+  local key = ev.type == "key" and ev.key or nil
+  if key == "up" or key == "down" or key == "left" or key == "right" then dir = key end
+  if mode == "edit" then
+    if dir == "left" or dir == "right" then
+      edit_set_caret((edit_ctx.caret or 1) + (dir == "left" and -1 or 1)); draw()
+    elseif key and not dir then handle_edit_key(key) end
+    return
+  end
+  if mode == "confirm" then
+    if dir then confirm_ctx.yes = dir == "left" or dir == "up"; draw()
+    elseif key == "enter" then confirm_done(confirm_ctx.yes) end
+    return
+  end
+  if dir then focus_move(dir)
+  elseif key == "enter" then focus_press() end
+end
+
 function app.on_input(ev)
+  if no_touch then pad_input(ev); return end
   if mode == "confirm" then
     if ev.type == "down" and ev.x and ev.y then
       local cw, ch, cx, cyy, bw, by = confirm_metrics()
       if in_box(ev.x, ev.y, cx + 4, by, bw, 30) then
-        local kind = confirm_ctx.kind
-        confirm_ctx = nil; mode = "list"
-        if kind == "cat" then delete_selected_cat() end
-        return
+        confirm_done(true); return
       elseif in_box(ev.x, ev.y, cx + 8 + bw, by, bw, 30) then
-        confirm_ctx = nil; mode = "list"; draw(); return
+        confirm_done(false); return
       end
     end
     return
@@ -1405,38 +1442,18 @@ function app.on_input(ev)
   if action then do_action(action); return end
 
   local cat = left_hit(ev.x, ev.y)
-  if cat then
-    clear_snapshot()
-    if cat == "All" then
-      filter = "All"; selected_cat = nil; selected_task_id = nil
-    else
-      filter = cat
-      if selected_cat == cat then selected_cat = nil
-      else selected_cat = cat; selected_task_id = nil end
-    end
-    reclamp_scrolls(); draw(); return          -- UI state only; no save
-  end
+  if cat then pick_cat(cat); return end
 
   local t = right_hit(ev.x, ev.y)
-  if t then
-    selected_cat = nil
-    if selected_task_id == t.id then
-      t.done = not t.done
-      if not save() then
-        t.done = not t.done
-        toast("Not saved")
-      end
-    else
-      selected_task_id = t.id
-    end
-    clear_snapshot(); draw(); return
-  end
+  if t then pick_task(t) end
 end
 
 function app.on_open(w, h)
   W, H = w, h
   local ok, caps = pcall(sys.caps)
   has_pkbd = ok and type(caps) == "table" and caps.keyboard == true
+  no_touch = ok and type(caps) == "table" and caps.touch == false
+  if no_touch then focus = { col = "left", i = 1 } end
 
   recalc_layout()
   load()

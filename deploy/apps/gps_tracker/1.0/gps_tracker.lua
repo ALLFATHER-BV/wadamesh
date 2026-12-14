@@ -1,4 +1,4 @@
--- GPS Tracker 1.0 — local-only WadaMesh GPS logger for Elecrow ThinkNode M9.
+-- GPS Tracker 1.0: a local GPS logger. Contributed by ViVSoft.
 -- The firmware sandbox does not provide require/dofile, so all app logic is in this file.
 local ui, sys, store, timer, fs = wada.ui, wada.sys, wada.store, wada.timer, wada.fs
 local C = ui.colors
@@ -39,11 +39,26 @@ local function encode_point(p)
     p.spd and math.floor(p.spd * 10 + 0.5) or 0)
 end
 
+-- The track on storage: one line a point, appended. The file may hold more points than
+-- are kept (read_cache takes the last ones) and is written out afresh once it holds twice
+-- as many. New points wait up to FLUSH_MS, so a 2-second track does not write every time:
+-- without a card this is the internal flash the mesh uses too.
+local FLUSH_MS = 30000
+local READ_MAX = 32000
+local pending = {}          -- lines not written yet
+local file_rows = 0         -- lines in the file
+local last_flush_ms = 0
+
 local function read_cache()
-  points = {}
-  local body = fs.read(FILE_NAME)
+  points, file_rows = {}, 0
+  local _, total = fs.read(FILE_NAME, 0, 1)
+  if not total or total == 0 then return end
+  local from = math.max(0, total - READ_MAX)
+  local body = fs.read(FILE_NAME, from)
   if type(body) ~= "string" then return end
+  if from > 0 then body = body:match("\n(.*)$") or "" end      -- it starts inside a line
   for line in body:gmatch("([^\n]+)") do
+    file_rows = file_rows + 1
     local la, lo, epoch, alt10, spd10 = line:match("^(-?%d+),(-?%d+),(%d+),(-?%d+),(-?%d+)$")
     la, lo, epoch, alt10, spd10 = tonumber(la), tonumber(lo), tonumber(epoch), tonumber(alt10), tonumber(spd10)
     if la and lo and epoch and alt10 and spd10 and la >= -90000000 and la <= 90000000 and lo >= -180000000 and lo <= 180000000 then
@@ -54,16 +69,26 @@ local function read_cache()
       points[#points + 1] = p
     end
   end
-  while #points > MAX_POINTS do table.remove(points, 1) end
+  local extra = #points - MAX_POINTS
+  if extra > 0 then points = table.move(points, extra + 1, #points, 1, {}) end
 end
 
-local function persist()
-  local rows = {}
-  for i, p in ipairs(points) do rows[i] = encode_point(p) end
-  local body = table.concat(rows)
-  if #body > 32768 then return false, "Cache exceeds 32 KB" end
-  local ok, err = fs.write(FILE_NAME, body)
-  if not ok then return false, err or "Storage write failed" end
+-- Write what is waiting. False with a reason when that failed; the points stay waiting.
+local function flush_track()
+  if #pending == 0 then return true end
+  local ok, err
+  if file_rows + #pending > 2 * MAX_POINTS then
+    local rows = {}
+    for i, p in ipairs(points) do rows[i] = encode_point(p) end
+    ok, err = fs.write(FILE_NAME, table.concat(rows))
+    if ok then file_rows = #rows end
+  else
+    ok, err = fs.append(FILE_NAME, table.concat(pending))
+    if ok then file_rows = file_rows + #pending end
+  end
+  if not ok then return false, err or "storage write failed" end
+  pending = {}
+  last_flush_ms = sys.millis()
   return true
 end
 
@@ -94,14 +119,11 @@ local function add_fix()
   if finite(altitude) then p.alt = math.floor(altitude * 10 + 0.5) / 10 end
   if finite(fix.speed_kmh) then p.spd = math.floor(fix.speed_kmh * 10 + 0.5) / 10 end
   points[#points + 1] = p
-  local evicted
-  if #points > MAX_POINTS then evicted = table.remove(points, 1) end
-  local ok, err = persist()
-  if not ok then
-    table.remove(points, #points)
-    if evicted then table.insert(points, 1, evicted) end
-    sys.toast("Save failed: " .. tostring(err))
-    return false
+  if #points > MAX_POINTS then table.remove(points, 1) end
+  pending[#pending + 1] = encode_point(p)
+  if now - last_flush_ms >= FLUSH_MS then
+    local ok, err = flush_track()
+    if not ok and err ~= "too fast" then sys.toast("Save failed: " .. tostring(err)) end
   end
   return true
 end
@@ -152,11 +174,19 @@ local function export_gpx()
     sys.toast("GPX save failed: " .. tostring(err or "app storage unavailable"))
     return
   end
-  if altitude_omitted then
-    sys.toast("GPX saved; altitude omitted to fit storage limit")
-  else
-    sys.toast("GPX saved in tracker app data")
+  local note = altitude_omitted and " (without altitude, to fit)" or ""
+  if not caps.export then
+    sys.toast("GPX saved in tracker app data" .. note)
+    return
   end
+  -- On to the transfer folder, a second later: the firmware takes one write a second.
+  sys.toast("Saving the GPX..." .. note)
+  last_flush_ms = sys.millis()          -- no track write in between
+  timer.after(1200, function()
+    local name, why = fs.export(GPX_FILE)
+    if name then sys.toast("Saved as /transfer/" .. name, 4000)
+    else sys.toast("GPX is in the app's data only: " .. tostring(why), 3000) end
+  end)
 end
 
 local function fmt_coord(e6, positive, negative)
@@ -334,6 +364,7 @@ render = function()
   start_button = ui.button(recording and "STOP" or "START", 8, 130, bw, 26, function()
     set_recording(not recording)
     last_sample_ms = nil
+    if not recording then flush_track() end
     if can_relabel and start_button then start_button:set(recording and "STOP" or "START") end
     if recording then sys.toast("Track recording started") else sys.toast("Track recording stopped") end
     refresh_dashboard()
@@ -355,7 +386,7 @@ render = function()
     set_recording(false)
     local ok, err = fs.write(FILE_NAME, "")
     if not ok then sys.toast("Clear failed: " .. tostring(err)); return end
-    points = {}
+    points, pending, file_rows = {}, {}, 0
     if map_view then map_view:clear(); map_view:redraw() end
     sys.toast("Track cache cleared")
     refresh_dashboard()
@@ -385,6 +416,7 @@ end
 
 function app.on_close()
   set_recording(false)
+  flush_track()
   if map_view then map_view:close(); map_view = nil end
 end
 
