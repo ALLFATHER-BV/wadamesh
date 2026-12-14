@@ -19082,6 +19082,121 @@ static void knownRegionsOpenCb(lv_event_t* e) {
   openRegionsModal();
 }
 
+// ---- Saved radio setups: the user's own presets, beside the community list ------------
+// A frequency with everything that goes with it, under a name, to switch back and forth.
+// One blob in the touch prefs, oldest first.
+struct __attribute__((packed)) RadioSetup {
+  char    name[20];
+  float   freq, bw, af;
+  uint8_t sf, cr;
+  int8_t  tx;
+};
+static constexpr int k_radio_setups_max = 8;
+static lv_obj_t* s_radio_setups_card = nullptr;   // the card on the open page
+static int       s_radio_setup_sel   = -1;        // the one whose menu is open
+static void fmTextPrompt(const char* title, const char* initial, void (*cb)(const char*), uint32_t max_len);
+static void radioSetupsFill();
+
+static int radioSetupsLoad(RadioSetup* out) {
+  const size_t n = touchPrefsGetBlob("radio_saved", (uint8_t*)out, sizeof(RadioSetup) * k_radio_setups_max);
+  const int k = (int)(n / sizeof(RadioSetup));
+  for (int i = 0; i < k; ++i) out[i].name[sizeof out[i].name - 1] = '\0';
+  return k;
+}
+static void radioSetupsStore(const RadioSetup* in, int n) {
+  touchPrefsSetBlob("radio_saved", (const uint8_t*)in, sizeof(RadioSetup) * (size_t)n);   // 0 bytes clears
+}
+
+static void radioSetupUse() {
+  RadioSetup all[k_radio_setups_max];
+  const int n = radioSetupsLoad(all);
+  if (s_radio_setup_sel < 0 || s_radio_setup_sel >= n || !g_set_modal.freq_ta) return;
+  const RadioSetup& u = all[s_radio_setup_sel];
+  kbMirrorSyncToReal();
+  char b[24];
+  snprintf(b, sizeof b, "%.3f", (double)u.freq);    lv_textarea_set_text(g_set_modal.freq_ta, b);
+  snprintf(b, sizeof b, "%.1f", (double)u.bw);      lv_textarea_set_text(g_set_modal.bw_ta, b);
+  snprintf(b, sizeof b, "%u", (unsigned)u.sf);      lv_textarea_set_text(g_set_modal.sf_ta, b);
+  snprintf(b, sizeof b, "%u", (unsigned)u.cr);      lv_textarea_set_text(g_set_modal.cr_ta, b);
+  snprintf(b, sizeof b, "%d", (int)u.tx);           lv_textarea_set_text(g_set_modal.tx_ta, b);
+  snprintf(b, sizeof b, "%.2f", (double)u.af);      lv_textarea_set_text(g_set_modal.airtime_ta, b);
+  rememberMeshRadioPreset("");
+  saveRadioParams(false);
+  if (g_set_modal.radio_preset_dd) {   // a community preset with the same numbers shows as such
+    g_radio_preset_cb_silent = true;
+    lv_dropdown_set_selected(g_set_modal.radio_preset_dd,
+                             (uint16_t)(displayedMeshRadioPreset(the_mesh.getNodePrefs()) + 1));
+    g_radio_preset_cb_silent = false;
+  }
+}
+static void radioSetupRemove() {
+  RadioSetup all[k_radio_setups_max];
+  int n = radioSetupsLoad(all);
+  if (s_radio_setup_sel < 0 || s_radio_setup_sel >= n) return;
+  for (int i = s_radio_setup_sel; i + 1 < n; ++i) all[i] = all[i + 1];
+  radioSetupsStore(all, n - 1);
+  radioSetupsFill();
+}
+static void radioSetupRowCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  RadioSetup all[k_radio_setups_max];
+  const int n = radioSetupsLoad(all);
+  s_radio_setup_sel = (int)(intptr_t)lv_event_get_user_data(e);
+  if (s_radio_setup_sel < 0 || s_radio_setup_sel >= n) return;
+  static char title[sizeof all[0].name];
+  snprintf(title, sizeof title, "%s", all[s_radio_setup_sel].name);
+  const ActItem items[] = { { LV_SYMBOL_OK, TR("Use this setup"), radioSetupUse, false },
+                            { LV_SYMBOL_TRASH, TR("Remove"), radioSetupRemove, true } };
+  openActionList(title, items, 2);
+}
+// The radio's settings as they are now, under the name given. An existing name is replaced.
+static void radioSetupSaveAs(const char* name) {
+  const NodePrefs* p = the_mesh.getNodePrefs();
+  if (!name || !p) return;
+  while (*name == ' ') ++name;
+  if (!*name) return;
+  RadioSetup u = {};
+  size_t len = strnlen(name, sizeof u.name - 1);
+  while (len && name[len] && ((uint8_t)name[len] & 0xC0) == 0x80) --len;   // never half a character
+  memcpy(u.name, name, len);
+  u.freq = (float)p->freq; u.bw = (float)p->bw; u.af = (float)p->airtime_factor;
+  u.sf = p->sf; u.cr = p->cr; u.tx = (int8_t)p->tx_power_dbm;
+  RadioSetup all[k_radio_setups_max];
+  int n = radioSetupsLoad(all), at = n;
+  for (int i = 0; i < n; ++i) if (!strcmp(all[i].name, u.name)) at = i;
+  if (at >= k_radio_setups_max) return;
+  all[at] = u;
+  if (at == n) ++n;
+  radioSetupsStore(all, n);
+  radioSetupsFill();
+}
+static void radioSetupSaveCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  RadioSetup all[k_radio_setups_max];
+  if (radioSetupsLoad(all) >= k_radio_setups_max) {
+    if (g_lv.task) g_lv.task->showAlert(TR("No room for more: remove one first"), 1800);
+    return;
+  }
+  fmTextPrompt(TR("Name this setup"), "", radioSetupSaveAs, sizeof all[0].name - 1);
+}
+static void radioSetupsCardDeletedCb(lv_event_t* e) {
+  if (lv_event_get_target(e) == s_radio_setups_card) s_radio_setups_card = nullptr;
+}
+static void radioSetupsFill() {
+  lv_obj_t* c = s_radio_setups_card;
+  if (!c) return;
+  lv_obj_clean(c);
+  RadioSetup all[k_radio_setups_max];
+  const int n = radioSetupsLoad(all);
+  for (int i = 0; i < n; ++i) {
+    char v[40];
+    snprintf(v, sizeof v, "%.3f \xC2\xB7 SF%u \xC2\xB7 %.4g", (double)all[i].freq, (unsigned)all[i].sf, (double)all[i].bw);
+    setActionRowRaw(c, nullptr, all[i].name, v, radioSetupRowCb, (void*)(intptr_t)i);
+  }
+  setActionRow(c, LV_SYMBOL_SAVE, "Save the current settings", nullptr, radioSetupSaveCb, nullptr, SET_NORMAL, false);
+  settingsPageRefit();
+}
+
 static void buildRadioSettings() {
   NodePrefs* prefs = the_mesh.getNodePrefs();
 
@@ -19138,6 +19253,14 @@ static void buildRadioSettings() {
     g_set_modal.radio_duty_val = setInfoRow(c, "Max duty cycle", "");
     g_set_modal.radio_toa_val  = setInfoRow(c, "Time on air", "");
     radioAirtimeRefresh();
+  }
+
+  // The user's own setups. A card of its own, so saving or removing one redraws only it.
+  // Not in the web console, whose copy of the page cannot ask for a name.
+  if (!s_wc.on) {
+    s_radio_setups_card = setCard("Saved setups");
+    lv_obj_add_event_cb(s_radio_setups_card, radioSetupsCardDeletedCb, LV_EVENT_DELETE, nullptr);
+    radioSetupsFill();
   }
 
   // What this node answers and what it drops.
