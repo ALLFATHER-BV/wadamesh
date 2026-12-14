@@ -84,6 +84,9 @@ public:
   void onAfterTransmit(void)  override { xl9535.rfSwitchTx(false); }
   uint16_t getBattMilliVolts() override;   // BQ27220 gauge on I2C_1 — TODO(device)
   int      getBattStateOfCharge();         // BQ27220 StateOfCharge(), %; -1 = unavailable (#273)
+  // From the BQ27220's BatteryStatus/Current (#990): 1 = yes, 0 = no, -1 = gauge never answered.
+  int      externalPowerPresent();
+  int      isCharging();
   const char* getManufacturerName() const override { return "LilyGo T-Display P4"; }
 };
 
