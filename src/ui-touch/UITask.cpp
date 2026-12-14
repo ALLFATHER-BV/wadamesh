@@ -83067,6 +83067,82 @@ static void uiDataEnsureDirs() {
   s_ui_data_fs->mkdir(p);   // no-op/failure on SPIFFS is fine (flat names)
 }
 
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9)
+// On these boards the chat history and the installed apps live on the card whenever one
+// is in, while the identity stays internal unless "Store data on the SD card" is on. A
+// device set up without a card lost sight of both the day a card went in: the folder on
+// the card was empty. Copy them over once, before the boot loader reads them. Only onto
+// a card without any history; nothing on it is replaced and the internal copy stays.
+//
+// Files land under a temporary name and are renamed when complete, and a marker says a
+// copy is under way, so a power cut halfway resumes at the next boot. A copy that fails
+// for another reason (card full) is not tried again: by then new messages may have been
+// numbered over the missing ones.
+static void uiDataSeedCard() {
+  extern bool g_full_data_on_sd;
+  if (!uiDataFsIsSdCard() || g_full_data_on_sd || !SPIFFS.begin(false)) return;
+  if (!SPIFFS.exists(k_ui_threads_path) && !SPIFFS.exists(k_ui_history_path)) return;
+  char mark[48], dst[112], tmp[120];
+  snprintf(mark, sizeof mark, "%s/.history-copy", s_ui_data_root);
+  if (!SD.exists(mark)) {
+    for (const char* f : { k_ui_threads_path, k_ui_msgs_path, k_ui_history_path }) {
+      snprintf(dst, sizeof dst, "%s%s", s_ui_data_root, f);
+      if (SD.exists(dst)) return;
+    }
+    snprintf(dst, sizeof dst, "%s%s", s_ui_data_root, k_ui_seg_dir);
+    File d = SD.open(dst);
+    if (!d || !d.isDirectory()) return;              // unreadable is not the same as empty
+    const bool any = d.getNextFileName().length() > 0;
+    d.close();
+    if (any) return;
+    File m = SD.open(mark, FILE_WRITE);
+    if (!m) return;
+    m.print("1");
+    m.close();
+    if (!SD.exists(mark)) return;
+  }
+  constexpr size_t kBuf = 4096;
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(kBuf, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);   // the SD driver needs DMA-capable RAM
+  if (!buf) return;                                  // the marker stays: next boot
+  WdtHeavyGuard wdt_guard;
+  int copied = 0, failed = 0;
+  File root = SPIFFS.open("/");
+  for (File f = root ? root.openNextFile() : File(); f; f = root.openNextFile()) {
+    const char* name = f.path();
+    const bool want = name && !f.isDirectory() &&
+                      (!strcmp(name, k_ui_threads_path) || !strcmp(name, k_ui_msgs_path) ||
+                       !strcmp(name, k_ui_history_path) || !strncmp(name, "/msgs/", 6) ||
+                       !strncmp(name, "/apps/", 6));
+    const size_t nl = want ? strlen(name) : 0;
+    if (!want || (nl > 4 && !strcmp(name + nl - 4, ".tmp"))) { f.close(); continue; }
+    snprintf(dst, sizeof dst, "%s%s", s_ui_data_root, name);
+    if (SD.exists(dst)) { f.close(); continue; }     // resumed, or an app already on the card
+    for (char* sl = strchr(dst + 1, '/'); sl; sl = strchr(sl + 1, '/')) { *sl = 0; SD.mkdir(dst); *sl = '/'; }
+    snprintf(tmp, sizeof tmp, "%s.mig", dst);
+    if (SD.exists(tmp)) SD.remove(tmp);
+    File o = SD.open(tmp, FILE_WRITE);
+    bool ok = (bool)o;
+    size_t left = f.size();
+    while (ok && left) {
+      const size_t n = f.read(buf, left < kBuf ? left : kBuf);
+      ok = n > 0 && o.write(buf, n) == n;
+      left -= ok ? n : 0;
+      yield();
+    }
+    if (o) o.close();
+    f.close();
+    if (ok) ok = SD.rename(tmp, dst);
+    if (ok) ++copied; else { ++failed; SD.remove(tmp); }
+  }
+  root.close();
+  free(buf);
+  SD.remove(mark);
+  Serial.printf("[BOOT] history and apps copied to the new card: %d files, %d failed\n", copied, failed);
+}
+#else
+static void uiDataSeedCard() {}
+#endif
+
 // Marshal one RAM record into the on-disk segment record (drops the RAM-only
 // fields, carries seq). Mirrors the old writer's field list exactly.
 static void uiSegMarshal(const UITask::UIMessage& s, UiSegMsg* d) {
@@ -84679,6 +84755,7 @@ void UITask::allocMessageStore() {
 #if defined(ESP32)
   _ui_msg_cap = uiDataFsIsSdCard() ? MAX_UI_MESSAGES_SD : MAX_UI_MESSAGES;
   uiDataEnsureDirs();   // segment dir exists before the loader scans / the first append
+  uiDataSeedCard();     // a card put in after the first setup: bring the history along
 #endif
   size_t msgs_bytes          = sizeof(UIMessage) * (size_t)_ui_msg_cap;
   const size_t threads_bytes = sizeof(UIThread)  * MAX_UI_THREADS;
