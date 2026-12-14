@@ -67693,7 +67693,7 @@ static void buildGlobalStatusBar() {
   // Clickable child intercepts the tap, so it doesn't trigger the bar's close-tap.
   g_statusbar.chan_gear = lv_label_create(g_statusbar.root);
   lv_label_set_text(g_statusbar.chan_gear, LV_SYMBOL_SETTINGS);
-  navSetTip(g_statusbar.chan_gear, TR("Chat settings"));
+  navSetTip(g_statusbar.chan_gear, TR("Chat settings"), nullptr, nullptr, /*own_hold=*/true);
   lv_obj_set_style_text_color(g_statusbar.chan_gear, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
 #if defined(TLORA_PAGER)
   lv_obj_set_style_text_font(g_statusbar.chan_gear, uiChromeFont(), LV_PART_MAIN);
@@ -67710,6 +67710,7 @@ static void buildGlobalStatusBar() {
 #endif
   lv_obj_add_flag(g_statusbar.chan_gear, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(g_statusbar.chan_gear, channelGearCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(g_statusbar.chan_gear, channelGearCb, LV_EVENT_LONG_PRESSED, nullptr);
 #if defined(HAS_TANMATSU)
   // Ring the channel-settings gear with the green ○ key colour (matches the green F4 hardware key
   // that opens channel settings in-chat). Keep the gear GLYPH white — only the ring is green.
@@ -67723,11 +67724,12 @@ static void buildGlobalStatusBar() {
   // Conversation header (redesign): avatar, title and a subtitle across the tall
   // bar while a chat is open; tapping them opens the chat's settings.
   g_statusbar.chat_head = lv_obj_create(g_statusbar.root);
-  navSetTip(g_statusbar.chat_head, TR("Chat settings"));
+  navSetTip(g_statusbar.chat_head, TR("Chat settings"), nullptr, nullptr, /*own_hold=*/true);
   lv_obj_remove_style_all(g_statusbar.chat_head);
   lv_obj_clear_flag(g_statusbar.chat_head, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(g_statusbar.chat_head, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(g_statusbar.chat_head, channelGearCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(g_statusbar.chat_head, channelGearCb, LV_EVENT_LONG_PRESSED, nullptr);
   #if defined(HAS_TDECK_PRO)
   g_statusbar.chat_avatar = makeGlyphAvatar(g_statusbar.root, "", GLYPH_SQUARE, 20);   // fits the 22 px second row
 #elif CAP_TWO_ROW_BAR_PORTRAIT
@@ -77839,8 +77841,18 @@ static void openActiveChatSettings() {
   s_chat_del_thread_idx = idx; s_chat_del_is_channel = ch;
   openThreadActionSheet(idx, name, ch);
 }
+// The gear and the conversation header. A finger held on them opens the settings too:
+// their tooltip card ("Chat settings") read as a button that did nothing.
 static void channelGearCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED) openActiveChatSettings();
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_LONG_PRESSED) {
+    lv_indev_t* in = lv_indev_get_act();
+    if (!in || lv_indev_get_type(in) != LV_INDEV_TYPE_POINTER) return;   // a held key still ends in CLICKED
+    lv_indev_wait_release(in);
+    openActiveChatSettings();
+  } else if (code == LV_EVENT_CLICKED) {
+    openActiveChatSettings();
+  }
 }
 
 // Full-screen pickers sit on lv_layer_top, but the swipe/gesture handler is global
