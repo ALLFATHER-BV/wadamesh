@@ -43827,62 +43827,47 @@ static void freeMapMarkers() {
 #endif
 }
 
-// ---- Traffic pulses (#827) ------------------------------------------------------
-// A message or ACK leaving or arriving shows as a dot running along the line between
-// us and that contact for about a second, lighting the line behind it as it goes.
-// Traffic we only hear runs along the route it took to us: the origin when the packet says
-// who that is (an advert), each repeater it came through, and us (mapPulseFromRxLog).
+// ---- Traffic on the map (#827) ------------------------------------------------------
+// A message or ACK leaving or arriving runs along the line between us and that contact: a
+// glowing comet with a tail, a shockwave at every stop it passes, and a burst of rings and
+// sparks where it ends. Traffic we only hear runs along the route it took to us the same
+// way: the origin when the packet says who that is (an advert), each repeater it came
+// through, and us, every route in a colour of its own (mapPulseFromRxLog).
 // Channel traffic, a contact with no position, and a route too short to see at this zoom
-// show as a ring spreading out from our own marker. With no position of our
-// own (no fix yet, none set by hand) the ring spreads from the contact's marker instead,
-// so traffic still shows on a node that has never had a position. Only while the map is
-// on screen and animations are on. Endpoints are kept as lat/lon and re-projected
-// every frame against the centre the markers were last drawn for, so a pan or zoom
-// mid-pulse keeps it on its line.
+// show as sonar rings: going out from us when we send, closing in on us when it arrives.
+// With no position of our own (no fix yet, none set by hand) the rings are around the
+// contact instead, so traffic still shows on a node that has never had a position. Only
+// while the map is on screen. Stops are kept as lat/lon and projected again every frame
+// against the centre the markers were last drawn for, so a pan or zoom keeps them in place.
+//
+// Everything is drawn by one transparent object over the map (s_map_fx), which repaints
+// just the part each pulse covers, and only while there are any.
 enum MapPulseKind : uint8_t { MAP_PULSE_OUT, MAP_PULSE_IN, MAP_PULSE_ACK, MAP_PULSE_HEARD };
 #if CAP_MAP_PULSES
 constexpr int k_map_pulse_pts = 10;   // an origin, eight repeaters and us
 struct MapPulsePt { int32_t lat_e6, lon_e6; };
-// The stops of a pulse in the order it travels, with the trail line's own points
-// (lv_line keeps the pointer). Our own stop is looked up every frame: we may move.
-struct MapPulseRoute {
-  MapPulsePt at[k_map_pulse_pts];
-  lv_point_t px[k_map_pulse_pts];
-  uint8_t    n;
-  uint8_t    self;            // which stop is us
-};
 struct MapPulse {
-  lv_obj_t* obj;
-  lv_obj_t* trail;            // the lit stretch of line behind the dot (null for a ring)
-  int32_t   lat_e6, lon_e6;   // the contact's end, for a ring around it
-  bool      ring;
-  bool      at_contact;       // a ring around the contact (we have no position)
-  uint32_t  born;
+  bool       on;
+  bool       inward;                // rings that close in on the centre
+  uint8_t    n;                     // stops in the order of travel; 1 = rings around it
+  uint8_t    self;                  // which stop is us (looked up every frame: we may move)
+  uint32_t   born, travel;          // ms; `travel` is the way from the first stop to the last
+  uint32_t   color;
+  MapPulsePt at[k_map_pulse_pts];
+  lv_area_t  drawn;                 // where it was last painted, on the screen
 };
-constexpr int      k_map_pulse_max = 6;      // more at once drops the oldest
-constexpr uint32_t k_map_pulse_ms  = 1400;   // one leg; a longer route takes a little longer
-constexpr int      k_map_pulse_dot = 10;
-constexpr int      k_map_pulse_min_px = 24;  // a shorter route (zoomed out) shows as a ring
-constexpr int      k_map_pulse_ring_max = 44;
-static MapPulse s_map_pulses[k_map_pulse_max];
-static double   s_map_pulse_cwx = 0.0, s_map_pulse_cwy = 0.0;   // renderMapMarkers' centre
-static uint8_t  s_map_pulse_zoom = 0;
-static bool     s_map_pulse_have_centre = false;
-
-static void mapPulseDeletedCb(lv_event_t* e) {
-  lv_obj_t* o = lv_event_get_target(e);
-  for (auto& p : s_map_pulses) {
-    if (p.obj != o) continue;
-    p.obj = nullptr;
-    if (p.trail) { lv_obj_del_async(p.trail); p.trail = nullptr; }
-  }
-}
-
-// The trail owns its route, so a slot reused while the old trail waits for its async
-// delete never moves it.
-static void mapPulseTrailDeletedCb(lv_event_t* e) {
-  lv_mem_free(lv_obj_get_user_data(lv_event_get_target(e)));
-}
+constexpr int      k_map_pulse_max    = 6;       // more at once drops the oldest
+constexpr uint32_t k_map_pulse_leg_ms = 1000;    // the first leg; each further one adds a bit
+constexpr uint32_t k_map_pulse_end_ms = 1150;    // the burst at the end, and the fade
+constexpr int      k_map_pulse_min_px = 40;      // a shorter route (zoomed out) shows as rings
+constexpr int      k_map_burst_r      = 95;      // how far the last shockwave reaches
+static MapPulse*   s_map_pulses = nullptr;       // PSRAM, k_map_pulse_max of them
+static lv_obj_t*   s_map_fx = nullptr;
+static lv_timer_t* s_map_fx_timer = nullptr;
+static uint32_t    s_map_fx_now = 0;             // the frame's time: painting and repaint area agree
+static double      s_map_pulse_cwx = 0.0, s_map_pulse_cwy = 0.0;   // renderMapMarkers' centre
+static uint8_t     s_map_pulse_zoom = 0;
+static bool        s_map_pulse_have_centre = false;
 
 static bool mapPulseScreenPt(double lat, double lon, int* sx, int* sy) {
   if (!s_map_pulse_have_centre) return false;
@@ -43893,162 +43878,292 @@ static bool mapPulseScreenPt(double lat, double lon, int* sx, int* sy) {
   *sy = clampc(wy - s_map_pulse_cwy + k_map_canvas_h / 2);
   return true;
 }
-
-static int32_t mapPulseLegLen(int32_t dx, int32_t dy) {
-  return (int32_t)sqrtf((float)(dx * dx + dy * dy));   // points are clamped to +-2000
-}
-// Every stop of the route on the screen; returns its whole length in pixels.
-static int32_t mapPulseProject(const MapPulseRoute& rt, int* x, int* y) {
-  int32_t total = 0;
-  for (int i = 0; i < rt.n; ++i) {
-    const bool me = i == rt.self;
-    mapPulseScreenPt(me ? g_lv.task->getNodeLat() : rt.at[i].lat_e6 / 1.0e6,
-                     me ? g_lv.task->getNodeLon() : rt.at[i].lon_e6 / 1.0e6, &x[i], &y[i]);
-    if (i) total += mapPulseLegLen(x[i] - x[i - 1], y[i] - y[i - 1]);
-  }
-  return total;
+static int mapRingReach() {
+  const int m = LV_MIN((int)k_map_canvas_w, (int)k_map_canvas_h) / 2 + 10;
+  return LV_MIN(m, 170);
 }
 
-static void mapPulseAnimCb(void* var, int32_t v) {   // v: 0..1000
-  lv_obj_t* o = static_cast<lv_obj_t*>(var);
-  MapPulse* p = static_cast<MapPulse*>(lv_obj_get_user_data(o));
-  if (!p || p->obj != o || !g_lv.task) return;
-  int ssx, ssy;
-  if (p->at_contact) {
-    if (!mapPulseScreenPt(p->lat_e6 / 1.0e6, p->lon_e6 / 1.0e6, &ssx, &ssy)) return;
-  } else if (!mapPulseScreenPt(g_lv.task->getNodeLat(), g_lv.task->getNodeLon(), &ssx, &ssy)) {
-    return;
+// The stops of a pulse on the canvas and how far along the route each lies, in pixels.
+struct MapFxPath { float x[k_map_pulse_pts], y[k_map_pulse_pts], d[k_map_pulse_pts]; int n; };
+static void mapFxProject(const MapPulse& p, MapFxPath* o) {
+  o->n = p.n;
+  for (int i = 0; i < p.n; ++i) {
+    int x = 0, y = 0;
+    const bool me = i == p.self && g_lv.task;
+    mapPulseScreenPt(me ? g_lv.task->getNodeLat() : p.at[i].lat_e6 / 1.0e6,
+                     me ? g_lv.task->getNodeLon() : p.at[i].lon_e6 / 1.0e6, &x, &y);
+    o->x[i] = (float)x; o->y[i] = (float)y;
+    o->d[i] = i ? o->d[i - 1] + hypotf(o->x[i] - o->x[i - 1], o->y[i] - o->y[i - 1]) : 0.0f;
   }
-  // The dot arrives at 700; the lit route then stands a moment and fades. Fading on the way
-  // hid the last stretch, which is the one nearest to us and often the only one in view.
-  const int32_t opa = v < 800 ? 255 : (255 * (1000 - v)) / 200;
-  const int32_t go = v < 700 ? (v * 1000) / 700 : 1000;
-  if (p->ring) {
-    const int d = k_map_pulse_dot + ((k_map_pulse_ring_max - k_map_pulse_dot) * v) / 1000;
-    lv_obj_set_size(o, d, d);
-    lv_obj_set_pos(o, ssx - d / 2, ssy - d / 2);
-    lv_obj_set_style_border_opa(o, (lv_opa_t)opa, LV_PART_MAIN);
-    return;
-  }
-  if (!p->trail) return;
-  MapPulseRoute* rt = static_cast<MapPulseRoute*>(lv_obj_get_user_data(p->trail));
-  int x[k_map_pulse_pts], y[k_map_pulse_pts];
-  const int32_t total = mapPulseProject(*rt, x, y);
-  int32_t left = (int32_t)(((int64_t)total * go) / 1000);
-  int n = 0, dx = x[0], dy = y[0];
-  rt->px[n++] = { (lv_coord_t)dx, (lv_coord_t)dy };
-  for (int i = 1; i < rt->n; ++i) {
-    const int32_t leg = mapPulseLegLen(x[i] - x[i - 1], y[i] - y[i - 1]);
-    const bool last = left <= leg;
-    dx = last && leg ? x[i - 1] + (int)(((int64_t)(x[i] - x[i - 1]) * left) / leg) : x[i];
-    dy = last && leg ? y[i - 1] + (int)(((int64_t)(y[i] - y[i - 1]) * left) / leg) : y[i];
-    rt->px[n++] = { (lv_coord_t)dx, (lv_coord_t)dy };
-    if (last) break;
-    left -= leg;
-  }
-  lv_obj_set_pos(o, dx - k_map_pulse_dot / 2, dy - k_map_pulse_dot / 2);
-  lv_obj_set_style_bg_opa(o, (lv_opa_t)opa, LV_PART_MAIN);
-  lv_obj_set_style_border_opa(o, (lv_opa_t)opa, LV_PART_MAIN);
-  lv_line_set_points(p->trail, rt->px, (uint16_t)n);
-  lv_obj_set_style_line_opa(p->trail, (lv_opa_t)((opa * 220) / 255), LV_PART_MAIN);
 }
 
-static void mapPulseDoneCb(lv_anim_t* a) {
-  lv_obj_del_async(static_cast<lv_obj_t*>(a->var));   // its delete callback takes the trail
-}
-
-// Draws one pulse along `stops` (n of them, far end first, without us), or a ring around
-// us when there are none. `kind` OUT runs it the other way, from us.
-static void mapPulseRun(const MapPulsePt* stops, int n, MapPulseKind kind) {
-  if (s_ui_muted || !s_map_pan_layer || !s_map_pulse_have_centre || !g_lv.task) return;
-  if (g_lv.task->isScreenOff() || getActiveTab() != MAP_TAB_INDEX) return;
-  const bool self_has = g_lv.task->getNodeLat() != 0.0 || g_lv.task->getNodeLon() != 0.0;
-
-  MapPulse np = {};
-  MapPulseRoute* rt = nullptr;
-  if (n > k_map_pulse_pts - 1) n = k_map_pulse_pts - 1;
-  if (!self_has) {
-    if (n <= 0) return;    // neither end on the map: nothing to draw from
-    np.ring = true;        // no line without us: a ring around the contact
-    np.at_contact = true;
-    np.lat_e6 = stops[0].lat_e6;
-    np.lon_e6 = stops[0].lon_e6;
-  } else if (n <= 0) {
-    np.ring = true;
-  } else {
-    rt = static_cast<MapPulseRoute*>(lv_mem_alloc(sizeof(MapPulseRoute)));
-    if (!rt) return;
-    memset(rt, 0, sizeof *rt);
-    const bool out = kind == MAP_PULSE_OUT;
-    rt->n = (uint8_t)(n + 1);
-    rt->self = out ? 0 : (uint8_t)n;
-    for (int i = 0; i < n; ++i) rt->at[out ? n - i : i] = stops[i];
-    int x[k_map_pulse_pts], y[k_map_pulse_pts];
-    if (mapPulseProject(*rt, x, y) < k_map_pulse_min_px) {   // zoomed far out: both ends on one spot
-      lv_mem_free(rt);
-      rt = nullptr;
-      np.ring = true;
+// The brush: discs, rings and route stretches, in canvas coordinates.
+struct MapFxBrush {
+  lv_draw_ctx_t* ctx;
+  float ox, oy;        // the canvas origin on the screen
+  float fade;          // 1 = full, over everything painted
+  lv_opa_t opa(float a) const { a *= fade; return a <= 0 ? 0 : a >= 255 ? 255 : (lv_opa_t)a; }
+  void disc(float x, float y, float r, uint32_t color, float a) const {
+    const lv_opa_t o = opa(a);
+    if (r < 1.0f || o < 6) return;
+    lv_draw_rect_dsc_t d; lv_draw_rect_dsc_init(&d);
+    d.bg_color = lv_color_hex(color); d.bg_opa = o; d.radius = LV_RADIUS_CIRCLE;
+    const lv_area_t c = box(x, y, r);
+    lv_draw_rect(ctx, &d, &c);
+  }
+  void ring(float x, float y, float r, float w, uint32_t color, float a) const {
+    const lv_opa_t o = opa(a);
+    if (r < 2.0f || o < 6) return;
+    lv_draw_rect_dsc_t d; lv_draw_rect_dsc_init(&d);
+    d.bg_opa = LV_OPA_TRANSP; d.radius = LV_RADIUS_CIRCLE;
+    d.border_color = lv_color_hex(color); d.border_opa = o;
+    d.border_width = (lv_coord_t)LV_MAX(1.0f, w);
+    const lv_area_t c = box(x, y, r);
+    lv_draw_rect(ctx, &d, &c);
+  }
+  // The route from `from` to `to` pixels along it.
+  void stretch(const MapFxPath& p, float from, float to, float w, uint32_t color, float a) const {
+    const lv_opa_t o = opa(a);
+    if (from < 0) from = 0;
+    if (to <= from || o < 6) return;
+    lv_draw_line_dsc_t d; lv_draw_line_dsc_init(&d);
+    d.color = lv_color_hex(color); d.opa = o; d.width = (lv_coord_t)w;
+    d.round_start = d.round_end = 1;
+    for (int i = 1; i < p.n; ++i) {
+      const float a0 = p.d[i - 1], a1 = p.d[i], len = a1 - a0;
+      if (len < 0.5f || to <= a0 || from >= a1) continue;
+      const float t0 = from > a0 ? (from - a0) / len : 0.0f, t1 = to < a1 ? (to - a0) / len : 1.0f;
+      const float dx = p.x[i] - p.x[i - 1], dy = p.y[i] - p.y[i - 1];
+      const lv_point_t q0 = pt(p.x[i - 1] + dx * t0, p.y[i - 1] + dy * t0);
+      const lv_point_t q1 = pt(p.x[i - 1] + dx * t1, p.y[i - 1] + dy * t1);
+      lv_draw_line(ctx, &d, &q0, &q1);
     }
   }
-  const uint32_t pulse_ms = k_map_pulse_ms + (rt && rt->n > 2 ? (uint32_t)(rt->n - 2) * 300u : 0u);
+  lv_point_t pt(float x, float y) const { return { (lv_coord_t)(ox + x), (lv_coord_t)(oy + y) }; }
+  lv_area_t box(float x, float y, float r) const {
+    return { (lv_coord_t)(ox + x - r), (lv_coord_t)(oy + y - r), (lv_coord_t)(ox + x + r), (lv_coord_t)(oy + y + r) };
+  }
+};
+static inline float mapFxOut(float u) { return 1.0f - (1.0f - u) * (1.0f - u); }   // fast, then settling
 
-  MapPulse* slot = nullptr;
-  for (auto& p : s_map_pulses) if (!p.obj) { slot = &p; break; }
-  if (!slot) {
-    slot = &s_map_pulses[0];
-    for (auto& p : s_map_pulses) if ((int32_t)(p.born - slot->born) < 0) slot = &p;
-    lv_obj_del(slot->obj);   // also stops its anim; the delete callback clears slot->obj
+// One shockwave, `age` ms after it started.
+static void mapFxWave(const MapFxBrush& b, float x, float y, float age, float dur, float r0, float r1,
+                      float w, uint32_t color) {
+  if (age < 0 || age >= dur) return;
+  const float u = age / dur;
+  b.ring(x, y, r0 + (r1 - r0) * mapFxOut(u), w * (1.0f - u) + 1.0f, color, 255.0f * (1.0f - u));
+}
+// The end of a pulse: a white flash, three shockwaves and a spray of sparks.
+static void mapFxBurst(const MapFxBrush& b, float x, float y, float age, uint32_t color) {
+  if (age < 0) return;
+  if (age < 320) b.disc(x, y, 34.0f * (1.0f - age / 480.0f), 0xFFFFFF, 220.0f * (1.0f - age / 320.0f));
+  for (int k = 0; k < 3; ++k)
+    mapFxWave(b, x, y, age - k * 140.0f, 850.0f, 10.0f, (float)k_map_burst_r - k * 16.0f, 9.0f - k * 2.0f,
+              k == 1 ? 0xFFFFFF : color);
+  const float u = age / 800.0f;
+  if (u >= 1.0f) return;
+  for (int k = 0; k < 14; ++k) {
+    const float ang = k * 0.4488f + (k & 1) * 0.17f;                     // 2 pi / 14, every other one turned
+    const float far_ = ((k & 1) ? 62.0f : 88.0f) * mapFxOut(u);
+    b.disc(x + cosf(ang) * far_, y + sinf(ang) * far_, 5.5f * (1.0f - u) + 1.0f,
+           (k % 3) ? color : 0xFFFFFF, 255.0f * (1.0f - u * u));
+  }
+}
+
+static void mapFxPaint(MapFxBrush& b, const MapPulse& p, uint32_t now) {
+  const float age = (float)(now - p.born), travel = (float)p.travel;
+  const float out = age - travel - (k_map_pulse_end_ms - 500.0f);        // the last half second fades
+  b.fade = out <= 0 ? 1.0f : LV_MAX(0.0f, 1.0f - out / 500.0f);
+  MapFxPath path;
+  mapFxProject(p, &path);
+
+  if (p.n == 1) {                                                        // sonar rings
+    const float x = path.x[0], y = path.y[0], reach = (float)mapRingReach();
+    if (!p.inward) {
+      for (int k = 0; k < 5; ++k)
+        mapFxWave(b, x, y, age - k * 170.0f, 1150.0f, 8.0f, reach, 9.0f, (k & 1) ? 0xFFFFFF : p.color);
+      mapFxBurst(b, x, y, age, p.color);
+      return;
+    }
+    for (int k = 0; k < 4; ++k) {
+      const float a = age - k * 130.0f, dur = travel - 390.0f;
+      if (a < 0 || a >= dur) continue;
+      const float u = a / dur;
+      b.ring(x, y, reach * (1.0f - u * u) + 6.0f, 2.0f + 7.0f * u, (k & 1) ? 0xFFFFFF : p.color, 80.0f + 175.0f * u);
+    }
+    mapFxBurst(b, x, y, age - travel, p.color);
+    return;
   }
 
-  const uint32_t col = kind == MAP_PULSE_OUT ? 0x4FC3F7 : kind == MAP_PULSE_IN ? 0x81C784
-                     : kind == MAP_PULSE_ACK ? 0xFFD54F : 0xCE93D8;   // HEARD: lilac
-  lv_obj_t* trail = nullptr;
-  if (rt) {
-    for (auto& q : rt->px) q.x = q.y = -100;
-    trail = lv_line_create(s_map_pan_layer);
-    lv_obj_set_user_data(trail, rt);
-    lv_obj_add_event_cb(trail, mapPulseTrailDeletedCb, LV_EVENT_DELETE, nullptr);
-    lv_obj_clear_flag(trail, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(trail, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_line_set_points(trail, rt->px, 2);
-    lv_obj_set_style_line_width(trail, 4, LV_PART_MAIN);
-    lv_obj_set_style_line_color(trail, lv_color_hex(col), LV_PART_MAIN);
-    lv_obj_set_style_line_rounded(trail, true, LV_PART_MAIN);
-    lv_obj_move_foreground(trail);
+  // Slow at both ends, quick in between.
+  const float t = age >= travel ? 1.0f : age / travel;
+  const float total = path.d[p.n - 1], head = total * t * t * (3.0f - 2.0f * t);
+  b.stretch(path, head, total, 2.0f, p.color, 110.0f);                   // the way still to go
+  b.stretch(path, 0, head, 17.0f, p.color, 75.0f);                       // the glow around the lit route
+  b.stretch(path, 0, head, 7.0f, p.color, 235.0f);
+  b.stretch(path, 0, head, 2.0f, 0xFFFFFF, 190.0f);
+  for (int i = 0; i < p.n; ++i) {
+    // When the head got here: the inverse of the curve above.
+    const float at = travel * (0.5f - sinf(asinf(1.0f - 2.0f * (total > 0 ? path.d[i] / total : 0)) / 3.0f));
+    const float since = age - at;
+    if (since < 0) continue;
+    b.disc(path.x[i], path.y[i], 9.0f, p.color, 255.0f);
+    b.disc(path.x[i], path.y[i], 5.0f, 0xFFFFFF, 255.0f);
+    if (i + 1 < p.n) {
+      mapFxWave(b, path.x[i], path.y[i], since, 800.0f, 9.0f, 50.0f, 7.0f, p.color);
+      mapFxWave(b, path.x[i], path.y[i], since - 150.0f, 700.0f, 9.0f, 38.0f, 4.0f, 0xFFFFFF);
+    }
   }
-  lv_obj_t* o = lv_obj_create(s_map_pan_layer);
-  lv_obj_remove_style_all(o);
-  lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(o, LV_OBJ_FLAG_IGNORE_LAYOUT);
-  lv_obj_set_size(o, k_map_pulse_dot, k_map_pulse_dot);
-  lv_obj_set_pos(o, -100, -100);   // placed by the first anim frame
-  lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-  // The dot has a dark rim, so it reads on a light map too.
-  lv_obj_set_style_border_width(o, np.ring ? 3 : 1, LV_PART_MAIN);
-  lv_obj_set_style_border_color(o, lv_color_hex(np.ring ? col : 0x101418), LV_PART_MAIN);
-  lv_obj_set_style_border_opa(o, LV_OPA_COVER, LV_PART_MAIN);
-  if (!np.ring) {
-    lv_obj_set_style_bg_color(o, lv_color_hex(col), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
+  if (age < travel) {                                                    // the comet
+    b.stretch(path, head - 90.0f, head - 55.0f, 4.0f, 0xFFFFFF, 110.0f);
+    b.stretch(path, head - 55.0f, head - 25.0f, 7.0f, 0xFFFFFF, 170.0f);
+    b.stretch(path, head - 25.0f, head, 10.0f, 0xFFFFFF, 235.0f);
+    for (int i = 1; i < p.n; ++i) {
+      if (head > path.d[i] && i + 1 < p.n) continue;
+      const float len = path.d[i] - path.d[i - 1], u = len > 0.5f ? (head - path.d[i - 1]) / len : 1.0f;
+      const float x = path.x[i - 1] + (path.x[i] - path.x[i - 1]) * u;
+      const float y = path.y[i - 1] + (path.y[i] - path.y[i - 1]) * u;
+      const float beat = 3.0f * sinf(age * 0.02f);
+      b.disc(x, y, 24.0f + beat, p.color, 80.0f);
+      b.disc(x, y, 15.0f + beat, p.color, 170.0f);
+      b.disc(x, y, 8.0f, 0xFFFFFF, 255.0f);
+      break;
+    }
+  } else {
+    mapFxBurst(b, path.x[p.n - 1], path.y[p.n - 1], age - travel, p.color);
   }
-  lv_obj_move_foreground(o);
+}
 
-  np.obj = o;
-  np.trail = trail;
-  np.born = millis();
+static void mapFxDrawCb(lv_event_t* e) {
+  lv_draw_ctx_t* ctx = lv_event_get_draw_ctx(e);
+  if (!ctx || !s_map_pulses) return;
+  lv_area_t a;
+  lv_obj_get_coords(lv_event_get_target(e), &a);
+  MapFxBrush b{ ctx, (float)a.x1, (float)a.y1, 1.0f };
+  for (int i = 0; i < k_map_pulse_max; ++i) {
+    const MapPulse& p = s_map_pulses[i];
+    lv_area_t both;
+    if (p.on && _lv_area_intersect(&both, &p.drawn, ctx->clip_area)) mapFxPaint(b, p, s_map_fx_now);
+  }
+}
+
+// Everything this pulse may touch, on the screen.
+static lv_area_t mapFxBounds(const MapPulse& p) {
+  MapFxPath path;
+  mapFxProject(p, &path);
+  lv_area_t a;
+  lv_obj_get_coords(s_map_fx, &a);
+  float x1 = 1e6f, y1 = 1e6f, x2 = -1e6f, y2 = -1e6f;
+  for (int i = 0; i < p.n; ++i) {
+    const float m = p.n == 1 ? (float)LV_MAX(mapRingReach(), k_map_burst_r) + 12.0f
+                  : i + 1 == p.n ? (float)k_map_burst_r + 12.0f : 60.0f;
+    x1 = LV_MIN(x1, path.x[i] - m); x2 = LV_MAX(x2, path.x[i] + m);
+    y1 = LV_MIN(y1, path.y[i] - m); y2 = LV_MAX(y2, path.y[i] + m);
+  }
+  const float w = (float)(a.x2 - a.x1), h = (float)(a.y2 - a.y1);
+  return { (lv_coord_t)(a.x1 + LV_CLAMP(0.0f, x1, w)), (lv_coord_t)(a.y1 + LV_CLAMP(0.0f, y1, h)),
+           (lv_coord_t)(a.x1 + LV_CLAMP(0.0f, x2, w)), (lv_coord_t)(a.y1 + LV_CLAMP(0.0f, y2, h)) };
+}
+
+static void mapFxTick(lv_timer_t*) {
+  if (!s_map_fx || !s_map_pulses) { if (s_map_fx_timer) lv_timer_pause(s_map_fx_timer); return; }
+  const bool seen = g_lv.task && !g_lv.task->isScreenOff() && getActiveTab() == MAP_TAB_INDEX;
+  // A finger on the map is panning it: leave it all the frames, the pulses go on after.
+  lv_indev_t* in = lv_indev_get_next(nullptr);
+  while (in && lv_indev_get_type(in) != LV_INDEV_TYPE_POINTER) in = lv_indev_get_next(in);
+  const bool finger = in && in->proc.state == LV_INDEV_STATE_PRESSED;
+  s_map_fx_now = lv_tick_get();
+  int left = 0;
+  for (int i = 0; i < k_map_pulse_max; ++i) {
+    MapPulse& p = s_map_pulses[i];
+    if (!p.on) continue;
+    if (!seen || s_map_fx_now - p.born >= p.travel + k_map_pulse_end_ms) {
+      p.on = false;
+      if (seen) lv_obj_invalidate_area(s_map_fx, &p.drawn);
+      continue;
+    }
+    ++left;
+    if (finger) continue;
+    lv_obj_invalidate_area(s_map_fx, &p.drawn);   // where it was: the map may have moved under it
+    p.drawn = mapFxBounds(p);
+    lv_obj_invalidate_area(s_map_fx, &p.drawn);
+  }
+  if (!left) {
+    lv_timer_pause(s_map_fx_timer);
+    lv_obj_add_flag(s_map_fx, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+static void mapFxDeletedCb(lv_event_t* e) {
+  if (lv_event_get_target(e) == s_map_fx) s_map_fx = nullptr;
+}
+
+// Starts one pulse along `stops` (n of them, far end first, without us), or rings around us
+// when there are none. `kind` OUT runs it the other way, from us. `route` picks the colour
+// of overheard traffic, the same one for the same route.
+static void mapPulseRun(const MapPulsePt* stops, int n, MapPulseKind kind, uint32_t route = 0) {
+  if (s_ui_muted || !s_map_pan_layer || !s_map_pulse_have_centre || !g_lv.task) return;
+  if (g_lv.task->isScreenOff() || getActiveTab() != MAP_TAB_INDEX) return;
+  if (!s_map_pulses) s_map_pulses = (MapPulse*)psAlloc(sizeof(MapPulse) * k_map_pulse_max);
+  if (!s_map_pulses) return;
+  const bool self_has = g_lv.task->getNodeLat() != 0.0 || g_lv.task->getNodeLon() != 0.0;
+  if (n < 0) n = 0;
+  if (n > k_map_pulse_pts - 1) n = k_map_pulse_pts - 1;
+  if (!self_has && n == 0) return;    // neither end on the map: nothing to draw from
+
+  MapPulse np = {};
+  const bool out = kind == MAP_PULSE_OUT;
+  if (!self_has) {                    // no line without us: rings around the contact
+    np.n = 1;
+    np.self = 0xFF;
+    np.at[0] = stops[0];
+  } else {
+    np.n = (uint8_t)(n + 1);
+    np.self = out ? 0 : (uint8_t)n;
+    for (int i = 0; i < n; ++i) np.at[out ? n - i : i] = stops[i];
+    if (n > 0) {
+      MapFxPath path;
+      mapFxProject(np, &path);
+      if (path.d[np.n - 1] < (float)k_map_pulse_min_px) { np.n = 1; np.self = 0; }   // zoomed far out
+    }
+  }
+  if (np.n == 1) {
+    np.inward = !out;
+    np.travel = out ? 750 : 1000;
+  } else {
+    np.travel = k_map_pulse_leg_ms + (uint32_t)(np.n - 2) * 450u;
+  }
+  // Cyan is sent, green received, gold acknowledged: overheard routes stay clear of those.
+  static const uint32_t k_heard[] = { 0xFF2BD6, 0xFF7A00, 0xA46BFF, 0xFF3B5C, 0xFF9CF0, 0x7A5CFF };
+  np.color = kind == MAP_PULSE_OUT ? 0x00E5FF : kind == MAP_PULSE_IN ? 0x2BFF7A
+           : kind == MAP_PULSE_ACK ? 0xFFD000 : k_heard[(route ^ (route >> 13)) % (sizeof k_heard / sizeof k_heard[0])];
+  np.on = true;
+  np.born = s_map_fx_now = lv_tick_get();
+
+  if (!s_map_fx) {
+    s_map_fx = lv_obj_create(s_map_pan_layer);
+    lv_obj_remove_style_all(s_map_fx);
+    lv_obj_clear_flag(s_map_fx, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_map_fx, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_add_event_cb(s_map_fx, mapFxDrawCb, LV_EVENT_DRAW_MAIN, nullptr);
+    lv_obj_add_event_cb(s_map_fx, mapFxDeletedCb, LV_EVENT_DELETE, nullptr);
+  }
+  lv_obj_set_pos(s_map_fx, 0, 0);
+  lv_obj_set_size(s_map_fx, k_map_canvas_w, k_map_canvas_h);
+  lv_obj_clear_flag(s_map_fx, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(s_map_fx);          // over the markers drawn since the last one
+  lv_obj_update_layout(s_map_fx);
+
+  MapPulse* slot = &s_map_pulses[0];
+  for (int i = 0; i < k_map_pulse_max; ++i) {
+    MapPulse& p = s_map_pulses[i];
+    if (!p.on) { slot = &p; break; }
+    if ((int32_t)(p.born - slot->born) < 0) slot = &p;
+  }
+  if (slot->on) lv_obj_invalidate_area(s_map_fx, &slot->drawn);
   *slot = np;
-  lv_obj_set_user_data(o, slot);
-  lv_obj_add_event_cb(o, mapPulseDeletedCb, LV_EVENT_DELETE, nullptr);
-
-  lv_anim_t a;
-  lv_anim_init(&a);
-  lv_anim_set_var(&a, o);
-  lv_anim_set_exec_cb(&a, mapPulseAnimCb);
-  lv_anim_set_values(&a, 0, 1000);
-  lv_anim_set_time(&a, pulse_ms);
-  lv_anim_set_ready_cb(&a, mapPulseDoneCb);
-  lv_anim_start(&a);
-  mapPulseAnimCb(o, 0);
+  slot->drawn = mapFxBounds(*slot);
+  if (!s_map_fx_timer) s_map_fx_timer = lv_timer_create(mapFxTick, 33, nullptr);
+  if (s_map_fx_timer) lv_timer_resume(s_map_fx_timer);
 }
 
 // pub: the other end, or nullptr for channel traffic (a ring around us).
@@ -44074,7 +44189,7 @@ static void mapPulseFromRxLog(unsigned long now) {
   static unsigned long s_last_ms = 0;
   static uint32_t s_last_route = 0;
   static unsigned long s_last_route_ms = 0;
-  constexpr unsigned long k_heard_gap_ms = 250, k_heard_same_ms = 1200, k_heard_max_age_ms = 2000;
+  constexpr unsigned long k_heard_gap_ms = 500, k_heard_same_ms = 2500, k_heard_max_age_ms = 2000;
   constexpr int k_stops = k_map_pulse_pts - 1;   // stops before us; a longer path keeps its last ones
   constexpr int k_cands = 4;
   const uint32_t seq = the_mesh.uiRxLogSeq();
@@ -44147,7 +44262,7 @@ static void mapPulseFromRxLog(unsigned long now) {
       stops[k_stops - 1 - n++] = from;
     }
     if (!n) continue;
-    mapPulseRun(&stops[k_stops - n], n, MAP_PULSE_HEARD);
+    mapPulseRun(&stops[k_stops - n], n, MAP_PULSE_HEARD, route);
     s_last_route = route;
     s_last_route_ms = now;
     s_last_ms = now;
@@ -44439,7 +44554,7 @@ static void drawRouteOverlay(lv_obj_t* parent, double cwx, double cwy) {
     s_route_seg_pts[seg][1].x = clampc(nsx[b]); s_route_seg_pts[seg][1].y = clampc(nsy[b]);
     lv_obj_t* ln = lv_line_create(parent);
     lv_line_set_points(ln, s_route_seg_pts[seg], 2);
-    lv_obj_set_style_line_width(ln, 3, LV_PART_MAIN);
+    lv_obj_set_style_line_width(ln, 5, LV_PART_MAIN);
     lv_obj_set_style_line_color(ln, lv_color_hex(0xFFC233), LV_PART_MAIN);
     lv_obj_set_style_line_opa(ln, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_line_rounded(ln, true, LV_PART_MAIN);
@@ -44512,6 +44627,28 @@ static void fitMapToRoute() {
 }
 
 // Reveal one more node each tick; stop (and keep the full path drawn) at the end.
+#if CAP_MAP_PULSES
+// The whole route is on the map: run a pulse over it, or over each line of a star.
+static void routeReplayPulse() {
+  MapPulsePt at[k_map_pulse_pts];
+  int n = 0;
+  for (int i = 0; i < s_route_n; ++i) {
+    if (!s_route[i].has_pos || (s_route[i].tag[0] == 'M' && s_route[i].tag[1] == 'E')) continue;
+    if (n == k_map_pulse_pts - 1) {                       // longer than a pulse: its last stops
+      if (s_route_mode == 1) break;
+      for (int k = 1; k < n; ++k) at[k - 1] = at[k];
+      --n;
+    }
+    at[n++] = { (int32_t)(s_route[i].lat * 1.0e6), (int32_t)(s_route[i].lon * 1.0e6) };
+  }
+  if (!n) return;
+  if (s_route_mode == 1) for (int i = 0; i < n; ++i) mapPulseRun(&at[i], 1, MAP_PULSE_ACK);
+  else                   mapPulseRun(at, n, MAP_PULSE_ACK);
+}
+#else
+static inline void routeReplayPulse() {}
+#endif
+
 static void routeReplayTick(lv_timer_t* t) {
   (void)t;
   if (!s_route_active) {
@@ -44525,6 +44662,7 @@ static void routeReplayTick(lv_timer_t* t) {
   }
   if (s_route_reveal >= s_route_n) {
     if (s_route_timer) { lv_timer_del(s_route_timer); s_route_timer = nullptr; }
+    routeReplayPulse();
   }
 }
 
