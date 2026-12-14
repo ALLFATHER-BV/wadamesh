@@ -135,6 +135,36 @@ int TDisplayP4Board::getBattStateOfCharge() {
   return last_pct;
 }
 
+// Charger state, from the gauge rather than the voltage (#990). The UI used to call "charging"
+// whenever the reading sat 50 mV above the 100% point, but this gauge reports the CELL voltage, and
+// a pack just taken off the charger rests up there for a long time, so the bolt stayed after
+// unplugging. BatteryStatus (0x0A) bit 0 DSG is set while the pack is supplying the board, and
+// Current (0x0C, signed mA) is positive while it is being filled. Same reading as the Zero port's
+// BQ27220 (web/zero/zero_battery.cpp). Cached for 2 s; a lost transaction keeps the last good state.
+static int8_t s_chg_ext = -1, s_chg_filling = -1;
+static void bq27220ReadChargeState() {
+  static uint32_t last_ms = 0;
+  const uint32_t now = millis();
+  if (last_ms != 0 && now - last_ms < 2000) return;
+  last_ms = now ? now : 1;
+  uint16_t status = 0, cur = 0;
+  if (!bq27220ReadU16(0x0A, status) || !bq27220ReadU16(0x0C, cur)) return;
+  const int ma = (int16_t)cur;
+  const bool dsg = (status & 0x0001) != 0;
+  s_chg_filling = (!dsg && ma > 5) ? 1 : 0;
+  s_chg_ext     = (!dsg || ma > 5) ? 1 : 0;
+}
+
+int TDisplayP4Board::externalPowerPresent() {
+  bq27220ReadChargeState();
+  return s_chg_ext;
+}
+
+int TDisplayP4Board::isCharging() {
+  bq27220ReadChargeState();
+  return s_chg_filling;
+}
+
 uint16_t TDisplayP4Board::getBattMilliVolts() {
   static uint32_t last_ms = 0;
   static uint16_t last_mv = 3800;      // pre-first-read placeholder

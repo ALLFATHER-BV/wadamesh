@@ -28007,11 +28007,13 @@ static bool batteryIsCharging(uint16_t mv) {
     const int chg = board.isCharging();
     if (chg >= 0) return chg == 1;
   }
-#elif defined(TLORA_PAGER)
+#elif defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4)
   // The Pager's BQ25896 charger knows whether USB power is in, and its gauge reads
   // the CELL voltage, which never rises past the charger's target: the voltage test
   // below could not report charging on this board at all. Fall back to it only
-  // while the charger is not answering.
+  // while the charger is not answering. The T-Display P4's BQ27220 also reads the
+  // cell, and a pack fresh off the charger rested above the threshold, so the bolt
+  // stayed after unplugging (#990): ask its gauge the same way.
   if (mv != 0) {
     const int ext = board.externalPowerPresent();
     if (ext >= 0) return ext != 0;
@@ -28051,7 +28053,7 @@ static uint16_t batteryMvSmoothed() {
   // Normally hold for 20 s to kill jitter — BUT publish at once when the charge
   // state flips, so plugging/unplugging the charger is recognized immediately
   // instead of waiting out the hold window.
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_TDISPLAY_P4)
   // The verdict above is the charger's, not a function of the reading, so comparing
   // two readings never sees it change: watch the charger's own state instead.
   static int s_ext_prev = -2;
