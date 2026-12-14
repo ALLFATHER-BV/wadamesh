@@ -1,0 +1,1 @@
+{"id":"packetlog","name":"Packet Log","ver":"1.2","desc":"Each received frame: type, signal, hops and age. Filter by type, find by name or repeater; select a frame for its route, path and airtime.","icon":"list"}
