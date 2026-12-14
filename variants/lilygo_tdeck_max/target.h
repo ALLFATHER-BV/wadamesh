@@ -15,8 +15,11 @@
 #include "../../src/helpers/ClockFloorRTC.h"
 #include "helpers/sensors/EnvironmentSensorManager.h"
 
+#include <LightSleepRadio.h>
+
+using TargetRadioWrapper = LightSleepRadio<WRAPPER_CLASS, P_LORA_DIO_1>;
 extern TDeckMaxBoard board;
-extern WRAPPER_CLASS radio_driver;
+extern TargetRadioWrapper radio_driver;
 extern RADIO_CLASS radio;
 extern ClockFloorRTC rtc_clock;
 extern EnvironmentSensorManager sensors;

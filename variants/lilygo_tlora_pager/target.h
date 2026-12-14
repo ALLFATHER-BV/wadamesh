@@ -27,8 +27,11 @@
 #include "helpers/sensors/MicroNMEALocationProvider.h"
 #include "PagerGps.h"
 
+#include <LightSleepRadio.h>
+
+using TargetRadioWrapper = LightSleepRadio<WRAPPER_CLASS, P_LORA_DIO_1>;
 extern TLoraPagerBoard board;
-extern WRAPPER_CLASS radio_driver;
+extern TargetRadioWrapper radio_driver;
 extern RADIO_CLASS radio;
 extern HardwareRtcClock hw_rtc;   // the board's PCF85063A; ClockFloorRTC's fallback
 extern ClockFloorRTC rtc_clock;

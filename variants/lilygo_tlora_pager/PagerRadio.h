@@ -105,7 +105,14 @@ public:
   void powerOff() override {
     if (lr()) RadioLibWrapper::powerOff(); else CustomSX1262Wrapper::powerOff();
   }
-  bool pollRxDone() override { return !lr() && CustomSX1262Wrapper::pollRxDone(); }
+  bool pollRxDone() override {
+    if (!lr()) return CustomSX1262Wrapper::pollRxDone();
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+    return (pager_.lr().getIrqStatus() & RADIOLIB_LR11X0_IRQ_RX_DONE) != 0;
+#else
+    return false;
+#endif
+  }
   bool setRxBoostedGainMode(bool en) override {
     return lr() ? pager_.lr().setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE : CustomSX1262Wrapper::setRxBoostedGainMode(en);
   }
