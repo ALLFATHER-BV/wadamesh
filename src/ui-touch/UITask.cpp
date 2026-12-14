@@ -11619,7 +11619,9 @@ static void kbMirrorEnsureCreated() {
   // CAP_KEYPAD_NAV every show/hide would otherwise flip which top-layer child
   // is the frontmost visible one (navTopFrontmostChild), re-signing the nav
   // tree and forcing a focus-group rebuild on every OSK toggle.
+#if defined(ATTAKY_MESH_SERIES)
   lv_obj_add_flag(s_kb_mirror_root, NAV_SKIP_FLAG);
+#endif
 
   lv_obj_t* hint = lv_label_create(s_kb_mirror_root);
   lv_label_set_text(hint, TR("Editing"));
@@ -15864,7 +15866,7 @@ static void settingsFieldFocusCb(lv_event_t* e) {
   if (code != LV_EVENT_FOCUSED && code != LV_EVENT_CLICKED) return;
   if (s_kb_dismiss_pending) return;
   if (!g_lv.keyboard) return;
-#if defined(HAS_ATTAKY_MESH_KEYBOARD) || (CAP_EXT_KEYBOARD && !CAP_KEYBOARD)
+#if defined(HAS_ATTAKY_MESH_KEYBOARD)
   // Programmatic focus (the nav group auto-focusing the first field of a fresh
   // page, e.g. the setup wizard's name step) must not summon the on-screen keys
   // when no external keyboard is typing: on a board with both CAP_KEYPAD_NAV and
@@ -40739,6 +40741,10 @@ static int wifiScanWatchdogSafe(uint32_t cap_ms, uint16_t per_chan_ms = 300) {
   #else
 #define WADA_BOARD_ID "tlora-pager-sx1262"
   #endif
+#elif defined(HAS_ATTAKY_MESH_V19_SD)
+// The 1 W pager module (E22-900M30S): its radio needs the TCXO and RXEN settings the
+// plain Attaky image does not have, so each must only ever update to its own image.
+#define WADA_BOARD_ID "attaky-v19"
 #elif defined(ATTAKY_MESH_SERIES)
 #define WADA_BOARD_ID "attaky"
 #elif defined(HAS_SENSECAP_INDICATOR)
@@ -78865,7 +78871,9 @@ static void buildUiTree() {
   // Same NAV_SKIP treatment as the mirror strip: the on-screen keys are touch
   // targets, not focus stops — and letting the nav collector see them flips
   // the nav tree signature on every show/hide (rebuild churn while typing).
+#if defined(ATTAKY_MESH_SERIES)
   lv_obj_add_flag(g_lv.keyboard, NAV_SKIP_FLAG);
+#endif
 #if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
   // Magnify the selected key above the finger before release. The compact V4
   // maps mark character keys as POPOVER-capable; LVGL leaves the feature off
