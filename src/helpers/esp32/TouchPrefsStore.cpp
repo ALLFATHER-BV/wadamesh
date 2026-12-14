@@ -13,6 +13,7 @@
 #include <Preferences.h>
 #include <SPIFFS.h>
 #include "esp_system.h"   // esp_random()
+#include "esp_heap_caps.h"
 #include "mbedtls/md.h"   // SHA-256 for the unlock PIN
 #include <stddef.h>   // offsetof
 #include <string.h>   // memcpy
@@ -2248,19 +2249,22 @@ int touchPrefsCopyNicknames(uint8_t* out_buf) {
 
 bool touchPrefsSetNickname(const uint8_t* pub_key6, const char* nick) {
   if (!pub_key6) return false;
-  static uint8_t buf[TOUCH_NICK_MAX * TOUCH_NICK_REC_BYTES];   // 1.8 KB: too much for the UI stack
+  const size_t buf_sz = (size_t)TOUCH_NICK_MAX * TOUCH_NICK_REC_BYTES;
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(buf_sz, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!buf) buf = (uint8_t*)malloc(buf_sz);
+  if (!buf) return false;
   int n = touchPrefsCopyNicknames(buf);
   int at = -1;
   for (int i = 0; i < n; ++i)
     if (memcmp(&buf[i * TOUCH_NICK_REC_BYTES], pub_key6, TOUCH_FAVORITE_KEY_BYTES) == 0) { at = i; break; }
   if (!nick || !nick[0]) {
-    if (at < 0) return true;   // nothing to clear
+    if (at < 0) { free(buf); return true; }   // nothing to clear
     memmove(&buf[at * TOUCH_NICK_REC_BYTES], &buf[(at + 1) * TOUCH_NICK_REC_BYTES],
             (size_t)(n - at - 1) * TOUCH_NICK_REC_BYTES);
     --n;
   } else {
     if (at < 0) {
-      if (n >= TOUCH_NICK_MAX) return false;
+      if (n >= TOUCH_NICK_MAX) { free(buf); return false; }
       at = n++;
     }
     uint8_t* r = &buf[at * TOUCH_NICK_REC_BYTES];
@@ -2274,7 +2278,7 @@ bool touchPrefsSetNickname(const uint8_t* pub_key6, const char* nick) {
     memcpy(r + TOUCH_FAVORITE_KEY_BYTES, nick, len);
   }
   s_prefs.end();
-  if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); return false; }
+  if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); free(buf); return false; }
   bool ok;
   if (n <= 0) {
     s_prefs.remove(KEY_NICK);
@@ -2284,6 +2288,7 @@ bool touchPrefsSetNickname(const uint8_t* pub_key6, const char* nick) {
   }
   s_prefs.end();
   s_begun = s_prefs.begin(TOUCH_NS, true);
+  free(buf);
   return ok;
 }
 
