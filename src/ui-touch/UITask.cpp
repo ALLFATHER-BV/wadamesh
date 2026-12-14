@@ -5047,7 +5047,7 @@ static const MeshRadioPreset k_mesh_radio_presets[k_mesh_radio_preset_count] = {
     {"EU/UK (Deprecated)", 869.525f, 250.f, 11, 5, 22, 10},
     {"Switzerland (Narrow)", 869.618f, 62.5f, 8, 8, 22, 10},
     {"Czech Republic (Narrow)", 869.432f, 62.5f, 7, 5, 22, 10},
-    {"Slovakia (Narrow)", 869.618f, 62.5f, 8, 8, 22, 10},
+    {"Slovakia (Narrow)", 869.618f, 62.5f, 7, 5, 22, 10},   // Slovakia migration 2026-08-08 (https://mesh.om3kff.sk/)
     {"Portugal (Narrow)", 869.618f, 62.5f, 7, 6, 22, 10},   // community PT preset (issue #74)
     {"EU 433MHz (Long Range)", 433.65f, 250.f, 11, 5, 22, 10},
     {"US/Canada", 910.525f, 62.5f, 7, 5, 22, 10},
@@ -5098,7 +5098,7 @@ static int findMatchingMeshRadioPreset(const NodePrefs* prefs) {
 }
 
 // The preset the user last picked, by label. Several presets share identical radio
-// parameters (EU/UK, Switzerland and Slovakia Narrow; US/Canada, San Francisco and
+// parameters (EU/UK and Switzerland Narrow; US/Canada, San Francisco and
 // Pacific NW; Brazil and Australia SA/WA), so the parameters alone cannot say which
 // one was chosen, and matching them picked the first in the list: choose Switzerland,
 // leave Radio & mesh, come back, and it said EU/UK. The label is stored (not the
