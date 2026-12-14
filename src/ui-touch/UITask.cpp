@@ -43860,7 +43860,7 @@ struct MapPulse {
   uint32_t  born;
 };
 constexpr int      k_map_pulse_max = 6;      // more at once drops the oldest
-constexpr uint32_t k_map_pulse_ms  = 1000;   // one leg; a longer route takes a little longer
+constexpr uint32_t k_map_pulse_ms  = 1400;   // one leg; a longer route takes a little longer
 constexpr int      k_map_pulse_dot = 10;
 constexpr int      k_map_pulse_min_px = 24;  // a shorter route (zoomed out) shows as a ring
 constexpr int      k_map_pulse_ring_max = 44;
@@ -43919,8 +43919,10 @@ static void mapPulseAnimCb(void* var, int32_t v) {   // v: 0..1000
   } else if (!mapPulseScreenPt(g_lv.task->getNodeLat(), g_lv.task->getNodeLon(), &ssx, &ssy)) {
     return;
   }
-  // Fade over the last third.
-  const int32_t opa = v < 667 ? 255 : (255 * (1000 - v)) / 333;
+  // The dot arrives at 700; the lit route then stands a moment and fades. Fading on the way
+  // hid the last stretch, which is the one nearest to us and often the only one in view.
+  const int32_t opa = v < 800 ? 255 : (255 * (1000 - v)) / 200;
+  const int32_t go = v < 700 ? (v * 1000) / 700 : 1000;
   if (p->ring) {
     const int d = k_map_pulse_dot + ((k_map_pulse_ring_max - k_map_pulse_dot) * v) / 1000;
     lv_obj_set_size(o, d, d);
@@ -43932,7 +43934,7 @@ static void mapPulseAnimCb(void* var, int32_t v) {   // v: 0..1000
   MapPulseRoute* rt = static_cast<MapPulseRoute*>(lv_obj_get_user_data(p->trail));
   int x[k_map_pulse_pts], y[k_map_pulse_pts];
   const int32_t total = mapPulseProject(*rt, x, y);
-  int32_t left = (int32_t)(((int64_t)total * v) / 1000);
+  int32_t left = (int32_t)(((int64_t)total * go) / 1000);
   int n = 0, dx = x[0], dy = y[0];
   rt->px[n++] = { (lv_coord_t)dx, (lv_coord_t)dy };
   for (int i = 1; i < rt->n; ++i) {
