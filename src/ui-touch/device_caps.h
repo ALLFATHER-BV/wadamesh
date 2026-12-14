@@ -519,10 +519,9 @@
 #endif
 
 // Short pulses along the map's self-to-contact lines as messages and ACKs come and go
-// (#827). Each one repaints for about a second, so not on e-paper (see above), and not
-// on the T-LoRa Pager, whose app slot had about 800 bytes left with them.
+// (#827). Each one repaints for a few seconds, so not on e-paper (see above).
 #ifndef CAP_MAP_PULSES
-  #if CAP_EPAPER || defined(TLORA_PAGER)
+  #if CAP_EPAPER
     #define CAP_MAP_PULSES 0
   #else
     #define CAP_MAP_PULSES 1
@@ -530,33 +529,18 @@
 #endif
 
 // A fixed browser code for Remote access (#837, Settings > Remote access > Access code).
-// A convenience over the random per-session code, about 3 KB, so not on the T-LoRa
-// Pager, whose app slot is the tightest: it keeps the random code.
+// A convenience over the random per-session code.
 #ifndef CAP_WEB_FIXED_CODE
-  #if defined(TLORA_PAGER)
-    #define CAP_WEB_FIXED_CODE 0
-  #else
-    #define CAP_WEB_FIXED_CODE 1
-  #endif
+  #define CAP_WEB_FIXED_CODE 1
 #endif
 
 // Store > Apps search field and sort button (#913), and contact cards for a
-// <key:type:name> contact shared in chat (#887). Off on the T-LoRa Pager, whose app
-// slot is the tightest: there the Apps list keeps catalog order and a shared contact
-// shows as its text.
+// <key:type:name> contact shared in chat (#887).
 #ifndef CAP_STORE_SEARCH
-  #if defined(TLORA_PAGER)
-    #define CAP_STORE_SEARCH 0
-  #else
-    #define CAP_STORE_SEARCH 1
-  #endif
+  #define CAP_STORE_SEARCH 1
 #endif
 #ifndef CAP_CHAT_CONTACT_CARDS
-  #if defined(TLORA_PAGER)
-    #define CAP_CHAT_CONTACT_CARDS 0
-  #else
-    #define CAP_CHAT_CONTACT_CARDS 1
-  #endif
+  #define CAP_CHAT_CONTACT_CARDS 1
 #endif
 
 // The Constellation screensaver (Constellation.cpp) animates continuously. E-paper
@@ -907,9 +891,9 @@
 
 // wada.ui.image: an app draws a PNG / JPEG / BMP from one of its own files. Needs
 // wada.fs (the extended SDK) and the firmware's image decoders, which only ESP32
-// builds carry. Not on the T-LoRa Pager: its app slot has no room left for it.
+// builds carry.
 #ifndef CAP_LUA_IMAGE
-  #if CAP_LUA_SDK_EXT && defined(ESP32) && !defined(TLORA_PAGER)
+  #if CAP_LUA_SDK_EXT && defined(ESP32)
     #define CAP_LUA_IMAGE 1
   #else
     #define CAP_LUA_IMAGE 0
@@ -1044,14 +1028,9 @@
 #endif
 
 // Settings > Display > Screensaver > Range and "Favorites only": how far the
-// Constellation reaches, and whether it shows only favourite nodes. Off the Pager
-// (app slot).
+// Constellation reaches, and whether it shows only favourite nodes.
 #ifndef CAP_SSAVER_FILTERS
-  #if CAP_SCREENSAVER && !defined(TLORA_PAGER)
-    #define CAP_SSAVER_FILTERS 1
-  #else
-    #define CAP_SSAVER_FILTERS 0
-  #endif
+  #define CAP_SSAVER_FILTERS CAP_SCREENSAVER
 #endif
 
 // Settings > Battery > "Empty at": the voltage the battery curve calls 0% (3.3 to
@@ -1071,13 +1050,9 @@
 #endif
 
 // A one-line quote above a channel or room message that answers someone with a
-// leading "@[Name] " (#641). Not the T-LoRa Pager: its app slot is full.
+// leading "@[Name] " (#641).
 #ifndef CAP_REPLY_QUOTE
-  #if defined(TLORA_PAGER)
-    #define CAP_REPLY_QUOTE 0
-  #else
-    #define CAP_REPLY_QUOTE 1
-  #endif
+  #define CAP_REPLY_QUOTE 1
 #endif
 
 // Settings > Keyboard > Emoji pack: download the SD emoji pack over Wi-Fi (#831).

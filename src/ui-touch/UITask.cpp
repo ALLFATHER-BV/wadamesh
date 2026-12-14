@@ -65871,6 +65871,9 @@ static void openLuaStorePage() {
     s_nav_store_tools[0] = ta;
     s_nav_store_tools[1] = sb;
     s_luastore_tools_dy = tools_h + tools_gap;   // list keeps its 4 px gap below
+    // Before the list, as it looks: a knob (the Pager) walks the stops in this order, and
+    // after the list the search came last, past every app.
+    if (s_luastore_list) lv_obj_move_to_index(tb, (int32_t)lv_obj_get_index(s_luastore_list));
   }
 #endif
 
