@@ -15,7 +15,6 @@ T-Display P4: Auto-rotate follows the way the screen is held, and tapping Restar
 T-Display P4: the charging bolt goes away when the cable does. It is read from the battery gauge now instead of guessed from the voltage (#993 by oumike, #990 reported by booksearchers219).
 "Chat history is NOT saving" stays on screen until it is dismissed (#979 by feraudet, #363).
 The Slovakia (Narrow) preset is SF7 CR5, as that network uses since August (#991 by tekk).
-
 Settings buttons with a long name, such as "Copy internal data to SD" on a 240 px screen, take a second line instead of ending in dots, and the strip above the on-screen keyboard names the field you are editing.
 The map's credit line shows its copyright sign on narrow screens, where it was an empty box.
 
