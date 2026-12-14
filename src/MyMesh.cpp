@@ -6124,9 +6124,24 @@ bool MyMesh::handleRadioCommand(const char* command, char* reply) {
     return true;
   }
 
+  if (strcmp(command, "get agc.reset.interval") == 0) {
+    sprintf(reply, "> %d", (int)agcResetSecs());
+    return true;
+  }
+  if (memcmp(command, "set agc.reset.interval ", 23) == 0) {
+    const int secs = atoi(&command[23]);
+    if (secs < 0 || secs > AGC_RESET_MAX_SECS) {
+      sprintf(reply, "Error, must be 0-%d", (int)AGC_RESET_MAX_SECS);
+    } else {
+      setAgcResetSecs((uint16_t)secs);
+      sprintf(reply, "OK - interval rounded to %d", (int)agcResetSecs());
+    }
+    return true;
+  }
+
   // No field in meshcomod's prefs (CAD and interference threshold are fixed off in the companion).
   static const char* const unsupported[] = {
-    "cad", "int.thresh", "agc.reset.interval", "txdelay", "direct.txdelay"
+    "cad", "int.thresh", "txdelay", "direct.txdelay"
   };
   for (const char* name : unsupported) {
     size_t n = strlen(name);
@@ -6137,6 +6152,22 @@ bool MyMesh::handleRadioCommand(const char* command, char* reply) {
     }
   }
   return false;
+}
+
+// Steps of 4 s, as MeshCore's repeaters have it.
+uint16_t MyMesh::agcResetSecs() const {
+  if (_agc_reset_secs < 0) {
+    uint8_t v = 0;
+    if (touchPrefsGetBlob("agc_int", &v, 1) != 1) v = 0;
+    _agc_reset_secs = (int32_t)v * 4;
+  }
+  return (uint16_t)_agc_reset_secs;
+}
+void MyMesh::setAgcResetSecs(uint16_t secs) {
+  if (secs > AGC_RESET_MAX_SECS) secs = AGC_RESET_MAX_SECS;
+  const uint8_t v = (uint8_t)(secs / 4);
+  _agc_reset_secs = (int32_t)v * 4;
+  touchPrefsSetBlob("agc_int", &v, 1);
 }
 
 // Serial CLI fall-through to the companion CLI (handleCommand), so the commands app v1.50

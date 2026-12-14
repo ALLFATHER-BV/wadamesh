@@ -1446,6 +1446,15 @@ public:
    *  Live-settable; OFF stops NEW retry trains, an in-flight train finishes its schedule. */
   void setCompanionRetryEnabled(bool on) { _companion_retry_enabled = on; }
 
+  /** Receiver (AGC) reset interval in seconds, 0 = off (#996): a strong signal nearby can
+   *  leave the SX126x's gain stuck low, deaf to weak ones, until it is recalibrated. Kept in
+   *  the touch prefs; the UI setting and `set agc.reset.interval` both come here. */
+  static constexpr uint16_t AGC_RESET_MAX_SECS = 1020;   // what MeshCore's own setting can hold
+  uint16_t agcResetSecs() const;
+  void setAgcResetSecs(uint16_t secs);
+  int getAGCResetInterval() const override { return (int)agcResetSecs() * 1000; }
+  mutable int32_t _agc_reset_secs = -1;   // -1 = not read yet
+
   // Number of companion clients currently connected on any transport.
   // Used by the idle light-sleep gate (TouchSleep) to confirm no one is
   // actively talking to us before the node parks in light sleep.

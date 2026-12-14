@@ -3514,6 +3514,13 @@ constexpr int CHAT_KB_H        = 200;  // 5-row phone layout on the tall 284x616
 #else
 constexpr int CHAT_KB_H        = 130;  // on-screen keyboard (portrait)
 #endif
+// Portrait keyboard height: taller with large keys on (the Heltec V4s).
+static inline lv_coord_t kbPortraitH() {
+#if defined(HELTEC_LORA_V4_TFT)
+  if (keyboardLayoutsLargeKeys()) return 184;
+#endif
+  return CHAT_KB_H;
+}
 // Bottom tab-bar height (matches lv_tabview_create in buildUiTree). A tab
 // page's usable content area is the screen minus the status bar and tab bar —
 // queried live so it tracks the current rotation (240×260 portrait /
@@ -3695,7 +3702,7 @@ static inline lv_coord_t chatHeadFootY() {
 #endif
 }
 static inline lv_coord_t chatScreenH()   { return lv_disp_get_ver_res(nullptr) - chatContentTop(); }
-static inline lv_coord_t chatKbH()       { return chatLandscape() ? (lv_disp_get_ver_res(nullptr) / 2) : CHAT_KB_H; }
+static inline lv_coord_t chatKbH()       { return chatLandscape() ? (lv_disp_get_ver_res(nullptr) / 2) : kbPortraitH(); }
 // The message list spans the FULL height under the header down to the screen bottom
 // (or the keyboard top) — the composer FLOATS over its lower edge with a transparent
 // row, and p.msgs carries a bottom inset == s_comp_h so the newest bubble rests just
@@ -11309,7 +11316,7 @@ static void kbApplyLayoutForRotation(uint8_t rot) {
   const lv_coord_t scr_h  = lv_disp_get_ver_res(disp);
   const bool landscape    = (rot == LV_DISP_ROT_90 || rot == LV_DISP_ROT_270);
   // Cap keyboard to half the screen so the textarea above stays visible.
-  const lv_coord_t kb_h   = landscape ? (scr_h / 2) : CHAT_KB_H;
+  const lv_coord_t kb_h   = landscape ? (scr_h / 2) : kbPortraitH();
 
   if (g_lv.keyboard) {
 #if defined(HAS_TDISPLAY_P4)
@@ -11499,7 +11506,7 @@ static void kbLangKeyCb(lv_event_t* e) {
   if (g_lv.task) g_lv.task->showAlert(keyboardLayoutName(next), 800);
 }
 
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+#if defined(HELTEC_LORA_V4_TFT)
 // Floating language button, V4 only: its compact 240 px maps are built separately
 // and have no room for the in-map key every other layout carries.
 static void kbLangCycleCb(lv_event_t* e) {
@@ -11561,7 +11568,12 @@ static void kbShowRotateArrows(bool show) {
   if (s_kb_rot_right_btn) show ? lv_obj_clear_flag(s_kb_rot_right_btn, LV_OBJ_FLAG_HIDDEN)
                                : lv_obj_add_flag  (s_kb_rot_right_btn, LV_OBJ_FLAG_HIDDEN);
   // Language key: only when ≥1 secondary layout is enabled (else nothing to cycle).
+#if defined(HELTEC_LORA_V4_R8)
+  // The R8's ordinary maps carry the key themselves; only the large ones do not.
+  const bool lang_show = show && keyboardLayoutsAnySecondary() && keyboardLayoutsLargeKeys();
+#else
   const bool lang_show = show && keyboardLayoutsAnySecondary();
+#endif
   if (s_kb_lang_btn) lang_show ? lv_obj_clear_flag(s_kb_lang_btn, LV_OBJ_FLAG_HIDDEN)
                                : lv_obj_add_flag  (s_kb_lang_btn, LV_OBJ_FLAG_HIDDEN);
   // Accent ("Alt") key: shown whenever the keyboard is up.
@@ -16399,7 +16411,7 @@ static void kbBackspaceSelCb(lv_event_t* e) {
   lv_event_stop_processing(e);
 }
 
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+#if defined(HELTEC_LORA_V4_TFT)
 static void kbV4SpecialPageCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
   lv_obj_t* kb = lv_event_get_target(e);
@@ -18985,6 +18997,15 @@ static void radioRetryEchoToggleCb(lv_event_t* e) {
   touchPrefsSetRetryEcho(on);
   the_mesh.setCompanionRetryEnabled(on);
 }
+// Receiver (AGC) reset (#996). Live: the next one is timed from the new interval.
+static const uint16_t k_agc_secs[] = { 0, 4, 32, 120, 600 };
+static void radioAgcPickCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int i = setChoiceIndex(e);
+  if (i < 0 || i >= (int)(sizeof(k_agc_secs) / sizeof(k_agc_secs[0]))) return;
+  the_mesh.setAgcResetSecs(k_agc_secs[i]);
+  setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
+}
 static void radioSigPollSaveCb(lv_event_t* e) {
   if (blurFromDelete(e)) return;   // the widget is being destroyed
   const lv_event_code_t _c = lv_event_get_code(e);
@@ -19223,6 +19244,15 @@ static void buildRadioSettings() {
 #endif
     setSwitchRow(c, "Buffered receive (experimental)", "Reads packets on a background task so a busy screen can't drop them.",
                  touchPrefsGetRxQueue(), radioRxQueueToggleCb);
+    {
+      const char* opts[] = { TR("Off"), "4 s", "32 s", "2 min", "10 min" };
+      const uint16_t cur = the_mesh.agcResetSecs();
+      int sel = 0;   // an interval set from the command line shows as the nearest one at or below it
+      for (int i = 0; i < (int)(sizeof(k_agc_secs) / sizeof(k_agc_secs[0])); ++i) if (cur >= k_agc_secs[i]) sel = i;
+      setChoiceRow(c, "Receiver reset (AGC)",
+                   "A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.",
+                   opts, 5, sel, radioAgcPickCb);
+    }
     setSwitchRow(c, "Retry sends until heard",
                  "Resends a message until a repeater echoes it or the recipient ACKs. Turn off to send once only.",
                  touchPrefsGetRetryEcho(), radioRetryEchoToggleCb);
@@ -22514,6 +22544,20 @@ static void emojiPackDownloadCb(lv_event_t* e) {
 }
 #endif
 
+#if defined(HELTEC_LORA_V4_TFT)
+static void kbLargeKeysToggleCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const uint8_t on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED) ? 1 : 0;
+  touchPrefsSetBlob("kb_large", &on, 1);
+  keyboardLayoutsSetLargeKeys(on != 0);
+  if (!g_lv.keyboard) return;
+#if defined(HELTEC_LORA_V4_R8)
+  lv_keyboard_set_popovers(g_lv.keyboard, on != 0);
+#endif
+  keyboardLayoutsApply(g_lv.keyboard, keyboardLayoutsGetCurrent());   // its height follows when it opens
+}
+#endif
+
 static void buildKeyboardPage() {
 #if KB_BL_DIMMABLE
   // Keyboard backlight (#84, the M9 since #664): a live slider plus one-tap presets.
@@ -22580,6 +22624,10 @@ static void buildKeyboardPage() {
   }
   {
     lv_obj_t* c = setCard("Typing");
+#if defined(HELTEC_LORA_V4_TFT)
+    setSwitchRow(c, "Large keys", "Bigger letters and fewer other keys. Punctuation is under 1#.",
+                 keyboardLayoutsLargeKeys(), kbLargeKeysToggleCb);
+#endif
     setSwitchRow(c, "Accent popups", "Pick accented letters as you type. Off is plain typing.",
 #if defined(ESP32)
                  touchPrefsGetAccentPopups(),
@@ -27485,7 +27533,7 @@ static void openJoinPrivateChannelModal() {
     lv_area_t ba;
     lv_obj_get_coords(body, &ba);
     const lv_coord_t sw = lv_disp_get_hor_res(nullptr), sh = lv_disp_get_ver_res(nullptr);
-    const lv_coord_t kb_h = (sw > sh) ? sh / 2 : CHAT_KB_H;   // matches kbApplyLayoutForRotation
+    const lv_coord_t kb_h = (sw > sh) ? sh / 2 : kbPortraitH();   // matches kbApplyLayoutForRotation
     const int free_h = (sh - kb_h) - ba.y1 - kFormH - 8;
     if (free_h > 0) y = free_h;
   }
@@ -78914,16 +78962,19 @@ static void buildUiTree() {
 #endif
 
   // ---- Shared on-screen keyboard (child of root, hidden initially) ----
+#if defined(HELTEC_LORA_V4_TFT)
+  { uint8_t v = 0; keyboardLayoutsSetLargeKeys(touchPrefsGetBlob("kb_large", &v, 1) == 1 && v); }
+#endif
   /* On `lv_layer_top()` so the keyboard appears above fullscreen settings/chat overlays. */
   g_lv.keyboard = lv_keyboard_create(lv_layer_top());
 #if defined(HAS_TDISPLAY_P4)
   // Full width: the letters get every pixel the panel has (the old 16-px side
   // inset left the wide gaps the user could see), and the small bottom lift
   // keeps the bottom row's corner keys off the AMOLED's corner arcs.
-  lv_obj_set_size(g_lv.keyboard, lv_disp_get_hor_res(nullptr), CHAT_KB_H);
+  lv_obj_set_size(g_lv.keyboard, lv_disp_get_hor_res(nullptr), kbPortraitH());
   lv_obj_align(g_lv.keyboard, LV_ALIGN_BOTTOM_MID, 0, -KB_BOTTOM_LIFT);
 #else
-  lv_obj_set_size(g_lv.keyboard, lv_disp_get_hor_res(nullptr), CHAT_KB_H);
+  lv_obj_set_size(g_lv.keyboard, lv_disp_get_hor_res(nullptr), kbPortraitH());
   lv_obj_align(g_lv.keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
 #endif
   lv_obj_add_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN);
@@ -78938,6 +78989,8 @@ static void buildUiTree() {
   // maps mark character keys as POPOVER-capable; LVGL leaves the feature off
   // unless it is explicitly enabled on the keyboard widget.
   lv_keyboard_set_popovers(g_lv.keyboard, true);
+#elif defined(HELTEC_LORA_V4_R8)
+  lv_keyboard_set_popovers(g_lv.keyboard, keyboardLayoutsLargeKeys());
 #endif
   // Insert our backspace-deletes-selection interceptor AHEAD of the keyboard's
   // own default handler: remove the auto-registered default, add the interceptor
@@ -78946,7 +78999,7 @@ static void buildUiTree() {
   lv_obj_remove_event_cb(g_lv.keyboard, lv_keyboard_def_event_cb);
   lv_obj_add_event_cb(g_lv.keyboard, kbPressStatePreCb,
                       (lv_event_code_t)(LV_EVENT_ALL | LV_EVENT_PREPROCESS), nullptr);
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+#if defined(HELTEC_LORA_V4_TFT)
   lv_obj_add_event_cb(g_lv.keyboard, kbV4SpecialPageCb,       LV_EVENT_VALUE_CHANGED, nullptr);
 #endif
   lv_obj_add_event_cb(g_lv.keyboard, kbBackspaceSelCb,         LV_EVENT_VALUE_CHANGED, nullptr);
@@ -79040,7 +79093,7 @@ static void buildUiTree() {
   // On-screen language-cycle key. Every ordinary layout now carries a real key in
   // its bottom row (KB_LANG_KEY in KeyboardLayouts.cpp), so only the V4's compact
   // maps still get this floating button. Its label is the active layout's code.
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+#if defined(HELTEC_LORA_V4_TFT)
   s_kb_lang_btn = makeRotBtn(kbLayoutCode(keyboardLayoutsGetCurrent()), kbLangCycleCb);
   s_kb_lang_lbl = lv_obj_get_child(s_kb_lang_btn, 0);
 #endif
