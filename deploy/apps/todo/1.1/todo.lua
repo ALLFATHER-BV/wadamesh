@@ -1,6 +1,6 @@
--- To-Do: A simple customizable To Do manager.
--- Contributor: Hernán Moraga-Müller
--- Version: 1.1, November 12th, 2026
+-- ToDo+: A simple customizable To Do manager.
+-- Contributor: Hernán Moraga-Müller (www.ecosol.ca/meshcore)
+-- Version: 1.1, December 13th, 2026
 -- CHANGE LOG:
 -- 1.1:
 --   * Moved storage from wada.store to wada.fs, file "todo.dat"
