@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ru
-# ver: 37
+# ver: 38
 # name: Русский
 # base: ru
 Connect to Wi-Fi to download the emoji pack.	Подключитесь к Wi-Fi, чтобы загрузить пакет эмодзи.
@@ -2835,3 +2835,22 @@ s	с
 this radio	это радио
 waiting for the answer	ожидание ответа
 yes	да
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Сильный сигнал рядом может сделать приёмник глухим к слабым. Это время от времени калибрует его заново за несколько миллисекунд. Попробуйте 4 с, если устройство слышит меньше соседних.
+Auto-rotate	Автоповорот
+Auto-rotate off. Restarting to apply it	Автоповорот выключен. Перезапуск для применения
+Bigger letters and fewer other keys. Punctuation is under 1#.	Буквы крупнее, других клавиш меньше. Знаки препинания под 1#.
+Flip only	Только переворот
+Large keys	Крупные клавиши
+Name this setup	Название этого набора
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Новые сообщения хранятся только в памяти и пропадут при перезапуске. Подробнее: Настройки > О системе > Хранилище чатов.
+No room for more: remove one first	Нет места: сначала удалите один
+Nothing to copy: no internal profile on this device	Нечего копировать: на устройстве нет внутреннего профиля
+Receiver reset (AGC)	Сброс приёмника (AGC)
+Restart Now	Перезапустить
+Save the current settings	Сохранить текущие настройки
+Saved setups	Сохранённые наборы
+Turned to landscape.\nRestarting in %d s.	Повёрнут горизонтально.\nПерезапуск через %d с.
+Turned to portrait.\nRestarting in %d s.	Повёрнут вертикально.\nПерезапуск через %d с.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Поворачивает экран так, как вы его держите. Только переворот переворачивает его без перезапуска; Все стороны также предлагает перезапуск между вертикальным и горизонтальным.
+All sides	Все стороны
+Use this setup	Использовать этот набор

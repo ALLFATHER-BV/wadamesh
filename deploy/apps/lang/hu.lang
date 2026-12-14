@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: hu
-# ver: 37
+# ver: 38
 # name: Magyar
 # base: hu
 Connect to Wi-Fi to download the emoji pack.	Csatlakozz a Wi-Fi-hálózathoz az emoji-csomag letöltéséhez.
@@ -2843,3 +2843,22 @@ s	mp
 this radio	ez a rádió
 waiting for the answer	várakozás a válaszra
 yes	igen
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Egy közeli erős jel süketté teheti a vevőt a gyengékre. Ez időnként újrakalibrálja, ami néhány ezredmásodperc. Próbáld a 4 s-ot, ha az eszköz kevesebbet hall, mint mások mellette.
+Auto-rotate	Automatikus forgatás
+Auto-rotate off. Restarting to apply it	Automatikus forgatás ki. Újraindítás az alkalmazásához
+Bigger letters and fewer other keys. Punctuation is under 1#.	Nagyobb betűk és kevesebb egyéb billentyű. Az írásjelek az 1# alatt vannak.
+Flip only	Csak megfordítás
+Large keys	Nagy billentyűk
+Name this setup	Adj nevet a beállításnak
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Az új üzenetek csak a memóriában vannak, és újraindításkor elvesznek. Részletek: Beállítások > Névjegy > Csevegéstár.
+No room for more: remove one first	Nincs több hely: előbb törölj egyet
+Nothing to copy: no internal profile on this device	Nincs mit másolni: nincs belső profil ezen az eszközön
+Receiver reset (AGC)	Vevő újraindítása (AGC)
+Restart Now	Újraindítás most
+Save the current settings	Jelenlegi beállítások mentése
+Saved setups	Mentett beállítások
+Turned to landscape.\nRestarting in %d s.	Fekvőre fordítva.\nÚjraindítás %d mp múlva.
+Turned to portrait.\nRestarting in %d s.	Állóra fordítva.\nÚjraindítás %d mp múlva.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	A képernyőt a tartásodhoz igazítja. A Csak megfordítás újraindítás nélkül fordítja fejjel lefelé; a Minden oldal álló és fekvő között újraindítást is felajánl.
+All sides	Minden oldal
+Use this setup	Beállítás használata

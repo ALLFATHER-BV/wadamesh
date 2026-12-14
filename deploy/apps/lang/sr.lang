@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: sr
-# ver: 37
+# ver: 38
 # name: Српски
 # base: sr
 Connect to Wi-Fi to download the emoji pack.	Повежите се на Wi-Fi да бисте преузели пакет емоџија.
@@ -2835,3 +2835,22 @@ s	с
 this radio	овај радио
 waiting for the answer	чекање одговора
 yes	да
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Јак сигнал у близини може да учини пријемник глувим за слабе. Ово га повремено поново калибрише за неколико милисекунди. Пробајте 4 s ако уређај чује мање од других поред њега.
+Auto-rotate	Аутоматско окретање
+Auto-rotate off. Restarting to apply it	Аутоматско окретање искључено. Поновно покретање ради примене
+Bigger letters and fewer other keys. Punctuation is under 1#.	Већа слова и мање других тастера. Интерпункција је под 1#.
+Flip only	Само обртање
+Large keys	Велики тастери
+Name this setup	Назив овог подешавања
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Нове поруке остају само у меморији и губе се при поновном покретању. Детаљи: Подешавања > О уређају > Складиште ћаскања.
+No room for more: remove one first	Нема места: прво уклоните једно
+Nothing to copy: no internal profile on this device	Нема шта да се копира: нема интерног профила на овом уређају
+Receiver reset (AGC)	Ресет пријемника (AGC)
+Restart Now	Покрени поново
+Save the current settings	Сачувај тренутна подешавања
+Saved setups	Сачувана подешавања
+Turned to landscape.\nRestarting in %d s.	Окренуто водоравно.\nПоновно покретање за %d s.
+Turned to portrait.\nRestarting in %d s.	Окренуто усправно.\nПоновно покретање за %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Окреће екран према томе како га држите. Само обртање га преврће без поновног покретања; Све стране нуди и поновно покретање између усправног и водоравног.
+All sides	Све стране
+Use this setup	Користи ово подешавање

@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: cs
-# ver: 37
+# ver: 38
 # name: Čeština
 # base: cs
 Connect to Wi-Fi to download the emoji pack.	Připojte se k Wi-Fi a stáhněte balíček emoji.
@@ -2849,3 +2849,22 @@ s	s
 this radio	toto rádio
 waiting for the answer	čekám na odpověď
 yes	ano
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Silný signál poblízku může přijímač ohlušit pro slabé. Toto ho občas znovu zkalibruje, trvá to pár milisekund. Zkuste 4 s, pokud zařízení slyší méně než jiná vedle něj.
+Auto-rotate	Automatické otáčení
+Auto-rotate off. Restarting to apply it	Automatické otáčení vypnuto. Restartuje se, aby se použilo
+Bigger letters and fewer other keys. Punctuation is under 1#.	Větší písmena a méně ostatních kláves. Interpunkce je pod 1#.
+Flip only	Jen převrátit
+Large keys	Velké klávesy
+Name this setup	Pojmenujte toto nastavení
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Nové zprávy zůstávají jen v paměti a po restartu se ztratí. Podrobnosti: Nastavení > O zařízení > Úložiště chatů.
+No room for more: remove one first	Není místo: nejdřív jedno odeberte
+Nothing to copy: no internal profile on this device	Není co kopírovat: na tomto zařízení není interní profil
+Receiver reset (AGC)	Reset přijímače (AGC)
+Restart Now	Restartovat
+Save the current settings	Uložit aktuální nastavení
+Saved setups	Uložená nastavení
+Turned to landscape.\nRestarting in %d s.	Otočeno na šířku.\nRestart za %d s.
+Turned to portrait.\nRestarting in %d s.	Otočeno na výšku.\nRestart za %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Otáčí obrazovku podle toho, jak ji držíte. Jen převrátit ji otočí vzhůru nohama bez restartu; Všechny strany nabídne i restart mezi výškou a šířkou.
+All sides	Všechny strany
+Use this setup	Použít toto nastavení

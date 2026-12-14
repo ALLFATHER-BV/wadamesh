@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: da
-# ver: 37
+# ver: 38
 # name: Dansk
 # base: en
 # translators: chmadkk (GitHub)
@@ -2873,3 +2873,22 @@ s	s
 this radio	denne radio
 waiting for the answer	venter på svaret
 yes	ja
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Et stærkt signal i nærheden kan gøre modtageren døv for svage. Dette kalibrerer den igen med mellemrum, hvilket tager få millisekunder. Prøv 4 s, hvis enheden hører mindre end andre ved siden af.
+Auto-rotate	Roter automatisk
+Auto-rotate off. Restarting to apply it	Automatisk rotation fra. Genstarter for at anvende det
+Bigger letters and fewer other keys. Punctuation is under 1#.	Større bogstaver og færre andre taster. Tegnsætning er under 1#.
+Flip only	Kun vend
+Large keys	Store taster
+Name this setup	Navngiv denne opsætning
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Nye beskeder er kun i hukommelsen og går tabt ved genstart. Detaljer: Indstillinger > Om > Chatlager.
+No room for more: remove one first	Ikke mere plads: fjern en først
+Nothing to copy: no internal profile on this device	Intet at kopiere: ingen intern profil på denne enhed
+Receiver reset (AGC)	Nulstil modtager (AGC)
+Restart Now	Genstart nu
+Save the current settings	Gem de nuværende indstillinger
+Saved setups	Gemte opsætninger
+Turned to landscape.\nRestarting in %d s.	Drejet til liggende.\nGenstarter om %d s.
+Turned to portrait.\nRestarting in %d s.	Drejet til stående.\nGenstarter om %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Drejer skærmen efter, hvordan du holder den. Kun vend vender den på hovedet uden genstart; Alle sider tilbyder også genstart mellem stående og liggende.
+All sides	Alle sider
+Use this setup	Brug denne opsætning

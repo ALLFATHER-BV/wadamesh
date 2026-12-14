@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: it
-# ver: 37
+# ver: 38
 # name: Italiano
 # base: it
 Connect to Wi-Fi to download the emoji pack.	Connettiti al Wi-Fi per scaricare il pacchetto emoji.
@@ -2836,3 +2836,22 @@ s	s
 this radio	questa radio
 waiting for the answer	in attesa di risposta
 yes	sì
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Un segnale forte vicino può rendere il ricevitore sordo a quelli deboli. Questo lo ricalibra ogni tanto, in pochi millisecondi. Prova 4 s se il dispositivo sente meno di altri accanto.
+Auto-rotate	Rotazione automatica
+Auto-rotate off. Restarting to apply it	Rotazione automatica disattivata. Riavvio per applicarla
+Bigger letters and fewer other keys. Punctuation is under 1#.	Lettere più grandi e meno altri tasti. La punteggiatura è sotto 1#.
+Flip only	Solo capovolgi
+Large keys	Tasti grandi
+Name this setup	Dai un nome a questa configurazione
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	I nuovi messaggi restano solo in memoria e si perdono al riavvio. Dettagli: Impostazioni > Informazioni > Archivio chat.
+No room for more: remove one first	Non c'è più spazio: rimuovine prima una
+Nothing to copy: no internal profile on this device	Niente da copiare: nessun profilo interno su questo dispositivo
+Receiver reset (AGC)	Reset del ricevitore (AGC)
+Restart Now	Riavvia ora
+Save the current settings	Salva le impostazioni attuali
+Saved setups	Configurazioni salvate
+Turned to landscape.\nRestarting in %d s.	Girato in orizzontale.\nRiavvio tra %d s.
+Turned to portrait.\nRestarting in %d s.	Girato in verticale.\nRiavvio tra %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Ruota lo schermo in base a come lo tieni. Solo capovolgi lo gira sottosopra senza riavvio; Tutti i lati propone anche un riavvio tra verticale e orizzontale.
+All sides	Tutti i lati
+Use this setup	Usa questa configurazione

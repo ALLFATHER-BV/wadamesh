@@ -21569,9 +21569,9 @@ static void buildDisplayPage() {
     }
 #if defined(HAS_TDISPLAY_P4) && defined(ESP32)
     if (p4ImuPresent()) {
-      const char* modes[] = { TR("Off"), TR("Flip only"), TR("Full") };
+      const char* modes[] = { TR("Off"), TR("Flip only"), TR("All sides") };
       setChoiceRow(c, "Auto-rotate", "Turns the screen to match how you hold it. Flip only turns it upside "
-                   "down without a restart; Full also offers to restart between portrait and landscape.",
+                   "down without a restart; All sides also offers to restart between portrait and landscape.",
                    modes, 3, touchPrefsGetAutoRotate(), autoRotatePickCb);
     }
 #endif

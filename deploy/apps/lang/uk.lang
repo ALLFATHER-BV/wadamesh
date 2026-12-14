@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: uk
-# ver: 37
+# ver: 38
 # name: Українська
 # base: uk
 Connect to Wi-Fi to download the emoji pack.	Під’єднайтеся до Wi-Fi, щоб завантажити пакет емодзі.
@@ -2835,3 +2835,22 @@ s	с
 this radio	це радіо
 waiting for the answer	очікування відповіді
 yes	так
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Сильний сигнал поруч може зробити приймач глухим до слабких. Це час від часу калібрує його заново за кілька мілісекунд. Спробуйте 4 с, якщо пристрій чує менше, ніж інші поруч.
+Auto-rotate	Автоповорот
+Auto-rotate off. Restarting to apply it	Автоповорот вимкнено. Перезапуск для застосування
+Bigger letters and fewer other keys. Punctuation is under 1#.	Більші літери та менше інших клавіш. Розділові знаки під 1#.
+Flip only	Лише перевертання
+Large keys	Великі клавіші
+Name this setup	Назва цього набору
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Нові повідомлення лишаються тільки в пам'яті й зникнуть після перезапуску. Докладніше: Налаштування > Про систему > Сховище чатів.
+No room for more: remove one first	Немає місця: спершу видаліть один
+Nothing to copy: no internal profile on this device	Нічого копіювати: на пристрої немає внутрішнього профілю
+Receiver reset (AGC)	Скидання приймача (AGC)
+Restart Now	Перезапустити
+Save the current settings	Зберегти поточні налаштування
+Saved setups	Збережені набори
+Turned to landscape.\nRestarting in %d s.	Повернуто горизонтально.\nПерезапуск через %d с.
+Turned to portrait.\nRestarting in %d s.	Повернуто вертикально.\nПерезапуск через %d с.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Повертає екран так, як ви його тримаєте. Лише перевертання перевертає його без перезапуску; Усі сторони також пропонує перезапуск між вертикальним і горизонтальним.
+All sides	Усі сторони
+Use this setup	Використати цей набір

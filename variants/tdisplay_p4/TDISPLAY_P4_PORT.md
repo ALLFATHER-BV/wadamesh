@@ -180,7 +180,7 @@ AMOLED/SX1262 build is never reused. **Select the LCD at build time:** `WADA_P4_
   20/21 route, accelerometer only (±2 g, gyro and magnetometer off). Every transaction goes through
   `p4I2c1Acquire(P4_I2C1_AUDIO, 8 ms)`; a busy bus skips the sample instead of blocking the UI.
   Probed once, 5 s after boot; asleep whenever auto-rotate is off or suspended.
-- **Setting** Settings > Display > Layout > **Auto-rotate** (Off / Flip only / Full), raw pref
+- **Setting** Settings > Display > Layout > **Auto-rotate** (Off / Flip only / All sides), raw pref
   `auto_rot` (in backup/restore), default Off, shown only when an IMU answered. Picking an
   Orientation by hand turns it off.
 - **Behaviour** (`p4AutoRotateTick`, UITask, 5 Hz): low-pass filter, skip samples more than 0.25 g

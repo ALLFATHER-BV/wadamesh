@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: bg
-# ver: 37
+# ver: 38
 # name: Български
 # base: bg
 Connect to Wi-Fi to download the emoji pack.	Свържете се с Wi-Fi, за да изтеглите пакета с емоджита.
@@ -2835,3 +2835,22 @@ s	s
 this radio	това радио
 waiting for the answer	чакам отговора
 yes	да
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Силен сигнал наблизо може да направи приемника глух за слабите. Това го калибрира отново от време на време за няколко милисекунди. Опитайте 4 s, ако устройството чува по-малко от другите до него.
+Auto-rotate	Автоматично завъртане
+Auto-rotate off. Restarting to apply it	Автоматичното завъртане е изключено. Рестартиране за прилагане
+Bigger letters and fewer other keys. Punctuation is under 1#.	По-големи букви и по-малко други клавиши. Пунктуацията е под 1#.
+Flip only	Само обръщане
+Large keys	Големи клавиши
+Name this setup	Име на тази настройка
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Новите съобщения остават само в паметта и се губят при рестарт. Подробности: Настройки > Относно > Хранилище за чатове.
+No room for more: remove one first	Няма място: първо премахнете една
+Nothing to copy: no internal profile on this device	Няма какво да се копира: няма вътрешен профил на това устройство
+Receiver reset (AGC)	Нулиране на приемника (AGC)
+Restart Now	Рестартирай сега
+Save the current settings	Запази текущите настройки
+Saved setups	Запазени настройки
+Turned to landscape.\nRestarting in %d s.	Завъртян хоризонтално.\nРестарт след %d s.
+Turned to portrait.\nRestarting in %d s.	Завъртян вертикално.\nРестарт след %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Завърта екрана според това как го държите. Само обръщане го обръща наопаки без рестарт; Всички страни предлага и рестарт между вертикално и хоризонтално.
+All sides	Всички страни
+Use this setup	Използвай тази настройка
