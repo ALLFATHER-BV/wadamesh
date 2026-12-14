@@ -16,6 +16,9 @@ T-Display P4: the charging bolt goes away when the cable does. It is read from t
 "Chat history is NOT saving" stays on screen until it is dismissed (#979 by feraudet, #363).
 The Slovakia (Narrow) preset is SF7 CR5, as that network uses since August (#991 by tekk).
 
+Settings buttons with a long name, such as "Copy internal data to SD" on a 240 px screen, take a second line instead of ending in dots, and the strip above the on-screen keyboard names the field you are editing.
+The map's credit line shows its copyright sign on narrow screens, where it was an empty box.
+
 # --- New ---
 Map: traffic is drawn as a comet with a tail that runs the whole way a packet came, with a shockwave at every repeater it passed and a burst where it ends. Each overheard route has a colour of its own, channel posts are sonar rings, and what you send, receive and get acknowledged is cyan, green and gold. Replaying a message's route ends in one too. Now also on the T-LoRa Pager (asked for by gubbinsgalore, #827).
 Settings > Radio & Mesh > Saved setups: keep frequencies of your own under a name, with everything that goes with them, and switch between them (asked for by noble_dolphin).

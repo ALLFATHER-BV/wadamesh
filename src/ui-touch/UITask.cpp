@@ -11298,7 +11298,7 @@ static void scrollClampOnEndCb(lv_event_t* e) {
 // Chat: keyboard binds to composer (layout already lifts composer above keys).
 // Settings modals: optional top mirror strip so low fields stay readable.
 // ============================================================
-constexpr int KB_MIRROR_STRIP_H = 52;
+constexpr int KB_MIRROR_STRIP_H = 60;
 
 // Keyboard rotation helpers (defined here so showKb/hideKb/kbMirrorBind can use them).
 // Layout adjusts keyboard + mirror + rotate arrows for the current rotation.
@@ -11615,6 +11615,21 @@ static void kbRotRightCb(lv_event_t* e) {
 }
 #endif
 
+static lv_obj_t* s_kb_mirror_hint = nullptr;
+
+// What the strip says it is editing: the field's own name, when a label right before it
+// gives one (a settings field, a prompt's title, which the strip itself covers).
+static const char* kbMirrorFieldName(lv_obj_t* ta) {
+  lv_obj_t* box = lv_obj_get_parent(ta);
+  for (int32_t i = (int32_t)lv_obj_get_index(ta) - 1; box && i >= 0; --i) {
+    lv_obj_t* o = lv_obj_get_child(box, i);
+    if (!lv_obj_check_type(o, &lv_label_class)) break;
+    const char* t = lv_label_get_text(o);
+    if (t && t[0] && !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return t;
+  }
+  return TR("Editing");
+}
+
 static void kbMirrorEnsureCreated() {
   if (s_kb_mirror_root) return;
   s_kb_mirror_root = lv_obj_create(lv_layer_top());
@@ -11625,7 +11640,7 @@ static void kbMirrorEnsureCreated() {
   lv_obj_align(s_kb_mirror_root, LV_ALIGN_TOP_MID, 0, STATUSBAR_H + 2);
   styleSurface(s_kb_mirror_root, COLOR_PANEL, 8);
   lv_obj_set_style_pad_hor(s_kb_mirror_root, 8, LV_PART_MAIN);
-  lv_obj_set_style_pad_ver(s_kb_mirror_root, 6, LV_PART_MAIN);
+  lv_obj_set_style_pad_ver(s_kb_mirror_root, 4, LV_PART_MAIN);
   lv_obj_clear_flag(s_kb_mirror_root, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(s_kb_mirror_root, LV_OBJ_FLAG_HIDDEN);
   // The mirror strip is a touch-typing surface, never a nav target. With
@@ -11640,7 +11655,10 @@ static void kbMirrorEnsureCreated() {
   lv_label_set_text(hint, TR("Editing"));
   lv_obj_set_style_text_font(hint, &g_font_12, LV_PART_MAIN);
   lv_obj_set_style_text_color(hint, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+  lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
+  lv_obj_set_size(hint, SC(224), lv_font_get_line_height(&g_font_12));
   lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 0, 0);
+  s_kb_mirror_hint = hint;
 
   s_kb_mirror_ta = lv_textarea_create(s_kb_mirror_root);
   lv_obj_set_size(s_kb_mirror_ta, SC(224), SC(30));
@@ -11715,6 +11733,7 @@ static void kbMirrorBind(lv_obj_t* real_ta) {
     return;
   }
   kbMirrorEnsureCreated();
+  if (s_kb_mirror_hint) lv_label_set_text(s_kb_mirror_hint, kbMirrorFieldName(real_ta));
   if (s_kb_bind_ta && s_kb_bind_ta != real_ta) kbMirrorSyncToReal();
   // Detach the bind while we mutate the mirror's properties below.
   // set_one_line / set_text emit VALUE_CHANGED on the mirror synchronously,
@@ -18124,12 +18143,21 @@ static lv_obj_t* setActionRowRaw(lv_obj_t* card, const char* icon, const char* t
                                  lv_event_cb_t cb, void* ud = nullptr, uint8_t kind = SET_NORMAL,
                                  bool chevron = true) {
   const lv_coord_t w = s_settings_content_w;
+  // A title too long for its row takes a second line ("Copy internal data to SD" on a
+  // 240 px panel) instead of ending in dots. With a value beside it the title gives way.
+  bool wrap = kSetBtnWrap;
+  if (!wrap && !(value && value[0]) && !compactFixedSettings()) {
+    const lv_font_t* nf = setBtnFont(kind == SET_PRIMARY);
+    const lv_coord_t side = lv_font_get_line_height(&ui_icons_16) + SC(9);
+    wrap = lv_txt_get_width(text, strlen(text), nf, 0, LV_TEXT_FLAG_NONE) >
+           w - 2 * SC(10) - ((icon && icon[0]) ? side : 0) - (chevron ? side : 0);
+  }
   lv_obj_t* b = lv_btn_create(card);
   if (kind == SET_PRIMARY) stylePrimary(b);
   else                     styleButton(b);
   const bool glow = kind == SET_PRIMARY && kPrimaryGlowFill;   // filled with the glow, so its ink
   setDisabledLook(b, glow ? COLOR_GLOW : COLOR_CONTROL);
-  if (kSetBtnWrap) {   // grows to a wrapped title's two lines
+  if (wrap) {   // grows to a wrapped title's two lines
     lv_obj_set_size(b, w, LV_SIZE_CONTENT);
     lv_obj_set_style_min_height(b, SC(38), LV_PART_MAIN);
     lv_obj_set_style_pad_ver(b, SC(6), LV_PART_MAIN);
@@ -18152,9 +18180,9 @@ static lv_obj_t* setActionRowRaw(lv_obj_t* card, const char* icon, const char* t
   lv_label_set_text(tl, text);
   lv_obj_set_style_text_font(tl, setBtnFont(kind == SET_PRIMARY), LV_PART_MAIN);
   lv_obj_set_style_text_color(tl, lv_color_hex(ink), LV_PART_MAIN);
-  lv_label_set_long_mode(tl, kSetBtnWrap ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_DOT);
+  lv_label_set_long_mode(tl, wrap ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_DOT);
   lv_obj_set_flex_grow(tl, 1);
-  if (kSetBtnWrap) lv_obj_set_height(tl, LV_SIZE_CONTENT);
+  if (wrap) lv_obj_set_height(tl, LV_SIZE_CONTENT);
   else             lv_obj_set_height(tl, lv_font_get_line_height(setBtnFont(kind == SET_PRIMARY)));
   lv_obj_t* vl = lv_label_create(b);
   lv_label_set_text(vl, value ? value : "");
@@ -18300,12 +18328,17 @@ static void fixedChoiceAttach(lv_obj_t* row, const char* title, const char* help
 static lv_obj_t* setButton(lv_obj_t* card, const char* icon, const char* title, lv_event_cb_t cb,
                            void* ud = nullptr, uint8_t kind = SET_NORMAL) {
   lv_obj_t* b = lv_btn_create(card);
+  const lv_coord_t tmax = s_settings_content_w - SC(48);
+  const char* const tt = TR(title);
+  // As in setActionRowRaw: a title that does not fit takes a second line.
+  const bool wrap = kSetBtnWrap || (!compactFixedSettings() &&
+      lv_txt_get_width(tt, strlen(tt), setBtnFont(kind == SET_PRIMARY), 0, LV_TEXT_FLAG_NONE) > tmax);
   if (kind == SET_PRIMARY)     stylePrimary(b);
   else if (kind == SET_DANGER) styleDanger(b);
   else                         styleButton(b);
   const bool glow = kind == SET_PRIMARY && kPrimaryGlowFill;   // filled with the glow, so its ink
   setDisabledLook(b, glow ? COLOR_GLOW : COLOR_CONTROL);
-  if (kSetBtnWrap) {   // grows to a wrapped title's two lines
+  if (wrap) {   // grows to a wrapped title's two lines
     lv_obj_set_size(b, s_settings_content_w, LV_SIZE_CONTENT);
     lv_obj_set_style_min_height(b, SC(36), LV_PART_MAIN);
     lv_obj_set_style_pad_ver(b, SC(6), LV_PART_MAIN);
@@ -18327,12 +18360,11 @@ static lv_obj_t* setButton(lv_obj_t* card, const char* icon, const char* title, 
     lv_obj_set_style_text_color(il, lv_color_hex(ink), LV_PART_MAIN);
   }
   lv_obj_t* tl = lv_label_create(row);
-  lv_label_set_text(tl, TR(title));
+  lv_label_set_text(tl, tt);
   const lv_font_t* tf = setBtnFont(kind == SET_PRIMARY);
   lv_obj_set_style_text_font(tl, tf, LV_PART_MAIN);
   lv_obj_set_style_text_color(tl, lv_color_hex(ink), LV_PART_MAIN);
-  const lv_coord_t tmax = s_settings_content_w - SC(48);
-  if (kSetBtnWrap) {
+  if (wrap) {
     // A wrapping label needs a set width: the title's own, up to the room there is.
     const char* t = lv_label_get_text(tl);
     const lv_coord_t tw = lv_txt_get_width(t, strlen(t), tf, 0, LV_TEXT_FLAG_NONE);
@@ -19205,10 +19237,12 @@ static void radioSetupsFill() {
   const int n = radioSetupsLoad(all);
   for (int i = 0; i < n; ++i) {
     char v[40];
-    snprintf(v, sizeof v, "%.7g \xC2\xB7 SF%u \xC2\xB7 %.4g", (double)all[i].freq, (unsigned)all[i].sf, (double)all[i].bw);
+    // A 240 px panel has no room for the bandwidth beside the name.
+    if (s_settings_content_w < SC(230)) snprintf(v, sizeof v, "%.7g \xC2\xB7 SF%u", (double)all[i].freq, (unsigned)all[i].sf);
+    else snprintf(v, sizeof v, "%.7g \xC2\xB7 SF%u \xC2\xB7 %.4g", (double)all[i].freq, (unsigned)all[i].sf, (double)all[i].bw);
     setActionRowRaw(c, nullptr, all[i].name, v, radioSetupRowCb, (void*)(intptr_t)i);
   }
-  setActionRow(c, LV_SYMBOL_SAVE, "Save the current settings", nullptr, radioSetupSaveCb, nullptr, SET_NORMAL, false);
+  setActionRow(c, LV_SYMBOL_SAVE, "Save current", nullptr, radioSetupSaveCb, nullptr, SET_NORMAL, false);
 }
 
 static void buildRadioSettings() {
@@ -19243,13 +19277,9 @@ static void buildRadioSettings() {
     lv_obj_t* r2 = setFieldRow(c);
     g_set_modal.sf_ta      = setField(r2, "SF", "SF", 2, setFieldW(4));
     g_set_modal.cr_ta      = setField(r2, "CR", "CR", 2, setFieldW(4));
-#if defined(HAS_TDECK_PRO)
-    // A quarter of the 240 px panel: "TX dBm" wrapped to two lines there and pushed
-    // its field below SF, CR and AF.
-    g_set_modal.tx_ta      = setField(r2, "TX", "TX", 4, setFieldW(4));
-#else
-    g_set_modal.tx_ta      = setField(r2, "TX dBm", "TX", 4, setFieldW(4));
-#endif
+    // A quarter of a 240 px panel: "TX dBm" wrapped to two lines there and pushed its
+    // field below SF, CR and AF.
+    g_set_modal.tx_ta      = setField(r2, setFieldW(4) < SC(56) ? "TX" : "TX dBm", "TX", 4, setFieldW(4));
     g_set_modal.airtime_ta = setField(r2, "AF", "AF", 6, setFieldW(4));
     if (prefs) {
       char buf[24];
@@ -43869,6 +43899,8 @@ struct MapPulse {
   uint32_t   color;
   MapPulsePt at[k_map_pulse_pts];
   lv_area_t  drawn;                 // where it was last painted, on the screen
+  uint32_t   painted;               // ...and when; 0 = not yet
+  float      from_x, from_y;        // ...and where its first stop lay: a pan or zoom moves it
 };
 constexpr int      k_map_pulse_max    = 6;       // more at once drops the oldest
 constexpr uint32_t k_map_pulse_leg_ms = 1000;    // the first leg; each further one adds a bit
@@ -43984,6 +44016,16 @@ static void mapFxBurst(const MapFxBrush& b, float x, float y, float age, uint32_
   }
 }
 
+// How far along a route of `total` px the head is after `age` ms: slow at both ends, quick
+// in between. And the way back: when it passes the point `d` px along.
+static float mapFxHead(float age, float travel, float total) {
+  const float t = age >= travel ? 1.0f : age / travel;
+  return total * t * t * (3.0f - 2.0f * t);
+}
+static float mapFxPassAt(float d, float travel, float total) {
+  return travel * (0.5f - sinf(asinf(1.0f - 2.0f * (total > 0 ? d / total : 0)) / 3.0f));
+}
+
 static void mapFxPaint(MapFxBrush& b, const MapPulse& p, uint32_t now) {
   const float age = (float)(now - p.born), travel = (float)p.travel;
   const float out = age - travel - (k_map_pulse_end_ms - 500.0f);        // the last half second fades
@@ -44009,17 +44051,15 @@ static void mapFxPaint(MapFxBrush& b, const MapPulse& p, uint32_t now) {
     return;
   }
 
-  // Slow at both ends, quick in between.
-  const float t = age >= travel ? 1.0f : age / travel;
-  const float total = path.d[p.n - 1], head = total * t * t * (3.0f - 2.0f * t);
+  // What moves here (the head with its tail, the shockwaves, the burst) also has its place
+  // in mapFxInvalidate(), which repaints no more than that.
+  const float total = path.d[p.n - 1], head = mapFxHead(age, travel, total);
   b.stretch(path, head, total, 2.0f, p.color, 110.0f);                   // the way still to go
   b.stretch(path, 0, head, 17.0f, p.color, 75.0f);                       // the glow around the lit route
   b.stretch(path, 0, head, 7.0f, p.color, 235.0f);
   b.stretch(path, 0, head, 2.0f, 0xFFFFFF, 190.0f);
   for (int i = 0; i < p.n; ++i) {
-    // When the head got here: the inverse of the curve above.
-    const float at = travel * (0.5f - sinf(asinf(1.0f - 2.0f * (total > 0 ? path.d[i] / total : 0)) / 3.0f));
-    const float since = age - at;
+    const float since = age - mapFxPassAt(path.d[i], travel, total);
     if (since < 0) continue;
     b.disc(path.x[i], path.y[i], 9.0f, p.color, 255.0f);
     b.disc(path.x[i], path.y[i], 5.0f, 0xFFFFFF, 255.0f);
@@ -44079,6 +44119,51 @@ static lv_area_t mapFxBounds(const MapPulse& p) {
            (lv_coord_t)(a.x1 + LV_CLAMP(0.0f, x2, w)), (lv_coord_t)(a.y1 + LV_CLAMP(0.0f, y2, h)) };
 }
 
+// Repaints what moved since the last frame. The lit route stays as it is behind the head,
+// and redrawing all of it every time cost half the frame rate.
+static void mapFxInvalidate(MapPulse& p) {
+  const lv_area_t now_at = mapFxBounds(p);
+  MapFxPath path;
+  mapFxProject(p, &path);
+  const bool moved = memcmp(&now_at, &p.drawn, sizeof now_at) != 0 || path.x[0] != p.from_x || path.y[0] != p.from_y;
+  p.from_x = path.x[0]; p.from_y = path.y[0];
+  const float age = (float)(s_map_fx_now - p.born), travel = (float)p.travel;
+  const bool fading = age > travel + (k_map_pulse_end_ms - 500.0f);
+  if (p.n == 1 || !p.painted || moved || fading) {
+    if (moved) lv_obj_invalidate_area(s_map_fx, &p.drawn);   // where it was: the map moved under it
+    p.drawn = now_at;
+    lv_obj_invalidate_area(s_map_fx, &p.drawn);
+    p.painted = s_map_fx_now;
+    return;
+  }
+  lv_area_t o;
+  lv_obj_get_coords(s_map_fx, &o);
+  auto dirty = [&](float x1, float y1, float x2, float y2, float pad) {
+    const lv_area_t a = { (lv_coord_t)(o.x1 + x1 - pad), (lv_coord_t)(o.y1 + y1 - pad),
+                          (lv_coord_t)(o.x1 + x2 + pad), (lv_coord_t)(o.y1 + y2 + pad) };
+    lv_obj_invalidate_area(s_map_fx, &a);   // LVGL clips it to the map
+  };
+  const float was = (float)(p.painted - p.born), total = path.d[p.n - 1];
+  if (was < travel) {                       // the comet: from the end of its old tail to its head
+    const float from = LV_MAX(0.0f, mapFxHead(was, travel, total) - 95.0f), to = mapFxHead(age, travel, total);
+    for (int i = 1; i < p.n; ++i) {
+      const float a0 = path.d[i - 1], a1 = path.d[i], len = a1 - a0;
+      if (len < 0.5f || to < a0 || from > a1) continue;
+      const float t0 = from > a0 ? (from - a0) / len : 0.0f, t1 = to < a1 ? (to - a0) / len : 1.0f;
+      const float dx = path.x[i] - path.x[i - 1], dy = path.y[i] - path.y[i - 1];
+      const float xa = path.x[i - 1] + dx * t0, xb = path.x[i - 1] + dx * t1;
+      const float ya = path.y[i - 1] + dy * t0, yb = path.y[i - 1] + dy * t1;
+      dirty(LV_MIN(xa, xb), LV_MIN(ya, yb), LV_MAX(xa, xb), LV_MAX(ya, yb), 30.0f);
+    }
+  }
+  for (int i = 0; i + 1 < p.n; ++i) {       // the shockwaves at the stops it passed
+    const float at = mapFxPassAt(path.d[i], travel, total);
+    if (age >= at && was < at + 860.0f) dirty(path.x[i], path.y[i], path.x[i], path.y[i], 54.0f);
+  }
+  if (age >= travel) dirty(path.x[p.n - 1], path.y[p.n - 1], path.x[p.n - 1], path.y[p.n - 1], k_map_burst_r + 8.0f);
+  p.painted = s_map_fx_now;
+}
+
 static void mapFxTick(lv_timer_t*) {
   if (!s_map_fx || !s_map_pulses) { if (s_map_fx_timer) lv_timer_pause(s_map_fx_timer); return; }
   const bool seen = g_lv.task && !g_lv.task->isScreenOff() && getActiveTab() == MAP_TAB_INDEX;
@@ -44098,9 +44183,7 @@ static void mapFxTick(lv_timer_t*) {
     }
     ++left;
     if (finger) continue;
-    lv_obj_invalidate_area(s_map_fx, &p.drawn);   // where it was: the map may have moved under it
-    p.drawn = mapFxBounds(p);
-    lv_obj_invalidate_area(s_map_fx, &p.drawn);
+    mapFxInvalidate(p);
   }
   if (!left) {
     lv_timer_pause(s_map_fx_timer);
@@ -69604,7 +69687,13 @@ static void updateGlobalStatusBar() {
         lv_obj_get_coords(g_statusbar.clock, &ca);
         const lv_coord_t room = ca.x1 - lv_obj_get_x(g_statusbar.root) - 6 - SC(6);
         if (lv_txt_get_width(credit, strlen(credit), sbFixed(&g_font_12), 0, LV_TEXT_FLAG_NONE) > room)
-          sbFont(g_statusbar.left_label, &lv_font_montserrat_12, LV_PART_MAIN);
+        {
+          // With the normal chain behind it: the plain face has no (c) sign and showed a box.
+          static lv_font_t s_credit_font;
+          s_credit_font = lv_font_montserrat_12;
+          s_credit_font.fallback = &g_font_12;
+          sbFont(g_statusbar.left_label, &s_credit_font, LV_PART_MAIN);
+        }
       }
 #endif
       setLabelIfChanged(g_statusbar.left_label, credit);
