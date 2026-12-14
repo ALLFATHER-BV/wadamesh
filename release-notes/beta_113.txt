@@ -30,7 +30,7 @@ GPS Tracker: records a track with a live map and speed, and saves it as GPX in t
 Fix Scatter, DX Log and Net Log are new, Packet Log, Link Meter and Advert Log reach 1.2, and one tap opens a row in 18 radio apps (#957 by thepacket).
 MECP 1.2 follows MECP 1.5.0: 12 more codes and stricter reading of what comes in (#992 by Blake-Latchford).
 ToDo+ 1.1 holds five times as much and has longer group names. It takes over the list of 1.0 (#995 by hamm-spec).
-Apps get twice the memory on boards with 8 MB or more, so Ebook opens books it called too large (reported by benanderson).
+Apps get twice the memory on boards with 8 MB or more, which gives Ebook room for larger books (reported by benanderson).
 
 # --- For app makers ---
 wada.fs.export copies one of an app's files to the transfer folder, and app.on_tap reports a tap or a long press (asked for by ViVSoft and ge0rg).
