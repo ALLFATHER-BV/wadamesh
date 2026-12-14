@@ -43529,10 +43529,10 @@ static void freeMapMarkers() {
 // ---- Traffic pulses (#827) ------------------------------------------------------
 // A message or ACK leaving or arriving shows as a dot running along the line between
 // us and that contact for about a second, lighting the line behind it as it goes.
-// Traffic we only hear shows the same way along the line to the node our radio heard
-// it from: the last repeater of a flood, or a contact's own advert (mapPulseFromRxLog).
-// Channel traffic, and a contact with no
-// position, shows as a ring spreading out from our own marker. With no position of our
+// Traffic we only hear runs along the route it took to us: the origin when the packet says
+// who that is (an advert), each repeater it came through, and us (mapPulseFromRxLog).
+// Channel traffic, a contact with no position, and a route too short to see at this zoom
+// show as a ring spreading out from our own marker. With no position of our
 // own (no fix yet, none set by hand) the ring spreads from the contact's marker instead,
 // so traffic still shows on a node that has never had a position. Only while the map is
 // on screen and animations are on. Endpoints are kept as lat/lon and re-projected
@@ -43540,18 +43540,28 @@ static void freeMapMarkers() {
 // mid-pulse keeps it on its line.
 enum MapPulseKind : uint8_t { MAP_PULSE_OUT, MAP_PULSE_IN, MAP_PULSE_ACK, MAP_PULSE_HEARD };
 #if CAP_MAP_PULSES
+constexpr int k_map_pulse_pts = 10;   // an origin, eight repeaters and us
+struct MapPulsePt { int32_t lat_e6, lon_e6; };
+// The stops of a pulse in the order it travels, with the trail line's own points
+// (lv_line keeps the pointer). Our own stop is looked up every frame: we may move.
+struct MapPulseRoute {
+  MapPulsePt at[k_map_pulse_pts];
+  lv_point_t px[k_map_pulse_pts];
+  uint8_t    n;
+  uint8_t    self;            // which stop is us
+};
 struct MapPulse {
   lv_obj_t* obj;
   lv_obj_t* trail;            // the lit stretch of line behind the dot (null for a ring)
-  int32_t   lat_e6, lon_e6;   // the contact's end (unused for a ring)
+  int32_t   lat_e6, lon_e6;   // the contact's end, for a ring around it
   bool      ring;
   bool      at_contact;       // a ring around the contact (we have no position)
-  bool      inbound;          // the dot runs contact -> self
   uint32_t  born;
 };
 constexpr int      k_map_pulse_max = 6;      // more at once drops the oldest
-constexpr uint32_t k_map_pulse_ms  = 1000;
-constexpr int      k_map_pulse_dot = 8;
+constexpr uint32_t k_map_pulse_ms  = 1000;   // one leg; a longer route takes a little longer
+constexpr int      k_map_pulse_dot = 10;
+constexpr int      k_map_pulse_min_px = 24;  // a shorter route (zoomed out) shows as a ring
 constexpr int      k_map_pulse_ring_max = 44;
 static MapPulse s_map_pulses[k_map_pulse_max];
 static double   s_map_pulse_cwx = 0.0, s_map_pulse_cwy = 0.0;   // renderMapMarkers' centre
@@ -43567,8 +43577,8 @@ static void mapPulseDeletedCb(lv_event_t* e) {
   }
 }
 
-// The trail owns its two points (lv_line keeps the pointer), so a slot reused while the
-// old trail waits for its async delete never moves it.
+// The trail owns its route, so a slot reused while the old trail waits for its async
+// delete never moves it.
 static void mapPulseTrailDeletedCb(lv_event_t* e) {
   lv_mem_free(lv_obj_get_user_data(lv_event_get_target(e)));
 }
@@ -43581,6 +43591,21 @@ static bool mapPulseScreenPt(double lat, double lon, int* sx, int* sy) {
   *sx = clampc(wx - s_map_pulse_cwx + k_map_canvas_w / 2);
   *sy = clampc(wy - s_map_pulse_cwy + k_map_canvas_h / 2);
   return true;
+}
+
+static int32_t mapPulseLegLen(int32_t dx, int32_t dy) {
+  return (int32_t)sqrtf((float)(dx * dx + dy * dy));   // points are clamped to +-2000
+}
+// Every stop of the route on the screen; returns its whole length in pixels.
+static int32_t mapPulseProject(const MapPulseRoute& rt, int* x, int* y) {
+  int32_t total = 0;
+  for (int i = 0; i < rt.n; ++i) {
+    const bool me = i == rt.self;
+    mapPulseScreenPt(me ? g_lv.task->getNodeLat() : rt.at[i].lat_e6 / 1.0e6,
+                     me ? g_lv.task->getNodeLon() : rt.at[i].lon_e6 / 1.0e6, &x[i], &y[i]);
+    if (i) total += mapPulseLegLen(x[i] - x[i - 1], y[i] - y[i - 1]);
+  }
+  return total;
 }
 
 static void mapPulseAnimCb(void* var, int32_t v) {   // v: 0..1000
@@ -43602,56 +43627,67 @@ static void mapPulseAnimCb(void* var, int32_t v) {   // v: 0..1000
     lv_obj_set_style_border_opa(o, (lv_opa_t)opa, LV_PART_MAIN);
     return;
   }
-  int csx, csy;
-  if (!mapPulseScreenPt(p->lat_e6 / 1.0e6, p->lon_e6 / 1.0e6, &csx, &csy)) return;
-  const int32_t t = p->inbound ? 1000 - v : v;
-  const int x = ssx + (int)(((int64_t)(csx - ssx) * t) / 1000);
-  const int y = ssy + (int)(((int64_t)(csy - ssy) * t) / 1000);
-  lv_obj_set_pos(o, x - k_map_pulse_dot / 2, y - k_map_pulse_dot / 2);
-  lv_obj_set_style_bg_opa(o, (lv_opa_t)opa, LV_PART_MAIN);
-  if (p->trail) {
-    lv_point_t* pts = static_cast<lv_point_t*>(lv_obj_get_user_data(p->trail));
-    pts[0].x = (lv_coord_t)(p->inbound ? csx : ssx);
-    pts[0].y = (lv_coord_t)(p->inbound ? csy : ssy);
-    pts[1].x = (lv_coord_t)x;
-    pts[1].y = (lv_coord_t)y;
-    lv_line_set_points(p->trail, pts, 2);
-    lv_obj_set_style_line_opa(p->trail, (lv_opa_t)((opa * 200) / 255), LV_PART_MAIN);
+  if (!p->trail) return;
+  MapPulseRoute* rt = static_cast<MapPulseRoute*>(lv_obj_get_user_data(p->trail));
+  int x[k_map_pulse_pts], y[k_map_pulse_pts];
+  const int32_t total = mapPulseProject(*rt, x, y);
+  int32_t left = (int32_t)(((int64_t)total * v) / 1000);
+  int n = 0, dx = x[0], dy = y[0];
+  rt->px[n++] = { (lv_coord_t)dx, (lv_coord_t)dy };
+  for (int i = 1; i < rt->n; ++i) {
+    const int32_t leg = mapPulseLegLen(x[i] - x[i - 1], y[i] - y[i - 1]);
+    const bool last = left <= leg;
+    dx = last && leg ? x[i - 1] + (int)(((int64_t)(x[i] - x[i - 1]) * left) / leg) : x[i];
+    dy = last && leg ? y[i - 1] + (int)(((int64_t)(y[i] - y[i - 1]) * left) / leg) : y[i];
+    rt->px[n++] = { (lv_coord_t)dx, (lv_coord_t)dy };
+    if (last) break;
+    left -= leg;
   }
+  lv_obj_set_pos(o, dx - k_map_pulse_dot / 2, dy - k_map_pulse_dot / 2);
+  lv_obj_set_style_bg_opa(o, (lv_opa_t)opa, LV_PART_MAIN);
+  lv_obj_set_style_border_opa(o, (lv_opa_t)opa, LV_PART_MAIN);
+  lv_line_set_points(p->trail, rt->px, (uint16_t)n);
+  lv_obj_set_style_line_opa(p->trail, (lv_opa_t)((opa * 220) / 255), LV_PART_MAIN);
 }
 
 static void mapPulseDoneCb(lv_anim_t* a) {
   lv_obj_del_async(static_cast<lv_obj_t*>(a->var));   // its delete callback takes the trail
 }
 
-// pub: the other end, or nullptr for channel traffic (a ring around self).
-// `at` (when non-null) gives the far end's position directly, for a node that is not
-// a contact (a Discovered repeater); otherwise `pub` is looked up in the contacts.
-static void mapPulseAt(const uint8_t* pub, const int32_t* at, MapPulseKind kind) {
+// Draws one pulse along `stops` (n of them, far end first, without us), or a ring around
+// us when there are none. `kind` OUT runs it the other way, from us.
+static void mapPulseRun(const MapPulsePt* stops, int n, MapPulseKind kind) {
   if (s_ui_muted || !s_map_pan_layer || !s_map_pulse_have_centre || !g_lv.task) return;
   if (g_lv.task->isScreenOff() || getActiveTab() != MAP_TAB_INDEX) return;
   const bool self_has = g_lv.task->getNodeLat() != 0.0 || g_lv.task->getNodeLon() != 0.0;
 
   MapPulse np = {};
-  np.ring = true;
-  np.inbound = kind != MAP_PULSE_OUT;
-  if (at && (at[0] != 0 || at[1] != 0)) {
-    np.ring = false;
-    np.lat_e6 = at[0];
-    np.lon_e6 = at[1];
-  } else if (pub && s_map_show_contacts) {
-    ContactInfo* c = the_mesh.lookupContactByPubKey(pub, PUB_KEY_SIZE);
-    if (c && (c->gps_lat != 0 || c->gps_lon != 0)) {
-      np.ring = false;
-      np.lat_e6 = c->gps_lat;
-      np.lon_e6 = c->gps_lon;
-    }
-  }
+  MapPulseRoute* rt = nullptr;
+  if (n > k_map_pulse_pts - 1) n = k_map_pulse_pts - 1;
   if (!self_has) {
-    if (np.ring) return;   // neither end on the map: nothing to draw from
+    if (n <= 0) return;    // neither end on the map: nothing to draw from
     np.ring = true;        // no line without us: a ring around the contact
     np.at_contact = true;
+    np.lat_e6 = stops[0].lat_e6;
+    np.lon_e6 = stops[0].lon_e6;
+  } else if (n <= 0) {
+    np.ring = true;
+  } else {
+    rt = static_cast<MapPulseRoute*>(lv_mem_alloc(sizeof(MapPulseRoute)));
+    if (!rt) return;
+    memset(rt, 0, sizeof *rt);
+    const bool out = kind == MAP_PULSE_OUT;
+    rt->n = (uint8_t)(n + 1);
+    rt->self = out ? 0 : (uint8_t)n;
+    for (int i = 0; i < n; ++i) rt->at[out ? n - i : i] = stops[i];
+    int x[k_map_pulse_pts], y[k_map_pulse_pts];
+    if (mapPulseProject(*rt, x, y) < k_map_pulse_min_px) {   // zoomed far out: both ends on one spot
+      lv_mem_free(rt);
+      rt = nullptr;
+      np.ring = true;
+    }
   }
+  const uint32_t pulse_ms = k_map_pulse_ms + (rt && rt->n > 2 ? (uint32_t)(rt->n - 2) * 300u : 0u);
 
   MapPulse* slot = nullptr;
   for (auto& p : s_map_pulses) if (!p.obj) { slot = &p; break; }
@@ -43664,21 +43700,18 @@ static void mapPulseAt(const uint8_t* pub, const int32_t* at, MapPulseKind kind)
   const uint32_t col = kind == MAP_PULSE_OUT ? 0x4FC3F7 : kind == MAP_PULSE_IN ? 0x81C784
                      : kind == MAP_PULSE_ACK ? 0xFFD54F : 0xCE93D8;   // HEARD: lilac
   lv_obj_t* trail = nullptr;
-  if (!np.ring) {
-    lv_point_t* pts = static_cast<lv_point_t*>(lv_mem_alloc(2 * sizeof(lv_point_t)));
-    if (pts) {
-      pts[0].x = pts[0].y = pts[1].x = pts[1].y = -100;
-      trail = lv_line_create(s_map_pan_layer);
-      lv_obj_set_user_data(trail, pts);
-      lv_obj_add_event_cb(trail, mapPulseTrailDeletedCb, LV_EVENT_DELETE, nullptr);
-      lv_obj_clear_flag(trail, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-      lv_obj_add_flag(trail, LV_OBJ_FLAG_IGNORE_LAYOUT);
-      lv_line_set_points(trail, pts, 2);
-      lv_obj_set_style_line_width(trail, 3, LV_PART_MAIN);
-      lv_obj_set_style_line_color(trail, lv_color_hex(col), LV_PART_MAIN);
-      lv_obj_set_style_line_rounded(trail, true, LV_PART_MAIN);
-      lv_obj_move_foreground(trail);
-    }
+  if (rt) {
+    for (auto& q : rt->px) q.x = q.y = -100;
+    trail = lv_line_create(s_map_pan_layer);
+    lv_obj_set_user_data(trail, rt);
+    lv_obj_add_event_cb(trail, mapPulseTrailDeletedCb, LV_EVENT_DELETE, nullptr);
+    lv_obj_clear_flag(trail, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(trail, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_line_set_points(trail, rt->px, 2);
+    lv_obj_set_style_line_width(trail, 4, LV_PART_MAIN);
+    lv_obj_set_style_line_color(trail, lv_color_hex(col), LV_PART_MAIN);
+    lv_obj_set_style_line_rounded(trail, true, LV_PART_MAIN);
+    lv_obj_move_foreground(trail);
   }
   lv_obj_t* o = lv_obj_create(s_map_pan_layer);
   lv_obj_remove_style_all(o);
@@ -43687,11 +43720,11 @@ static void mapPulseAt(const uint8_t* pub, const int32_t* at, MapPulseKind kind)
   lv_obj_set_size(o, k_map_pulse_dot, k_map_pulse_dot);
   lv_obj_set_pos(o, -100, -100);   // placed by the first anim frame
   lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-  if (np.ring) {
-    lv_obj_set_style_border_width(o, 2, LV_PART_MAIN);
-    lv_obj_set_style_border_color(o, lv_color_hex(col), LV_PART_MAIN);
-    lv_obj_set_style_border_opa(o, LV_OPA_COVER, LV_PART_MAIN);
-  } else {
+  // The dot has a dark rim, so it reads on a light map too.
+  lv_obj_set_style_border_width(o, np.ring ? 3 : 1, LV_PART_MAIN);
+  lv_obj_set_style_border_color(o, lv_color_hex(np.ring ? col : 0x101418), LV_PART_MAIN);
+  lv_obj_set_style_border_opa(o, LV_OPA_COVER, LV_PART_MAIN);
+  if (!np.ring) {
     lv_obj_set_style_bg_color(o, lv_color_hex(col), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
   }
@@ -43709,82 +43742,111 @@ static void mapPulseAt(const uint8_t* pub, const int32_t* at, MapPulseKind kind)
   lv_anim_set_var(&a, o);
   lv_anim_set_exec_cb(&a, mapPulseAnimCb);
   lv_anim_set_values(&a, 0, 1000);
-  lv_anim_set_time(&a, k_map_pulse_ms);
+  lv_anim_set_time(&a, pulse_ms);
   lv_anim_set_ready_cb(&a, mapPulseDoneCb);
   lv_anim_start(&a);
   mapPulseAnimCb(o, 0);
 }
 
-// Traffic we hear but did not send or receive ourselves (#827: "data passing between
-// nodes"). Reads the receptions logRxRaw recorded since the last call and pulses along the
-// line to the node our radio heard each one from, when that node is a contact with a
-// position: the last repeater of a flood, or the origin of an advert heard first-hand. A
-// direct frame does not say who sent it on, so it is left out. Paced: at most one per
-// k_heard_gap_ms and none for the same node within k_heard_same_ms, so a busy mesh keeps a
-// readable map and the pulses' repaints stay bounded.
-static void mapPulse(const uint8_t* pub, MapPulseKind kind) { mapPulseAt(pub, nullptr, kind); }
+// pub: the other end, or nullptr for channel traffic (a ring around us).
+static void mapPulse(const uint8_t* pub, MapPulseKind kind) {
+  MapPulsePt at;
+  int n = 0;
+  if (pub && s_map_show_contacts) {
+    ContactInfo* c = the_mesh.lookupContactByPubKey(pub, PUB_KEY_SIZE);
+    if (c && (c->gps_lat != 0 || c->gps_lon != 0)) { at = { c->gps_lat, c->gps_lon }; n = 1; }
+  }
+  mapPulseRun(&at, n, kind);
+}
 
+// Traffic we hear but did not send or receive ourselves (#827: "data passing between
+// nodes"). Reads the receptions logRxRaw recorded since the last call and runs a pulse
+// along the route of each: the origin of an advert, the repeaters the flood names, us. A
+// stop is drawn when a contact or a Discovered node with a position matches it; the others
+// are skipped. A direct frame does not say who sent it on, so it is left out. Paced: at
+// most one per k_heard_gap_ms and none for the same route within k_heard_same_ms, so a busy
+// mesh keeps a readable map and the pulses' repaints stay bounded.
 static void mapPulseFromRxLog(unsigned long now) {
   static uint32_t s_seen = 0;
   static unsigned long s_last_ms = 0;
-  static uint8_t s_last_key[4] = {0};
-  static unsigned long s_last_key_ms = 0;
+  static uint32_t s_last_route = 0;
+  static unsigned long s_last_route_ms = 0;
   constexpr unsigned long k_heard_gap_ms = 250, k_heard_same_ms = 1200, k_heard_max_age_ms = 2000;
+  constexpr int k_stops = k_map_pulse_pts - 1;   // stops before us; a longer path keeps its last ones
+  constexpr int k_cands = 4;
   const uint32_t seq = the_mesh.uiRxLogSeq();
   if (seq == s_seen) return;
   uint32_t fresh = seq - s_seen;
   s_seen = seq;
   if (s_ui_muted || !s_map_pan_layer || !s_map_pulse_have_centre || !s_map_show_contacts || !g_lv.task) return;
   if (g_lv.task->isScreenOff() || getActiveTab() != MAP_TAB_INDEX) return;
-  if (g_lv.task->getNodeLat() == 0.0 && g_lv.task->getNodeLon() == 0.0) return;   // no line without us
+  const int32_t self_lat = (int32_t)(g_lv.task->getNodeLat() * 1.0e6);
+  const int32_t self_lon = (int32_t)(g_lv.task->getNodeLon() * 1.0e6);
+  if (self_lat == 0 && self_lon == 0) return;   // no line without us
   if (now - s_last_ms < k_heard_gap_ms) return;
   if (fresh > the_mesh.uiRxLogCount()) fresh = the_mesh.uiRxLogCount();
   for (uint32_t i = 0; i < fresh; ++i) {   // newest first
     MyMesh::UiRxRec r;
     if (!the_mesh.uiRxLogGet((uint8_t)i, r)) break;
     if ((uint32_t)(millis() - r.ms) > k_heard_max_age_ms) break;
-    const uint8_t* key = nullptr;
-    uint8_t key_sz = 0;
-    if (r.last_hop_sz) { key = r.last_hop; key_sz = r.last_hop_sz; }
-    else if (r.org_kind == 1 && r.hops == 0) { key = r.org; key_sz = 4; }   // an advert, first-hand
-    if (!key) continue;
-    if (memcmp(key, s_last_key, key_sz) == 0 && now - s_last_key_ms < k_heard_same_ms) continue;
-    // A one-byte hash can match several contacts: take the first with a position,
-    // preferring a repeater, since that is what relays.
-    ContactInfo best{};
-    bool have = false;
-    for (uint32_t c = 0; c < the_mesh.getNumContacts(); ++c) {
-      ContactInfo ci;
-      if (!the_mesh.getContactByIdx(c, ci)) continue;
-      if (ci.gps_lat == 0 && ci.gps_lon == 0) continue;
-      if (memcmp(ci.id.pub_key, key, key_sz) != 0) continue;
-      if (!have || (ci.type == ADV_TYPE_REPEATER && best.type != ADV_TYPE_REPEATER)) { best = ci; have = true; }
-      if (best.type == ADV_TYPE_REPEATER) break;
-    }
-    if (!have && s_discovered) {
-      // Not a saved contact: a Discovered node with a position will do, so a repeater
-      // nobody added still lights its line (asked for on Discord).
-      for (int d = 0; d < DISCOVERED_MAX; ++d) {
-        const LvDiscoveredEntry& de = s_discovered[d];
-        if (!de.used || de.in_contacts) continue;
-        if (de.ci.gps_lat == 0 && de.ci.gps_lon == 0) continue;
-        if (memcmp(de.ci.id.pub_key, key, key_sz) != 0) continue;
-        if (!have || (de.ci.type == ADV_TYPE_REPEATER && best.type != ADV_TYPE_REPEATER)) { best = de.ci; have = true; }
-        if (best.type == ADV_TYPE_REPEATER) break;
+
+    // The stops, nearest to us first. key/key_sz: what the packet says about each.
+    struct Stop { const uint8_t* key; uint8_t sz; bool relay; uint8_t n; MapPulsePt c[k_cands]; };
+    Stop st[k_stops];
+    int ns = 0;
+    const uint8_t hsz = r.path_hash_sz;
+    if (r.last_hop_sz) st[ns++] = { r.last_hop, r.last_hop_sz, true, 0, {} };
+    const int kept = hsz ? r.path_bytes / hsz : 0;
+    // A path cut at the ring's 64 bytes ends before the last hop: then nothing is certain
+    // about the gap, so only the last hop is drawn.
+    if (kept == r.hops)
+      for (int h = kept - 2; h >= 0 && ns < k_stops; --h) st[ns++] = { r.path + h * hsz, hsz, true, 0, {} };
+    if (r.org_kind == 1 && ns < k_stops && kept == r.hops) st[ns++] = { r.org, 4, false, 0, {} };
+    if (!ns) continue;
+    uint32_t route = 2166136261u;
+    for (int k = 0; k < ns; ++k)
+      for (int b = 0; b < st[k].sz; ++b) route = (route ^ st[k].key[b]) * 16777619u;
+    if (route == s_last_route && now - s_last_route_ms < k_heard_same_ms) continue;
+
+    // One pass over the nodes with a position for all stops together. A short hash can match
+    // several: keep a few, repeaters only for a stop that relayed.
+    auto offer = [&](const ContactInfo& ci) {
+      if (ci.gps_lat == 0 && ci.gps_lon == 0) return;
+      for (int k = 0; k < ns; ++k) {
+        Stop& t = st[k];
+        if (t.n >= k_cands || (t.relay && ci.type != ADV_TYPE_REPEATER && ci.type != ADV_TYPE_ROOM)) continue;
+        if (memcmp(ci.id.pub_key, t.key, t.sz) == 0) t.c[t.n++] = { ci.gps_lat, ci.gps_lon };
       }
-      if (have) {
-        const int32_t at[2] = { best.gps_lat, best.gps_lon };
-        mapPulseAt(best.id.pub_key, at, MAP_PULSE_HEARD);
-        memcpy(s_last_key, key, key_sz);
-        s_last_key_ms = now;
-        s_last_ms = now;
-        return;   // one per pass
+    };
+    ContactInfo ci;
+    for (uint32_t c = 0; c < the_mesh.getNumContacts(); ++c)
+      if (the_mesh.getContactByIdx(c, ci)) offer(ci);
+    for (int d = 0; s_discovered && d < DISCOVERED_MAX; ++d)   // a repeater nobody added counts too
+      if (s_discovered[d].used && !s_discovered[d].in_contacts) offer(s_discovered[d].ci);
+
+    // From us outwards, take for each stop the match nearest to the one before it: that is
+    // the one that could have been heard there. None within about 300 km: unknown.
+    MapPulsePt stops[k_stops];   // filled from the back: the far end comes first
+    int n = 0;
+    MapPulsePt from = { self_lat, self_lon };
+    const float coslat = cosf((float)self_lat * 1.745329e-8f);
+    for (int k = 0; k < ns; ++k) {
+      float best = 2.7f * 2.7f;   // degrees of latitude, squared
+      int pick = -1;
+      for (int q = 0; q < st[k].n; ++q) {
+        const float dy = (float)(st[k].c[q].lat_e6 - from.lat_e6) * 1e-6f;
+        const float dx = (float)(st[k].c[q].lon_e6 - from.lon_e6) * 1e-6f * coslat;
+        const float dd = dx * dx + dy * dy;
+        if (dd < best) { best = dd; pick = q; }
       }
+      if (pick < 0) continue;
+      from = st[k].c[pick];
+      stops[k_stops - 1 - n++] = from;
     }
-    if (!have) continue;
-    mapPulse(best.id.pub_key, MAP_PULSE_HEARD);
-    memcpy(s_last_key, key, key_sz);
-    s_last_key_ms = now;
+    if (!n) continue;
+    mapPulseRun(&stops[k_stops - n], n, MAP_PULSE_HEARD);
+    s_last_route = route;
+    s_last_route_ms = now;
     s_last_ms = now;
     return;   // one per pass
   }
