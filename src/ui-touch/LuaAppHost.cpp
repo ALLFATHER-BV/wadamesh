@@ -228,12 +228,14 @@ void budgetHook(lua_State* L, lua_Debug*) {
 // ---------------------------------------------------------------------------
 // host state
 // ---------------------------------------------------------------------------
-constexpr size_t kHeapCap     = 256 * 1024;   // per-app PSRAM cap
+// Per-app PSRAM cap. Only what an app really uses is taken, so the boards with 8 MB or more
+// (the extended SDK's) can afford the larger one: Ebook ran out of 256 KB on a long epub.
+constexpr size_t kHeapCap     = (CAP_LUA_SDK_EXT ? 512 : 256) * 1024;
 // App source size limit. Was 64 KB, which a real app can reach: reported from a
 // 2000-contact device whose author hit it writing an ordinary Lua program, not
 // anything pathological. The source lives in PSRAM only until luaL_loadbuffer
 // has compiled it, so this is a transient allocation rather than a per-app cost,
-// and the compiled chunk still has to fit the 256 KB per-app heap below.
+// and the compiled chunk still has to fit the per-app heap above.
 constexpr size_t kMaxSrc      = 192 * 1024;   // app source size limit
 constexpr size_t kStoreMax    = 2048;         // per-app persisted KV budget (bytes, serialized)
 constexpr char   kStoreTextMark = '\x1F';     // .sav value prefix: text that reads as a number (see storeLoad)
@@ -845,6 +847,15 @@ void pressKindCb(lv_event_t* e) {
   }
   serviceDeferredClose();
 }
+// The theme outlines a key-focused button in its own blue. The focus group keeps a focused
+// button even while its cursor is hidden (an app steering with the D-pad), so that outline
+// stayed on one of them. The firmware's cursor is a style added later, which still wins.
+static void quietKeyFocus(lv_obj_t* o) {
+  static lv_style_t st;
+  static bool ready = false;
+  if (!ready) { lv_style_init(&st); lv_style_set_outline_width(&st, 0); ready = true; }
+  lv_obj_add_style(o, &st, LV_PART_MAIN | LV_STATE_FOCUS_KEY);
+}
 
 int uiButton(lua_State* L) {
   if (!s_h || !s_h->body) return luaL_error(L, "no app body");
@@ -855,6 +866,7 @@ int uiButton(lua_State* L) {
   const lv_coord_t w = (lv_coord_t)luaL_optinteger(L, 4, 90);
   const lv_coord_t h = (lv_coord_t)luaL_optinteger(L, 5, 34);
   lv_obj_t* b = lv_btn_create(s_h->body);
+  quietKeyFocus(b);
   lv_obj_set_pos(b, x, y);
   lv_obj_set_size(b, w, h);
   lv_obj_t* bl = lv_label_create(b);
@@ -1010,6 +1022,7 @@ int lsAdd(lua_State* L) {
   const char* text = luaL_checklstring(L, 2, &text_length);
   if (!u->obj || !s_h) return 0;
   lv_obj_t* row = lv_btn_create(u->obj);
+  quietKeyFocus(row);
   lv_obj_set_width(row, LV_PCT(100));
   lv_obj_set_height(row, LV_SIZE_CONTENT);
   lv_obj_set_style_radius(row, 4, LV_PART_MAIN);
@@ -1179,7 +1192,11 @@ int sysCaps(lua_State* L) {
   lua_createtable(L, 0, 20);
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "sdk_ext");
   lua_pushboolean(L, CAP_KEYBOARD);     lua_setfield(L, -2, "keyboard");
+#if defined(WADA_WEB) && defined(HAS_M9_KEYBOARD)   // the M9 flavour of the host build: keys only, as on the device
+  lua_pushboolean(L, 0);                lua_setfield(L, -2, "touch");
+#else
   lua_pushboolean(L, CAP_TOUCH);        lua_setfield(L, -2, "touch");
+#endif
   lua_pushboolean(L, CAP_SD);           lua_setfield(L, -2, "sd");
   lua_pushboolean(L, CAP_LUA_SD_READ);  lua_setfield(L, -2, "sd_list");
   lua_pushboolean(L, CAP_LUA_SD_LIST);  lua_setfield(L, -2, "sd_clean");   // wada.sd.check/remove + list paging

@@ -369,7 +369,8 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
       // its client two or three times (http.end(), ~HTTPClient, ~WiFiClientSecure), and fd 0 is
       // whatever file is open at that moment: #982 crashed in the contacts save, its file closed
       // underneath it by an app's https request. Always use this class for TLS.
-      #if !defined(WiFiClientSecure) && defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR < 3
+      #if !defined(WiFiClientSecure) && !defined(WADA_WEB) && \
+          defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR < 3
         class TlsClient : public WiFiClientSecure {
          public:
           ~TlsClient() { TlsClient::stop(); }   // before the base destructor's own stop()
@@ -18997,6 +18998,7 @@ static void radioRetryEchoToggleCb(lv_event_t* e) {
   touchPrefsSetRetryEcho(on);
   the_mesh.setCompanionRetryEnabled(on);
 }
+#if !defined(WADA_WEB)   // the browser build has no radio of its own
 // Receiver (AGC) reset (#996). Live: the next one is timed from the new interval.
 static const uint16_t k_agc_secs[] = { 0, 4, 32, 120, 600 };
 static void radioAgcPickCb(lv_event_t* e) {
@@ -19006,6 +19008,7 @@ static void radioAgcPickCb(lv_event_t* e) {
   the_mesh.setAgcResetSecs(k_agc_secs[i]);
   setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
 }
+#endif
 static void radioSigPollSaveCb(lv_event_t* e) {
   if (blurFromDelete(e)) return;   // the widget is being destroyed
   const lv_event_code_t _c = lv_event_get_code(e);
@@ -19244,6 +19247,7 @@ static void buildRadioSettings() {
 #endif
     setSwitchRow(c, "Buffered receive (experimental)", "Reads packets on a background task so a busy screen can't drop them.",
                  touchPrefsGetRxQueue(), radioRxQueueToggleCb);
+#if !defined(WADA_WEB)
     {
       const char* opts[] = { TR("Off"), "4 s", "32 s", "2 min", "10 min" };
       const uint16_t cur = the_mesh.agcResetSecs();
@@ -19253,6 +19257,7 @@ static void buildRadioSettings() {
                    "A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.",
                    opts, 5, sel, radioAgcPickCb);
     }
+#endif
     setSwitchRow(c, "Retry sends until heard",
                  "Resends a message until a repeater echoes it or the recipient ACKs. Turn off to send once only.",
                  touchPrefsGetRetryEcho(), radioRetryEchoToggleCb);
@@ -60318,6 +60323,7 @@ static void handleHwKey(int key) {
 #endif
      ) {
 #if defined(HAS_M9_KEYBOARD)
+    navHideFocus();   // the app has the keys: no second cursor on its buttons
     // The M9 d-pad emits raw sentinel bytes no app understands (sendKey maps
     // only LV_KEY_*/printables) — feed them through the same steer/press
     // channel the T-Deck trackball uses, so store apps (Snake, 2048, …) are
