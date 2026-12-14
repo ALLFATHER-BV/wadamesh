@@ -79338,7 +79338,11 @@ static void buildUiTree() {
 
   // ---- Shared on-screen keyboard (child of root, hidden initially) ----
 #if defined(HELTEC_LORA_V4_TFT)
-  { uint8_t v = 0; keyboardLayoutsSetLargeKeys(touchPrefsGetBlob("kb_large", &v, 1) == 1 && v); }
+  {   // on unless it was switched off: the standard keys are small for a finger on this panel
+    uint8_t v = 1;
+    if (touchPrefsGetBlob("kb_large", &v, 1) != 1) v = 1;
+    keyboardLayoutsSetLargeKeys(v != 0);
+  }
 #endif
   /* On `lv_layer_top()` so the keyboard appears above fullscreen settings/chat overlays. */
   g_lv.keyboard = lv_keyboard_create(lv_layer_top());

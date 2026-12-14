@@ -24,7 +24,7 @@ Map: traffic is drawn as a comet with a tail that runs the whole way a packet ca
 Settings > Radio & Mesh > Saved setups: keep frequencies of your own under a name, with everything that goes with them, and switch between them (asked for by noble_dolphin).
 Settings > Radio & Mesh > Receiver reset (AGC): recalibrates the receiver every so often, for a device that has gone deaf to weak signals next to a strong one. Off by default, also as "set agc.reset.interval" (#996 by FortWorthMadScientist).
 Attaky Mesh Deck Pager 1W 6X (v1.9): a new board, with its 1 W radio, microSD, buzzer, vibration and battery gauge. Use this image and not the Attaky Core one, which does not start its radio. Contributed by halflive-743 (#987).
-Heltec V4 and V4-R8: Settings > Keyboard > Large keys, with bigger letters and fewer other keys (asked for by bertuk).
+Heltec V4 and V4-R8: the on-screen keyboard is bigger, with larger letters and fewer other keys. Punctuation is under 1#, and Settings > Keyboard > Large keys switches back to the old one (asked for by bertuk).
 T-LoRa Pager: the Store has its search field and sort button, a contact shared in a chat is a card, replies show the line they answer, apps can draw pictures, and the browser access code can be a fixed one.
 
 # --- Apps ---
