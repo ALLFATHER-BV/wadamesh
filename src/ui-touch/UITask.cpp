@@ -35626,6 +35626,65 @@ static bool fileTransferEnsureDirectory(fs::FS& storage, const char* path) {
   return storage.mkdir(path);
 }
 
+#if CAP_LUA_APPS
+// wada.fs.export: copies one file of an app's private folder (`src`, on the app storage)
+// to /transfer/<leaf>, where the Wi-Fi Transfer page, USB Files and a card reader find it.
+// Never replaces a file: a second export of the same name becomes "<stem>-2.<ext>". `leaf`
+// starts with the app's id (LuaAppHost), so it cannot pass for a file the firmware looks
+// for there. nullptr on success, else a short reason for the app.
+fs::FS* luaHostAppFs();
+const char* luaHostExport(const char* src, const char* leaf, char* out_leaf, size_t out_cap) {
+  constexpr size_t kMax = 2u * 1024u * 1024u, kBuf = 4096;
+  fs::FS* from = luaHostAppFs();
+  if (!from) return "no storage";
+  if (s_file_transfer_uploading || s_file_transfer_downloading) return "busy";
+  File in = from->open(src, FILE_READ);
+  if (!in || in.isDirectory()) { if (in) in.close(); return "no file"; }
+  const size_t size = in.size();
+  if (size > kMax) { in.close(); return "too big"; }
+  if (!fileTransferStorageReady()) { in.close(); return "no card"; }
+  fs::FS& to = fileTransferStorage();
+#if WADA_WEB_FILE_TRANSFER_INTERNAL
+  if (size + kInternalTransferReserve > internalTransferFsFree()) { in.close(); return "full"; }
+#endif
+  if (!fileTransferEnsureDirectory(to, "/transfer")) { in.close(); return "write failed"; }
+  const char* dot = strrchr(leaf, '.');
+  const int stem = dot ? (int)(dot - leaf) : (int)strlen(leaf);
+  char path[96], tmp[104];
+  int n = 1;
+  for (; n < 100; ++n) {
+    if (n == 1) snprintf(out_leaf, out_cap, "%s", leaf);
+    else        snprintf(out_leaf, out_cap, "%.*s-%d%s", stem, leaf, n, dot ? dot : "");
+    snprintf(path, sizeof path, "/transfer/%s", out_leaf);
+    if (!to.exists(path)) break;
+  }
+  if (n == 100) { in.close(); return "too many copies"; }
+  snprintf(tmp, sizeof tmp, "%s.part", path);
+  if (to.exists(tmp)) to.remove(tmp);
+  // SD writes need a DMA-capable source, so never straight from PSRAM.
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(kBuf, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!buf) { in.close(); return "no memory"; }
+  bool ok;
+  {
+    WdtHeavyGuard guard;
+    File f = to.open(tmp, FILE_WRITE);
+    ok = (bool)f;
+    for (size_t left = size; ok && left;) {
+      const size_t k = in.read(buf, left < kBuf ? left : kBuf);
+      ok = k > 0 && f.write(buf, k) == k;
+      left -= ok ? k : 0;
+      yield();
+    }
+    if (f) f.close();
+    if (ok) ok = to.rename(tmp, path);
+    if (!ok && to.exists(tmp)) to.remove(tmp);
+  }
+  free(buf);
+  in.close();
+  return ok ? nullptr : "write failed";
+}
+#endif  // CAP_LUA_APPS
+
 enum class FileTransferExistingMode : uint8_t { Reject, Skip, Replace };
 
 static void fileTransferStartUpload(uint32_t declared, const char* name,

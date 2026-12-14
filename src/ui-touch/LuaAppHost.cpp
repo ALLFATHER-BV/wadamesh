@@ -23,6 +23,7 @@
 #include "LuaRandomRange.h"   // wada.sys.random(lo, hi), host-tested
 #include "LuaJson.h"          // wada.json, host-tested (test/test_lua_json.cpp)
 #include "helpers/esp32/WdtHeavyGuard.h"   // wada.fs writes can trigger SPIFFS GC
+#include "helpers/esp32/WebFileTransferConfig.h"   // wada.fs.export: which boards have a /transfer folder
 #include "helpers/esp32/TlsPsramAlloc.h"   // tlsAllocIsPsram: the https heap gate
 
 extern "C" {
@@ -46,6 +47,9 @@ extern void             luaHostMarkInert(lv_obj_t* obj);          // never a key
 extern bool             luaHostScreenOn();   // false = display asleep; app ticks pause
 extern void             luaHostKeepAwake(bool on);   // hold the screen + ticks for a measuring app                            // notification chime; false = no sounder / muted
 extern fs::FS*          luaHostAppFs();                           // /apps storage root FS (may be null)
+#if WADA_WEB_FILE_TRANSFER
+extern const char*      luaHostExport(const char* src, const char* leaf, char* out_leaf, size_t out_cap);   // -> /transfer
+#endif
 extern void             luaHostAppPath(char* out, size_t cap, const char* rel);   // prefixes the store root
 #if CAP_LUA_IMAGE
 extern uint8_t*         luaHostImageDecodeFit(const uint8_t* enc, size_t len, int max_w, int max_h,
@@ -1209,6 +1213,9 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "request");    // wada.net.request + wada.json
   lua_pushboolean(L, CAP_LUA_HTTPS);    lua_setfield(L, -2, "https");      // request() to an https:// url
   lua_pushboolean(L, CAP_LUA_IMAGE);    lua_setfield(L, -2, "image");      // wada.ui.image (needs wada.fs)
+  lua_pushboolean(L, CAP_LUA_SDK_EXT && WADA_WEB_FILE_TRANSFER);
+  lua_setfield(L, -2, "export");                                           // wada.fs.export
+  lua_pushboolean(L, 1);                lua_setfield(L, -2, "tap");        // app.on_tap
 #if defined(HAS_TDECK_PRO)
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "epaper");     // T-Deck Pro / Max: redraw sparingly
 #else
@@ -2224,6 +2231,32 @@ int fsRemove(lua_State* L) {
   lua_pushboolean(L, fs->remove(path));
   return 1;
 }
+// wada.fs.export(name) -> the file's name in the transfer folder | false, reason
+//
+// The way out of the sandbox for a file the user wants to keep (a GPX track, a log): a
+// copy in /transfer, named <app id>-<name>. One direction only, an app still cannot read
+// or list that folder, and nothing there is ever replaced.
+int fsExport(lua_State* L) {
+  const char* name = luaL_checkstring(L, 1);
+  char path[128];
+  if (!fsPath(path, sizeof path, name)) { lua_pushboolean(L, 0); lua_pushstring(L, "bad name"); return 2; }
+#if WADA_WEB_FILE_TRANSFER
+  const uint32_t now = millis();
+  if (s_h->fs_last_write_ms && (uint32_t)(now - s_h->fs_last_write_ms) < kFsMinGapMs) {
+    lua_pushboolean(L, 0); lua_pushstring(L, "too fast"); return 2;
+  }
+  char leaf[64], out[72];
+  snprintf(leaf, sizeof leaf, "%s-%s", s_h->id, name);
+  const char* why = luaHostExport(path, leaf, out, sizeof out);
+  s_h->fs_last_write_ms = millis();
+  if (!why) { lua_pushstring(L, out); return 1; }
+#else
+  const char* why = "no transfer folder";
+#endif
+  lua_pushboolean(L, 0);
+  lua_pushstring(L, why);
+  return 2;
+}
 int fsList(lua_State* L) {
   lua_newtable(L);
   fs::FS* fs = luaHostAppFs();
@@ -2923,6 +2956,42 @@ void gestureCb(lv_event_t* e) {
                   : (d == LV_DIR_LEFT) ? "left" : (d == LV_DIR_RIGHT) ? "right" : nullptr;
   if (dir) sendInput("swipe", dir, 0, 0);
   (void)e;
+}
+
+// app.on_tap{type="tap"|"long", x, y}: the press worked out for the app, so it need not
+// pair "down" with "up" and rule out swipes itself. A callback of its own, not new types in
+// on_input: apps that test only for the types they knew would take them for something else.
+// "long" comes while the finger is still down, and the release after it is not a tap.
+void sendTap(const char* type, int x, int y) {
+  if (!s_h || !s_h->L || !pushCallback(s_h, "on_tap")) return;
+  lua_State* L = s_h->L;
+  lua_createtable(L, 0, 3);
+  lua_pushstring(L, type); lua_setfield(L, -2, "type");
+  lua_pushinteger(L, x);   lua_setfield(L, -2, "x");
+  lua_pushinteger(L, y);   lua_setfield(L, -2, "y");
+  guardedCall(s_h, 1);
+  serviceDeferredClose();
+}
+constexpr int kTapSlopPx = 10;        // a finger rolls a little during a plain tap
+static lv_point_t s_tap_from{0, 0};
+static bool       s_tap_armed = false;
+
+void tapCb(lv_event_t* e) {
+  lv_indev_t* indev = lv_indev_get_act();
+  if (!s_h || !indev || lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER) return;
+  lv_point_t p;
+  lv_indev_get_point(indev, &p);
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_PRESSED) { s_tap_from = p; s_tap_armed = true; return; }
+  if (LV_ABS(p.x - s_tap_from.x) > kTapSlopPx || LV_ABS(p.y - s_tap_from.y) > kTapSlopPx) s_tap_armed = false;
+  if (code == LV_EVENT_PRESSING || !s_tap_armed) return;
+  if (code == LV_EVENT_PRESS_LOST) { s_tap_armed = false; return; }   // it became a scroll
+  s_tap_armed = false;
+  lv_area_t a;
+  lv_obj_get_coords(s_h->body, &a);
+  sendTap(code == LV_EVENT_LONG_PRESSED ? "long" : "tap",
+          p.x - a.x1 + lv_obj_get_scroll_x(s_h->body),
+          p.y - a.y1 + lv_obj_get_scroll_y(s_h->body));
 }
 
 void pressCb(lv_event_t* e) {
@@ -3707,6 +3776,7 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, fsAppend); lua_setfield(L, -2, "append");
   lua_pushcfunction(L, fsList);   lua_setfield(L, -2, "list");
   lua_pushcfunction(L, fsRemove); lua_setfield(L, -2, "remove");
+  lua_pushcfunction(L, fsExport); lua_setfield(L, -2, "export");
   lua_setfield(L, -2, "fs");
 #endif
 
@@ -4180,6 +4250,9 @@ bool luaAppLaunch(const char* id, const char* title, const char* src, size_t len
   lv_obj_add_event_cb(h->body, gestureCb, LV_EVENT_GESTURE, nullptr);
   lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_PRESSED, nullptr);
   lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_RELEASED, nullptr);
+  for (lv_event_code_t c : { LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_PRESS_LOST,
+                             LV_EVENT_LONG_PRESSED, LV_EVENT_RELEASED })
+    lv_obj_add_event_cb(h->body, tapCb, c, nullptr);
 
   s_h = h;
   h->title_timer = lv_timer_create(titleTimerCb, kAppTitleMs, nullptr);
