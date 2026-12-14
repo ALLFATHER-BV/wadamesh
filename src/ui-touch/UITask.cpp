@@ -61413,11 +61413,16 @@ static void bleKbdUiTick() {
 // restart behind a short cancellable countdown. Live flips are not saved (no
 // flash wear for turning the device over); the saved orientation stays the base.
 //
-// Sensor -> panel axes. The mounting is not documented; these assume the part's
-// +X runs to the panel's right and +Y to its top in native portrait. Correct
-// them here after measuring on a unit (P4_IMU_DEBUG=1 logs the raw vector).
+// Sensor -> panel axes. The mounting is not documented. The first guess (+X to
+// the panel's right, +Y to its top) was a quarter turn out on a beta_112 unit
+// (#988): held portrait it offered landscape and the other way round, and a
+// half turn read as an aspect change, so Flip only never fired. The part is
+// taken as turned and mirrored (mounted facing the back): panel right = +Y,
+// panel up = +X. Measured on a unit: with up = -X landscape was right and
+// portrait came out upside down, with right = -Y the other way round. Every
+// [AUTOROT] line carries the raw vector; P4_IMU_DEBUG=1 logs it each second.
 #ifndef P4_IMU_SWAP_XY
-#define P4_IMU_SWAP_XY 0
+#define P4_IMU_SWAP_XY 1
 #endif
 #ifndef P4_IMU_FLIP_X
 #define P4_IMU_FLIP_X 0
@@ -61447,6 +61452,8 @@ static lv_obj_t*   s_ar_modal   = nullptr;   // the countdown dialog this owns
 static int         s_ar_left    = 0;
 static uint8_t     s_ar_target  = 0;
 static bool        s_ar_snoozed = false;     // aspect prompt cancelled: wait for the device to go back
+static bool        s_ar_restarting = false;  // restart taken: no new offer in the reboot notice's gap
+static float       s_ar_raw[3]  = {0, 0, 0}; // last raw sensor vector, for the [AUTOROT] logs
 
 static uint8_t arMode() {
   if (s_auto_rot_mode < 0) s_auto_rot_mode = (int8_t)touchPrefsGetAutoRotate();
@@ -61520,7 +61527,8 @@ static void p4ApplyUiRotationLive(uint8_t rot) {
   lv_obj_invalidate(lv_scr_act());
   lv_obj_invalidate(lv_layer_top());
   lv_obj_invalidate(lv_layer_sys());
-  printf("[AUTOROT] live turn to %u\n", (unsigned)rot);
+  printf("[AUTOROT] live turn to %u (raw x=%+.2f y=%+.2f z=%+.2f)\n", (unsigned)rot,
+         (double)s_ar_raw[0], (double)s_ar_raw[1], (double)s_ar_raw[2]);
 }
 
 static void arPromptStop() {
@@ -61535,6 +61543,7 @@ static void arPromptCancelOwn() {   // the device went back: take our dialog dow
 
 static void arRotateNow() {
   arPromptStop();
+  s_ar_restarting = true;
   touchPrefsSetUiRotation(s_ar_target);
   rebootWithNotice(TR("Rotating\xe2\x80\xa6 restarting to apply it"));
 }
@@ -61560,6 +61569,8 @@ static void arPromptTick(lv_timer_t*) {
 }
 
 static void arPromptOffer(uint8_t target) {
+  printf("[AUTOROT] offer turn to %u (raw x=%+.2f y=%+.2f z=%+.2f)\n", (unsigned)target,
+         (double)s_ar_raw[0], (double)s_ar_raw[1], (double)s_ar_raw[2]);
   s_ar_target = target;
   s_ar_left   = kArPromptSecs;
   char m[96];
@@ -61580,7 +61591,7 @@ static void p4AutoRotateTick(uint32_t now) {
   static uint32_t s_touch_at = 0;
   static uint32_t s_home_since = 0;
 
-  if (now < kArStartMs || (int32_t)(now - s_next) < 0) return;
+  if (s_ar_restarting || now < kArStartMs || (int32_t)(now - s_next) < 0) return;
   s_next = now + kArPollMs;
   if (!p4ImuBegin()) return;   // probes once; no IMU = no-op from here on
 
@@ -61605,6 +61616,7 @@ static void p4AutoRotateTick(uint32_t now) {
 
   float sx, sy, sz;
   if (!p4ImuReadAccelG(&sx, &sy, &sz)) return;
+  s_ar_raw[0] = sx; s_ar_raw[1] = sy; s_ar_raw[2] = sz;
   float r, u, o;
   arToPanel(sx, sy, sz, &r, &u, &o);
 #if P4_IMU_DEBUG
@@ -61668,6 +61680,7 @@ static uint8_t p4AutoRotateBootPick(uint8_t saved) {
     delay(25);
     float sx, sy, sz, r, u, o;
     if (!p4ImuReadAccelG(&sx, &sy, &sz)) continue;
+    s_ar_raw[0] = sx; s_ar_raw[1] = sy; s_ar_raw[2] = sz;
     arToPanel(sx, sy, sz, &r, &u, &o);
     const float mag = sqrtf(r * r + u * u + o * o);
     if (fabsf(mag - 1.0f) > kArMotionG) continue;
@@ -61681,6 +61694,8 @@ static uint8_t p4AutoRotateBootPick(uint8_t saved) {
   const int sector = (int)lroundf(theta / 90.0f) & 3;
   if (arAngDist(theta, sector * 90.0f) > kArAcceptDeg) return saved;
   const uint8_t rot = arRotForSector(sector);
+  printf("[AUTOROT] boot: saved %u, held as %u (raw x=%+.2f y=%+.2f z=%+.2f)\n", (unsigned)saved,
+         (unsigned)rot, (double)s_ar_raw[0], (double)s_ar_raw[1], (double)s_ar_raw[2]);
   return rot == (uint8_t)(saved ^ 2) ? rot : saved;
 }
 #endif  // HAS_TDISPLAY_P4 && ESP32
