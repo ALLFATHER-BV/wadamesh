@@ -17276,6 +17276,38 @@ static const char* discSortOptName(uint8_t m) {
   }
   return "?";
 }
+// ---- Discovered-list type filter (#59) ----------------------------------------
+// All / Repeaters / Rooms / Peers / Sensors, in the order the Contacts filter lists
+// its types. Session-only, like the sort above.
+enum DiscFilterMode : uint8_t {
+  DISC_FILTER_ALL       = 0,
+  DISC_FILTER_REPEATERS = 1,
+  DISC_FILTER_ROOMS     = 2,
+  DISC_FILTER_PEERS     = 3,
+  DISC_FILTER_SENSORS   = 4,
+  DISC_FILTER_COUNT     = 5,
+};
+static uint8_t g_disc_filter = DISC_FILTER_ALL;
+static const char* discFilterOptName(uint8_t f) {
+  switch (f) {
+    case DISC_FILTER_ALL:       return "All";
+    case DISC_FILTER_REPEATERS: return "Repeaters";
+    case DISC_FILTER_ROOMS:     return "Rooms";
+    case DISC_FILTER_PEERS:     return "Peers";
+    case DISC_FILTER_SENSORS:   return "Sensors";
+  }
+  return "?";
+}
+// True if an advert of this type passes the current Discovered type filter.
+static bool discFilterMatches(uint8_t adv_type) {
+  switch (g_disc_filter) {
+    case DISC_FILTER_REPEATERS: return adv_type == ADV_TYPE_REPEATER;
+    case DISC_FILTER_ROOMS:     return adv_type == ADV_TYPE_ROOM;
+    case DISC_FILTER_PEERS:     return adv_type == ADV_TYPE_CHAT;
+    case DISC_FILTER_SENSORS:   return adv_type == ADV_TYPE_SENSOR;
+  }
+  return true;
+}
 // True if discovered entry ia sorts before ib for the current mode + direction.
 // `prim` < 0 = a before b in the mode's natural order; g_disc_sort_desc flips it.
 static bool discSortBefore(int ia, int ib, double self_lat, double self_lon) {
@@ -17309,6 +17341,7 @@ static bool discSortBefore(int ia, int ib, double self_lat, double self_lon) {
   return prim < 0;
 }
 static void openDiscSortSheetCb(lv_event_t* e);   // sort button -> sheet (defined with the Contacts sheets)
+static void openDiscFilterSheetCb(lv_event_t* e); // type-filter chip -> sheet (defined next to it)
 
 static void discoveredAddCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task) return;
@@ -17524,13 +17557,36 @@ static void openDiscoveredModalCb(lv_event_t* e) {
     }
   }
 
+  // Type-filter chip (#59), styled as the Contacts one. It sits in the body, not in
+  // the header: the header already holds up to four buttons beside the title.
+  {
+    lv_obj_t* c = lv_btn_create(body);
+    lv_obj_set_height(c, SC(22));
+    lv_obj_set_width(c, LV_SIZE_CONTENT);
+    lv_obj_set_pos(c, 2, y);
+    lv_obj_set_style_radius(c, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(c, SC(8), LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(c, 0, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(c, lv_color_hex(COLOR_RAISED), LV_PART_MAIN);
+    lv_obj_set_style_text_color(c, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+    lv_obj_add_event_cb(c, openDiscFilterSheetCb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* cl = lv_label_create(c);
+    lv_label_set_text_fmt(cl, "%s %s", LV_SYMBOL_DOWN, TR(discFilterOptName(g_disc_filter)));
+    lv_obj_set_style_text_font(cl, &g_font_semi_12, LV_PART_MAIN);
+    lv_obj_center(cl);
+    y += SC(22) + SC(6);
+  }
+
   // Collect the not-yet-contact discovered slots, then sort by the selected mode.
   const double disc_self_lat = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
   const double disc_self_lon = g_lv.task ? g_lv.task->getNodeLon() : 0.0;
   int order[DISCOVERED_MAX];
   int n = 0;
+  int n_any = 0;   // before the type filter: tells an empty list from an empty filter result
   for (int i = 0; i < DISCOVERED_MAX; ++i) {
     if (!(s_discovered[i].used && !s_discovered[i].in_contacts)) continue;
+    ++n_any;
+    if (!discFilterMatches(s_discovered[i].ci.type)) continue;
     // Distance sort needs a location — exclude entries with none from the results.
     if (g_disc_sort == DISC_SORT_DISTANCE &&
         s_discovered[i].ci.gps_lat == 0 && s_discovered[i].ci.gps_lon == 0) continue;
@@ -17602,6 +17658,10 @@ static void openDiscoveredModalCb(lv_event_t* e) {
     lv_obj_set_pos(empty, 2, y + 8);
     lv_obj_set_style_text_color(empty, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
     lv_obj_set_style_text_font(empty, &g_font_12, LV_PART_MAIN);
+    if (n_any > 0 && g_disc_filter != DISC_FILTER_ALL) {
+      lv_label_set_text(empty, TR("No discovered nodes of this type."));
+      return;
+    }
     lv_label_set_text(empty,
       TR("No discovered nodes yet.\n\n"
       "Anything heard over the air that isn't in your contacts will show up "
@@ -39067,6 +39127,22 @@ static void openDiscSortSheet(){
   fixedActionPaginate(card, 2, lv_obj_get_child_cnt(card));
 }
 static void openDiscSortSheetCb(lv_event_t* e){ if(lv_event_get_code(e)==LV_EVENT_CLICKED) openDiscSortSheet(); }
+// ---- Discovered list type-filter sheet (#59), same shell as the sort sheet ----
+static void discFilterOptCb(lv_event_t* e){
+  if(lv_event_get_code(e)!=LV_EVENT_CLICKED) return;
+  g_disc_filter=(uint8_t)(uintptr_t)lv_event_get_user_data(e);
+  ctSortSheetClose();
+  closeSettingsModal();
+  lv_event_t synth{}; synth.code=LV_EVENT_CLICKED;
+  openDiscoveredModalCb(&synth);   // rebuild the Discovered list with the new filter
+}
+static void openDiscFilterSheet(){
+  lv_obj_t* card = ctOpenOptionSheet("Filter");
+  for(int i=0;i<DISC_FILTER_COUNT;++i)
+    ctSheetOption(card, discFilterOptName((uint8_t)i), discFilterOptCb, i, (uint8_t)i==g_disc_filter);
+  fixedActionPaginate(card, 2, lv_obj_get_child_cnt(card));
+}
+static void openDiscFilterSheetCb(lv_event_t* e){ if(lv_event_get_code(e)==LV_EVENT_CLICKED) openDiscFilterSheet(); }
 static void openContactsFilterSheet(){
   for(int i=0;i<CONTACTS_SORT_COUNT;++i) s_ct_sort_btns[i]=nullptr;     // the sort sheet's buttons are gone now
   lv_obj_t* card = ctOpenOptionSheet("Filter");
