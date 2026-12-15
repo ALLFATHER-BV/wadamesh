@@ -299,6 +299,10 @@ bool    touchPrefsSetCompactChat(bool on);
  * (the missed-messages class). Opt-in, default off = stock receive path. */
 bool    touchPrefsGetRxQueue();
 bool    touchPrefsSetRxQueue(bool on);
+#if defined(WADA_RX_POWER_SAVING)
+bool    touchPrefsGetRxDutyCycle();
+bool    touchPrefsSetRxDutyCycle(bool on);
+#endif
 uint32_t touchPrefsGetAppHide();       // v46: app-drawer hide bitmask (Store page toggles)
 bool     touchPrefsSetAppHide(uint32_t mask);
 bool    touchPrefsGetRetryEcho();      // v44/v45: auto-retry sends until echoed/ACKed (opt-in)
