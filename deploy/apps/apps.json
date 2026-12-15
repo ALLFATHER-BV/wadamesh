@@ -571,6 +571,16 @@
       "desc": "Plots SNR against distance for nodes heard directly, with a trend line, to spot links that do worse than others.",
       "icon": "chart",
       "seed": false
+    },
+    {
+      "id": "rfscatter",
+      "name": "RF Scatter",
+      "ver": "1.0",
+      "released": "2026-12-15",
+      "radio": "own",
+      "desc": "Plots SNR against RSSI for each frame heard, to tell interference from a weak signal.",
+      "icon": "chart",
+      "seed": false
     }
   ]
 }
