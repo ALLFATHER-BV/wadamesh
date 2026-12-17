@@ -13533,6 +13533,15 @@ static void threadSheetResetPathDo() {
 static void threadSheetResetPathCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_CLICKED) threadSheetResetPathDo();
 }
+static void openPathEditor(const uint8_t pub_key[32]);   // with the nickname editor below
+static void threadSheetSetPathDo() {
+  if (!g_lv.task) return;
+  const int idx = s_channel_long_idx;
+  closeChannelLongSheet();
+  uint8_t pub[32];
+  if (g_lv.task->getThreadContactPub(idx, pub)) openPathEditor(pub);
+  else g_lv.task->showAlert(TR("No contact for thread"), 1200);
+}
 
 // Chat-icon chooser (channels and direct chats): tap picks an emoji for the
 // conversation's avatar via the emoji sheet in pick mode; long-press puts the
@@ -13643,6 +13652,7 @@ static void openThreadActionSheet(int thread_idx, const char* name, bool is_chan
         items[n++] = { LV_SYMBOL_LOOP, TR("Join w/ password"), threadSheetRoomJoinDo, false };
       }
       items[n++] = { LV_SYMBOL_LOOP, TR("Reset path"), threadSheetResetPathDo, false };
+      items[n++] = { LV_SYMBOL_EDIT, TR("Set path"), threadSheetSetPathDo, false };
     }
     items[n++] = { LV_SYMBOL_CLOSE, TR("Blocked users"), channelLongSheetBlockedDo, false };
     items[n++] = { LV_SYMBOL_IMAGE, TR("Chat icon"), threadSheetIconDo, false };
@@ -25387,6 +25397,17 @@ static void actionSheetResetPathCb(lv_event_t* e) {
   }
 }
 
+// "Set path": route this contact through repeaters chosen by hand (#1000).
+static void openPathEditor(const uint8_t pub_key[32]);
+static void actionSheetSetPathCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task) return;
+  ContactInfo c;
+  bool ok = the_mesh.getContactByIdx(s_action_sheet_mesh_idx, c);
+  closeActionSheet();
+  if (!ok) { g_lv.task->showAlert(TR("Contact gone"), 1200); return; }
+  openPathEditor(c.id.pub_key);
+}
+
 // Hand this contact to whoever is in direct range: re-broadcast its advert as a
 // zero-hop packet. No refreshContactsList() — unlike Reset path / Delete this
 // does not touch the contact table, it only puts a packet on the air.
@@ -27265,6 +27286,7 @@ static void openContactActionSheet(uint32_t mesh_idx, bool is_repeater, const ch
   }
 #endif
   mk_btn(TR(LV_SYMBOL_LOOP  "  Reset path"), actionSheetResetPathCb, 0);
+  mk_btn(TR(LV_SYMBOL_EDIT  "  Set path"), actionSheetSetPathCb, 0);
   // Share this contact with nodes in direct range (#321). Contacts-screen
   // action; the map-marker sheet stays compact.
   if (!from_map)
@@ -31698,6 +31720,96 @@ static void fmTextPrompt(const char* title, const char* initial, void (*cb)(cons
   useChainedFont(lo);
 
   if (g_lv.keyboard) kbMirrorBind(s_fm_prompt_ta);
+}
+
+// ----- contact path editor (Contact options / chat sheet > Set path) -----
+// A path is the repeater hashes in order, hex, one per hop: "a1,3f,7c". Every hop
+// is 1 to 3 bytes wide and all hops the same width (the packed length byte holds
+// one size). Empty = flood, the same as Reset path.
+static void contactPathText(const ContactInfo& c, char* out, size_t cap) {
+  out[0] = 0;
+  if (c.out_path_len == OUT_PATH_UNKNOWN) return;
+  const uint8_t hops = (uint8_t)(c.out_path_len & 0x3F);
+  const uint8_t sz = (uint8_t)(((c.out_path_len >> 6) & 0x03) + 1);
+  size_t n = 0;
+  for (uint8_t h = 0; h < hops && (size_t)(h + 1) * sz <= sizeof c.out_path; h++) {
+    if (h && n + 1 < cap) out[n++] = ',';
+    for (uint8_t b = 0; b < sz && n + 2 < cap; b++) n += (size_t)snprintf(out + n, cap - n, "%02x", c.out_path[h * sz + b]);
+  }
+  out[n < cap ? n : cap - 1] = 0;
+}
+static int pathHexNibble(char ch) {
+  if (ch >= '0' && ch <= '9') return ch - '0';
+  if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+  if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+  return -1;
+}
+// False on a bad hop (odd or mixed widths, wider than 3 bytes, not hex) or too many.
+static bool contactPathParse(const char* text, uint8_t* out, size_t cap, uint8_t& path_len) {
+  uint8_t hops = 0, sz = 0;
+  size_t bytes = 0;
+  const char* p = text;
+  while (*p) {
+    while (*p == ',' || *p == ' ') p++;
+    if (!*p) break;
+    const char* s = p;
+    while (*p && *p != ',' && *p != ' ') p++;
+    const size_t len = (size_t)(p - s);
+    if (len < 2 || len > 6 || (len & 1)) return false;
+    const uint8_t w = (uint8_t)(len / 2);
+    if (sz && w != sz) return false;
+    sz = w;
+    if (hops >= 63 || bytes + w > cap) return false;
+    for (size_t i = 0; i < len; i += 2) {
+      const int hi = pathHexNibble(s[i]), lo = pathHexNibble(s[i + 1]);
+      if (hi < 0 || lo < 0) return false;
+      out[bytes++] = (uint8_t)((hi << 4) | lo);
+    }
+    hops++;
+  }
+  path_len = hops ? (uint8_t)(hops | ((sz - 1) << 6)) : 0;
+  return hops > 0;
+}
+static uint8_t s_path_edit_key[32];
+static bool    s_path_edit_live = false;
+static void pathEditApply(const char* text) {
+  if (!s_path_edit_live || !g_lv.task) return;
+  s_path_edit_live = false;
+  bool blank = true;
+  for (const char* q = text ? text : ""; *q; q++) if (*q != ' ' && *q != ',') { blank = false; break; }
+  if (blank) {
+    const bool ok = the_mesh.uiResetContactPath(s_path_edit_key);
+    g_lv.task->showAlert(ok ? TR("Path reset") : TR("Path reset failed"), ok ? 1000 : 1200);
+    if (ok) refreshContactsList();
+    return;
+  }
+  uint8_t path[MAX_PATH_SIZE];
+  uint8_t plen = 0;
+  if (!contactPathParse(text, path, sizeof path, plen)) {
+    g_lv.task->showAlert(TR("Invalid path. Use hex hops like a1,3f,7c"), 2200);
+    return;
+  }
+  const bool ok = the_mesh.uiSetContactPath(s_path_edit_key, path, plen);
+  g_lv.task->showAlert(ok ? TR("Path set") : TR("Path set failed"), ok ? 1000 : 1200);
+  if (ok) refreshContactsList();
+}
+static void openPathEditor(const uint8_t pub_key[32]) {
+  ContactInfo c;
+  const int idx = the_mesh.uiContactIdxByPubKey(pub_key);
+  if (idx < 0 || !the_mesh.getContactByIdx((uint32_t)idx, c)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Contact gone"), 1200);
+    return;
+  }
+  memcpy(s_path_edit_key, c.id.pub_key, sizeof s_path_edit_key);
+  char cur[200];
+  contactPathText(c, cur, sizeof cur);
+  fmTextPrompt(TR("Path (hex hops, empty = flood)"), cur, pathEditApply, 191);
+  s_path_edit_live = true;
+  s_fm_prompt_allow_empty = true;   // clear the text and press OK: back to flood
+  if (s_fm_prompt_ta) {
+    lv_textarea_set_accepted_chars(s_fm_prompt_ta, "0123456789abcdefABCDEF, ");
+    taSetPlaceholder(s_fm_prompt_ta, "a1,3f,7c");
+  }
 }
 
 // ----- contact nickname editor (Contact options > Nickname) -----

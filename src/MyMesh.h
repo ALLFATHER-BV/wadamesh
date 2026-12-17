@@ -1243,6 +1243,21 @@ public:
     return true;
   }
 
+  /** Set a contact's outgoing path by hand. `path_len` is the packed byte
+   *  (low 6 bits hops, top 2 bits hash size - 1); `path` holds hops * size bytes.
+   *  False when the contact is gone or the path does not fit. */
+  bool uiSetContactPath(const uint8_t pub_key[32], const uint8_t* path, uint8_t path_len) {
+    ContactInfo* slot = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
+    if (!slot) return false;
+    const size_t bytes = (size_t)(path_len & 0x3F) * (size_t)(((path_len >> 6) & 0x03) + 1);
+    if (bytes > sizeof(slot->out_path) || (bytes && !path)) return false;
+    memset(slot->out_path, 0, sizeof(slot->out_path));
+    if (bytes) memcpy(slot->out_path, path, bytes);
+    slot->out_path_len = path_len;
+    saveContacts();
+    return true;
+  }
+
   /** Re-broadcast a contact's advert as a zero-hop packet so nodes in direct
    *  range can add it. Mirrors the CMD_SHARE_CONTACT serial handler. Zero-hop
    *  deliberately: flooding a third party's advert spends the whole mesh's
