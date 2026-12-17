@@ -123,6 +123,7 @@ public:
   void resetPathTo(ContactInfo& recipient);
   int uiContactIdxByPubKey(const uint8_t pub_key[32]);
   bool uiResetContactPath(const uint8_t pub_key[32]);
+  bool uiSetContactPath(const uint8_t pub_key[32], const uint8_t* path, uint8_t path_len);
   bool uiShareContact(const uint8_t pub_key[32]);       // companion: CMD_SHARE_CONTACT; demo: false
   bool uiSetContactGps(const uint8_t pub_key[32], int32_t lat_e6, int32_t lon_e6);
   bool uiAddManualContact(const uint8_t pub_key[32], const char* name);
