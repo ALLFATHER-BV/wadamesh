@@ -571,6 +571,13 @@
       "requires": "sdk_ext",
       "icon": "message",
       "seed": false
+    },
+    {
+      "id": "pong",
+      "name": "Pong",
+      "ver": "1.0",
+      "desc": "Pong: Player vs CPU. First to 5 wins.",
+      "icon": "game"
     }
   ]
 }
