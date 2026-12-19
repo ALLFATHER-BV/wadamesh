@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Все
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2854,3 +2854,50 @@ Turned to portrait.\nRestarting in %d s.	Повёрнут вертикально
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Поворачивает экран так, как вы его держите. Только переворот переворачивает его без перезапуска; Все стороны также предлагает перезапуск между вертикальным и горизонтальным.
 All sides	Все стороны
 Use this setup	Использовать этот набор
+
+# Store categories (#1006)
+All apps	Все приложения
+Category	Категория
+No apps in this category	В этой категории нет приложений
+Network	Сеть
+Outdoor	Природа
+Comms	Связь
+Utilities	Утилиты
+Games	Игры
+Mesh Networking	Mesh-сети
+Routing Analysis	Анализ маршрутизации
+Network Topology	Топология сети
+Node Monitoring	Мониторинг узлов
+Protocol Analysis	Анализ протокола
+Traffic Analysis	Анализ трафика
+Network Diagnostics	Диагностика сети
+Connectivity Testing	Проверка связи
+Channel Monitoring	Мониторинг канала
+Logging	Журналирование
+Error Monitoring	Мониторинг ошибок
+Radio & RF Tools	Радио и РЧ
+Signal Monitoring	Мониторинг сигнала
+RF Planning	Планирование РЧ
+Interference Monitoring	Мониторинг помех
+Coverage Mapping	Карта покрытия
+Outdoor & Navigation	Природа и навигация
+Trip Tracking	Запись маршрутов
+GPS Diagnostics	Диагностика GPS
+Outdoor Instruments	Полевые приборы
+Mapping & Geocaching	Карты и геокэшинг
+Weather Forecasting	Прогноз погоды
+Communication	Связь
+Emergency Messaging	Экстренные сообщения
+Online Communities	Онлайн-сообщества
+Safety & Coordination	Безопасность и координация
+Calculators	Калькуляторы
+Text Processing	Обработка текста
+Reading & Reference	Чтение и справка
+Media Players	Медиаплееры
+Task Management	Управление задачами
+Security & Maintenance	Безопасность и обслуживание
+Development Tools	Инструменты разработчика
+Arcade	Аркады
+Puzzle	Головоломки
+Strategy	Стратегии
+Casino & Cards	Казино и карты

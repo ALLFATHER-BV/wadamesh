@@ -2867,3 +2867,50 @@ Turned to portrait.\nRestarting in %d s.	Obrócono pionowo.\nRestart za %d s.
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Obraca ekran zgodnie z tym, jak go trzymasz. Tylko odwracanie obraca go do góry nogami bez restartu; Wszystkie strony proponuje też restart między pionem a poziomem.
 All sides	Wszystkie strony
 Use this setup	Użyj tego ustawienia
+
+# Store categories (#1006)
+All apps	Wszystkie aplikacje
+Category	Kategoria
+No apps in this category	Brak aplikacji w tej kategorii
+Network	Sieć
+Outdoor	Teren
+Comms	Łączność
+Utilities	Narzędzia
+Games	Gry
+Mesh Networking	Sieci mesh
+Routing Analysis	Analiza routingu
+Network Topology	Topologia sieci
+Node Monitoring	Monitorowanie węzłów
+Protocol Analysis	Analiza protokołu
+Traffic Analysis	Analiza ruchu
+Network Diagnostics	Diagnostyka sieci
+Connectivity Testing	Testy łączności
+Channel Monitoring	Monitorowanie kanału
+Logging	Rejestrowanie
+Error Monitoring	Monitorowanie błędów
+Radio & RF Tools	Radio i RF
+Signal Monitoring	Monitorowanie sygnału
+RF Planning	Planowanie RF
+Interference Monitoring	Monitorowanie zakłóceń
+Coverage Mapping	Mapowanie zasięgu
+Outdoor & Navigation	Teren i nawigacja
+Trip Tracking	Śledzenie tras
+GPS Diagnostics	Diagnostyka GPS
+Outdoor Instruments	Przyrządy terenowe
+Mapping & Geocaching	Mapy i geocaching
+Weather Forecasting	Prognoza pogody
+Communication	Komunikacja
+Emergency Messaging	Wiadomości alarmowe
+Online Communities	Społeczności online
+Safety & Coordination	Bezpieczeństwo i koordynacja
+Calculators	Kalkulatory
+Text Processing	Przetwarzanie tekstu
+Reading & Reference	Czytanie i informacje
+Media Players	Odtwarzacze
+Task Management	Zarządzanie zadaniami
+Security & Maintenance	Bezpieczeństwo i konserwacja
+Development Tools	Narzędzia deweloperskie
+Arcade	Zręcznościowe
+Puzzle	Łamigłówki
+Strategy	Strategia
+Casino & Cards	Kasyno i karty

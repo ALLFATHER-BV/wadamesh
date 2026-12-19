@@ -171,6 +171,7 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
 #include "LuaHost.h"          // Lua app host (LUA_APPS.md; Phase 0 spike gate)
 #include "LuaAppHost.h"       // sandboxed Lua apps (LUA_APPS.md Phase 1; self-gated on CAP_LUA_APPS)
 #include "StoreFilter.h"      // Store > Apps search + sort (#863)
+#include "StoreCategories.h"  // Store > Apps categories (#1006)
 
 #include "AppPage.h"          // shared full-screen app-page chrome (both of the above use it)
 #include "ReaderContent.h"    // host-tested HTML text extraction + local/network link resolution
@@ -6751,7 +6752,7 @@ static lv_obj_t* s_wifi_sheet        = nullptr;  // join / details / hidden over
 // pointers live outside CAP_KEYPAD_NAV; only the keypad navigation code uses them.
 static lv_obj_t* s_nav_store_list       = nullptr;
 static lv_obj_t* s_nav_store_tabs[3]    = { nullptr, nullptr, nullptr };
-static lv_obj_t* s_nav_store_tools[2]   = { nullptr, nullptr };   // Apps tab search field + sort button
+static lv_obj_t* s_nav_store_tools[3]   = { nullptr, nullptr, nullptr };   // Apps tab search field, category, sort
 static lv_obj_t* s_nav_store_active_tab = nullptr;
 static lv_obj_t* s_nav_store_first      = nullptr;
 static lv_obj_t* s_nav_store_top_row    = nullptr;
@@ -18802,6 +18803,12 @@ static void clampDropdownListCb(lv_event_t* e) {
   const lv_coord_t y1 = lv_obj_get_y(list);
   if (y1 < bar)            lv_obj_set_y(list, bar);                 // opened up into the status bar
   else if (y1 + h > ver)   lv_obj_set_y(list, ver - h);            // hangs off the bottom edge
+  // The list is as wide as its longest option, from the button's left edge: a narrow
+  // button mid-row (the Store's category filter) would run it off the right side.
+  const lv_coord_t hor = lv_disp_get_hor_res(nullptr);
+  if (lv_obj_get_width(list) > hor) lv_obj_set_width(list, hor);
+  const lv_coord_t w = lv_obj_get_width(list);
+  if (lv_obj_get_x(list) + w > hor) lv_obj_set_x(list, hor - w);
 }
 
 // The standard dropdown look + behaviour, in one call (the settings pages spell the same
@@ -40130,7 +40137,8 @@ void    luaHostAppPath(char* out, size_t cap, const char* rel);
 // firmware ignores a field it does not know (a second name in `requires` would have
 // unhidden Wardrive on the 2 MB V4).
 struct LuaCatApp  { char id[20]; char name[28]; char ver[12]; char desc[72]; char requires_cap[16]; char radio[8];
-                    char released[11]; };   // "YYYY-MM-DD" the current ver shipped; empty = sorts last
+                    char released[11];      // "YYYY-MM-DD" the current ver shipped; empty = sorts last
+                    uint8_t cat, sub; };    // storecat:: indices of "cat"/"sub" (#1006); unknown = kOther
 // `icon` is the manifest's optional icon NAME (not a glyph): the device's JSON
 // scanner only reads quoted strings, and a name is reviewable in a store
 // submission where a raw private-use codepoint would not be. Mapped to a glyph
@@ -64751,6 +64759,11 @@ static lv_obj_t*   s_luastore_search_ta = nullptr;
 static lv_obj_t*   s_luastore_sort_lbl = nullptr;
 static lv_timer_t* s_luastore_search_timer = nullptr; // one-shot debounce of the field
 static bool        s_luastore_reset_scroll = false;   // query/sort changed: next rebuild starts at the top
+// Category filter (#1006): storecat::kAll or a kCats index. Cleared with the query
+// when the Store closes, so a reopened Store never looks like it lost apps.
+static uint8_t     s_luastore_cat = storecat::kAll;
+static lv_obj_t*   s_luastore_cat_dd = nullptr;
+static bool        s_luastore_refilter = false;       // Clear changed the category: rebuild even if the query did not
 static lv_coord_t  s_luastore_list_y = 0, s_luastore_list_h = 0, s_luastore_tools_dy = 0;
 
 static void luaStoreRebuildList();        // fwd
@@ -64760,8 +64773,10 @@ static void closeLuaStorePage() {
   if (s_luastore_poll) { lv_timer_del(s_luastore_poll); s_luastore_poll = nullptr; }
   if (s_luastore_search_timer) { lv_timer_del(s_luastore_search_timer); s_luastore_search_timer = nullptr; }
   if (s_luastore_search_ta && s_kb_bind_ta == s_luastore_search_ta) hideKb();   // unbind before it is freed
-  s_luastore_search_ta = s_luastore_sort_lbl = s_luastore_tools = nullptr;
+  s_luastore_search_ta = s_luastore_sort_lbl = s_luastore_tools = s_luastore_cat_dd = nullptr;
   s_luastore_query[0] = 0;
+  s_luastore_cat = storecat::kAll;
+  s_luastore_refilter = false;
   s_luastore_reset_scroll = false;
   s_luastore_list = nullptr;
   s_luastore_tabbtn[0] = s_luastore_tabbtn[1] = s_luastore_tabbtn[2] = nullptr;
@@ -64786,7 +64801,7 @@ static void luaStoreParseCatalog() {
     if (!ob) break;
     const char* cb = strchr(ob, '}');
     if (!cb) break;
-    char obj[512];
+    char obj[640];   // the widest catalog row is ~520 B with its indentation (#1006)
     size_t n = (size_t)(cb - ob + 1);
     if (n >= sizeof obj) n = sizeof obj - 1;
     memcpy(obj, ob, n);
@@ -64799,6 +64814,9 @@ static void luaStoreParseCatalog() {
       if (!luaJsonField(obj, "requires", c.requires_cap, sizeof c.requires_cap)) c.requires_cap[0] = 0;
       if (!luaJsonField(obj, "radio", c.radio, sizeof c.radio)) c.radio[0] = 0;
       if (!luaJsonField(obj, "released", c.released, sizeof c.released)) c.released[0] = 0;
+      char cs[16];
+      c.cat = storecat::catIndex(luaJsonField(obj, "cat", cs, sizeof cs) ? cs : "");
+      c.sub = storecat::subIndex(c.cat, luaJsonField(obj, "sub", cs, sizeof cs) ? cs : "");
       s_lua_cat_n++;
     }
     p = cb + 1;
@@ -65196,7 +65214,8 @@ static void luaStoreSortBtnCb(lv_event_t* e) {
 static void luaStoreApplyQuery() {
   char q[sizeof s_luastore_query];
   storefilter::trimQuery(q, sizeof q, s_luastore_search_ta ? lv_textarea_get_text(s_luastore_search_ta) : "");
-  if (strcmp(q, s_luastore_query) == 0) return;
+  if (strcmp(q, s_luastore_query) == 0 && !s_luastore_refilter) return;
+  s_luastore_refilter = false;
   memcpy(s_luastore_query, q, sizeof q);
   s_luastore_reset_scroll = true;
   luaStoreRebuildList();
@@ -65220,10 +65239,33 @@ static void luaStoreSearchChangedCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_READY) { luaStoreSearchSchedule(1); return; }   // Enter: now
   luaStoreSearchSchedule(CAP_EPAPER ? 600 : 250);
 }
+static void luaStoreCatSetLabel() {
+  if (!s_luastore_cat_dd) return;
+  // set_text keeps the pointer: both are static strings (TR returns the loaded table's).
+  lv_dropdown_set_text(s_luastore_cat_dd, s_luastore_cat == storecat::kAll
+      ? TR("All") : TR(storecat::catShortName(s_luastore_cat)));
+}
+static void luaStoreCatChangedCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const uint16_t sel = lv_dropdown_get_selected(lv_event_get_target(e));
+  const uint8_t cat = sel == 0 || sel > storecat::kCatCount ? storecat::kAll : (uint8_t)(sel - 1);
+  if (cat == s_luastore_cat) return;
+  s_luastore_cat = cat;
+  luaStoreCatSetLabel();
+  s_luastore_reset_scroll = true;
+  luaStoreRebuildList();   // the dropdown lives in the toolbar, outside the list being rebuilt
+}
 // The empty state's Clear sits inside the list, so the rebuild it causes is
 // deferred rather than run inside the button's own click.
+// It clears the search and the category filter.
 static void luaStoreSearchClearCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED || !s_luastore_search_ta) return;
+  if (s_luastore_cat != storecat::kAll) {
+    s_luastore_cat = storecat::kAll;
+    if (s_luastore_cat_dd) lv_dropdown_set_selected(s_luastore_cat_dd, 0);
+    luaStoreCatSetLabel();
+    s_luastore_refilter = true;
+  }
   lv_textarea_set_text(s_luastore_search_ta, "");
   luaStoreSearchSchedule(1);
 }
@@ -65334,7 +65376,7 @@ static void luaStoreRebuildList() {
 
   auto section = [&](const char* txt) {
     lv_obj_t* l = lv_label_create(s_luastore_list);
-    char up[40];
+    char up[96];   // room for a translated category name in Cyrillic or Greek
     snprintf(up, sizeof up, "%s", txt);
     for (char* q = up; *q; ++q) if (*q >= 'a' && *q <= 'z') *q -= 32;   // small-caps header
     lv_label_set_text(l, up);
@@ -65599,6 +65641,9 @@ static void luaStoreRebuildList() {
   // order: the button callbacks carry the catalog index, and the update count
   // and re-parse rely on that order.
   const char* q = s_luastore_query;
+  // Category filter and headings (#1006): with the toolbar only, since without it
+  // the list keeps catalog order and could repeat a heading.
+  const uint8_t cf = CAP_STORE_SEARCH ? s_luastore_cat : storecat::kAll;
   int* const view = s_lua_view;                // PSRAM: kLuaCatMax ints is too much for stack or DRAM
   if (!view || !s_lua_keys) return;            // allocated with the catalog (luaStoreTablesReady)
   int vn = 0, pinned = 0;
@@ -65606,17 +65651,27 @@ static void luaStoreRebuildList() {
     storefilter::SortKey* const keys = s_lua_keys;
     for (int i = 0; i < s_lua_cat_n; i++) {
       const LuaInstApp* in = luaStoreFindInstalled(s_lua_cat[i].id);
-      keys[i] = { s_lua_cat[i].name, s_lua_cat[i].released, CAP_STORE_SEARCH && in && luaVerNewer(s_lua_cat[i].ver, in->ver) };
+      keys[i] = { s_lua_cat[i].name, s_lua_cat[i].released, CAP_STORE_SEARCH && in && luaVerNewer(s_lua_cat[i].ver, in->ver),
+                  storecat::groupOf(s_lua_cat[i].cat, s_lua_cat[i].sub, cf) };
+      if (cf != storecat::kAll && s_lua_cat[i].cat != cf) continue;
       if (!storefilter::appMatches(s_lua_cat[i].name, s_lua_cat[i].id, s_lua_cat[i].desc, q)) continue;
       view[vn++] = i;
       if (keys[i].update) pinned++;
     }
     if (CAP_STORE_SEARCH) storefilter::sortView(view, vn, keys, s_luastore_sort);   // else catalog order
   }
+  uint16_t last_group = 0xFFFF;
   for (int k = 0; k < vn; k++) {
     const int i = view[k];   // the real catalog index, for every callback below
     if (pinned > 0 && k == 0) section(TR("Updates"));
-    if (pinned > 0 && pinned < vn && k == pinned) section(TR("Apps"));
+    if (!CAP_STORE_SEARCH) {
+      if (pinned > 0 && pinned < vn && k == pinned) section(TR("Apps"));
+    } else if (k >= pinned && s_lua_keys[i].group != last_group) {
+      // Every category's apps with "All", one category's subcategories otherwise.
+      last_group = s_lua_keys[i].group;
+      section(TR(cf == storecat::kAll ? storecat::catName((uint8_t)last_group)
+                                      : storecat::subName(cf, (uint8_t)last_group)));
+    }
     // Per card, because every description wraps differently. Content is the
     // title line plus the wrapped description, but never shorter than the icon
     // chip or the action button or those would poke out of a short card.
@@ -65723,7 +65778,9 @@ static void luaStoreRebuildList() {
 
   // ---- installed-but-not-in-catalog (sideloaded from the card) ----
   // Filtered by name and id: a sideload carries no description here.
+  // Sideloads carry no category, so a category filter hides them.
   auto sideShown = [&](int i) {
+    if (cf != storecat::kAll) return false;
     for (int c = 0; c < s_lua_cat_n; c++)
       if (strcmp(s_lua_cat[c].id, s_lua_inst[i].id) == 0) return false;
     return storefilter::appMatches(s_lua_inst[i].name, s_lua_inst[i].id, nullptr, q);
@@ -65767,7 +65824,7 @@ static void luaStoreRebuildList() {
     lv_obj_add_event_cb(b, luaStoreRemoveBtnCb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
   }
 
-  if (CAP_STORE_SEARCH && q[0] && vn == 0 && side_n == 0 && s_lua_cat_n > 0) {
+  if (CAP_STORE_SEARCH && (q[0] || cf != storecat::kAll) && vn == 0 && side_n == 0 && s_lua_cat_n > 0) {
     lv_obj_t* card = lv_obj_create(s_luastore_list);
     lv_obj_remove_style_all(card);
     lv_obj_set_style_bg_color(card, lv_color_hex(COLOR_PANEL), LV_PART_MAIN);
@@ -65777,7 +65834,8 @@ static void luaStoreRebuildList() {
     styleGlass(card);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
     char msg[160];
-    snprintf(msg, sizeof msg, TR("No apps match \"%s\""), q);
+    if (q[0]) snprintf(msg, sizeof msg, TR("No apps match \"%s\""), q);
+    else snprintf(msg, sizeof msg, "%s", TR("No apps in this category"));
     lv_obj_t* t = lv_label_create(card);
     useChainedFont(t);
     lv_label_set_text(t, msg);
@@ -65903,7 +65961,7 @@ static void openLuaStorePage() {
   lv_obj_set_style_pad_row(s_luastore_list, 6, LV_PART_MAIN);
 
 #if !(CAP_BUILTIN_LUA_APPS && !CAP_STORE_DOWNLOADS)
-  // Apps tab toolbar under the tab bar: [ search field ][ Sort ]. Starts hidden;
+  // Apps tab toolbar under the tab bar: [ search field ][ Category ][ Sort ]. Starts hidden;
   // luaStoreStyleTabs shows it on the Apps tab and moves the list down to make room.
   if (CAP_STORE_SEARCH) {
     const lv_coord_t tools_w = sw - 12;
@@ -65925,11 +65983,22 @@ static void openLuaStorePage() {
     }
     sort_w += 16;
     if (sort_w > tools_w / 2) sort_w = tools_w / 2;
+    // The category button shows a short name ("Mesh") and its arrow; the open list
+    // has the full names. Wide enough for the longest short name.
+    lv_coord_t cat_w = 0;
+    for (uint8_t c = 0; c <= storecat::kCatCount; c++) {
+      lv_point_t sz;
+      lv_txt_get_size(&sz, c == storecat::kCatCount ? TR("All") : TR(storecat::catShortName(c)),
+                      &g_font_12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+      if (sz.x > cat_w) cat_w = sz.x;
+    }
+    cat_w += 30;                                  // padding and the arrow
+    if (cat_w > tools_w / 3) cat_w = tools_w / 3;
 
     lv_obj_t* ta = lv_textarea_create(tb);
     s_luastore_search_ta = ta;
     lv_obj_set_pos(ta, 0, 0);
-    lv_obj_set_width(ta, tools_w - sort_w - 4);
+    lv_obj_set_width(ta, tools_w - sort_w - cat_w - 8);
     styleCard(ta);
     lv_textarea_set_one_line(ta, true);
     taSetPlaceholder(ta, TR("Search apps"));
@@ -65947,6 +66016,27 @@ static void openLuaStorePage() {
     if (tools_h < lv_font_get_line_height(&g_font_12))   // no layout pass yet (hidden parent): one text line plus padding
       tools_h = lv_font_get_line_height(&g_font_12) + 4 + 2 * lv_obj_get_style_border_width(ta, LV_PART_MAIN);
     lv_obj_set_size(tb, tools_w, tools_h);
+
+    // Before the Sort button: focus order follows creation, and this sits between them.
+    lv_obj_t* dd = lv_dropdown_create(tb);
+    s_luastore_cat_dd = dd;
+    {
+      char opts[320];
+      size_t used = (size_t)snprintf(opts, sizeof opts, "%s", TR("All apps"));
+      for (uint8_t c = 0; c < storecat::kCatCount && used < sizeof opts; c++)
+        used += (size_t)snprintf(opts + used, sizeof opts - used, "\n%s", TR(storecat::catName(c)));
+      lv_dropdown_set_options(dd, opts);
+    }
+    styleDropdown(dd);
+    lv_obj_set_user_data(dd, (void*)"Category");   // the T-Deck Pro's picker page title
+    lv_obj_set_size(dd, cat_w, tools_h);
+    lv_obj_align(dd, LV_ALIGN_RIGHT_MID, -(sort_w + 4), 0);
+    lv_obj_set_style_radius(dd, 8, LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(dd, 2, LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(dd, 6, LV_PART_MAIN);
+    lv_dropdown_set_selected(dd, s_luastore_cat == storecat::kAll ? 0 : (uint16_t)(s_luastore_cat + 1));
+    luaStoreCatSetLabel();
+    lv_obj_add_event_cb(dd, luaStoreCatChangedCb, LV_EVENT_VALUE_CHANGED, nullptr);
 
     lv_obj_t* sb = lv_btn_create(tb);
     lv_obj_set_size(sb, sort_w, tools_h);
@@ -65966,7 +66056,8 @@ static void openLuaStorePage() {
     lv_obj_add_event_cb(sb, luaStoreSortBtnCb, LV_EVENT_CLICKED, nullptr);
 
     s_nav_store_tools[0] = ta;
-    s_nav_store_tools[1] = sb;
+    s_nav_store_tools[1] = dd;
+    s_nav_store_tools[2] = sb;
     s_luastore_tools_dy = tools_h + tools_gap;   // list keeps its 4 px gap below
     // Before the list, as it looks: a knob (the Pager) walks the stops in this order, and
     // after the list the search came last, past every app.

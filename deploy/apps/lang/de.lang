@@ -1051,7 +1051,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Alle
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2854,3 +2854,50 @@ Turned to portrait.\nRestarting in %d s.	Ins Hochformat gedreht.\nNeustart in %d
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Dreht den Bildschirm passend zur Haltung. Nur umdrehen stellt ihn ohne Neustart auf den Kopf; Alle Seiten bietet auch einen Neustart zwischen Hoch- und Querformat an.
 All sides	Alle Seiten
 Use this setup	Diese Einstellung verwenden
+
+# Store categories (#1006)
+All apps	Alle Apps
+Category	Kategorie
+No apps in this category	Keine Apps in dieser Kategorie
+Network	Netz
+Outdoor	Outdoor
+Comms	Komm.
+Utilities	Werkzeuge
+Games	Spiele
+Mesh Networking	Mesh-Netzwerk
+Routing Analysis	Routing-Analyse
+Network Topology	Netztopologie
+Node Monitoring	Knotenüberwachung
+Protocol Analysis	Protokollanalyse
+Traffic Analysis	Verkehrsanalyse
+Network Diagnostics	Netzdiagnose
+Connectivity Testing	Verbindungstests
+Channel Monitoring	Kanalüberwachung
+Logging	Protokollierung
+Error Monitoring	Fehlerüberwachung
+Radio & RF Tools	Funk- und HF-Werkzeuge
+Signal Monitoring	Signalüberwachung
+RF Planning	HF-Planung
+Interference Monitoring	Störungsüberwachung
+Coverage Mapping	Abdeckungskarten
+Outdoor & Navigation	Outdoor und Navigation
+Trip Tracking	Touren-Aufzeichnung
+GPS Diagnostics	GPS-Diagnose
+Outdoor Instruments	Outdoor-Instrumente
+Mapping & Geocaching	Karten und Geocaching
+Weather Forecasting	Wettervorhersage
+Communication	Kommunikation
+Emergency Messaging	Notfallnachrichten
+Online Communities	Online-Communitys
+Safety & Coordination	Sicherheit und Koordination
+Calculators	Rechner
+Text Processing	Textverarbeitung
+Reading & Reference	Lesen und Nachschlagen
+Media Players	Mediaplayer
+Task Management	Aufgabenverwaltung
+Security & Maintenance	Sicherheit und Wartung
+Development Tools	Entwicklerwerkzeuge
+Arcade	Arcade
+Puzzle	Puzzle
+Strategy	Strategie
+Casino & Cards	Casino und Karten

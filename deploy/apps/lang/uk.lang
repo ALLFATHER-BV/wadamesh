@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Усі
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2854,3 +2854,50 @@ Turned to portrait.\nRestarting in %d s.	Повернуто вертикальн
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Повертає екран так, як ви його тримаєте. Лише перевертання перевертає його без перезапуску; Усі сторони також пропонує перезапуск між вертикальним і горизонтальним.
 All sides	Усі сторони
 Use this setup	Використати цей набір
+
+# Store categories (#1006)
+All apps	Усі застосунки
+Category	Категорія
+No apps in this category	У цій категорії немає застосунків
+Network	Мережа
+Outdoor	Природа
+Comms	Зв'язок
+Utilities	Утиліти
+Games	Ігри
+Mesh Networking	Mesh-мережі
+Routing Analysis	Аналіз маршрутизації
+Network Topology	Топологія мережі
+Node Monitoring	Моніторинг вузлів
+Protocol Analysis	Аналіз протоколу
+Traffic Analysis	Аналіз трафіку
+Network Diagnostics	Діагностика мережі
+Connectivity Testing	Перевірка зв'язку
+Channel Monitoring	Моніторинг каналу
+Logging	Журналювання
+Error Monitoring	Моніторинг помилок
+Radio & RF Tools	Радіо та РЧ
+Signal Monitoring	Моніторинг сигналу
+RF Planning	Планування РЧ
+Interference Monitoring	Моніторинг завад
+Coverage Mapping	Карта покриття
+Outdoor & Navigation	Природа й навігація
+Trip Tracking	Запис маршрутів
+GPS Diagnostics	Діагностика GPS
+Outdoor Instruments	Польові прилади
+Mapping & Geocaching	Мапи й геокешинг
+Weather Forecasting	Прогноз погоди
+Communication	Зв'язок
+Emergency Messaging	Екстрені повідомлення
+Online Communities	Онлайн-спільноти
+Safety & Coordination	Безпека й координація
+Calculators	Калькулятори
+Text Processing	Обробка тексту
+Reading & Reference	Читання й довідка
+Media Players	Медіаплеєри
+Task Management	Керування завданнями
+Security & Maintenance	Безпека й обслуговування
+Development Tools	Інструменти розробника
+Arcade	Аркади
+Puzzle	Головоломки
+Strategy	Стратегії
+Casino & Cards	Казино й карти

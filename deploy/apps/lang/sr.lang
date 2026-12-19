@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Све
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2854,3 +2854,50 @@ Turned to portrait.\nRestarting in %d s.	Окренуто усправно.\nП�
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Окреће екран према томе како га држите. Само обртање га преврће без поновног покретања; Све стране нуди и поновно покретање између усправног и водоравног.
 All sides	Све стране
 Use this setup	Користи ово подешавање
+
+# Store categories (#1006)
+All apps	Све апликације
+Category	Категорија
+No apps in this category	Нема апликација у овој категорији
+Network	Мрежа
+Outdoor	Природа
+Comms	Веза
+Utilities	Алатке
+Games	Игре
+Mesh Networking	Mesh мреже
+Routing Analysis	Анализа рутирања
+Network Topology	Топологија мреже
+Node Monitoring	Праћење чворова
+Protocol Analysis	Анализа протокола
+Traffic Analysis	Анализа саобраћаја
+Network Diagnostics	Дијагностика мреже
+Connectivity Testing	Тестирање везе
+Channel Monitoring	Праћење канала
+Logging	Бележење
+Error Monitoring	Праћење грешака
+Radio & RF Tools	Радио и RF алатке
+Signal Monitoring	Праћење сигнала
+RF Planning	RF планирање
+Interference Monitoring	Праћење сметњи
+Coverage Mapping	Мапирање покривености
+Outdoor & Navigation	Природа и навигација
+Trip Tracking	Праћење рута
+GPS Diagnostics	GPS дијагностика
+Outdoor Instruments	Теренски инструменти
+Mapping & Geocaching	Мапе и геокешинг
+Weather Forecasting	Временска прогноза
+Communication	Комуникација
+Emergency Messaging	Хитне поруке
+Online Communities	Онлајн заједнице
+Safety & Coordination	Безбедност и координација
+Calculators	Калкулатори
+Text Processing	Обрада текста
+Reading & Reference	Читање и референце
+Media Players	Медија плејери
+Task Management	Управљање задацима
+Security & Maintenance	Безбедност и одржавање
+Development Tools	Развојне алатке
+Arcade	Аркадне
+Puzzle	Загонетке
+Strategy	Стратегија
+Casino & Cards	Казино и карте

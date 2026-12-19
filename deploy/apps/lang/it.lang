@@ -1054,7 +1054,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Tutto
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2855,3 +2855,50 @@ Turned to portrait.\nRestarting in %d s.	Girato in verticale.\nRiavvio tra %d s.
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Ruota lo schermo in base a come lo tieni. Solo capovolgi lo gira sottosopra senza riavvio; Tutti i lati propone anche un riavvio tra verticale e orizzontale.
 All sides	Tutti i lati
 Use this setup	Usa questa configurazione
+
+# Store categories (#1006)
+All apps	Tutte le app
+Category	Categoria
+No apps in this category	Nessuna app in questa categoria
+Network	Rete
+Outdoor	Outdoor
+Comms	Comunic.
+Utilities	Utilità
+Games	Giochi
+Mesh Networking	Reti mesh
+Routing Analysis	Analisi del routing
+Network Topology	Topologia di rete
+Node Monitoring	Monitoraggio dei nodi
+Protocol Analysis	Analisi del protocollo
+Traffic Analysis	Analisi del traffico
+Network Diagnostics	Diagnostica di rete
+Connectivity Testing	Test di connettività
+Channel Monitoring	Monitoraggio del canale
+Logging	Registrazione
+Error Monitoring	Monitoraggio degli errori
+Radio & RF Tools	Strumenti radio e RF
+Signal Monitoring	Monitoraggio del segnale
+RF Planning	Pianificazione RF
+Interference Monitoring	Monitoraggio delle interferenze
+Coverage Mapping	Mappatura della copertura
+Outdoor & Navigation	Outdoor e navigazione
+Trip Tracking	Tracciamento percorsi
+GPS Diagnostics	Diagnostica GPS
+Outdoor Instruments	Strumenti outdoor
+Mapping & Geocaching	Mappe e geocaching
+Weather Forecasting	Previsioni meteo
+Communication	Comunicazione
+Emergency Messaging	Messaggi di emergenza
+Online Communities	Comunità online
+Safety & Coordination	Sicurezza e coordinamento
+Calculators	Calcolatrici
+Text Processing	Elaborazione testi
+Reading & Reference	Lettura e consultazione
+Media Players	Lettori multimediali
+Task Management	Gestione attività
+Security & Maintenance	Sicurezza e manutenzione
+Development Tools	Strumenti di sviluppo
+Arcade	Arcade
+Puzzle	Rompicapo
+Strategy	Strategia
+Casino & Cards	Casinò e carte
