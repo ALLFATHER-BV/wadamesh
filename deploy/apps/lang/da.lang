@@ -2892,3 +2892,49 @@ Turned to portrait.\nRestarting in %d s.	Drejet til stående.\nGenstarter om %d 
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Drejer skærmen efter, hvordan du holder den. Kun vend vender den på hovedet uden genstart; Alle sider tilbyder også genstart mellem stående og liggende.
 All sides	Alle sider
 Use this setup	Brug denne opsætning
+
+# Store categories (#1006)
+All apps	Alle apps
+Category	Kategori
+No apps in this category	Ingen apps i denne kategori
+Outdoor	Udendørs
+Comms	Komm.
+Utilities	Værktøjer
+Games	Spil
+Mesh Networking	Mesh-netværk
+Routing Analysis	Routinganalyse
+Network Topology	Netværkstopologi
+Node Monitoring	Overvågning af noder
+Protocol Analysis	Protokolanalyse
+Traffic Analysis	Trafikanalyse
+Network Diagnostics	Netværksdiagnose
+Connectivity Testing	Forbindelsestest
+Channel Monitoring	Kanalovervågning
+Logging	Logning
+Error Monitoring	Fejlovervågning
+Radio & RF Tools	Radio- og RF-værktøjer
+Signal Monitoring	Signalovervågning
+RF Planning	RF-planlægning
+Interference Monitoring	Interferensovervågning
+Coverage Mapping	Dækningskortlægning
+Outdoor & Navigation	Udendørs og navigation
+Trip Tracking	Turregistrering
+GPS Diagnostics	GPS-diagnose
+Outdoor Instruments	Udendørsinstrumenter
+Mapping & Geocaching	Kort og geocaching
+Weather Forecasting	Vejrudsigt
+Communication	Kommunikation
+Emergency Messaging	Nødbeskeder
+Online Communities	Onlinefællesskaber
+Safety & Coordination	Sikkerhed og koordinering
+Calculators	Lommeregnere
+Text Processing	Tekstbehandling
+Reading & Reference	Læsning og opslag
+Media Players	Medieafspillere
+Task Management	Opgavestyring
+Security & Maintenance	Sikkerhed og vedligehold
+Development Tools	Udviklerværktøjer
+Arcade	Arkade
+Puzzle	Puslespil
+Strategy	Strategi
+Casino & Cards	Casino og kort

@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Всички
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2854,3 +2854,50 @@ Turned to portrait.\nRestarting in %d s.	Завъртян вертикално.\
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Завърта екрана според това как го държите. Само обръщане го обръща наопаки без рестарт; Всички страни предлага и рестарт между вертикално и хоризонтално.
 All sides	Всички страни
 Use this setup	Използвай тази настройка
+
+# Store categories (#1006)
+All apps	Всички приложения
+Category	Категория
+No apps in this category	Няма приложения в тази категория
+Network	Мрежа
+Outdoor	Навън
+Comms	Връзка
+Utilities	Инструменти
+Games	Игри
+Mesh Networking	Mesh мрежи
+Routing Analysis	Анализ на маршрутизацията
+Network Topology	Топология на мрежата
+Node Monitoring	Наблюдение на възли
+Protocol Analysis	Анализ на протокола
+Traffic Analysis	Анализ на трафика
+Network Diagnostics	Мрежова диагностика
+Connectivity Testing	Тест на свързаността
+Channel Monitoring	Наблюдение на канала
+Logging	Записване
+Error Monitoring	Наблюдение на грешки
+Radio & RF Tools	Радио и RF инструменти
+Signal Monitoring	Наблюдение на сигнала
+RF Planning	RF планиране
+Interference Monitoring	Наблюдение на смущения
+Coverage Mapping	Карта на покритието
+Outdoor & Navigation	Навън и навигация
+Trip Tracking	Проследяване на пътувания
+GPS Diagnostics	GPS диагностика
+Outdoor Instruments	Инструменти за навън
+Mapping & Geocaching	Карти и геокешинг
+Weather Forecasting	Прогноза за времето
+Communication	Комуникация
+Emergency Messaging	Спешни съобщения
+Online Communities	Онлайн общности
+Safety & Coordination	Безопасност и координация
+Calculators	Калкулатори
+Text Processing	Обработка на текст
+Reading & Reference	Четене и справки
+Media Players	Медийни плейъри
+Task Management	Управление на задачи
+Security & Maintenance	Сигурност и поддръжка
+Development Tools	Инструменти за разработка
+Arcade	Аркадни
+Puzzle	Пъзели
+Strategy	Стратегия
+Casino & Cards	Казино и карти
