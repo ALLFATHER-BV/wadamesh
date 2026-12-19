@@ -571,6 +571,66 @@
       "requires": "sdk_ext",
       "icon": "message",
       "seed": false
+    },
+    {
+      "id": "calendar",
+      "name": "Calendar",
+      "ver": "1.0",
+      "released": "2026-12-18",
+      "desc": "A classic red-and-white month calendar with notes on any day.",
+      "requires": "sdk_ext",
+      "icon": "list",
+      "seed": false
+    },
+    {
+      "id": "period",
+      "name": "Period tracker",
+      "ver": "1.0",
+      "released": "2026-12-18",
+      "desc": "Mark period days on a month calendar and see an estimate of the next one. Stays on your device.",
+      "requires": "sdk_ext",
+      "icon": "person",
+      "seed": false
+    },
+    {
+      "id": "mhmap",
+      "name": "Maidenhead Map",
+      "ver": "1.0",
+      "released": "2026-12-18",
+      "desc": "Your Maidenhead locator, with the grid drawn over the map.",
+      "requires": "sdk_ext",
+      "icon": "map",
+      "seed": false
+    },
+    {
+      "id": "meshturf",
+      "name": "Mesh Turf",
+      "ver": "0.8",
+      "released": "2026-12-19",
+      "desc": "A small-group game on your private channel: capture real-world zones for RED or BLUE by visiting surprise pins.",
+      "requires": "sdk_ext",
+      "icon": "compass",
+      "seed": false
+    },
+    {
+      "id": "meshpet",
+      "name": "Mesh Pet",
+      "ver": "1.4",
+      "released": "2026-12-18",
+      "desc": "A little creature that lives on the packets your radio hears.",
+      "requires": "sdk_ext",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "sharecal",
+      "name": "Shared Calendar",
+      "ver": "1.0",
+      "released": "2026-12-19",
+      "desc": "The red-and-white calendar, plus sending single events to your family or team on a private channel, to add or reject.",
+      "requires": "sdk_ext",
+      "icon": "group",
+      "seed": false
     }
   ]
 }
