@@ -606,7 +606,7 @@
       "id": "meshturf",
       "name": "Mesh Turf",
       "ver": "0.8",
-      "released": "2026-12-18",
+      "released": "2026-12-19",
       "desc": "A small-group game on your private channel: capture real-world zones for RED or BLUE by visiting surprise pins.",
       "requires": "sdk_ext",
       "icon": "compass",
@@ -620,6 +620,16 @@
       "desc": "A little creature that lives on the packets your radio hears.",
       "requires": "sdk_ext",
       "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "sharecal",
+      "name": "Shared Calendar",
+      "ver": "1.0",
+      "released": "2026-12-19",
+      "desc": "The red-and-white calendar, plus sending single events to your family or team on a private channel, to add or reject.",
+      "requires": "sdk_ext",
+      "icon": "group",
       "seed": false
     }
   ]

@@ -74,7 +74,8 @@ local zones = {}                  -- "IO84nk" -> { s = score, t = minute stamp, 
 local zones_dirty, zones_saved_ms = false, 0
 local held = 0
 local chan                        -- the game channel's name
-local outbox, out_next_ms, out_denied = {}, 0, false
+local outbox, out_next_ms = {}, 0
+local heard = false                -- any line heard on the game channel (so reading is switched on)
 local fix                         -- last GPS fix { lat, lon }
 local home                        -- the node's set position, when there is no fix
 local map_dirty, drawn_x, drawn_y = true, nil, nil
@@ -194,7 +195,7 @@ end
 local function save_store()
   store.set("team", team or "")
   for k, v in pairs(stat) do store.set(k, tostring(v)) end
-  store.set("chan", chan or "")
+  store.set("chan", chan and ("c:" .. chan) or "")
   store.set("zm", tostring(zoom))                       -- "zm": zoom for the smaller zones
   store.set("pmode", tostring(pin_mode))
   if pin then store.set("pin", string.format("%d,%d,%d,%d", floor(pin.lat * 1e6), floor(pin.lon * 1e6), pin.mode, pin.t))
@@ -231,8 +232,11 @@ local function load()
   local t = store.get("team", "")
   team = (t == "RED" or t == "BLUE") and t or nil
   for k in pairs(stat) do stat[k] = num(k, 0) end
-  local c = store.get("chan", "")
-  chan = (type(c) == "string" and c ~= "") and c or nil
+  -- the store hands back anything that looks like a number as a number ("4821" -> 4821.0)
+  local c = tostring(store.get("chan", ""))
+  if c:sub(1, 2) == "c:" then c = c:sub(3) end
+  chan = c ~= "" and c or nil
+  heard = tostring(store.get("heard", "")) == "h1"
   zoom = clamp(floor(num("zm", ZOOM_DEF)), ZOOM_MIN, ZOOM_MAX)
   pin_mode = clamp(floor(num("pmode", 1)), 1, 3)
   local p = tostring(store.get("pin", ""))
@@ -263,7 +267,9 @@ local function load()
       end
     end
   end
-  for r in tostring(store.get("rec", "")):gmatch("%d+") do my_recent[#my_recent + 1] = tonumber(r) end
+  local rec = store.get("rec", "")
+  if type(rec) == "number" then rec = string.format("%d", rec) end   -- one entry came back as a number
+  for r in tostring(rec):gmatch("%d+") do my_recent[#my_recent + 1] = tonumber(r) end
   count_held()
 end
 
@@ -301,23 +307,41 @@ local function add_event(text, color)
 end
 
 -- ---------- sending ----------
+-- A channel post goes out as "NodeName: text" and MeshCore cuts the whole thing at 160
+-- characters. A cut line fails its check code, so others would silently drop it.
+local function room()
+  local nm = ""
+  if mesh and mesh.self then
+    local ok, me_ = pcall(mesh.self)
+    if ok and type(me_) == "table" and type(me_.name) == "string" then nm = me_.name end
+  end
+  return max(90, min(158, 160 - #nm - 2))
+end
+
 local function queue(text)
   outbox[#outbox + 1] = text
   if #outbox > 6 then table.remove(outbox, 1) end
   out_next_ms = 0
 end
 
+local perm_said_ms = -1e9
 local function pump_outbox(now)
-  if #outbox == 0 or now < out_next_ms or out_denied then return end
+  if #outbox == 0 or now < out_next_ms then return end
   if not chan_ok(chan) then out_next_ms = now + 15000; return end   -- never post to Public or test
   local ok, err, wait = mesh.send(chan, outbox[1])
   if ok then
     table.remove(outbox, 1)
     out_next_ms = now + 5200
-  elseif err == "permission denied" then
-    out_denied = true
-    toast("Mesh Turf can't post: allow it in Settings > App permissions")
-  elseif err == "duplicate" or err == "bad length" then
+  elseif err == "permission requested" or err == "permission denied" then
+    -- the first send raises WADAMESH's Allow prompt and fails, and while it is up the answer reads
+    -- "denied": keep the line and try again every few seconds while the app is open
+    out_next_ms = now + 3000
+    if now - perm_said_ms > 20000 then
+      perm_said_ms = now
+      toast(err == "permission requested" and "Tap Allow so Mesh Turf can post"
+            or "Mesh Turf can't post: Settings > App permissions > Mesh Turf")
+    end
+  elseif err == "duplicate" or err == "bad length" or err == "no such channel" then
     table.remove(outbox, 1)
   else                                                     -- "too fast" / "rate limited": wait and retry
     out_next_ms = now + ((tonumber(wait) or 5) * 1000) + 200
@@ -418,12 +442,12 @@ end
 -- ---------- sharing ----------
 local function n_of(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
--- a signed "[MT1] map" line from zone codes in order of preference: up to 10, under 180 characters
+-- a signed "[MT1] map" line from zone codes in order of preference: up to 10, as many as fit
 local function build_share(list)
-  local text, n = "[MT1] map", 0
+  local text, n, cap = "[MT1] map", 0, room()
   for _, z in ipairs(list) do
     local part = " " .. z .. " " .. sstr(zones[z].s) .. " " .. b36(zones[z].t)
-    if n >= 10 or #text + #part > 180 - 6 then break end      -- room for " ~sig"
+    if n >= 10 or #text + #part > cap - 6 then break end      -- room for " ~sig"
     text, n = text .. part, n + 1
   end
   if n == 0 then return nil, 0 end
@@ -557,9 +581,11 @@ local function catch_up()
   if wait > 0 then toast("Asked recently. Try again in " .. (wait // 60 + 1) .. " min"); return end
   local sqs = sync_squares()
   if not sqs then toast("Need a GPS fix to ask for zones"); return end
+  local fit = max(1, (room() - 17) // 38)                     -- each square is 38 characters
+  while #sqs > fit do table.remove(sqs) end
   local dgs, parts = digests(sqs), {}
   for i, sq in ipairs(sqs) do parts[i] = sq .. " " .. dgs[sq] end
-  local body = "[MT1] sync " .. table.concat(parts, " ")      -- about 170 characters with the code
+  local body = "[MT1] sync " .. table.concat(parts, " ")      -- 3 squares: 131 characters with the code
   queue(body .. " ~" .. sig(body))
   store.set("syncq", tostring(e))
   for _, sq in ipairs(sqs) do sync.diff[sq] = nil end         -- asked: answers will come if they differ
@@ -581,9 +607,12 @@ local function share_now()
 end
 
 -- ---------- receiving ----------
+-- WADAMESH never asks for "Read channel messages": until it is ON in Settings > App permissions,
+-- nothing arrives here. Any line on the game channel proves it's on.
 function app.on_message(m)
   if m.kind ~= "channel" or not m.text then return end
   if not chan or m.channel ~= chan then return end            -- only the game channel
+  if not heard then heard = true; store.set("heard", "h1") end   -- reading works
   local t = m.text
   if t:sub(1, 6) ~= "[MT1] " then return end
   local who = m.sender or "?"
@@ -867,6 +896,7 @@ build_chan = function()
   for _, c in ipairs(playable_channels()) do
     menu_list:add("Play on " .. c, function()
       chan = c; save_store(); toast("Playing on " .. c .. ". Have fun!"); build_map()
+      if not heard then add_event("To see others: Settings > App permissions > Mesh Turf: Read channel messages ON", WARN) end
     end)
   end
   menu_list:add("Check again", function()
@@ -892,8 +922,8 @@ local function build_team()
   cv:text(12, 36, "Pick your team. It's locked, so choose well:", C.sub, 12)
   cv:text(12, 52, "Menu > Start over resets you, but the other", C.sub, 12)
   cv:text(12, 68, "team opens 7 days after your last capture.", C.sub, 12)
-  cv:text(12, 152, "You'll be asked to let Mesh Turf read and post", C.sub, 12)
-  cv:text(12, 168, "on your group's private game channel.", C.sub, 12)
+  cv:text(12, 152, "To see others: Settings > App permissions >", C.sub, 12)
+  cv:text(12, 168, "Mesh Turf > Read channel messages ON.", C.sub, 12)
   -- after a Start over: the other team waits until 7 days after your last push, the same rule
   -- every other player's app applies (they'd ignore your pushes until then anyway)
   local prev = store.get("prevteam", "")
@@ -993,9 +1023,13 @@ local function draw_menu_panel()
   y = y + 6
   cv:text(16, y, "Recent", C.sub, 12); y = y + 15
   for i = 1, min(2, #events) do                                -- two fit above the Start over button
-    local t = events[i].text
-    if ui.text_w(t, 10) > 126 then t = t:sub(1, 22) .. ".." end
-    cv:text(16, y, t, events[i].c, 10); y = y + 13
+    local t = events[i].text                                   -- 12 is the firmware's smallest font
+    if ui.text_w(t, 12) > 124 then
+      local n = #t
+      while n > 1 and ui.text_w(t:sub(1, n) .. "..", 12) > 124 do n = n - 1 end
+      t = t:sub(1, n) .. ".."
+    end
+    cv:text(16, y, t, events[i].c, 12); y = y + 15
   end
 end
 
@@ -1019,7 +1053,9 @@ local HELP = {
     "Each zone once an hour. At most 8 captures an hour." } },
   { "Your group", {
     "For a small group in one area (about 10 km), 10-15 out at once at most: every line is repeated across the whole mesh.",
-    "One of you makes a private channel in WADAMESH and shares it. Everyone picks it in the app. Public, #hashtag and test channels can't be used." } },
+    "One of you makes a private channel in WADAMESH and shares it. Everyone picks it in the app. Public, #hashtag and test channels can't be used.",
+    "To see others' captures, turn ON Read channel messages in Settings > App permissions > Mesh Turf. WADAMESH never asks for it.",
+    "The app only hears the channel while it's open." } },
   { "Missed zones", {
     "Get missed zones " .. (TOUCH and "" or "(U) ") .. "asks your group what changed near you. A * means it's worth asking.",
     "If someone asks and you have zones they're missing, you'll see it. Send zones " .. (TOUCH and "" or "(S) ") .. "sends them.",
@@ -1120,10 +1156,13 @@ function app.on_open(w, h)
   MAP_H = H - MAP_Y - 30
   load()
   -- a random game ID made on first run, nothing to do with the node's keys or name
-  me.id = tostring(store.get("pid", ""))
-  if not me.id:match("^%x%x%x%x$") then
-    me.id = string.format("%04x", sys.random(0, 0xFFFF))
-    store.set("pid", me.id)
+  local pid = store.get("pid", "")
+  if type(pid) == "string" then pid = pid:match("^p?(%x%x%x%x)$") else pid = nil end   -- "4821" came back as 4821.0
+  if not pid then pid = string.format("%04x", sys.random(0, 0xFFFF)) end
+  me.id = pid
+  store.set("pid", "p" .. pid)
+  if chan and not heard then                                  -- reading is a switch WADAMESH never asks about
+    add_event("Not seeing others? Settings > App permissions > Mesh Turf: Read channel messages ON", WARN)
   end
   local s = mesh.self and mesh.self()                         -- only the node's set position, for the map
   if s and s.lat_e6 and s.lat_e6 ~= 0 then home = { lat = s.lat_e6 / 1e6, lon = s.lon_e6 / 1e6 } end
