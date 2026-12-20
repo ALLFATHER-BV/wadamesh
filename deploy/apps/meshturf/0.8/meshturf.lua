@@ -14,7 +14,7 @@
 -- #hashtag and test channels are never used. The app only transmits when you ask it to: a push,
 -- a catch-up request, or sharing your map with someone who asked.
 -- Your team is chosen once and locked. Stats are yours and start at zero.
--- Keys: L menu · P capture & send · N new pin · U get missed zones · S send zones · C centre · +/- zoom.
+-- Keys: L menu · P capture & send · N new pin · U get missed zones · S send my zones · C centre · +/- zoom.
 -- Install: /meshcomod/apps/meshturf.lua (+ meshturf.json) on the SD card. See meshturf-PLAN.md.
 
 local app = {}
@@ -320,7 +320,7 @@ end
 
 local function queue(text)
   outbox[#outbox + 1] = text
-  if #outbox > 6 then table.remove(outbox, 1) end
+  if #outbox > 10 then table.remove(outbox, 1) end
   out_next_ms = 0
 end
 
@@ -442,168 +442,93 @@ end
 -- ---------- sharing ----------
 local function n_of(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
--- a signed "[MT1] map" line from zone codes in order of preference: up to 10, as many as fit
-local function build_share(list)
-  local text, n, cap = "[MT1] map", 0, room()
-  for _, z in ipairs(list) do
+-- Sharing works like Shared Calendar's send: you send what you know in a few signed
+-- "[MT1] map" lines, each sized to fit, and every app that hears them keeps the newer zones.
+--  * Send zones (Menu, or S): up to 5 lines of your zones, the ones sent least often first,
+--    newest first, so pressing it again works through the rest.
+--  * Get missed zones (Menu, or U): one short "[MT1] ask" line. Every Mesh Turf that is open on
+--    the channel answers it by itself a few random seconds later, with up to 3 lines.
+-- The channel lets 3 lines through at once and then 1 a minute, so 5 lines take about 3 min.
+local SHARE = { lines = 5, reply_lines = 3, ask_gap_ms = 120000, reply_gap_ms = 60000 }
+local sync = { more = false }                                 -- more: suggest Get missed zones (*)
+local sent_n = {}                                             -- zone -> times we've sent it (this run)
+local reply_at, replied_ms, asked_ms = nil, -1e9, -1e9
+
+-- a signed "[MT1] map" line from list[from], list[from + 1], ...: up to 10 zones, as many as
+-- fit after the node name. Returns the line and the index of the first zone left out.
+local function build_share(list, from)
+  local text, n, cap, i = "[MT1] map", 0, room(), from
+  while list[i] do
+    local z = list[i]
     local part = " " .. z .. " " .. sstr(zones[z].s) .. " " .. b36(zones[z].t)
     if n >= 10 or #text + #part > cap - 6 then break end      -- room for " ~sig"
-    text, n = text .. part, n + 1
+    text, n, i = text .. part, n + 1, i + 1
   end
-  if n == 0 then return nil, 0 end
-  return text .. " ~" .. sig(text), n
+  if n == 0 then return nil, from end
+  return text .. " ~" .. sig(text), i
 end
 
--- ---------- catch-up (only when a player asks) ----------
--- Packets get lost, and apps only hear the mesh while they're open. Nothing goes out unless a
--- player presses something:
---  * Catch up (Menu, or U) posts a "sync" line: up to 4 six-character squares near you (about
---    5 km each) and a 3-hex summary for each of their 10 rows of zones.
---  * Anyone whose map has something that player is missing gets an offer: "Bravo is behind:
---    press S (Menu > Share) to send N updates". Share sends one map line with just those rows.
---    If someone else shares first, the offer goes away, so one answer is usually enough.
---  * A share with zones older than ours means its sender is behind: that's an offer too.
-local SYNC = { gap_s = 300, offer_ms = 900000 }               -- catch up at most every 5 min; offers last 15 min
-local sync = { want = {}, first = {}, sent = {}, asked_ms = -1e9, diff = {}, rot = 0,
-               offer_from = nil, offer_ms = 0, more = false }
-
--- The (up to 4) 6-character squares a sync line covers, all within 2 squares (~10 km) of you:
--- yours first; then squares where we heard someone's map differs from ours (even if we know
--- nothing there: that's how we get told); then squares we hold zones in, taking turns; then the
--- three around the corner of your square you're nearest.
-local function near_sq(sq)
-  local p = fix or home
-  if not p then return false end
-  local X, Y = zone_xy(sq .. "00")
-  return abs(X // 10 - floor((p.lon + 180) * 12)) <= 2 and abs(Y // 10 - floor((p.lat + 90) * 24)) <= 2
-end
-local function sync_squares()
-  local p = fix or home
-  if not p then return nil end
-  local X, Y = floor((p.lon + 180) * 120), floor((p.lat + 90) * 240)
-  local out, seen = {}, {}
-  local function add(s) if not seen[s] and #out < 4 then seen[s] = true; out[#out + 1] = s end end
-  local q = function(a, b) return maiden_xy(a, b):sub(1, 6) end
-  add(q(X, Y))
-  local d = {}
-  for s in pairs(sync.diff) do if near_sq(s) then d[#d + 1] = s else sync.diff[s] = nil end end
-  table.sort(d)
-  for _, s in ipairs(d) do add(s) end
-  local held_sq, hl = {}, {}
-  for z in pairs(zones) do local s = z:sub(1, 6); if not held_sq[s] then held_sq[s] = true; hl[#hl + 1] = s end end
-  table.sort(hl)
-  for i = 1, #hl do local s = hl[(i + sync.rot) % #hl + 1]; if near_sq(s) then add(s) end end
-  local dx, dy = (X % 10 < 5) and -10 or 10, (Y % 10 < 5) and -10 or 10
-  add(q(X + dx, Y)); add(q(X, Y + dy)); add(q(X + dx, Y + dy))
-  return out
-end
-
--- order-free summary of the zones in a square, one 3-hex code per row of zones (the last digit
--- of the zone code), joined: 30 hex, "000" for an empty row. Two small sums per row, so no
--- sorting and no big numbers. digests({ sq, ... }) -> { [sq] = 30 hex }: all the squares in one
--- pass over the map, so even a full map stays well inside the per-callback instruction budget.
-local function digests(sqs)
-  local acc = {}
-  for _, sq in ipairs(sqs) do acc[sq] = { a = {}, b = {} } end
-  for z, v in pairs(zones) do
-    local d = acc[z:sub(1, 6)]
-    if d then
-      local X, Y = zone_xy(z)                                -- each below 43200: products stay small
-      local id = (X * 241 + Y * 7) % 65521
-      local f = (id * 131 + (v.s + 6) * 977 + v.t % 65521) % 65521
-      local g = f % 46000
-      local r = z:byte(8) - 48
-      d.a[r], d.b[r] = ((d.a[r] or 0) + f) % 65521, ((d.b[r] or 0) + g * g % 65519) % 65519
-    end
-  end
-  local res = {}
-  for sq, d in pairs(acc) do
-    local out = {}
-    for r = 0, 9 do out[r + 1] = string.format("%03x", ((d.a[r] or 0) ~ (d.b[r] or 0)) & 0xFFF) end
-    res[sq] = table.concat(out)
-  end
-  return res
-end
-
--- the zones we'd send if the player pressed Share now: what others are behind on first, then
--- ones we've sent least often, newest first, so share after share works through everything
+-- every zone we know: sent least often first, then newest first
 local function share_list()
-  local want, first, sent, list = sync.want, sync.first, sync.sent, {}
-  for z in pairs(zones) do
-    local w = want[z:sub(1, 6)]
-    if first[z] or (w and (w == "all" or w[z:byte(8) - 48])) then list[#list + 1] = z end
-  end
+  local list = {}
+  for z in pairs(zones) do list[#list + 1] = z end
   table.sort(list, function(x, y)
-    if (first[x] or false) ~= (first[y] or false) then return first[x] == true end
-    if (sent[x] or 0) ~= (sent[y] or 0) then return (sent[x] or 0) < (sent[y] or 0) end
-    return zones[x].t > zones[y].t
+    local a, b = sent_n[x] or 0, sent_n[y] or 0
+    if a ~= b then return a < b end
+    if zones[x].t ~= zones[y].t then return zones[x].t > zones[y].t end
+    return x < y
   end)
   return list
 end
 
--- is there anything to share? (no sorting: cheap enough to call while a message is handled)
-local function has_share()
-  local want, first = sync.want, sync.first
-  if next(first) then return true end
-  for z in pairs(zones) do
-    local w = want[z:sub(1, 6)]
-    if w and (w == "all" or w[z:byte(8) - 48]) then return true end
-  end
+local function sending_map()
+  for _, t in ipairs(outbox) do if t:sub(1, 10) == "[MT1] map " then return true end end
   return false
 end
 
-local function offer_open() return sync.offer_from ~= nil and sys.millis() < sync.offer_ms end
-local function clear_offer() sync.offer_from, sync.want, sync.first = nil, {}, {} end
-
--- someone is missing zones we have, in square sq (rows: { [digit] = true }, or nil for all)
-local function add_offer(who, sq, rows)
-  if sq then
-    local w = sync.want[sq]
-    if w == nil and rows then sync.want[sq] = rows
-    elseif not rows then sync.want[sq] = "all"
-    elseif w ~= "all" then for r in pairs(rows) do w[r] = true end end
+-- queue up to k map lines; returns zones queued, lines, zones known
+local function send_zones(k)
+  local list, i, lines = share_list(), 1, 0
+  while lines < k do
+    local text, nexti = build_share(list, i)
+    if not text then break end
+    for x = i, nexti - 1 do sent_n[list[x]] = (sent_n[list[x]] or 0) + 1 end
+    queue(text)
+    lines, i = lines + 1, nexti
   end
-  if not has_share() then return end
-  local fresh = not offer_open()
-  sync.offer_from, sync.offer_ms = who, sys.millis() + SYNC.offer_ms
-  if fresh then
-    add_event(who .. " wants zones: " .. (TOUCH and "Menu > Send" or "press S"), GOLD)
-    if sys.beep then sys.beep() end
-  end
+  return i - 1, lines, #list
 end
 
--- Menu > Catch up (U): ask the group what we've missed
+-- Menu > Send zones (S): send your zones to the group
+local function share_now()
+  if not team or not chan then return end
+  if not next(zones) then toast("No zones to send yet"); return end
+  if sending_map() then toast("Still sending your zones"); return end
+  local n, lines, all = send_zones(SHARE.lines)
+  add_event("Sending " .. n_of(n, "zone", "zones") .. (n < all and (" of " .. all) or "") ..
+            " in " .. n_of(lines, "message", "messages"), C.sub)
+end
+
+-- Menu > Get missed zones (U): ask the group to send theirs
 local function catch_up()
   if not team or not chan then return end
-  local e = sys.epoch()
-  if not e then toast("Waiting for the clock (GPS time)"); return end
-  local wait = num("syncq", 0) + SYNC.gap_s - e
-  if wait > 0 then toast("Asked recently. Try again in " .. (wait // 60 + 1) .. " min"); return end
-  local sqs = sync_squares()
-  if not sqs then toast("Need a GPS fix to ask for zones"); return end
-  local fit = max(1, (room() - 17) // 38)                     -- each square is 38 characters
-  while #sqs > fit do table.remove(sqs) end
-  local dgs, parts = digests(sqs), {}
-  for i, sq in ipairs(sqs) do parts[i] = sq .. " " .. dgs[sq] end
-  local body = "[MT1] sync " .. table.concat(parts, " ")      -- 3 squares: 131 characters with the code
+  local now = sys.millis()
+  if now - asked_ms < SHARE.ask_gap_ms then toast("Asked just now. Answers take a few minutes"); return end
+  asked_ms, sync.more = now, false
+  local body = "[MT1] ask " .. string.format("%04x", sys.random(0, 0xFFFF))   -- never the same line twice
   queue(body .. " ~" .. sig(body))
-  store.set("syncq", tostring(e))
-  for _, sq in ipairs(sqs) do sync.diff[sq] = nil end         -- asked: answers will come if they differ
-  sync.rot, sync.asked_ms, sync.more = sync.rot + 1, sys.millis(), false
-  add_event("Asked your group for missed zones", C.sub)
+  local e = sys.epoch()
+  if e then store.set("syncq", tostring(e)) end
+  add_event("Asked your group for their zones", C.sub)
 end
 
--- Menu > Share (S): send what the player who asked is missing
-local function share_now()
-  if not offer_open() then toast("Nobody has asked for zones"); return end
-  local list = share_list()
-  local text, n = build_share(list)
-  if not text then clear_offer(); toast("They have all your zones already"); return end
-  queue(text)
-  for i = 1, n do sync.sent[list[i]] = (sync.sent[list[i]] or 0) + 1 end
-  local who = sync.offer_from
-  clear_offer()
-  add_event("Sent " .. who .. " " .. n_of(n, "zone", "zones"), C.sub)
+-- on_tick: answer an ask when its random wait is up
+local function pump_reply(now)
+  if not reply_at or now < reply_at then return end
+  reply_at, replied_ms = nil, now
+  if sending_map() or not next(zones) then return end
+  local n = send_zones(SHARE.reply_lines)
+  if n > 0 then add_event("Sent your group " .. n_of(n, "zone", "zones"), C.sub) end
 end
 
 -- ---------- receiving ----------
@@ -645,55 +570,28 @@ function app.on_message(m)
   local mbody, mcode = t:match("^(%[MT1%] map .-) ~(%x+)$")
   if mbody then
     if mcode ~= sig(mbody) then add_event("Ignored a hand-typed map from " .. who, C.sub); return end
-    local changed, behind, now, n = 0, false, now_min(), 0
+    local changed, now = 0, now_min()
     for zz, sd, nn, tt in mbody:sub(11):gmatch("(%w+) ([RBN])(%d) (%w+)") do
       zz = norm_zone(zz)
       local tn = tonumber(tt, 36) or 0
       if zz and not (now and tn > now + FAIR.future_min) then
-        n = n + 1
-        local w = sync.want[zz:sub(1, 6)]
-        if w and (w == "all" or w[zz:byte(8) - 48]) then      -- someone else answered about this square:
-          sync.want[zz:sub(1, 6)] = nil                       -- leave it to them
-        end
-        local cur = zones[zz]
-        if cur and cur.t > tn then                            -- they're behind on this one
-          behind = true; sync.first[zz] = true
-        elseif apply(zz, (sd == "R" and 1 or sd == "B" and -1 or 0) * tonumber(nn), tn) then
-          changed = changed + 1
-        end
+        if apply(zz, (sd == "R" and 1 or sd == "B" and -1 or 0) * tonumber(nn), tn) then changed = changed + 1 end
       end
     end
-    if offer_open() and not has_share() then clear_offer() end  -- answered already: nothing left to send
-    if changed > 0 then
-      add_event(who .. " sent " .. n_of(changed, "zone", "zones"), C.sub)
-      -- a full answer to our own catch-up: there may be more where that came from
-      if sys.millis() - sync.asked_ms < 180000 and n >= 9 then sync.more = true end
-    end
-    if behind then add_offer(who) end
+    if changed > 0 then add_event(who .. " sent " .. n_of(changed, "new zone", "new zones"), C.sub) end
     return
   end
-  local sbody, scode = t:match("^(%[MT1%] sync .-) ~(%x+)$")
-  if sbody then
-    if scode ~= sig(sbody) then return end
-    local theirs, list = {}, {}
-    for sq, dg in sbody:sub(12):gmatch("(%u%u%d%d%l%l) (%x+)") do
-      if #dg == 30 and not theirs[sq] and #list < 4 then theirs[sq] = dg; list[#list + 1] = sq end
-    end
-    local ours_all = digests(list)
-    for _, sq in ipairs(list) do
-      local dg, mine = theirs[sq], ours_all[sq]
-      local rows, any = {}, false                               -- rows where we know zones and they differ
-      for r = 0, 9 do
-        local ours = mine:sub(r * 3 + 1, r * 3 + 3)
-        if ours ~= "000" and ours ~= dg:sub(r * 3 + 1, r * 3 + 3) then rows[r], any = true, true end
-      end
-      if any then add_offer(who, sq, rows) end                  -- the player decides whether to share
-      -- they may know something we don't: include that square in our next catch-up. No prompt:
-      -- the answers to their request reach us too, and that usually covers it.
-      if mine ~= dg and near_sq(sq) then sync.diff[sq] = true end
+  local abody, acode = t:match("^(%[MT1%] ask %x+) ~(%x+)$")
+  if abody then
+    if acode ~= sig(abody) then return end
+    local now = sys.millis()
+    if team and next(zones) and not reply_at and now - replied_ms > SHARE.reply_gap_ms then
+      reply_at = now + sys.random(3000, 15000)                  -- a moment apart from the others' answers
+      add_event(who .. " asked for zones: sending yours", C.sub)
     end
     return
   end
+  if t:match("^%[MT1%] sync ") then return end                   -- 0.7's catch-up line: nothing to do
   if t:match("^%[MT1%] map ") or t:match("^%[MT1%] %u+ %a+ %w+ to ") then
     add_event("Ignored a hand-typed line from " .. who, C.sub)
   end                                                          -- anything else: ordinary chat, not ours
@@ -824,9 +722,6 @@ end
 
 local function status_line(now)
   if news and now < news_until then return news.text, news.c end
-  if offer_open() and (now // 4000) % 2 == 0 then           -- someone asked: keep reminding, gently
-    return sync.offer_from .. " wants zones: " .. (TOUCH and "Menu > Send zones" or "press S to send"), GOLD
-  end
   if not fix then return "Waiting for GPS fix: head outside", WARN end
   if not pin then return "No pin: press N (Menu > New pin)", C.sub end
   local d = dist(fix.lat, fix.lon, pin.lat, pin.lon)
@@ -1057,9 +952,9 @@ local HELP = {
     "To see others' captures, turn ON Read channel messages in Settings > App permissions > Mesh Turf. WADAMESH never asks for it.",
     "The app only hears the channel while it's open." } },
   { "Missed zones", {
-    "Get missed zones " .. (TOUCH and "" or "(U) ") .. "asks your group what changed near you. A * means it's worth asking.",
-    "If someone asks and you have zones they're missing, you'll see it. Send zones " .. (TOUCH and "" or "(S) ") .. "sends them.",
-    "Nothing is sent unless you press something. What you send shows your group roughly where you are." } },
+    "Send my zones " .. (TOUCH and "" or "(S) ") .. "sends your map to the group in a few messages. Press it again for more.",
+    "Get missed zones " .. (TOUCH and "" or "(U) ") .. "asks the group: every open Mesh Turf sends its zones back. A * means it's worth asking.",
+    "It takes a few minutes: the channel lets 1 message a minute through. What you send shows roughly where you play." } },
   { "Map and keys", {
     "Map tiles come from the SD card. Before you play, open the Map tab on Wi-Fi and look over your area at a few zoom levels.",
     TOUCH and "Keys: L menu, P capture & send, N new pin, U get missed zones, S send zones, C centre on me, + and - zoom."
@@ -1131,8 +1026,7 @@ open_menu = function(page)
   menu_list:add(can and ("Capture & send " .. pin.zone:sub(5)) or "Capture (go to pin)", function() close_menu(); push() end)
   menu_list:add("New pin >", function() open_menu("pin") end)
   menu_list:add(sync.more and "Get missed zones *" or "Get missed zones", function() close_menu(); catch_up() end)
-  menu_list:add(offer_open() and ("Send " .. sync.offer_from:sub(1, 10) .. " zones") or "Send zones (no asks)",
-    function() close_menu(); share_now() end)
+  menu_list:add("Send my zones", function() close_menu(); share_now() end)
   menu_list:add("How to play", open_help)
   local chan_row = 6                                         -- rows count from 1 in the order added
   menu_list:add(chan_text(), function()
@@ -1218,7 +1112,6 @@ function app.on_tick()
         arrived_ms = now
       end
     end
-    if sync.offer_from and not offer_open() then clear_offer() end   -- nobody shared in 15 min: drop it
     if frame % 240 == 0 and team and chan and not sync.more then     -- once a minute: 30 min since we
       local e = sys.epoch()                                          -- last asked? suggest it (never sent
       if e and e - num("syncq", 0) > 1800 then                       -- without a tap)
@@ -1226,6 +1119,7 @@ function app.on_tick()
         add_event((TOUCH and "Menu > Get missed zones" or "Press U to get missed zones"), C.sub)
       end
     end
+    pump_reply(now)
     pump_outbox(now)
     save_zones(false)
     publish(false)
