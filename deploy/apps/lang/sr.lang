@@ -2854,3 +2854,7 @@ Turned to portrait.\nRestarting in %d s.	Окренуто усправно.\nП�
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Окреће екран према томе како га држите. Само обртање га преврће без поновног покретања; Све стране нуди и поновно покретање између усправног и водоравног.
 All sides	Све стране
 Use this setup	Користи ово подешавање
+
+# Lock at startup (#1010)
+Lock at startup	Закључај при покретању
+Starts locked after a reset or power-on.	Покреће се закључано након ресетовања или укључивања.

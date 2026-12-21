@@ -2867,3 +2867,7 @@ Turned to portrait.\nRestarting in %d s.	Obrócono pionowo.\nRestart za %d s.
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Obraca ekran zgodnie z tym, jak go trzymasz. Tylko odwracanie obraca go do góry nogami bez restartu; Wszystkie strony proponuje też restart między pionem a poziomem.
 All sides	Wszystkie strony
 Use this setup	Użyj tego ustawienia
+
+# Lock at startup (#1010)
+Lock at startup	Blokuj przy starcie
+Starts locked after a reset or power-on.	Uruchamia się zablokowany po resecie lub włączeniu.

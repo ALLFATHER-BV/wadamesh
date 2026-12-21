@@ -2545,6 +2545,8 @@ bool touchPrefsGetTrackballOn()     { if (!s_begun) touchPrefsBegin(); return s_
 void touchPrefsSetTrackballOn(bool on)     { if (!s_begun) touchPrefsBegin(); prefsPutUChar("tb_on", on ? 1 : 0); }
 bool touchPrefsGetLockOnScreenOff() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lock_off", 0) != 0; }
 void touchPrefsSetLockOnScreenOff(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lock_off", on ? 1 : 0); }
+bool touchPrefsGetLockOnBoot() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lock_boot", 0) != 0; }
+void touchPrefsSetLockOnBoot(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lock_boot", on ? 1 : 0); }
 bool touchPrefsGetScreensaver() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ssaver", 1) != 0; }
 void touchPrefsSetScreensaver(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ssaver", on ? 1 : 0); }
 // ---- Unlock PIN ----------------------------------------------------------------
@@ -3255,7 +3257,7 @@ static int backupKeys(BkKey* out, int cap) {
   add(KEY_CFG, 'b');
   static const char* const k_u8[] = {
     "snd_msg", "snd_men", "snd_dm", "snd_vol", "vibrate", "vib_pat", "ign_tiny", "hide_tak", "dsc_evict", "dsc_hops",
-    "ent_send", "clk_12h", "nav_mbk", "tb_rev", "tb_edgesc", "lock_off", "glance_lck",
+    "ent_send", "clk_12h", "nav_mbk", "tb_rev", "tb_edgesc", "lock_off", "lock_boot", "glance_lck",
     "glance_en", "msg_led", "dnd_en", "dnd_ss", "dnd_es", "kbd_bl",
 #if defined(TLORA_PAGER)
     "vib_in", "vib_str", "vib_pm", "vib_pd", "vib_pn",   // the Pager's vibration settings ("vibrate" is above)

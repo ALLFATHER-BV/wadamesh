@@ -2854,3 +2854,7 @@ Turned to portrait.\nRestarting in %d s.	Ins Hochformat gedreht.\nNeustart in %d
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Dreht den Bildschirm passend zur Haltung. Nur umdrehen stellt ihn ohne Neustart auf den Kopf; Alle Seiten bietet auch einen Neustart zwischen Hoch- und Querformat an.
 All sides	Alle Seiten
 Use this setup	Diese Einstellung verwenden
+
+# Lock at startup (#1010)
+Lock at startup	Beim Start sperren
+Starts locked after a reset or power-on.	Startet nach einem Reset oder Einschalten gesperrt.

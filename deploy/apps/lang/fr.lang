@@ -2853,3 +2853,7 @@ Turned to portrait.\nRestarting in %d s.	Passé en portrait.\nRedémarrage dans 
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Tourne l'écran selon la façon dont vous le tenez. Retourner seulement l'inverse sans redémarrage ; Tous les sens propose aussi un redémarrage entre portrait et paysage.
 All sides	Tous les sens
 Use this setup	Utiliser ce réglage
+
+# Lock at startup (#1010)
+Lock at startup	Verrouiller au démarrage
+Starts locked after a reset or power-on.	Démarre verrouillé après une réinitialisation ou une mise sous tension.

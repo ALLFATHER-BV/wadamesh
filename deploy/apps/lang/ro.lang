@@ -2855,3 +2855,7 @@ Turned to portrait.\nRestarting in %d s.	Rotit pe verticală.\nRepornire în %d 
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Rotește ecranul după cum îl ții. Doar răsturnare îl întoarce invers fără repornire; Toate părțile oferă și repornirea între vertical și orizontal.
 All sides	Toate părțile
 Use this setup	Folosește această configurare
+
+# Lock at startup (#1010)
+Lock at startup	Blocare la pornire
+Starts locked after a reset or power-on.	Pornește blocat după o resetare sau o pornire.

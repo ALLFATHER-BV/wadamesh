@@ -2862,3 +2862,7 @@ Turned to portrait.\nRestarting in %d s.	Állóra fordítva.\nÚjraindítás %d 
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	A képernyőt a tartásodhoz igazítja. A Csak megfordítás újraindítás nélkül fordítja fejjel lefelé; a Minden oldal álló és fekvő között újraindítást is felajánl.
 All sides	Minden oldal
 Use this setup	Beállítás használata
+
+# Lock at startup (#1010)
+Lock at startup	Zárolás indításkor
+Starts locked after a reset or power-on.	Újraindítás vagy bekapcsolás után zárolva indul.

@@ -22570,6 +22570,14 @@ static void buildLockPage() {
 #endif
                                  lockOnScreenOffToggleCb);
 #endif
+#if defined(ESP32) && !defined(HAS_CROWPANEL_35) && !defined(HAS_CROWPANEL_50) && !defined(HAS_CROWPANEL_P4_101)   // no unlock control there
+    // Start locked (#1010): a reset pressed in a pocket otherwise comes back unlocked.
+    setSwitchRow(c, "Lock at startup", "Starts locked after a reset or power-on.",
+                 touchPrefsGetLockOnBoot(), [](lv_event_t* e) {
+                   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+                   touchPrefsSetLockOnBoot(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+                 });
+#endif
 #if CAP_LOCK_SCREEN
     // Up to two unread conversations show on the lock screen: with their last message, or only who wrote.
     setSwitchRow(c, "Message text on lock screen", "Off shows who wrote and how many, not what.",
@@ -92011,12 +92019,18 @@ void UITask::loop() {
   // The PIN screen goes with the light: a screen that went dark (idle, the
   // burn-in guard, a lock) drops whatever it was asking.
   if (s_pin_root && _screen_off) pinPadClose();
-  // A PIN locks the device from boot: once the splash has gone, ask for it.
+  // A PIN locks the device from boot: once the splash has gone, ask for it. Without
+  // one, "Lock at startup" (#1010) just locks: a reset in a pocket stays locked.
   {
     static bool s_boot_pin_checked = false;
     if (!s_boot_pin_checked && !s_splash_root) {
       s_boot_pin_checked = true;
-      if (s_pin_on && !_manual_lock && !s_setup_root) { lockScreen(); unlockScreen(); }
+      if (!_manual_lock && !s_setup_root) {
+        if (s_pin_on) { lockScreen(); unlockScreen(); }
+#if defined(ESP32) && !defined(HAS_CROWPANEL_35) && !defined(HAS_CROWPANEL_50) && !defined(HAS_CROWPANEL_P4_101)
+        else if (touchPrefsGetLockOnBoot()) lockScreen();
+#endif
+      }
     }
   }
 
