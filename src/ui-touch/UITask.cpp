@@ -176,6 +176,8 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
 #include "ReaderContent.h"    // host-tested HTML text extraction + local/network link resolution
 #include "ChannelSenderSplit.h"  // host-tested "SenderName: body" split for channel/room posts
 #include "BlankMessage.h"        // host-tested: a whitespace-only draft is not sent
+#include "IcyStream.h"           // host-tested: internet radio URL/header/playlist/metadata parsing (#823)
+#include <new>
 #include "TakTexts.h"            // host-tested MeshCore Open TAK / MediaMesh text rules
 #include "ReactionCodec.h"       // host-tested emoji reactions from MeshCore Open / One (#791)
 #include "ReplyQuote.h"          // host-tested reply-quote rules (#641)
@@ -81242,7 +81244,7 @@ enum class LuaAudioCommandKind : uint8_t { Play, Pause, Resume, Stop, Release };
 enum class LuaAudioState : uint8_t { Stopped, Playing, Paused, Ended, Error };
 enum class LuaAudioRunResult : uint8_t { Ended, Stopped, Replaced, Released, Error };
 enum class LuaAudioTaskState : uint8_t { Stopped, Starting, Running, Stopping };
-enum class LuaAudioFormat : uint8_t { Wav, Mp3 };
+enum class LuaAudioFormat : uint8_t { Wav, Mp3, Stream };   // Stream: an http:// MP3 radio (#823)
 
 struct LuaAudioCommand {
   LuaAudioCommandKind kind = LuaAudioCommandKind::Stop;
@@ -81261,6 +81263,8 @@ struct LuaAudioStatus {
   char source[8] = "";
   char format[8] = "";
   char error[40] = "";
+  char title[96] = "";      // a stream's StreamTitle (the song now playing)
+  bool buffering = false;   // a stream waiting on the network
 };
 
 struct LuaAudioSinkSession {
@@ -81304,8 +81308,11 @@ static void luaAudioSetTrackStatus(const LuaAudioCommand& command, LuaAudioState
   luaAudioCopy(s_lua_audio_status.path, sizeof s_lua_audio_status.path, command.shown);
   luaAudioCopy(s_lua_audio_status.source, sizeof s_lua_audio_status.source, command.source);
   luaAudioCopy(s_lua_audio_status.format, sizeof s_lua_audio_status.format,
-               command.format == LuaAudioFormat::Mp3 ? "mp3" : "wav");
+               command.format == LuaAudioFormat::Wav ? "wav" : "mp3");
   luaAudioCopy(s_lua_audio_status.error, sizeof s_lua_audio_status.error, error);
+  s_lua_audio_status.title[0] = '\0';
+  s_lua_audio_status.buffering = command.format == LuaAudioFormat::Stream &&
+                                 state == LuaAudioState::Playing;
   portEXIT_CRITICAL(&s_lua_audio_mux);
 }
 
@@ -81314,6 +81321,7 @@ static void luaAudioSetState(uint32_t owner, LuaAudioState state, const char* er
   if (s_lua_audio_status.owner == owner) {
     s_lua_audio_status.state = state;
     luaAudioCopy(s_lua_audio_status.error, sizeof s_lua_audio_status.error, error);
+    if (state != LuaAudioState::Playing) s_lua_audio_status.buffering = false;
   }
   portEXIT_CRITICAL(&s_lua_audio_mux);
 }
@@ -81780,6 +81788,379 @@ static LuaAudioRunResult luaAudioRunMp3Track(const LuaAudioCommand& command,
   return result;
 }
 
+#if CAP_LUA_AUDIO_STREAM
+// ---- Internet radio (#823) -------------------------------------------------
+// An Icecast / Shoutcast MP3 stream, decoded with the same minimp3 and written to
+// the same speaker path as a local .mp3. Plain http:// only: a TLS handshake
+// wants ~30 KB of internal heap this board doesn't have once Wi-Fi is up.
+//
+// The socket is read without blocking into a PSRAM buffer; decoding starts once
+// ~1 s of 128 kbit/s audio is in. If the network falls behind, silence goes out
+// (keeping the I2S clock steady) while the buffer refills, and status reports
+// buffering. The parsing lives in IcyStream.h, where the host test covers it.
+static constexpr size_t kStreamBuffer = 64 * 1024;
+static constexpr size_t kStreamPrebuffer = 16 * 1024;
+static constexpr uint32_t kStreamConnectMs = 5000;
+static constexpr uint32_t kStreamStallMs = 10000;
+
+struct LuaStreamWork {
+  mp3dec_t decoder;
+  mp3dec_scratch_t scratch;
+  uint8_t audio[kStreamBuffer];
+  uint8_t chunk[2048];
+  char head[4096];
+  char url[224];
+  char next[224];
+  mp3d_sample_t pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
+  IcyStream::Demux demux;
+};
+
+static void luaAudioSetStreamInfo(uint32_t owner, const char* title, bool buffering) {
+  portENTER_CRITICAL(&s_lua_audio_mux);
+  if (s_lua_audio_status.owner == owner) {
+    if (title) luaAudioCopy(s_lua_audio_status.title, sizeof s_lua_audio_status.title, title);
+    s_lua_audio_status.buffering = buffering;
+  }
+  portEXIT_CRITICAL(&s_lua_audio_mux);
+}
+
+enum class LuaStreamOpen : uint8_t { Ok, Control, Error };
+
+// Connects to command.path, following redirects and a .pls/.m3u, and leaves
+// `client` positioned at the audio with the headers consumed. Any audio bytes
+// that arrived with the headers are fed through the demuxer into work->audio.
+static LuaStreamOpen luaStreamOpen(const LuaAudioCommand& command, WiFiClient& client,
+                                   LuaStreamWork* work, size_t* audio_count,
+                                   LuaAudioCommand* replacement, LuaAudioRunResult* result,
+                                   char* error, size_t error_cap) {
+  luaAudioCopy(work->url, sizeof work->url, command.path);
+  for (int hop = 0; hop < 5; ++hop) {
+    IcyStream::Url url;
+    const IcyStream::UrlResult parsed = IcyStream::parseUrl(work->url, &url);
+    if (parsed == IcyStream::UrlResult::Https) { luaAudioCopy(error, error_cap, "https not supported"); return LuaStreamOpen::Error; }
+    if (parsed != IcyStream::UrlResult::Ok) { luaAudioCopy(error, error_cap, "bad url"); return LuaStreamOpen::Error; }
+    if (!luaHostWifiUp()) { luaAudioCopy(error, error_cap, "no wi-fi"); return LuaStreamOpen::Error; }
+
+    client.stop();
+    if (!client.connect(url.host, url.port, (int32_t)kStreamConnectMs)) {
+      luaAudioCopy(error, error_cap, "connect failed");
+      return LuaStreamOpen::Error;
+    }
+    if (luaAudioPollControl(command, replacement, result)) return LuaStreamOpen::Control;
+
+    char host_header[140];
+    if (url.port == 80) luaAudioCopy(host_header, sizeof host_header, url.host);
+    else snprintf(host_header, sizeof host_header, "%s:%u", url.host, (unsigned)url.port);
+    char request[512];
+    const int request_len = snprintf(request, sizeof request,
+      "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: wadamesh\r\nAccept: */*\r\n"
+      "Icy-MetaData: 1\r\nConnection: close\r\n\r\n",
+      url.path, host_header);
+    if (request_len <= 0 || (size_t)request_len >= sizeof request ||
+        client.write((const uint8_t*)request, (size_t)request_len) != (size_t)request_len) {
+      luaAudioCopy(error, error_cap, "connect failed");
+      return LuaStreamOpen::Error;
+    }
+
+    // Headers: everything up to the blank line. The bytes after it are body.
+    size_t head_len = 0;
+    char* body = nullptr;
+    const uint32_t started = millis();
+    while (!body) {
+      if (luaAudioPollControl(command, replacement, result)) return LuaStreamOpen::Control;
+      const int avail = client.available();
+      if (avail > 0) {
+        size_t room = sizeof work->head - 1 - head_len;
+        if (!room) { luaAudioCopy(error, error_cap, "bad response"); return LuaStreamOpen::Error; }
+        if ((size_t)avail < room) room = (size_t)avail;
+        const int got = client.read((uint8_t*)work->head + head_len, room);
+        if (got > 0) head_len += (size_t)got;
+        work->head[head_len] = '\0';
+        char* end = strstr(work->head, "\r\n\r\n");
+        if (end) { *end = '\0'; body = end + 4; }
+        else if ((end = strstr(work->head, "\n\n")) != nullptr) { *end = '\0'; body = end + 2; }
+      } else if (!client.connected()) {
+        luaAudioCopy(error, error_cap, "no response");
+        return LuaStreamOpen::Error;
+      } else if (millis() - started > kStreamConnectMs) {
+        luaAudioCopy(error, error_cap, "timed out");
+        return LuaStreamOpen::Error;
+      } else {
+        vTaskDelay(pdMS_TO_TICKS(10));
+      }
+    }
+    const size_t body_len = head_len - (size_t)(body - work->head);
+
+    int status = -1;
+    uint32_t metaint = 0;
+    const char* content_type = "";
+    const char* location = nullptr;
+    char* line = work->head;
+    for (bool first = true; line && *line; first = false) {
+      char* eol = strchr(line, '\n');
+      if (eol) { *eol = '\0'; if (eol > line && eol[-1] == '\r') eol[-1] = '\0'; }
+      if (first) status = IcyStream::statusCode(line);
+      else if (const char* v = IcyStream::headerValue(line, "Content-Type")) content_type = v;
+      else if (const char* v = IcyStream::headerValue(line, "icy-metaint")) metaint = (uint32_t)strtoul(v, nullptr, 10);
+      else if (const char* v = IcyStream::headerValue(line, "Location")) location = v;
+      line = eol ? eol + 1 : nullptr;
+    }
+
+    if ((status == 301 || status == 302 || status == 303 || status == 307 || status == 308) && location) {
+      if (location[0] == '/') {
+        snprintf(work->next, sizeof work->next, "http://%s:%u%s", url.host, url.port, location);
+      } else {
+        luaAudioCopy(work->next, sizeof work->next, location);
+      }
+      luaAudioCopy(work->url, sizeof work->url, work->next);
+      continue;
+    }
+    if (status != 200) {
+      if (status < 0) luaAudioCopy(error, error_cap, "bad response");
+      else snprintf(error, error_cap, "http %d", status);
+      return LuaStreamOpen::Error;
+    }
+
+    IcyStream::Kind kind = IcyStream::classify(content_type);
+    if (kind == IcyStream::Kind::Unknown && IcyStream::looksLikePlaylist(url.path))
+      kind = IcyStream::Kind::Playlist;
+    if (kind == IcyStream::Kind::Hls) { luaAudioCopy(error, error_cap, "HLS not supported"); return LuaStreamOpen::Error; }
+    if (kind == IcyStream::Kind::Aac) { luaAudioCopy(error, error_cap, "unsupported codec"); return LuaStreamOpen::Error; }
+    if (kind == IcyStream::Kind::Unknown && !strncasecmp(content_type, "text/", 5)) {
+      luaAudioCopy(error, error_cap, "not an audio stream");
+      return LuaStreamOpen::Error;
+    }
+
+    if (kind == IcyStream::Kind::Playlist) {
+      // A playlist is a few hundred bytes: read it whole (to close or 4 KB).
+      size_t len = body_len;
+      memmove(work->head, body, len);
+      const uint32_t t0 = millis();
+      while (len < sizeof work->head - 1 && millis() - t0 < kStreamConnectMs) {
+        if (luaAudioPollControl(command, replacement, result)) return LuaStreamOpen::Control;
+        const int avail = client.available();
+        if (avail > 0) {
+          size_t room = sizeof work->head - 1 - len;
+          if ((size_t)avail < room) room = (size_t)avail;
+          const int got = client.read((uint8_t*)work->head + len, room);
+          if (got > 0) len += (size_t)got;
+        } else if (!client.connected()) {
+          break;
+        } else {
+          vTaskDelay(pdMS_TO_TICKS(10));
+        }
+      }
+      client.stop();
+      const IcyStream::PlaylistResult pr =
+        IcyStream::playlistUrl(work->head, len, work->next, sizeof work->next);
+      if (pr == IcyStream::PlaylistResult::Hls) { luaAudioCopy(error, error_cap, "HLS not supported"); return LuaStreamOpen::Error; }
+      if (pr != IcyStream::PlaylistResult::Ok) { luaAudioCopy(error, error_cap, "empty playlist"); return LuaStreamOpen::Error; }
+      luaAudioCopy(work->url, sizeof work->url, work->next);
+      continue;
+    }
+
+    work->demux.reset(metaint);
+    *audio_count = body_len ? work->demux.feed((const uint8_t*)body, body_len, work->audio) : 0;
+    return LuaStreamOpen::Ok;
+  }
+  luaAudioCopy(error, error_cap, "too many redirects");
+  return LuaStreamOpen::Error;
+}
+
+static LuaAudioRunResult luaAudioRunStream(const LuaAudioCommand& command,
+                                           LuaAudioCommand* replacement) {
+  void* mem = heap_caps_malloc(sizeof(LuaStreamWork), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!mem) {
+    luaAudioSetTrackStatus(command, LuaAudioState::Error, "out of memory");
+    return LuaAudioRunResult::Error;
+  }
+  LuaStreamWork* work = new (mem) LuaStreamWork();
+  s_wada_mp3_scratch = &work->scratch;
+  mp3dec_init(&work->decoder);
+
+  luaAudioSetTrackStatus(command, LuaAudioState::Playing);
+  __atomic_store_n(&s_lua_audio_active, true, __ATOMIC_RELEASE);
+
+  LuaAudioRunResult result = LuaAudioRunResult::Ended;
+  char run_error[40] = "";
+  WiFiClient client;
+  size_t count = 0, start = 0;
+  const LuaStreamOpen opened = luaStreamOpen(command, client, work, &count, replacement, &result,
+                                             run_error, sizeof run_error);
+  if (opened == LuaStreamOpen::Error) result = LuaAudioRunResult::Error;
+
+  LuaAudioSinkSession sink;
+  uint32_t source_rate = 0;
+  uint64_t resample_phase = 0;
+  int16_t output[256];
+  size_t output_count = 0;
+  bool eof = false, decoded_any = false, interrupted = opened != LuaStreamOpen::Ok;
+  bool buffering = true;
+  size_t buffer_target = kStreamPrebuffer;
+  uint32_t last_data = millis();
+  static const int16_t kSilence[256] = {};
+
+  while (!interrupted) {
+    if (luaAudioPollControl(command, replacement, &result)) break;
+
+    // Network -> buffer, never blocking: whatever the socket has right now.
+    bool got_data = false;
+    if (!eof) {
+      if (start && start + count + sizeof work->chunk > sizeof work->audio) {
+        memmove(work->audio, work->audio + start, count);
+        start = 0;
+      }
+      const int avail = client.available();
+      if (avail > 0 && start + count + sizeof work->chunk <= sizeof work->audio) {
+        const size_t want = (size_t)avail < sizeof work->chunk ? (size_t)avail : sizeof work->chunk;
+        const int got = client.read(work->chunk, want);
+        if (got > 0) {
+          count += work->demux.feed(work->chunk, (size_t)got, work->audio + start + count);
+          last_data = millis();
+          got_data = true;
+          if (work->demux.takeChanged())
+            luaAudioSetStreamInfo(command.owner, work->demux.title(), buffering);
+        }
+      } else if (avail <= 0 && !client.connected()) {
+        eof = true;
+      } else if (avail <= 0 && millis() - last_data > kStreamStallMs) {
+        result = LuaAudioRunResult::Error;
+        luaAudioCopy(run_error, sizeof run_error, luaHostWifiUp() ? "stream lost" : "no wi-fi");
+        break;
+      }
+    }
+
+    if (buffering) {
+      if (count >= buffer_target || eof) {
+        buffering = false;
+        luaAudioSetStreamInfo(command.owner, nullptr, false);
+      } else {
+        // Keep the speaker fed with silence (and the loop paced by it) while waiting.
+        if (sink.open) {
+          if (!luaAudioSinkWrite(&sink, kSilence, sizeof kSilence / sizeof kSilence[0])) {
+            result = LuaAudioRunResult::Error;
+            luaAudioCopy(run_error, sizeof run_error, "output failed");
+            break;
+          }
+        } else if (!got_data) {
+          vTaskDelay(pdMS_TO_TICKS(10));
+        }
+        continue;
+      }
+    }
+
+    if (!count) {
+      if (eof) break;
+      buffering = true;
+      buffer_target = kStreamPrebuffer;
+      luaAudioSetStreamInfo(command.owner, nullptr, true);
+      continue;
+    }
+
+    mp3dec_frame_info_t info = {};
+    const int samples = mp3dec_decode_frame(&work->decoder, work->audio + start, (int)count,
+                                            work->pcm, &info);
+    if (info.frame_bytes < 0 || (size_t)info.frame_bytes > count) {
+      result = LuaAudioRunResult::Error;
+      luaAudioCopy(run_error, sizeof run_error, "decode failed");
+      break;
+    }
+    if (info.frame_bytes == 0) {
+      // minimp3 wants more bytes than are buffered (or found no frame in them).
+      if (eof) break;
+      if (count >= sizeof work->audio - sizeof work->chunk) {
+        result = LuaAudioRunResult::Error;
+        luaAudioCopy(run_error, sizeof run_error, "unsupported stream");
+        break;
+      }
+      buffering = true;
+      buffer_target = count < kStreamPrebuffer ? kStreamPrebuffer : count + sizeof work->chunk;
+      luaAudioSetStreamInfo(command.owner, nullptr, true);
+      continue;
+    }
+    start += (size_t)info.frame_bytes;
+    count -= (size_t)info.frame_bytes;
+    if (!count) start = 0;
+
+    if (samples <= 0) continue;
+    if (info.layer != 3 || (info.channels != 1 && info.channels != 2) ||
+        info.hz < 8000 || info.hz > 48000) {
+      result = LuaAudioRunResult::Error;
+      luaAudioCopy(run_error, sizeof run_error, "unsupported stream");
+      break;
+    }
+    if (sink.open && source_rate != (uint32_t)info.hz) {
+      // A station can switch rate between programmes: reopen at the new one.
+      if (output_count) luaAudioSinkWrite(&sink, output, output_count);
+      output_count = 0;
+      luaAudioSinkEnd(&sink);
+      sink = LuaAudioSinkSession();
+      resample_phase = 0;
+    }
+    if (!sink.open) {
+      const char* sink_error = nullptr;
+      if (!luaAudioSinkBegin((uint32_t)info.hz, &sink, &sink_error)) {
+        result = LuaAudioRunResult::Error;
+        luaAudioCopy(run_error, sizeof run_error, sink_error ? sink_error : "audio unavailable");
+        break;
+      }
+      source_rate = (uint32_t)info.hz;
+    }
+
+    decoded_any = true;
+    for (int i = 0; i < samples; ++i) {
+      int32_t sample = info.channels == 2
+        ? ((int32_t)work->pcm[2 * i] + work->pcm[2 * i + 1]) / 2
+        : work->pcm[i];
+      sample = (int32_t)((float)sample * sink.gain);
+      if (sample > 32767) sample = 32767;
+      else if (sample < -32768) sample = -32768;
+
+      resample_phase += sink.output_rate;
+      while (resample_phase >= source_rate) {
+        output[output_count++] = (int16_t)sample;
+        resample_phase -= source_rate;
+        if (output_count == sizeof output / sizeof output[0]) {
+          if (!luaAudioSinkWrite(&sink, output, output_count)) {
+            result = LuaAudioRunResult::Error;
+            luaAudioCopy(run_error, sizeof run_error, "output failed");
+            interrupted = true;
+            break;
+          }
+          output_count = 0;
+        }
+      }
+      if (interrupted) break;
+    }
+  }
+
+  if (!interrupted && result == LuaAudioRunResult::Ended) {
+    if (!decoded_any) {
+      result = LuaAudioRunResult::Error;
+      luaAudioCopy(run_error, sizeof run_error, eof ? "stream ended" : "unsupported stream");
+    } else if (output_count) {
+      luaAudioSinkWrite(&sink, output, output_count);
+    }
+  }
+
+  client.stop();
+  luaAudioSinkEnd(&sink);
+  s_wada_mp3_scratch = nullptr;
+  work->~LuaStreamWork();
+  heap_caps_free(mem);
+  __atomic_store_n(&s_lua_audio_active, false, __ATOMIC_RELEASE);
+
+  if (result == LuaAudioRunResult::Ended)
+    luaAudioSetState(command.owner, LuaAudioState::Ended);
+  else if (result == LuaAudioRunResult::Stopped || result == LuaAudioRunResult::Released)
+    luaAudioSetState(command.owner, LuaAudioState::Stopped);
+  else if (result == LuaAudioRunResult::Error)
+    luaAudioSetState(command.owner, LuaAudioState::Error,
+                     run_error[0] ? run_error : "playback failed");
+  return result;
+}
+#endif  // CAP_LUA_AUDIO_STREAM
+
 static void luaAudioWorker(void*) {
   ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
   bool release = false;
@@ -81798,7 +82179,13 @@ static void luaAudioWorker(void*) {
 
     for (;;) {
       LuaAudioCommand replacement;
-      const LuaAudioRunResult result = command.format == LuaAudioFormat::Mp3
+      LuaAudioRunResult result;
+#if CAP_LUA_AUDIO_STREAM
+      if (command.format == LuaAudioFormat::Stream)
+        result = luaAudioRunStream(command, &replacement);
+      else
+#endif
+      result = command.format == LuaAudioFormat::Mp3
         ? luaAudioRunMp3Track(command, &replacement)
         : luaAudioRunTrack(command, &replacement);
       if (result == LuaAudioRunResult::Replaced) {
@@ -81839,35 +82226,11 @@ static bool luaAudioPathEndsWith(const char* path, const char* suffix) {
   }
   return true;
 }
-}  // namespace
 
-bool luaHostAudioPlay(fs::FS* fs, const char* path, const char* shown, const char* source,
-                      uint32_t owner, char* error, size_t error_cap) {
-  if (!fs) return luaAudioReturnError(error, error_cap, "no storage");
-  if (!path || !path[0] || strlen(path) >= 224)
-    return luaAudioReturnError(error, error_cap, "bad path");
-  if (!g_lv.task || g_lv.task->isBuzzerQuiet() || touchPrefsGetSoundVolume() == 0)
-    return luaAudioReturnError(error, error_cap, "muted");
-
-  File probe = fs->open(path, "r");
-  if (!probe || probe.isDirectory()) {
-    if (probe) probe.close();
-    return luaAudioReturnError(error, error_cap, "not found");
-  }
-  uint16_t channels = 0;
-  uint32_t rate = 0, data_len = 0;
-  LuaAudioFormat format;
-  bool supported = false;
-  if (luaAudioPathEndsWith(shown, ".wav")) {
-    format = LuaAudioFormat::Wav;
-    supported = wavParse(probe, &channels, &rate, &data_len) && data_len > 0;
-  } else if (luaAudioPathEndsWith(shown, ".mp3")) {
-    format = LuaAudioFormat::Mp3;
-    supported = probe.size() > 0;
-  }
-  probe.close();
-  if (!supported) return luaAudioReturnError(error, error_cap, "unsupported format");
-
+// Starts the worker if needed and queues a Play. `storage`: the track reads
+// the SD card / app filesystem, so the storage lifecycle must wait for it.
+static bool luaAudioEnqueuePlay(LuaAudioCommand& command, bool storage,
+                                char* error, size_t error_cap) {
   if (!s_lua_audio_queue) s_lua_audio_queue = xQueueCreate(4, sizeof(LuaAudioCommand));
   if (!s_lua_audio_queue) return luaAudioReturnError(error, error_cap, "out of memory");
 
@@ -81902,6 +82265,45 @@ bool luaHostAudioPlay(fs::FS* fs, const char* path, const char* shown, const cha
     portEXIT_CRITICAL(&s_lua_audio_mux);
   }
 
+  if (storage) __atomic_fetch_add(&s_lua_audio_storage_pending, 1u, __ATOMIC_ACQ_REL);
+  if (xQueueSend(s_lua_audio_queue, &command, 0) != pdPASS) {
+    if (storage) __atomic_fetch_sub(&s_lua_audio_storage_pending, 1u, __ATOMIC_ACQ_REL);
+    if (start_task) xTaskNotifyGive(task);
+    return luaAudioReturnError(error, error_cap, "busy");
+  }
+  luaAudioSetTrackStatus(command, LuaAudioState::Playing);
+  if (start_task) xTaskNotifyGive(task);
+  return true;
+}
+}  // namespace
+
+bool luaHostAudioPlay(fs::FS* fs, const char* path, const char* shown, const char* source,
+                      uint32_t owner, char* error, size_t error_cap) {
+  if (!fs) return luaAudioReturnError(error, error_cap, "no storage");
+  if (!path || !path[0] || strlen(path) >= 224)
+    return luaAudioReturnError(error, error_cap, "bad path");
+  if (!g_lv.task || g_lv.task->isBuzzerQuiet() || touchPrefsGetSoundVolume() == 0)
+    return luaAudioReturnError(error, error_cap, "muted");
+
+  File probe = fs->open(path, "r");
+  if (!probe || probe.isDirectory()) {
+    if (probe) probe.close();
+    return luaAudioReturnError(error, error_cap, "not found");
+  }
+  uint16_t channels = 0;
+  uint32_t rate = 0, data_len = 0;
+  LuaAudioFormat format;
+  bool supported = false;
+  if (luaAudioPathEndsWith(shown, ".wav")) {
+    format = LuaAudioFormat::Wav;
+    supported = wavParse(probe, &channels, &rate, &data_len) && data_len > 0;
+  } else if (luaAudioPathEndsWith(shown, ".mp3")) {
+    format = LuaAudioFormat::Mp3;
+    supported = probe.size() > 0;
+  }
+  probe.close();
+  if (!supported) return luaAudioReturnError(error, error_cap, "unsupported format");
+
   LuaAudioCommand command;
   command.kind = LuaAudioCommandKind::Play;
   command.fs = fs;
@@ -81910,16 +82312,40 @@ bool luaHostAudioPlay(fs::FS* fs, const char* path, const char* shown, const cha
   luaAudioCopy(command.path, sizeof command.path, path);
   luaAudioCopy(command.shown, sizeof command.shown, shown);
   luaAudioCopy(command.source, sizeof command.source, source);
-  __atomic_fetch_add(&s_lua_audio_storage_pending, 1u, __ATOMIC_ACQ_REL);
-  if (xQueueSend(s_lua_audio_queue, &command, 0) != pdPASS) {
-    __atomic_fetch_sub(&s_lua_audio_storage_pending, 1u, __ATOMIC_ACQ_REL);
-    if (start_task) xTaskNotifyGive(task);
-    return luaAudioReturnError(error, error_cap, "busy");
-  }
-  luaAudioSetTrackStatus(command, LuaAudioState::Playing);
-  if (start_task) xTaskNotifyGive(task);
-  return true;
+  return luaAudioEnqueuePlay(command, true, error, error_cap);
 }
+
+#if CAP_LUA_AUDIO_STREAM
+bool luaHostAudioStream(const char* url, uint32_t owner, char* error, size_t error_cap) {
+  IcyStream::Url parsed;
+  const IcyStream::UrlResult r = IcyStream::parseUrl(url, &parsed);
+  if (r == IcyStream::UrlResult::Https) return luaAudioReturnError(error, error_cap, "https not supported");
+  if (r != IcyStream::UrlResult::Ok || strlen(url) >= sizeof(LuaAudioCommand::path))
+    return luaAudioReturnError(error, error_cap, "bad url");
+  if (!g_lv.task || g_lv.task->isBuzzerQuiet() || touchPrefsGetSoundVolume() == 0)
+    return luaAudioReturnError(error, error_cap, "muted");
+  if (!luaHostWifiUp()) return luaAudioReturnError(error, error_cap, "no wi-fi");
+
+  LuaAudioCommand command;
+  command.kind = LuaAudioCommandKind::Play;
+  command.owner = owner;
+  command.format = LuaAudioFormat::Stream;
+  luaAudioCopy(command.path, sizeof command.path, url);
+  luaAudioCopy(command.shown, sizeof command.shown, url);
+  luaAudioCopy(command.source, sizeof command.source, "net");
+  return luaAudioEnqueuePlay(command, false, error, error_cap);
+}
+
+void luaHostAudioStreamInfo(uint32_t owner, char* title, size_t title_cap, bool* buffering) {
+  LuaAudioStatus status;
+  portENTER_CRITICAL(&s_lua_audio_mux);
+  status = s_lua_audio_status;
+  portEXIT_CRITICAL(&s_lua_audio_mux);
+  if (status.owner != owner) status = LuaAudioStatus();
+  luaAudioCopy(title, title_cap, status.title);
+  if (buffering) *buffering = status.buffering;
+}
+#endif
 
 bool luaHostAudioPause(uint32_t owner, bool pause) {
   LuaAudioState state;
@@ -81927,11 +82353,13 @@ bool luaHostAudioPause(uint32_t owner, bool pause) {
   LuaAudioTaskState task_state;
   portENTER_CRITICAL(&s_lua_audio_mux);
   state = s_lua_audio_status.owner == owner ? s_lua_audio_status.state : LuaAudioState::Stopped;
+  const bool is_stream = s_lua_audio_status.owner == owner && !strcmp(s_lua_audio_status.source, "net");
   task = s_lua_audio_task;
   task_state = s_lua_audio_task_state;
   portEXIT_CRITICAL(&s_lua_audio_mux);
   if (!task || task_state != LuaAudioTaskState::Running ||
       (pause ? state != LuaAudioState::Playing : state != LuaAudioState::Paused)) return false;
+  if (is_stream) return false;   // a live stream can't pause: the server would drop the idle socket
   LuaAudioCommand command;
   command.kind = pause ? LuaAudioCommandKind::Pause : LuaAudioCommandKind::Resume;
   command.owner = owner;

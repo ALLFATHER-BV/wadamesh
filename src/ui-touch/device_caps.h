@@ -847,6 +847,16 @@
   #endif
 #endif
 
+// wada.audio.play("http://...") (#823): an Icecast/Shoutcast MP3 stream over
+// Wi-Fi, through the same decoder and speaker path as a local .mp3.
+#ifndef CAP_LUA_AUDIO_STREAM
+  #if CAP_LUA_AUDIO && defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+    #define CAP_LUA_AUDIO_STREAM 1
+  #else
+    #define CAP_LUA_AUDIO_STREAM 0
+  #endif
+#endif
+
 // ---- Extended Lua SDK ------------------------------------------------------
 // The BASE SDK (drawing, timers, key/value store, read-only mesh + radio stats,
 // http_get) is board-agnostic and ships everywhere CAP_LUA_APPS is on.

@@ -67,6 +67,12 @@ extern void             luaHostAudioStatus(uint32_t owner, char* state, size_t s
                                            char* source, size_t source_cap,
                                            char* format, size_t format_cap,
                                            char* error, size_t error_cap);
+#if CAP_LUA_AUDIO_STREAM
+extern bool             luaHostAudioStream(const char* url, uint32_t owner,
+                                           char* error, size_t error_cap);   // #823 internet radio
+extern void             luaHostAudioStreamInfo(uint32_t owner, char* title, size_t title_cap,
+                                               bool* buffering);
+#endif
 #endif
 #if CAP_LUA_SD_READ
 extern fs::FS*          luaHostSdFs(bool* busy);                  // mounted physical SD, or null
@@ -1205,6 +1211,8 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, CAP_LUA_AUDIO);    lua_setfield(L, -2, "audio_mp3");
   lua_pushboolean(L, CAP_LUA_AUDIO && CAP_LUA_SD_READ);
   lua_setfield(L, -2, "audio_sd");
+  lua_pushboolean(L, CAP_LUA_AUDIO_STREAM);
+  lua_setfield(L, -2, "audio_stream");   // wada.audio.play("http://...") (#823)
   // Feature flags for the calls added after the first extended SDK shipped, so
   // an app can degrade instead of erroring on firmware that predates them.
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "discover");   // wada.mesh.discover
@@ -2631,10 +2639,22 @@ static int audioError(lua_State* L, const char* error) {
 
 // wada.audio.play(name) resolves inside /apps/<id>.d on the board's active
 // storage backend. An explicit sd:/... path is available only with sd_list.
+// An http:// URL plays an Icecast/Shoutcast MP3 stream (caps.audio_stream).
 int audioPlay(lua_State* L) {
   if (!s_h) return audioError(L, "closed");
   size_t requested_len = 0;
   const char* requested = luaL_checklstring(L, 1, &requested_len);
+  if (!strncasecmp(requested, "http://", 7) || !strncasecmp(requested, "https://", 8)) {
+#if CAP_LUA_AUDIO_STREAM
+    char error[40] = "";
+    if (!luaHostAudioStream(requested, s_h->generation, error, sizeof error))
+      return audioError(L, error[0] ? error : "playback failed");
+    lua_pushboolean(L, 1);
+    return 1;
+#else
+    return audioError(L, "streaming not supported");
+#endif
+  }
   fs::FS* fs = nullptr;
   char path[224] = "";
   const char* source = "app";
@@ -2694,6 +2714,16 @@ int audioStatus(lua_State* L) {
   lua_pushstring(L, source); lua_setfield(L, -2, "source");
   lua_pushstring(L, format); lua_setfield(L, -2, "format");
   if (error[0]) { lua_pushstring(L, error); lua_setfield(L, -2, "error"); }
+#if CAP_LUA_AUDIO_STREAM
+  if (!strcmp(source, "net")) {
+    char title[96];
+    bool buffering = false;
+    luaHostAudioStreamInfo(s_h ? s_h->generation : 0, title, sizeof title, &buffering);
+    if (title[0]) { lua_pushstring(L, title); lua_setfield(L, -2, "title"); }
+    lua_pushboolean(L, buffering && !strcmp(state, "playing"));
+    lua_setfield(L, -2, "buffering");
+  }
+#endif
   return 1;
 }
 #endif
