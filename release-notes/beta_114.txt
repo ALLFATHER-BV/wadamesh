@@ -1,0 +1,31 @@
+# beta_114 - SD cards that lost contacts, Store categories, set a contact's path, internet radio, lock at startup, eleven new apps. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# Order: what this build is, fixes, new, apps, for app makers.
+
+Test build, on top of beta_112, which is also the stable build.
+
+# --- Fixes ---
+SD cards that cannot read several sectors at once work again. On those cards every file of 1 KB or more read back empty, so a restore said the backup was corrupt, the contact list came up empty and a later save wrote it over with only the nodes heard since. Such a card is now read one sector at a time, and a contact list that could not be read in full is never saved shorter than it was. Found and fixed by PaulTimmins (#822).
+The repeater admin's clock card shows both clocks in your own time zone, as the status bar does. They were in UTC and looked an hour or more apart while they agreed (#1002 by oumike, reported by Buko84 in #999 and by martin_hb3ydm).
+T-Deck Max: power off now also switches off the radio, GPS, speaker, e-paper and keyboard light, so a switched-off Max draws about 6 mA instead of 40 (#1016 by Ender436).
+
+# --- New ---
+Contacts: Set path routes a contact through repeaters you pick, written as their hashes, such as a1,3f,7c. It sits next to Reset path in the contact's options and in the chat's settings, and an empty path goes back to flood (#1003 by oumike, asked for by Wolfgang52 in #1000 and dreimal8 in #170).
+Store: apps are grouped in seven categories, Mesh, Network, Radio, Outdoor, Comms, Utilities and Games, each with its own subjects, and a category button next to search picks one. The website's app list follows the same groups (#1009 by oumike, categories proposed by hamm-spec in #1006 and #977).
+Settings > Lock screen > Lock at startup: the device starts locked after a reset or power-on, so a reset button pressed in a pocket does not leave it open (#1012 by oumike, asked for by Jamesp141 in #1010).
+Discovered: a filter next to the sort shows only repeaters, rooms, peers or sensors (#998 by feraudet, #59).
+Map options > Traffic animations switches the pulses on the map off (asked for by marshalserna).
+ThinkNode M9: in map pan mode I or + zooms in and O or - zooms out (reported by leetnightshade).
+Wio Tracker L2: plays music and sounds from apps through its speaker, so the Music app installs there (#1015 by oumike, #1014).
+
+# --- Apps ---
+Music 1.1 plays internet radio over Wi-Fi: four stations to start with, add your own http:// address, and the song title shows as it plays. On the T-Deck, T-Deck Max, T-LoRa Pagers, T-Display P4 and Wio Tracker L2 (#1013 by oumike, #823).
+Calendar, Shared Calendar, Period tracker, Maidenhead Map, Mesh Turf and Mesh Pet are new. Shared Calendar sends single events to your group on a private channel, Mesh Turf is a capture-the-zones game for a small group, and the Period tracker keeps everything on the device (#1007 by Wey2shop).
+SNR Dist, RF Scatter and SNR Histo are new: SNR against distance to find a link that does worse than others, SNR against RSSI to tell interference from a weak signal, and how often each SNR occurs (#1001 by thepacket).
+Editor+ is new: a text editor with search and Lua colouring for files in its own folder (#1011 by hamm-spec).
+Pong is new: you against the device, first to five (#1005 by JackCortines).
+Calc+ 1.2 adds variables and stored formulas (IN, OUT, CALC), and keeps the D-pad control of 1.1 (#1008 by hamm-spec).
+
+# --- For app makers ---
+wada.audio.play() takes http:// MP3 streams, from Icecast and Shoutcast and through .pls and .m3u playlists, and wada.audio.status() reports the stream's title. Look for caps().audio_stream (#1013 by oumike).
+Every Store app has a category and a subject: "cat" and "sub" in apps.json, with the list in deploy/apps/README.md. A submission without them is not published (#1009).
