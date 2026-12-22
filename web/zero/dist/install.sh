@@ -2,7 +2,7 @@
 # wadamesh for the M5Stack Cardputer Zero.
 #   ./install.sh             WADAMESH is an app in M5Stack's launcher; nothing starts at boot
 #   ./install.sh --boot      WADAMESH owns the LCD from boot (M5 launcher paused while it runs)
-#   add --hdmi-autostart     also open the HDMI desktop version by itself at login (experimental)
+#   add --hdmi-autostart     also open the HDMI desktop version by itself at login
 # Both: wadamesh-cli, the HDMI desktop app (wadamesh-gtk), the launcher icon and an example bot hook.
 set -e
 cd "$(dirname "$0")"
@@ -26,8 +26,7 @@ sudo install -m 644 "$SVC" /etc/systemd/system/wadamesh-zero.service; rm -f "$SV
 sudo install -D -m 644 wadamesh.png /usr/local/share/wadamesh/wadamesh.png
 sudo install -m 644 wadamesh.desktop /usr/share/applications/wadamesh.desktop
 if [ "$AUTO" = 1 ]; then
-  mkdir -p "$HOME/.config/autostart"
-  install -m 644 wadamesh-autostart.desktop "$HOME/.config/autostart/wadamesh.desktop"
+  /usr/local/bin/wadamesh-hdmi --autostart on
 else
   rm -f "$HOME/.config/autostart/wadamesh.desktop"   # opened from the desktop menu instead
 fi
@@ -54,6 +53,6 @@ systemctl cat raspberrypimc-companion.service >/dev/null 2>&1 ||
   echo "  Radio:         install MeshCoreRPI's companion, then: wadamesh-zero-setup-radio"
 echo "  From SSH:      wadamesh-cli status | wadamesh-cli tail | wadamesh-cli send '#public' 'hi'"
 echo "  Bot hook:      cp $DATA/hooks/on-message.example $DATA/hooks/on-message"
-echo "  HDMI desktop:  WADAMESH in the desktop menu, or wadamesh-hdmi --start / --stop (experimental)"
+echo "  HDMI desktop:  WADAMESH in the desktop menu, or wadamesh-hdmi --start / --stop / --autostart on|off"
 echo "  Launcher mode: ./install.sh      Boot mode (starts at power-on): ./install.sh --boot"
 echo "  Remove:        ./uninstall.sh  (--purge also deletes $DATA)"

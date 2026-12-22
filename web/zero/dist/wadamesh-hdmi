@@ -10,7 +10,8 @@
 #   wadamesh-hdmi --watch    at login: open WADAMESH whenever an HDMI screen is plugged in,
 #                            close it when it's unplugged. Closing it by hand keeps it closed
 #                            until the screen is plugged in again.
-#   wadamesh-hdmi --autostart on|off   run --watch at login (experimental)
+#   wadamesh-hdmi --autostart on|off   run --watch at login; on starts it now as well, off
+#                            stops it (an open WADAMESH stays open)
 #   wadamesh-hdmi --menu     put WADAMESH in this user's desktop menu (.deb install; the
 #                            LCD version and the launcher icon do it at each start)
 #   WADA_FULLSCREEN=1 wadamesh-hdmi   open maximized
@@ -43,10 +44,16 @@ case "$1" in
     f="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/wadamesh.desktop"
     case "$2" in
       on)
+        # TryExec: the entry does nothing once the package is gone (a package can't remove
+        # files from a home folder).
         mkdir -p "$(dirname "$f")" &&
-          printf '[Desktop Entry]\nType=Application\nName=WADAMESH (HDMI)\nExec=%s/wadamesh-hdmi --watch\nTerminal=false\nX-GNOME-Autostart-enabled=true\n' "$BIN" > "$f" &&
-          echo "WADAMESH will open on the HDMI screen at login." ;;
-      off) rm -f "$f"; echo "WADAMESH no longer opens at login." ;;
+          printf '[Desktop Entry]\nType=Application\nName=WADAMESH (HDMI)\nTryExec=%s/wadamesh-hdmi\nExec=%s/wadamesh-hdmi --watch\nTerminal=false\nX-GNOME-Autostart-enabled=true\n' "$BIN" "$BIN" > "$f" || exit 1
+        setsid -f "$0" --watch >/dev/null 2>&1 </dev/null   # a second watcher just leaves
+        echo "WADAMESH will open on the HDMI screen at login, and is watching for it now." ;;
+      off)
+        rm -f "$f"
+        pkill -o -TERM -u "$(id -u)" -f "$BIN/wadamesh-hdmi --(watch|if-hdmi)" || true
+        echo "WADAMESH no longer opens at login." ;;
       *) echo "usage: wadamesh-hdmi --autostart on|off" >&2; exit 2 ;;
     esac
     exit 0 ;;
@@ -64,6 +71,10 @@ case "$1" in
         esac ;;
       *) echo "not open" ;;
     esac
+    a=off; [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/wadamesh.desktop" ] && a=on
+    if pgrep -u "$(id -u)" -f "wadamesh-hdmi --(watch|if-hdmi)" >/dev/null; then w=watching
+    else w="not watching"; fi
+    echo "HDMI screen: opens at login $a, $w"
     exit 0 ;;
 esac
 # Started over SSH or by a launcher without the desktop's environment: find the session.
