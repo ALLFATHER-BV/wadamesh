@@ -529,6 +529,30 @@ bool raOnBinaryReply(const ContactInfo& contact, const uint8_t* data, size_t len
 }
 
 // ---- formatting ---------------------------------------------------------------------
+// "HH:MM - DD/MM/YYYY" in the user's time zone, like the status bar.
+bool raFmtLocal(time_t t, char* out, size_t cap) {
+  struct tm tmv;
+  if (!localtime_r(&t, &tmv)) return false;
+  char hm[12];
+  fmtClockHM(hm, sizeof hm, &tmv);
+  snprintf(out, cap, "%s - %02d/%02d/%04d", hm, tmv.tm_mday, tmv.tm_mon + 1, tmv.tm_year + 1900);
+  return true;
+}
+// The node answers "clock" with "HH:MM - D/M/YYYY UTC"; shown in local time instead.
+bool raClockLocal(const char* v, char* out, size_t cap) {
+  int hh, mi, d, mo, y;
+  if (sscanf(v, "%d:%d - %d/%d/%d", &hh, &mi, &d, &mo, &y) != 5) return false;
+  if (hh < 0 || hh > 23 || mi < 0 || mi > 59 || d < 1 || d > 31 || mo < 1 || mo > 12 || y < 1970) return false;
+  // days_from_civil (H. Hinnant): no timegm() on every target.
+  const int yy = y - (mo <= 2);
+  const int era = yy / 400;
+  const int yoe = yy - era * 400;
+  const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  const long days = (long)era * 146097 + doe - 719468;
+  return raFmtLocal((time_t)(days * 86400L + hh * 3600L + mi * 60L), out, cap);
+}
+
 // A field's value as the row shows it.
 void raFieldText(int f, char* out, size_t cap) {
   const uint8_t st = s_ra->fst[f];
@@ -548,6 +572,7 @@ void raFieldText(int f, char* out, size_t cap) {
     RAP::Radio r;
     if (RAP::parseRadio(v, r)) { snprintf(out, cap, "%.3f MHz SF%d BW%g CR%d", (double)r.freq, r.sf, (double)r.bw, r.cr); return; }
   }
+  if (f == RA_F_CLOCK && raClockLocal(v, out, cap)) return;
   if (f == RA_F_OWNER) {   // '|' is the CLI's line break
     char t[RA_VAL]; snprintf(t, sizeof t, "%s", v);
     for (char* p = t; *p; ++p) if (*p == '|') *p = ' ';
@@ -1437,11 +1462,7 @@ void raBuildActions() {
   if (s_ra->fst[RA_F_CLOCK] != RA_FS_OK) raEnqueueGet(RA_F_CLOCK);
   {
     char mine[64] = "-";
-    if (wallClockIsCurrent()) {
-      time_t tt = (time_t)the_mesh.getRTCClock()->getCurrentTime();
-      struct tm tmv;
-      if (gmtime_r(&tt, &tmv)) strftime(mine, sizeof mine, "%H:%M - %d/%m/%Y UTC", &tmv);
-    }
+    if (wallClockIsCurrent()) raFmtLocal((time_t)the_mesh.getRTCClock()->getCurrentTime(), mine, sizeof mine);
     char b[96]; snprintf(b, sizeof b, "%s: %s", TR("This device"), mine);
     raLabel(ck, b, &g_font_12, COLOR_SUB);
   }
