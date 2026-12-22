@@ -2862,3 +2862,15 @@ Turned to portrait.\nRestarting in %d s.	Állóra fordítva.\nÚjraindítás %d 
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	A képernyőt a tartásodhoz igazítja. A Csak megfordítás újraindítás nélkül fordítja fejjel lefelé; a Minden oldal álló és fekvő között újraindítást is felajánl.
 All sides	Minden oldal
 Use this setup	Beállítás használata
+# Music: internet radio (#823)
+Internet radio	Internetes rádió
+Add station	Állomás hozzáadása
+Remove a station	Állomás eltávolítása
+Tap a station to remove it	Koppintson egy állomásra az eltávolításához
+Station name	Állomás neve
+Stream address (http://)	Adatfolyam címe (http://)
+Only http:// streams can play	Csak http:// adatfolyamok játszhatók le
+Address too long	Túl hosszú cím
+Up to %d stations	Legfeljebb %d állomás
+Buffering...	Pufferelés...
+No Wi-Fi: connect in Settings	Nincs Wi-Fi: csatlakozzon a Beállításokban

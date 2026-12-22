@@ -135,9 +135,9 @@
     {
       "id": "music",
       "name": "Music",
-      "ver": "1.0",
-      "released": "2026-10-15",
-      "desc": "MP3 and WAV from the SD card's Music folder, shuffle, repeat.",
+      "ver": "1.1",
+      "released": "2026-12-21",
+      "desc": "MP3 and WAV from the SD card's Music folder, shuffle, repeat, and internet radio over Wi-Fi.",
       "icon": "music",
       "requires": "audio",
       "seed": false

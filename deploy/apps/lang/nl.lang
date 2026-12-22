@@ -2854,3 +2854,15 @@ Turned to portrait.\nRestarting in %d s.	Naar staand gedraaid.\nHerstart over %d
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Draait het scherm mee met hoe je het vasthoudt. Alleen omkeren zet het ondersteboven zonder herstart; Alle kanten biedt ook een herstart aan tussen staand en liggend.
 All sides	Alle kanten
 Use this setup	Deze instelling gebruiken
+# Music: internet radio (#823)
+Internet radio	Internetradio
+Add station	Zender toevoegen
+Remove a station	Zender verwijderen
+Tap a station to remove it	Tik op een zender om hem te verwijderen
+Station name	Naam van de zender
+Stream address (http://)	Streamadres (http://)
+Only http:// streams can play	Alleen http://-streams kunnen spelen
+Address too long	Adres te lang
+Up to %d stations	Maximaal %d zenders
+Buffering...	Bufferen...
+No Wi-Fi: connect in Settings	Geen wifi: verbind in Instellingen

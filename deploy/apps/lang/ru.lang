@@ -2854,3 +2854,15 @@ Turned to portrait.\nRestarting in %d s.	Повёрнут вертикально
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Поворачивает экран так, как вы его держите. Только переворот переворачивает его без перезапуска; Все стороны также предлагает перезапуск между вертикальным и горизонтальным.
 All sides	Все стороны
 Use this setup	Использовать этот набор
+# Music: internet radio (#823)
+Internet radio	Интернет-радио
+Add station	Добавить станцию
+Remove a station	Удалить станцию
+Tap a station to remove it	Коснитесь станции, чтобы удалить её
+Station name	Название станции
+Stream address (http://)	Адрес потока (http://)
+Only http:// streams can play	Воспроизводятся только потоки http://
+Address too long	Слишком длинный адрес
+Up to %d stations	До %d станций
+Buffering...	Буферизация...
+No Wi-Fi: connect in Settings	Нет Wi-Fi: подключитесь в Настройках

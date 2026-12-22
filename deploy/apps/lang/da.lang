@@ -2892,3 +2892,15 @@ Turned to portrait.\nRestarting in %d s.	Drejet til stående.\nGenstarter om %d 
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Drejer skærmen efter, hvordan du holder den. Kun vend vender den på hovedet uden genstart; Alle sider tilbyder også genstart mellem stående og liggende.
 All sides	Alle sider
 Use this setup	Brug denne opsætning
+# Music: internet radio (#823)
+Internet radio	Internetradio
+Add station	Tilføj station
+Remove a station	Fjern en station
+Tap a station to remove it	Tryk på en station for at fjerne den
+Station name	Stationens navn
+Stream address (http://)	Streamadresse (http://)
+Only http:// streams can play	Kun http://-streams kan afspilles
+Address too long	Adressen er for lang
+Up to %d stations	Op til %d stationer
+Buffering...	Buffer...
+No Wi-Fi: connect in Settings	Intet Wi-Fi: forbind i Indstillinger

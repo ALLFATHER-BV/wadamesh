@@ -2854,3 +2854,15 @@ Turned to portrait.\nRestarting in %d s.	Окренуто усправно.\nП�
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Окреће екран према томе како га држите. Само обртање га преврће без поновног покретања; Све стране нуди и поновно покретање између усправног и водоравног.
 All sides	Све стране
 Use this setup	Користи ово подешавање
+# Music: internet radio (#823)
+Internet radio	Интернет радио
+Add station	Додај станицу
+Remove a station	Уклони станицу
+Tap a station to remove it	Додирните станицу да бисте је уклонили
+Station name	Назив станице
+Stream address (http://)	Адреса стрима (http://)
+Only http:// streams can play	Могу да се пусте само http:// стримови
+Address too long	Адреса је предугачка
+Up to %d stations	До %d станица
+Buffering...	Баферовање...
+No Wi-Fi: connect in Settings	Нема Wi-Fi мреже: повежите се у Подешавањима

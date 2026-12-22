@@ -2855,3 +2855,15 @@ Turned to portrait.\nRestarting in %d s.	Rotit pe verticală.\nRepornire în %d 
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Rotește ecranul după cum îl ții. Doar răsturnare îl întoarce invers fără repornire; Toate părțile oferă și repornirea între vertical și orizontal.
 All sides	Toate părțile
 Use this setup	Folosește această configurare
+# Music: internet radio (#823)
+Internet radio	Radio pe internet
+Add station	Adaugă post
+Remove a station	Elimină un post
+Tap a station to remove it	Atinge un post pentru a-l elimina
+Station name	Numele postului
+Stream address (http://)	Adresa fluxului (http://)
+Only http:// streams can play	Se pot reda doar fluxuri http://
+Address too long	Adresa este prea lungă
+Up to %d stations	Până la %d posturi
+Buffering...	Se încarcă în buffer...
+No Wi-Fi: connect in Settings	Fără Wi-Fi: conectează-te din Setări

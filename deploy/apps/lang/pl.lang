@@ -2867,3 +2867,15 @@ Turned to portrait.\nRestarting in %d s.	Obrócono pionowo.\nRestart za %d s.
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Obraca ekran zgodnie z tym, jak go trzymasz. Tylko odwracanie obraca go do góry nogami bez restartu; Wszystkie strony proponuje też restart między pionem a poziomem.
 All sides	Wszystkie strony
 Use this setup	Użyj tego ustawienia
+# Music: internet radio (#823)
+Internet radio	Radio internetowe
+Add station	Dodaj stację
+Remove a station	Usuń stację
+Tap a station to remove it	Dotknij stacji, aby ją usunąć
+Station name	Nazwa stacji
+Stream address (http://)	Adres strumienia (http://)
+Only http:// streams can play	Można odtwarzać tylko strumienie http://
+Address too long	Adres jest za długi
+Up to %d stations	Do %d stacji
+Buffering...	Buforowanie...
+No Wi-Fi: connect in Settings	Brak Wi-Fi: połącz w Ustawieniach
