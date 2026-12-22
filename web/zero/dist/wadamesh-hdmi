@@ -38,9 +38,14 @@ case "$1" in
     # A package may not install into /usr/share/applications, so the .deb's entry is
     # copied per user. The tarball's install.sh puts its own there: leave that one alone.
     [ -f "$SHARE/wadamesh.desktop" ] && [ ! -f /usr/share/applications/wadamesh.desktop ] || exit 0
-    d="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-    cmp -s "$SHARE/wadamesh.desktop" "$d/wadamesh.desktop" ||
-      { mkdir -p "$d" && cp "$SHARE/wadamesh.desktop" "$d/wadamesh.desktop"; }
+    # The menu file puts it in a Radio submenu (the desktop's menu has none of its own).
+    dd="${XDG_DATA_HOME:-$HOME/.local/share}"; md="${XDG_CONFIG_HOME:-$HOME/.config}/menus/applications-merged"
+    for c in "wadamesh.desktop $dd/applications" "wadamesh-radio.directory $dd/desktop-directories" \
+             "wadamesh-radio.menu $md"; do
+      set -- $c
+      [ -f "$SHARE/$1" ] || continue
+      cmp -s "$SHARE/$1" "$2/$1" || { mkdir -p "$2" && cp "$SHARE/$1" "$2/$1"; }
+    done
     exit 0 ;;
   --autostart)
     f="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/wadamesh.desktop"

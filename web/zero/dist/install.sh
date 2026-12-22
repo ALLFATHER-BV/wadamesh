@@ -25,6 +25,9 @@ SVC=$(mktemp); sed "s/^User=pi$/User=$USER/" wadamesh-zero.service > "$SVC"
 sudo install -m 644 "$SVC" /etc/systemd/system/wadamesh-zero.service; rm -f "$SVC"
 sudo install -D -m 644 wadamesh.png /usr/local/share/wadamesh/wadamesh.png
 sudo install -m 644 wadamesh.desktop /usr/share/applications/wadamesh.desktop
+# The desktop's menu has no Radio submenu: this one adds it.
+sudo install -D -m 644 wadamesh-radio.menu /etc/xdg/menus/applications-merged/wadamesh-radio.menu
+sudo install -D -m 644 wadamesh-radio.directory /usr/share/desktop-directories/wadamesh-radio.directory
 if [ "$AUTO" = 1 ]; then
   /usr/local/bin/wadamesh-hdmi --autostart on
 else

@@ -1,0 +1,16 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+ "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<!-- Merged into the desktop's application menu: puts WADAMESH in a Radio submenu,
+     made here if no other app has made it. The entry has no Network category, which
+     would also list it under Internet: an <Exclude> here can't undo that, as merged
+     menus come before the base menu's own rules. -->
+<Menu>
+	<Name>Applications</Name>
+	<Menu>
+		<Name>Radio</Name>
+		<Directory>wadamesh-radio.directory</Directory>
+		<Include>
+			<Filename>wadamesh.desktop</Filename>
+		</Include>
+	</Menu>
+</Menu>

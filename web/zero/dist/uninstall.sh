@@ -30,7 +30,8 @@ for f in wadamesh-zero wadamesh-zero-run wadamesh-desktop wadamesh-gtk wadamesh-
   sudo rm -f "/usr/local/bin/$f"
 done
 sudo rm -f /etc/polkit-1/rules.d/50-wadamesh-radio.rules
-sudo rm -f /usr/share/applications/wadamesh.desktop /etc/sudoers.d/wadamesh
+sudo rm -f /usr/share/applications/wadamesh.desktop /etc/sudoers.d/wadamesh \
+  /etc/xdg/menus/applications-merged/wadamesh-radio.menu /usr/share/desktop-directories/wadamesh-radio.directory
 sudo rm -rf /usr/local/share/wadamesh
 rm -f "$HOME/.config/autostart/wadamesh.desktop"
 # The launcher icon: the .deb owns the same files, so leave them if it's installed.
