@@ -2901,3 +2901,7 @@ Arcade	Аркади
 Puzzle	Головоломки
 Strategy	Стратегії
 Casino & Cards	Казино й карти
+
+# Lock at startup (#1010)
+Lock at startup	Блокувати під час запуску
+Starts locked after a reset or power-on.	Запускається заблокованим після скидання або увімкнення.

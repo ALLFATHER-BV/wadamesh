@@ -648,6 +648,8 @@ bool    touchPrefsGetTrackballOn();            // T-Deck trackball in use (defau
 void    touchPrefsSetTrackballOn(bool on);
 bool    touchPrefsGetLockOnScreenOff();        // idle screen-off auto-locks (default false; forced on for Pro/Max e-paper)
 void    touchPrefsSetLockOnScreenOff(bool on);
+bool    touchPrefsGetLockOnBoot();             // start locked after a reset or power-on (default false; a PIN locks at boot anyway)
+void    touchPrefsSetLockOnBoot(bool on);
 // Optional unlock PIN: four characters, digits and letters (letters match in either
 // case). Only a salted SHA-256 of it is stored. touchPrefsPinSet(nullptr) removes it.
 static constexpr int TOUCH_PIN_LEN = 4;

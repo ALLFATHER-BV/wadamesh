@@ -2901,3 +2901,7 @@ Arcade	Arcade
 Puzzle	Γρίφοι
 Strategy	Στρατηγική
 Casino & Cards	Καζίνο και τράπουλα
+
+# Lock at startup (#1010)
+Lock at startup	Κλείδωμα κατά την εκκίνηση
+Starts locked after a reset or power-on.	Ξεκινά κλειδωμένο μετά από επαναφορά ή ενεργοποίηση.

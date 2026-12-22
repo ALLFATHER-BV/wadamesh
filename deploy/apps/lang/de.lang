@@ -2901,3 +2901,7 @@ Arcade	Arcade
 Puzzle	Puzzle
 Strategy	Strategie
 Casino & Cards	Casino und Karten
+
+# Lock at startup (#1010)
+Lock at startup	Beim Start sperren
+Starts locked after a reset or power-on.	Startet nach einem Reset oder Einschalten gesperrt.

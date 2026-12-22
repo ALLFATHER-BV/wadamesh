@@ -2903,3 +2903,7 @@ Arcade	Arcade
 Puzzle	Quebra-cabeças
 Strategy	Estratégia
 Casino & Cards	Cassino e cartas
+
+# Lock at startup (#1010)
+Lock at startup	Bloquear ao iniciar
+Starts locked after a reset or power-on.	Inicia bloqueado após um reset ou ao ligar.

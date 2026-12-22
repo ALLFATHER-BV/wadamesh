@@ -2901,3 +2901,7 @@ Arcade	Аркадни
 Puzzle	Пъзели
 Strategy	Стратегия
 Casino & Cards	Казино и карти
+
+# Lock at startup (#1010)
+Lock at startup	Заключване при стартиране
+Starts locked after a reset or power-on.	Стартира заключено след рестарт или включване.

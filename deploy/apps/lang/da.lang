@@ -2938,3 +2938,7 @@ Arcade	Arkade
 Puzzle	Puslespil
 Strategy	Strategi
 Casino & Cards	Casino og kort
+
+# Lock at startup (#1010)
+Lock at startup	Lås ved opstart
+Starts locked after a reset or power-on.	Starter låst efter en nulstilling eller tænding.

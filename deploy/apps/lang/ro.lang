@@ -2902,3 +2902,7 @@ Arcade	Arcade
 Puzzle	Puzzle
 Strategy	Strategie
 Casino & Cards	Cazino și cărți
+
+# Lock at startup (#1010)
+Lock at startup	Blocare la pornire
+Starts locked after a reset or power-on.	Pornește blocat după o resetare sau o pornire.

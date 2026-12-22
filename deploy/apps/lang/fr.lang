@@ -2900,3 +2900,7 @@ Arcade	Arcade
 Puzzle	Réflexion
 Strategy	Stratégie
 Casino & Cards	Casino et cartes
+
+# Lock at startup (#1010)
+Lock at startup	Verrouiller au démarrage
+Starts locked after a reset or power-on.	Démarre verrouillé après une réinitialisation ou une mise sous tension.

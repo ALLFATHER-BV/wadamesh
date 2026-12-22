@@ -2914,3 +2914,7 @@ Arcade	Zręcznościowe
 Puzzle	Łamigłówki
 Strategy	Strategia
 Casino & Cards	Kasyno i karty
+
+# Lock at startup (#1010)
+Lock at startup	Blokuj przy starcie
+Starts locked after a reset or power-on.	Uruchamia się zablokowany po resecie lub włączeniu.

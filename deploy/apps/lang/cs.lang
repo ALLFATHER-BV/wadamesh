@@ -2915,3 +2915,7 @@ Arcade	Arkády
 Puzzle	Hlavolamy
 Strategy	Strategie
 Casino & Cards	Kasino a karty
+
+# Lock at startup (#1010)
+Lock at startup	Zamknout při spuštění
+Starts locked after a reset or power-on.	Po resetu nebo zapnutí se spustí zamčené.

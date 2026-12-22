@@ -2901,3 +2901,7 @@ Arcade	Arcade
 Puzzle	Puzzels
 Strategy	Strategie
 Casino & Cards	Casino en kaarten
+
+# Lock at startup (#1010)
+Lock at startup	Vergrendelen bij opstarten
+Starts locked after a reset or power-on.	Start vergrendeld na een reset of het aanzetten.

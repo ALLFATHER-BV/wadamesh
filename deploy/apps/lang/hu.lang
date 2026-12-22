@@ -2909,3 +2909,7 @@ Arcade	Arcade
 Puzzle	Logikai
 Strategy	Stratégia
 Casino & Cards	Kaszinó és kártya
+
+# Lock at startup (#1010)
+Lock at startup	Zárolás indításkor
+Starts locked after a reset or power-on.	Újraindítás vagy bekapcsolás után zárolva indul.
