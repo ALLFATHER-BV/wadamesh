@@ -694,7 +694,7 @@ public:
   uint8_t  _echo_hop_n[UI_ECHO_SLOTS]  = {0};                 // count, 0..ECHO_MAX_HOPS
   uint8_t  _echo_idx = 0;
   uint32_t _last_sent_fp = 0;
-  uint8_t  _last_rx_path[32] = {0};
+  uint8_t  _last_rx_path[MAX_PATH_SIZE] = {0};
   uint8_t  _last_rx_path_n  = 0;
   uint16_t _last_rx_scope     = 0;     // transport_codes[0] of the last RX flood ("scope")
   bool     _last_rx_scope_home = false; // that code verified against OUR region key (#259)
@@ -1445,6 +1445,15 @@ public:
   /** Radio & Mesh toggle: auto-retry sends until the mesh echoes/ACKs them (default ON).
    *  Live-settable; OFF stops NEW retry trains, an in-flight train finishes its schedule. */
   void setCompanionRetryEnabled(bool on) { _companion_retry_enabled = on; }
+
+  /** Receiver (AGC) reset interval in seconds, 0 = off (#996): a strong signal nearby can
+   *  leave the SX126x's gain stuck low, deaf to weak ones, until it is recalibrated. Kept in
+   *  the touch prefs; the UI setting and `set agc.reset.interval` both come here. */
+  static constexpr uint16_t AGC_RESET_MAX_SECS = 1020;   // what MeshCore's own setting can hold
+  uint16_t agcResetSecs() const;
+  void setAgcResetSecs(uint16_t secs);
+  int getAGCResetInterval() const override { return (int)agcResetSecs() * 1000; }
+  mutable int32_t _agc_reset_secs = -1;   // -1 = not read yet
 
   // Number of companion clients currently connected on any transport.
   // Used by the idle light-sleep gate (TouchSleep) to confirm no one is

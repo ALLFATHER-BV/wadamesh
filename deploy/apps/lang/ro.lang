@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ro
-# ver: 37
+# ver: 38
 # name: Română
 # base: ro
 Connect to Wi-Fi to download the emoji pack.	Conectează-te la Wi-Fi pentru a descărca pachetul de emoji.
@@ -2873,3 +2873,22 @@ Devices	Dispozitive
 Other devices	Alte dispozitive
 No devices found	Niciun dispozitiv găsit
 connected	conectate
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Un semnal puternic în apropiere poate face receptorul surd la cele slabe. Aceasta îl recalibrează din când în când, în câteva milisecunde. Încearcă 4 s dacă dispozitivul aude mai puțin decât altele de lângă el.
+Auto-rotate	Rotire automată
+Auto-rotate off. Restarting to apply it	Rotire automată oprită. Repornire pentru aplicare
+Bigger letters and fewer other keys. Punctuation is under 1#.	Litere mai mari și mai puține alte taste. Punctuația este sub 1#.
+Flip only	Doar răsturnare
+Large keys	Taste mari
+Name this setup	Denumește această configurare
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Mesajele noi rămân doar în memorie și se pierd la repornire. Detalii: Setări > Despre > Stocare chat.
+No room for more: remove one first	Nu mai este loc: elimină întâi una
+Nothing to copy: no internal profile on this device	Nimic de copiat: niciun profil intern pe acest dispozitiv
+Receiver reset (AGC)	Resetare receptor (AGC)
+Restart Now	Repornește acum
+Save current	Salvează acum
+Saved setups	Configurări salvate
+Turned to landscape.\nRestarting in %d s.	Rotit pe orizontală.\nRepornire în %d s.
+Turned to portrait.\nRestarting in %d s.	Rotit pe verticală.\nRepornire în %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Rotește ecranul după cum îl ții. Doar răsturnare îl întoarce invers fără repornire; Toate părțile oferă și repornirea între vertical și orizontal.
+All sides	Toate părțile
+Use this setup	Folosește această configurare

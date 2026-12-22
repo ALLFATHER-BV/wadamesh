@@ -48,7 +48,7 @@ public:
   // (k_ui_disk_sender_len in UITask.cpp) — raising this does not move any on-disk field.
   static const int MAX_SENDER_NAME = 31;
   static const int MAX_MSG_TEXT = 160;   // full LoRa text length (was 96 -> cut long msgs ~3 lines)
-  static const int MAX_UI_PATH = 32;  // inbound-route bytes/message for the Info popup (covers deep + multi-byte-hash routes)
+  static const int MAX_UI_PATH = MAX_PATH_SIZE;  // inbound-route bytes/message for the Info popup: the whole wire path (32 cut 3-byte routes at 10 hops)
 
   // Outgoing-DM delivery state. None for incoming + channel messages.
   enum : uint8_t {

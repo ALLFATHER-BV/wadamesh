@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: pt-br
-# ver: 37
+# ver: 38
 # name: Português (BR)
 # base: pt-br
 Connect to Wi-Fi to download the emoji pack.	Conecte-se ao Wi-Fi para baixar o pacote de emojis.
@@ -2874,3 +2874,22 @@ Devices	Dispositivos
 Other devices	Outros dispositivos
 No devices found	Nenhum dispositivo encontrado
 connected	conectados
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Um sinal forte por perto pode deixar o receptor surdo para os fracos. Isto o recalibra de tempos em tempos, em poucos milissegundos. Tente 4 s se o aparelho ouvir menos que outros ao lado.
+Auto-rotate	Rotação automática
+Auto-rotate off. Restarting to apply it	Rotação automática desligada. Reiniciando para aplicar
+Bigger letters and fewer other keys. Punctuation is under 1#.	Letras maiores e menos teclas extras. A pontuação fica em 1#.
+Flip only	Só inverter
+Large keys	Teclas grandes
+Name this setup	Nome desta configuração
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	As mensagens novas ficam só na memória e se perdem ao reiniciar. Detalhes: Configurações > Sobre > Armazenamento de conversas.
+No room for more: remove one first	Sem espaço: remova uma primeiro
+Nothing to copy: no internal profile on this device	Nada para copiar: não há perfil interno neste aparelho
+Receiver reset (AGC)	Reset do receptor (AGC)
+Restart Now	Reiniciar agora
+Save current	Salvar atual
+Saved setups	Configurações salvas
+Turned to landscape.\nRestarting in %d s.	Virado para paisagem.\nReiniciando em %d s.
+Turned to portrait.\nRestarting in %d s.	Virado para retrato.\nReiniciando em %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Gira a tela conforme você a segura. Só inverter vira de cabeça para baixo sem reiniciar; Todos os lados também oferece reiniciar entre retrato e paisagem.
+All sides	Todos os lados
+Use this setup	Usar esta configuração

@@ -99,11 +99,14 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
 #endif
 #if defined(HAS_CROWPANEL_35)
   #include <CrowPanel35SD.h>
-#elif defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8)
+#elif defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8) || defined(HAS_ATTAKY_MESH_V19_SD)
   #include <SD.h>             // microSD — T-Deck/M9 on the LoRa SPI, V4-R8 on the TFT SPI
   #include "SdFastClock.h"    // post-mount operating-clock raise (SD_SPI_FAST_HZ boards)
   #include "sd_diskio.h"      // internal Arduino-SD drive helpers (sdcard_init / sd_*_raw)
   extern SPIClass* tdeckSharedSPI();
+  #if defined(HAS_ATTAKY_MESH_V19_SD)
+    extern SPIClass* attakyMeshSeriesSharedSPI();
+  #endif
   // FatFs mkfs (the prebuilt ESP-IDF compiles f_setlabel OUT — FF_USE_LABEL=0 —
   // so the "MESHCOMOD" volume label is written by hand via sd_*_raw, below).
   extern "C" int f_mkfs(const char* path, uint8_t opt, uint32_t au, void* work, unsigned len);
@@ -293,6 +296,9 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
   #if defined(ATTAKY_MESH_SERIES)
     #include <AttakyMeshSeriesKeys.h>
   #endif
+  #if defined(HAS_ATTAKY_MESH_MOTOR)
+    #include <AttakyMeshSeriesHaptic.h>
+  #endif
   #include "KeyboardLayouts.h"
   #include "i18n.h"
   #include "emoji_data.h"     // baked Noto colour-emoji glyphs (emojiGlyphLookup)
@@ -388,6 +394,24 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
         #include <C6Socket.h>
         #define WiFiClient       C6Client
         #define WiFiClientSecure C6ClientSecure
+      #endif
+      // The Arduino 2.x TLS client leaves its socket at 0, not -1, after stop() (stop_ssl_socket
+      // zeroes the whole context), so the next stop() closes file descriptor 0. A request stops
+      // its client two or three times (http.end(), ~HTTPClient, ~WiFiClientSecure), and fd 0 is
+      // whatever file is open at that moment: #982 crashed in the contacts save, its file closed
+      // underneath it by an app's https request. Always use this class for TLS.
+      #if !defined(WiFiClientSecure) && !defined(WADA_WEB) && \
+          defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR < 3
+        class TlsClient : public WiFiClientSecure {
+         public:
+          ~TlsClient() { TlsClient::stop(); }   // before the base destructor's own stop()
+          void stop() override {
+            WiFiClientSecure::stop();
+            sslclient->socket = -1;
+          }
+        };
+      #else
+        typedef WiFiClientSecure TlsClient;
       #endif
     #endif
   #endif
@@ -2696,7 +2720,7 @@ static void maxPreviewWavFile(const char* prefpath) {
 #endif  // HAS_TDECK_GT911 || TLORA_PAGER || HAS_TDECK_MAX
 
 // ---- Unified UI notification sound (T-Deck I2S / pager codec / Heltec V4 + Elecrow M9
-//      piezo / T-Display P4, T-Deck Max and Wio Tracker L2 ES8311 codec) ----
+//      piezo + Attaky v1.9 piezo / T-Display P4, T-Deck Max and Wio Tracker L2 ES8311 codec) ----
 // One source of truth: device_caps.h computes the same board list as CAP_SOUND.
 #if CAP_SOUND
   #define HAS_UI_SOUND 1
@@ -2800,9 +2824,11 @@ static void l2PlayNotifySlot(int slot) {
 }
 #endif
 
-#if defined(HELTEC_V4_BUZZER_PIN) || defined(THINKNODE_M9_BUZZER_PIN)
+#if defined(HELTEC_V4_BUZZER_PIN) || defined(THINKNODE_M9_BUZZER_PIN) || defined(ATTAKY_MESH_SERIES_BUZZER_PIN)
 #if defined(HELTEC_V4_BUZZER_PIN)
   #define UI_BUZZER_PIN HELTEC_V4_BUZZER_PIN
+#elif defined(ATTAKY_MESH_SERIES_BUZZER_PIN)
+  #define UI_BUZZER_PIN ATTAKY_MESH_SERIES_BUZZER_PIN
 #else
   #define UI_BUZZER_PIN THINKNODE_M9_BUZZER_PIN
 #endif
@@ -2920,8 +2946,11 @@ static inline void uiPlaySlot(int slot) {
   l2PlayNotifySlot(slot);                // ES8311 codec chimes (same patterns as the T-Deck)
 #elif defined(TLORA_PAGER)
   pagerPlayNotifySlot(slot);
-#elif defined(HELTEC_V4_BUZZER_PIN) || defined(THINKNODE_M9_BUZZER_PIN)
+#elif defined(HELTEC_V4_BUZZER_PIN) || defined(THINKNODE_M9_BUZZER_PIN) || defined(ATTAKY_MESH_SERIES_BUZZER_PIN)
   v4BuzzerBeep(slot == TOUCH_SND_MEN);   // mention = higher trill; msg/DM = the lower chime
+#if defined(HAS_ATTAKY_MESH_MOTOR)
+  attakyHapticNotifyPulse();             // vibrate alongside the chime
+#endif
 #elif defined(HAS_TANMATSU)
   tanBeep();   // single codec tick on these boards (no per-slot sounds)
 #elif defined(WADA_ZERO_DESKTOP)
@@ -3536,6 +3565,13 @@ constexpr int CHAT_KB_H        = 200;  // 5-row phone layout on the tall 284x616
 #else
 constexpr int CHAT_KB_H        = 130;  // on-screen keyboard (portrait)
 #endif
+// Portrait keyboard height: taller with large keys on (the Heltec V4s).
+static inline lv_coord_t kbPortraitH() {
+#if defined(HELTEC_LORA_V4_TFT)
+  if (keyboardLayoutsLargeKeys()) return 184;
+#endif
+  return CHAT_KB_H;
+}
 // Bottom tab-bar height (matches lv_tabview_create in buildUiTree). A tab
 // page's usable content area is the screen minus the status bar and tab bar —
 // queried live so it tracks the current rotation (240×260 portrait /
@@ -3717,7 +3753,7 @@ static inline lv_coord_t chatHeadFootY() {
 #endif
 }
 static inline lv_coord_t chatScreenH()   { return lv_disp_get_ver_res(nullptr) - chatContentTop(); }
-static inline lv_coord_t chatKbH()       { return chatLandscape() ? (lv_disp_get_ver_res(nullptr) / 2) : CHAT_KB_H; }
+static inline lv_coord_t chatKbH()       { return chatLandscape() ? (lv_disp_get_ver_res(nullptr) / 2) : kbPortraitH(); }
 // The message list spans the FULL height under the header down to the screen bottom
 // (or the keyboard top) — the composer FLOATS over its lower edge with a transparent
 // row, and p.msgs carries a bottom inset == s_comp_h so the newest bubble rests just
@@ -5097,7 +5133,7 @@ static const MeshRadioPreset k_mesh_radio_presets[k_mesh_radio_preset_count] = {
     {"EU/UK (Deprecated)", 869.525f, 250.f, 11, 5, 22, 10},
     {"Switzerland (Narrow)", 869.618f, 62.5f, 8, 8, 22, 10},
     {"Czech Republic (Narrow)", 869.432f, 62.5f, 7, 5, 22, 10},
-    {"Slovakia (Narrow)", 869.618f, 62.5f, 8, 8, 22, 10},
+    {"Slovakia (Narrow)", 869.618f, 62.5f, 7, 5, 22, 10},   // Slovakia migration 2026-08-08 (https://mesh.om3kff.sk/)
     {"Portugal (Narrow)", 869.618f, 62.5f, 7, 6, 22, 10},   // community PT preset (issue #74)
     {"EU 433MHz (Long Range)", 433.65f, 250.f, 11, 5, 22, 10},
     {"US/Canada", 910.525f, 62.5f, 7, 5, 22, 10},
@@ -5148,7 +5184,7 @@ static int findMatchingMeshRadioPreset(const NodePrefs* prefs) {
 }
 
 // The preset the user last picked, by label. Several presets share identical radio
-// parameters (EU/UK, Switzerland and Slovakia Narrow; US/Canada, San Francisco and
+// parameters (EU/UK and Switzerland Narrow; US/Canada, San Francisco and
 // Pacific NW; Brazil and Australia SA/WA), so the parameters alone cannot say which
 // one was chosen, and matching them picked the first in the list: choose Switzerland,
 // leave Radio & mesh, come back, and it said EU/UK. The label is stored (not the
@@ -7715,8 +7751,11 @@ static bool navMoveDir(int dir) {
   }
   // The ranking itself is NavSpatial.h's navSpatialPick (host-tested): the nearest
   // candidate's row/column band, then alignment within it. Collect what may take focus.
-  static lv_obj_t* s_pick_obj[kNavMax];
-  static NavRect   s_pick_rect[kNavMax];
+  static lv_obj_t** s_pick_obj  = nullptr;
+  static NavRect*   s_pick_rect = nullptr;
+  if (!s_pick_obj)  s_pick_obj  = (lv_obj_t**)lvglPsramAlloc(sizeof(lv_obj_t*) * kNavMax);
+  if (!s_pick_rect) s_pick_rect = (NavRect*)lvglPsramAlloc(sizeof(NavRect) * kNavMax);
+  if (!s_pick_obj || !s_pick_rect) return false;
   int pick_n = 0;
   for (int i = 0; i < n; i++) {
     lv_obj_t* o = s_nav_objs[i];
@@ -10145,6 +10184,14 @@ static bool s_seg_stale_purge = false;
 // the still-authoritative old-format file on the next boot) — it retries the
 // migration instead.
 static bool s_seg_store_ready = false;
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+// v1.9 has no card-detect line, so the cached card state can outlive the card.
+// History may only be flushed or migrated once the boot load established a valid
+// generation: loaded from a readable store, or a store proven readable and empty.
+static bool s_v19_hist_gen_ok = false;
+static bool s_v19_hist_load_io_failed = false;   // boot load hit an unreadable store or a failed migration
+static bool s_v19_persist_ok = false;            // last persistHistoryNow() landed both files
+#endif
 // Durability watermark: highest seq that has landed in a segment file. Ring
 // records with seq above it are the pending-append backlog. Loop-task-owned;
 // advanced only when a write is COMMITTED (worker job observed ok, or a sync
@@ -11436,7 +11483,7 @@ static void scrollClampOnEndCb(lv_event_t* e) {
 // Chat: keyboard binds to composer (layout already lifts composer above keys).
 // Settings modals: optional top mirror strip so low fields stay readable.
 // ============================================================
-constexpr int KB_MIRROR_STRIP_H = 52;
+constexpr int KB_MIRROR_STRIP_H = 60;
 
 // Keyboard rotation helpers (defined here so showKb/hideKb/kbMirrorBind can use them).
 // Layout adjusts keyboard + mirror + rotate arrows for the current rotation.
@@ -11455,7 +11502,7 @@ static void kbApplyLayoutForRotation(uint8_t rot) {
   const lv_coord_t scr_h  = lv_disp_get_ver_res(disp);
   const bool landscape    = (rot == LV_DISP_ROT_90 || rot == LV_DISP_ROT_270);
   // Cap keyboard to half the screen so the textarea above stays visible.
-  const lv_coord_t kb_h   = landscape ? (scr_h / 2) : CHAT_KB_H;
+  const lv_coord_t kb_h   = landscape ? (scr_h / 2) : kbPortraitH();
 
   if (g_lv.keyboard) {
 #if defined(HAS_TDISPLAY_P4)
@@ -11645,7 +11692,7 @@ static void kbLangKeyCb(lv_event_t* e) {
   if (g_lv.task) g_lv.task->showAlert(keyboardLayoutName(next), 800);
 }
 
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+#if defined(HELTEC_LORA_V4_TFT)
 // Floating language button, V4 only: its compact 240 px maps are built separately
 // and have no room for the in-map key every other layout carries.
 static void kbLangCycleCb(lv_event_t* e) {
@@ -11707,7 +11754,12 @@ static void kbShowRotateArrows(bool show) {
   if (s_kb_rot_right_btn) show ? lv_obj_clear_flag(s_kb_rot_right_btn, LV_OBJ_FLAG_HIDDEN)
                                : lv_obj_add_flag  (s_kb_rot_right_btn, LV_OBJ_FLAG_HIDDEN);
   // Language key: only when ≥1 secondary layout is enabled (else nothing to cycle).
+#if defined(HELTEC_LORA_V4_R8)
+  // The R8's ordinary maps carry the key themselves; only the large ones do not.
+  const bool lang_show = show && keyboardLayoutsAnySecondary() && keyboardLayoutsLargeKeys();
+#else
   const bool lang_show = show && keyboardLayoutsAnySecondary();
+#endif
   if (s_kb_lang_btn) lang_show ? lv_obj_clear_flag(s_kb_lang_btn, LV_OBJ_FLAG_HIDDEN)
                                : lv_obj_add_flag  (s_kb_lang_btn, LV_OBJ_FLAG_HIDDEN);
   // Accent ("Alt") key: shown whenever the keyboard is up.
@@ -11748,6 +11800,21 @@ static void kbRotRightCb(lv_event_t* e) {
 }
 #endif
 
+static lv_obj_t* s_kb_mirror_hint = nullptr;
+
+// What the strip says it is editing: the field's own name, when a label right before it
+// gives one (a settings field, a prompt's title, which the strip itself covers).
+static const char* kbMirrorFieldName(lv_obj_t* ta) {
+  lv_obj_t* box = lv_obj_get_parent(ta);
+  for (int32_t i = (int32_t)lv_obj_get_index(ta) - 1; box && i >= 0; --i) {
+    lv_obj_t* o = lv_obj_get_child(box, i);
+    if (!lv_obj_check_type(o, &lv_label_class)) break;
+    const char* t = lv_label_get_text(o);
+    if (t && t[0] && !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return t;
+  }
+  return TR("Editing");
+}
+
 static void kbMirrorEnsureCreated() {
   if (s_kb_mirror_root) return;
   s_kb_mirror_root = lv_obj_create(lv_layer_top());
@@ -11758,15 +11825,25 @@ static void kbMirrorEnsureCreated() {
   lv_obj_align(s_kb_mirror_root, LV_ALIGN_TOP_MID, 0, STATUSBAR_H + 2);
   styleSurface(s_kb_mirror_root, COLOR_PANEL, 8);
   lv_obj_set_style_pad_hor(s_kb_mirror_root, 8, LV_PART_MAIN);
-  lv_obj_set_style_pad_ver(s_kb_mirror_root, 6, LV_PART_MAIN);
+  lv_obj_set_style_pad_ver(s_kb_mirror_root, 4, LV_PART_MAIN);
   lv_obj_clear_flag(s_kb_mirror_root, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(s_kb_mirror_root, LV_OBJ_FLAG_HIDDEN);
+  // The mirror strip is a touch-typing surface, never a nav target. With
+  // CAP_KEYPAD_NAV every show/hide would otherwise flip which top-layer child
+  // is the frontmost visible one (navTopFrontmostChild), re-signing the nav
+  // tree and forcing a focus-group rebuild on every OSK toggle.
+#if defined(ATTAKY_MESH_SERIES)
+  lv_obj_add_flag(s_kb_mirror_root, NAV_SKIP_FLAG);
+#endif
 
   lv_obj_t* hint = lv_label_create(s_kb_mirror_root);
   lv_label_set_text(hint, TR("Editing"));
   lv_obj_set_style_text_font(hint, &g_font_12, LV_PART_MAIN);
   lv_obj_set_style_text_color(hint, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+  lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
+  lv_obj_set_size(hint, SC(224), lv_font_get_line_height(&g_font_12));
   lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 0, 0);
+  s_kb_mirror_hint = hint;
 
   s_kb_mirror_ta = lv_textarea_create(s_kb_mirror_root);
   lv_obj_set_size(s_kb_mirror_ta, SC(224), SC(30));
@@ -11841,6 +11918,7 @@ static void kbMirrorBind(lv_obj_t* real_ta) {
     return;
   }
   kbMirrorEnsureCreated();
+  if (s_kb_mirror_hint) lv_label_set_text(s_kb_mirror_hint, kbMirrorFieldName(real_ta));
   if (s_kb_bind_ta && s_kb_bind_ta != real_ta) kbMirrorSyncToReal();
   // Detach the bind while we mutate the mirror's properties below.
   // set_one_line / set_text emit VALUE_CHANGED on the mirror synchronously,
@@ -16005,6 +16083,18 @@ static void settingsFieldFocusCb(lv_event_t* e) {
   if (code != LV_EVENT_FOCUSED && code != LV_EVENT_CLICKED) return;
   if (s_kb_dismiss_pending) return;
   if (!g_lv.keyboard) return;
+#if defined(HAS_ATTAKY_MESH_KEYBOARD)
+  // Programmatic focus (the nav group auto-focusing the first field of a fresh
+  // page, e.g. the setup wizard's name step) must not summon the on-screen keys
+  // when no external keyboard is typing: on a board with both CAP_KEYPAD_NAV and
+  // an on-screen keyboard the OSK would pop on page entry, and every dismissal
+  // (hideKb -> nav tree re-sign -> rebuild -> refocus) pops it straight back —
+  // uncloseable. A real tap still opens the keys below (CLICKED passes, and a
+  // touch-driven FOCUSED carries a pointer indev); a present external keyboard
+  // still gets the bind armed here (suppressed, keys stay down) so D-pad nav +
+  // module typing keeps working.
+  if (code == LV_EVENT_FOCUSED && !lv_indev_get_act() && !externalKeyboardTyping()) return;
+#endif
   // Belt-and-suspenders: even CLICKED can fire at the tail end of a flick
   // if the touch happened to lift while still on the textarea. Same guard
   // used for contactSelectCb — if anything is currently being scrolled,
@@ -16575,7 +16665,7 @@ static void kbBackspaceSelCb(lv_event_t* e) {
   lv_event_stop_processing(e);
 }
 
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+#if defined(HELTEC_LORA_V4_TFT)
 static void kbV4SpecialPageCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
   lv_obj_t* kb = lv_event_get_target(e);
@@ -18058,6 +18148,15 @@ static lv_obj_t* setColumn(const char* title) {
 }
 static void settingsPageRefit();   // the open settings page, after its content changed size
 
+// The noise floor, or the last one measured while a new one is being sampled: a receiver
+// reset (Settings > Radio & Mesh) starts the measurement over, and it reads 0 until then.
+static int lastNoiseFloor() {
+  static int last = 0;
+  const int nf = radio_driver.getNoiseFloor();
+  if (nf != 0) last = nf;
+  return last;
+}
+
 static bool compactFixedSettings() {
   return fixedNavigationEnabled() && s_settings_inline_parent && !s_wc.on;
 }
@@ -18300,12 +18399,21 @@ static lv_obj_t* setActionRowRaw(lv_obj_t* card, const char* icon, const char* t
                                  lv_event_cb_t cb, void* ud = nullptr, uint8_t kind = SET_NORMAL,
                                  bool chevron = true) {
   const lv_coord_t w = s_settings_content_w;
+  // A title too long for its row takes a second line ("Copy internal data to SD" on a
+  // 240 px panel) instead of ending in dots. With a value beside it the title gives way.
+  bool wrap = kSetBtnWrap;
+  if (!wrap && !(value && value[0]) && !compactFixedSettings()) {
+    const lv_font_t* nf = setBtnFont(kind == SET_PRIMARY);
+    const lv_coord_t side = lv_font_get_line_height(&ui_icons_16) + SC(9);
+    wrap = lv_txt_get_width(text, strlen(text), nf, 0, LV_TEXT_FLAG_NONE) >
+           w - 2 * SC(10) - ((icon && icon[0]) ? side : 0) - (chevron ? side : 0);
+  }
   lv_obj_t* b = lv_btn_create(card);
   if (kind == SET_PRIMARY) stylePrimary(b);
   else                     styleButton(b);
   const bool glow = kind == SET_PRIMARY && kPrimaryGlowFill;   // filled with the glow, so its ink
   setDisabledLook(b, glow ? COLOR_GLOW : COLOR_CONTROL);
-  if (kSetBtnWrap) {   // grows to a wrapped title's two lines
+  if (wrap) {   // grows to a wrapped title's two lines
     lv_obj_set_size(b, w, LV_SIZE_CONTENT);
     lv_obj_set_style_min_height(b, SC(38), LV_PART_MAIN);
     lv_obj_set_style_pad_ver(b, SC(6), LV_PART_MAIN);
@@ -18328,9 +18436,9 @@ static lv_obj_t* setActionRowRaw(lv_obj_t* card, const char* icon, const char* t
   lv_label_set_text(tl, text);
   lv_obj_set_style_text_font(tl, setBtnFont(kind == SET_PRIMARY), LV_PART_MAIN);
   lv_obj_set_style_text_color(tl, lv_color_hex(ink), LV_PART_MAIN);
-  lv_label_set_long_mode(tl, kSetBtnWrap ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_DOT);
+  lv_label_set_long_mode(tl, wrap ? LV_LABEL_LONG_WRAP : LV_LABEL_LONG_DOT);
   lv_obj_set_flex_grow(tl, 1);
-  if (kSetBtnWrap) lv_obj_set_height(tl, LV_SIZE_CONTENT);
+  if (wrap) lv_obj_set_height(tl, LV_SIZE_CONTENT);
   else             lv_obj_set_height(tl, lv_font_get_line_height(setBtnFont(kind == SET_PRIMARY)));
   lv_obj_t* vl = lv_label_create(b);
   lv_label_set_text(vl, value ? value : "");
@@ -18476,12 +18584,17 @@ static void fixedChoiceAttach(lv_obj_t* row, const char* title, const char* help
 static lv_obj_t* setButton(lv_obj_t* card, const char* icon, const char* title, lv_event_cb_t cb,
                            void* ud = nullptr, uint8_t kind = SET_NORMAL) {
   lv_obj_t* b = lv_btn_create(card);
+  const lv_coord_t tmax = s_settings_content_w - SC(48);
+  const char* const tt = TR(title);
+  // As in setActionRowRaw: a title that does not fit takes a second line.
+  const bool wrap = kSetBtnWrap || (!compactFixedSettings() &&
+      lv_txt_get_width(tt, strlen(tt), setBtnFont(kind == SET_PRIMARY), 0, LV_TEXT_FLAG_NONE) > tmax);
   if (kind == SET_PRIMARY)     stylePrimary(b);
   else if (kind == SET_DANGER) styleDanger(b);
   else                         styleButton(b);
   const bool glow = kind == SET_PRIMARY && kPrimaryGlowFill;   // filled with the glow, so its ink
   setDisabledLook(b, glow ? COLOR_GLOW : COLOR_CONTROL);
-  if (kSetBtnWrap) {   // grows to a wrapped title's two lines
+  if (wrap) {   // grows to a wrapped title's two lines
     lv_obj_set_size(b, s_settings_content_w, LV_SIZE_CONTENT);
     lv_obj_set_style_min_height(b, SC(36), LV_PART_MAIN);
     lv_obj_set_style_pad_ver(b, SC(6), LV_PART_MAIN);
@@ -18503,12 +18616,11 @@ static lv_obj_t* setButton(lv_obj_t* card, const char* icon, const char* title, 
     lv_obj_set_style_text_color(il, lv_color_hex(ink), LV_PART_MAIN);
   }
   lv_obj_t* tl = lv_label_create(row);
-  lv_label_set_text(tl, TR(title));
+  lv_label_set_text(tl, tt);
   const lv_font_t* tf = setBtnFont(kind == SET_PRIMARY);
   lv_obj_set_style_text_font(tl, tf, LV_PART_MAIN);
   lv_obj_set_style_text_color(tl, lv_color_hex(ink), LV_PART_MAIN);
-  const lv_coord_t tmax = s_settings_content_w - SC(48);
-  if (kSetBtnWrap) {
+  if (wrap) {
     // A wrapping label needs a set width: the title's own, up to the room there is.
     const char* t = lv_label_get_text(tl);
     const lv_coord_t tw = lv_txt_get_width(t, strlen(t), tf, 0, LV_TEXT_FLAG_NONE);
@@ -19183,6 +19295,20 @@ static void radioRetryEchoToggleCb(lv_event_t* e) {
   touchPrefsSetRetryEcho(on);
   the_mesh.setCompanionRetryEnabled(on);
 }
+// The browser build has no radio of its own, and the Tanmatsu's sits behind its C6, which
+// has no receiver reset to ask for.
+#if !defined(WADA_WEB) && !defined(HAS_TANMATSU)
+// Receiver (AGC) reset (#996). Live: starts at once from Off; a change between two intervals
+// counts from the next reset or the next transmission, whichever comes first.
+static const uint16_t k_agc_secs[] = { 0, 4, 32, 120, 600 };
+static void radioAgcPickCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int i = setChoiceIndex(e);
+  if (i < 0 || i >= (int)(sizeof(k_agc_secs) / sizeof(k_agc_secs[0]))) return;
+  the_mesh.setAgcResetSecs(k_agc_secs[i]);
+  setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
+}
+#endif
 static void radioSigPollSaveCb(lv_event_t* e) {
   if (blurFromDelete(e)) return;   // the widget is being destroyed
   const lv_event_code_t _c = lv_event_get_code(e);
@@ -19262,6 +19388,125 @@ static void knownRegionsOpenCb(lv_event_t* e) {
   openRegionsModal();
 }
 
+// ---- Saved radio setups: the user's own presets, beside the community list ------------
+// A frequency with everything that goes with it, under a name, to switch back and forth.
+// One blob in the touch prefs, oldest first.
+struct __attribute__((packed)) RadioSetup {
+  char    name[20];
+  float   freq, bw, af;
+  uint8_t sf, cr;
+  int8_t  tx;
+};
+static constexpr int k_radio_setups_max = 8;
+static lv_obj_t* s_radio_setups_card = nullptr;   // the card on the open page
+static int       s_radio_setup_sel   = -1;        // the one whose menu is open
+static void fmTextPrompt(const char* title, const char* initial, void (*cb)(const char*), uint32_t max_len);
+static void radioSetupsFill();
+
+static int radioSetupsLoad(RadioSetup* out) {
+  const size_t n = touchPrefsGetBlob("radio_saved", (uint8_t*)out, sizeof(RadioSetup) * k_radio_setups_max);
+  const int k = (int)(n / sizeof(RadioSetup));
+  for (int i = 0; i < k; ++i) out[i].name[sizeof out[i].name - 1] = '\0';
+  return k;
+}
+static void radioSetupsStore(const RadioSetup* in, int n) {
+  touchPrefsSetBlob("radio_saved", (const uint8_t*)in, sizeof(RadioSetup) * (size_t)n);   // 0 bytes clears
+}
+
+static void radioSetupUse() {
+  RadioSetup all[k_radio_setups_max];
+  const int n = radioSetupsLoad(all);
+  if (s_radio_setup_sel < 0 || s_radio_setup_sel >= n || !g_set_modal.freq_ta) return;
+  const RadioSetup& u = all[s_radio_setup_sel];
+  kbMirrorSyncToReal();
+  char b[24];
+  // Every digit a float holds: the fields are what gets saved, and "%.3f" moved 433.0625.
+  snprintf(b, sizeof b, "%.7g", (double)u.freq);    lv_textarea_set_text(g_set_modal.freq_ta, b);
+  snprintf(b, sizeof b, "%.5g", (double)u.bw);      lv_textarea_set_text(g_set_modal.bw_ta, b);
+  snprintf(b, sizeof b, "%u", (unsigned)u.sf);      lv_textarea_set_text(g_set_modal.sf_ta, b);
+  snprintf(b, sizeof b, "%u", (unsigned)u.cr);      lv_textarea_set_text(g_set_modal.cr_ta, b);
+  snprintf(b, sizeof b, "%d", (int)u.tx);           lv_textarea_set_text(g_set_modal.tx_ta, b);
+  snprintf(b, sizeof b, "%.2f", (double)u.af);      lv_textarea_set_text(g_set_modal.airtime_ta, b);
+  rememberMeshRadioPreset("");
+  saveRadioParams(false);
+  if (g_set_modal.radio_preset_dd) {   // a community preset with the same numbers shows as such
+    g_radio_preset_cb_silent = true;
+    lv_dropdown_set_selected(g_set_modal.radio_preset_dd,
+                             (uint16_t)(displayedMeshRadioPreset(the_mesh.getNodePrefs()) + 1));
+    g_radio_preset_cb_silent = false;
+  }
+}
+static void radioSetupRemove() {
+  RadioSetup all[k_radio_setups_max];
+  int n = radioSetupsLoad(all);
+  if (s_radio_setup_sel < 0 || s_radio_setup_sel >= n) return;
+  for (int i = s_radio_setup_sel; i + 1 < n; ++i) all[i] = all[i + 1];
+  radioSetupsStore(all, n - 1);
+  radioSetupsFill();
+  settingsPageRefit();   // here, not in the fill: while the page is being built this card is not its last
+}
+static void radioSetupRowCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  RadioSetup all[k_radio_setups_max];
+  const int n = radioSetupsLoad(all);
+  s_radio_setup_sel = (int)(intptr_t)lv_event_get_user_data(e);
+  if (s_radio_setup_sel < 0 || s_radio_setup_sel >= n) return;
+  static char title[sizeof all[0].name];
+  snprintf(title, sizeof title, "%s", all[s_radio_setup_sel].name);
+  const ActItem items[] = { { LV_SYMBOL_OK, TR("Use this setup"), radioSetupUse, false },
+                            { LV_SYMBOL_TRASH, TR("Remove"), radioSetupRemove, true } };
+  openActionList(title, items, 2);
+}
+// The radio's settings as they are now, under the name given. An existing name is replaced.
+static void radioSetupSaveAs(const char* name) {
+  const NodePrefs* p = the_mesh.getNodePrefs();
+  if (!name || !p) return;
+  while (*name == ' ') ++name;
+  if (!*name) return;
+  RadioSetup u = {};
+  size_t len = strnlen(name, sizeof u.name - 1);
+  while (len && name[len] && ((uint8_t)name[len] & 0xC0) == 0x80) --len;   // never half a character
+  memcpy(u.name, name, len);
+  u.freq = (float)p->freq; u.bw = (float)p->bw; u.af = (float)p->airtime_factor;
+  u.sf = p->sf; u.cr = p->cr; u.tx = (int8_t)p->tx_power_dbm;
+  RadioSetup all[k_radio_setups_max];
+  int n = radioSetupsLoad(all), at = n;
+  for (int i = 0; i < n; ++i) if (!strcmp(all[i].name, u.name)) at = i;
+  if (at >= k_radio_setups_max) return;
+  all[at] = u;
+  if (at == n) ++n;
+  radioSetupsStore(all, n);
+  radioSetupsFill();
+  settingsPageRefit();
+}
+static void radioSetupSaveCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  RadioSetup all[k_radio_setups_max];
+  if (radioSetupsLoad(all) >= k_radio_setups_max) {
+    if (g_lv.task) g_lv.task->showAlert(TR("No room for more: remove one first"), 1800);
+    return;
+  }
+  fmTextPrompt(TR("Name this setup"), "", radioSetupSaveAs, sizeof all[0].name - 1);
+}
+static void radioSetupsCardDeletedCb(lv_event_t* e) {
+  if (lv_event_get_target(e) == s_radio_setups_card) s_radio_setups_card = nullptr;
+}
+static void radioSetupsFill() {
+  lv_obj_t* c = s_radio_setups_card;
+  if (!c) return;
+  lv_obj_clean(c);
+  RadioSetup all[k_radio_setups_max];
+  const int n = radioSetupsLoad(all);
+  for (int i = 0; i < n; ++i) {
+    char v[40];
+    // A 240 px panel has no room for the bandwidth beside the name.
+    if (s_settings_content_w < SC(230)) snprintf(v, sizeof v, "%.7g \xC2\xB7 SF%u", (double)all[i].freq, (unsigned)all[i].sf);
+    else snprintf(v, sizeof v, "%.7g \xC2\xB7 SF%u \xC2\xB7 %.4g", (double)all[i].freq, (unsigned)all[i].sf, (double)all[i].bw);
+    setActionRowRaw(c, nullptr, all[i].name, v, radioSetupRowCb, (void*)(intptr_t)i);
+  }
+  setActionRow(c, LV_SYMBOL_SAVE, "Save current", nullptr, radioSetupSaveCb, nullptr, SET_NORMAL, false);
+}
+
 static void buildRadioSettings() {
   NodePrefs* prefs = the_mesh.getNodePrefs();
 
@@ -19294,18 +19539,14 @@ static void buildRadioSettings() {
     lv_obj_t* r2 = setFieldRow(c);
     g_set_modal.sf_ta      = setField(r2, "SF", "SF", 2, setFieldW(4));
     g_set_modal.cr_ta      = setField(r2, "CR", "CR", 2, setFieldW(4));
-#if defined(HAS_TDECK_PRO)
-    // A quarter of the 240 px panel: "TX dBm" wrapped to two lines there and pushed
-    // its field below SF, CR and AF.
-    g_set_modal.tx_ta      = setField(r2, "TX", "TX", 4, setFieldW(4));
-#else
-    g_set_modal.tx_ta      = setField(r2, "TX dBm", "TX", 4, setFieldW(4));
-#endif
+    // A quarter of a 240 px panel: "TX dBm" wrapped to two lines there and pushed its
+    // field below SF, CR and AF.
+    g_set_modal.tx_ta      = setField(r2, setFieldW(4) < SC(56) ? "TX" : "TX dBm", "TX", 4, setFieldW(4));
     g_set_modal.airtime_ta = setField(r2, "AF", "AF", 6, setFieldW(4));
     if (prefs) {
       char buf[24];
-      snprintf(buf, sizeof(buf), "%.3f", prefs->freq); lv_textarea_set_text(g_set_modal.freq_ta, buf);
-      snprintf(buf, sizeof(buf), "%.1f", prefs->bw); lv_textarea_set_text(g_set_modal.bw_ta, buf);
+      snprintf(buf, sizeof(buf), "%.7g", (double)prefs->freq); lv_textarea_set_text(g_set_modal.freq_ta, buf);
+      snprintf(buf, sizeof(buf), "%.5g", (double)prefs->bw); lv_textarea_set_text(g_set_modal.bw_ta, buf);
       snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(prefs->sf)); lv_textarea_set_text(g_set_modal.sf_ta, buf);
       snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(prefs->cr)); lv_textarea_set_text(g_set_modal.cr_ta, buf);
       snprintf(buf, sizeof(buf), "%d", static_cast<int>(prefs->tx_power_dbm)); lv_textarea_set_text(g_set_modal.tx_ta, buf);
@@ -19318,6 +19559,14 @@ static void buildRadioSettings() {
     g_set_modal.radio_duty_val = setInfoRow(c, "Max duty cycle", "");
     g_set_modal.radio_toa_val  = setInfoRow(c, "Time on air", "");
     radioAirtimeRefresh();
+  }
+
+  // The user's own setups. A card of its own, so saving or removing one redraws only it.
+  // Not in the web console, whose copy of the page cannot ask for a name.
+  if (!s_wc.on) {
+    s_radio_setups_card = setCard("Saved setups");
+    lv_obj_add_event_cb(s_radio_setups_card, radioSetupsCardDeletedCb, LV_EVENT_DELETE, nullptr);
+    radioSetupsFill();
   }
 
   // What this node answers and what it drops.
@@ -19427,6 +19676,17 @@ static void buildRadioSettings() {
 #endif
     setSwitchRow(c, "Buffered receive (experimental)", "Reads packets on a background task so a busy screen can't drop them.",
                  touchPrefsGetRxQueue(), radioRxQueueToggleCb);
+#if !defined(WADA_WEB) && !defined(HAS_TANMATSU)
+    {
+      const char* opts[] = { TR("Off"), "4 s", "32 s", "2 min", "10 min" };
+      const uint16_t cur = the_mesh.agcResetSecs();
+      int sel = 0;   // an interval set from the command line shows as the nearest one at or below it
+      for (int i = 0; i < (int)(sizeof(k_agc_secs) / sizeof(k_agc_secs[0])); ++i) if (cur >= k_agc_secs[i]) sel = i;
+      setChoiceRow(c, "Receiver reset (AGC)",
+                   "A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.",
+                   opts, 5, sel, radioAgcPickCb);
+    }
+#endif
     setSwitchRow(c, "Retry sends until heard",
                  "Resends a message until a repeater echoes it or the recipient ACKs. Turn off to send once only.",
                  touchPrefsGetRetryEcho(), radioRetryEchoToggleCb);
@@ -20225,11 +20485,33 @@ static void sdRestoreRun() {
     return;
   }
 
+  // Mirror meshcomodMigrateSpiffsToSd()'s own first guard BEFORE any card
+  // mutation or latch arming: with no internal identity there is nothing to
+  // adopt, and the armed-then-refused latch would otherwise demote the next
+  // boot of an SD-born profile to SPIFFS with a re-minted identity.
+  if (!SPIFFS.exists("/identity/_main.id")) {
+    g_lv.task->showAlert(TR("Nothing to copy: no internal profile on this device"), 3000);
+    return;
+  }
+
   WdtHeavyGuard idle_wdt_guard;
 
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (g_full_data_on_sd && !s_v19_hist_gen_ok) {
+    g_lv.task->showAlert(TR("Copy blocked: SD card holds a different or unreadable profile"), 3600);
+    return;
+  }
+#endif
   // Land everything in RAM first. The history worker and queued A/B preference
   // snapshots must both be idle before the migration opens either filesystem.
   g_lv.task->persistHistoryNow();
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (!s_v19_persist_ok) {
+    g_sd_migration_blocked = true;
+    g_lv.task->showAlert(TR("Copy blocked: internal data is busy"), 2600);
+    return;
+  }
+#endif
   discoveredFlushNow();
   the_mesh.flushContactsIfDirty();
   the_mesh.persistSyncHistoryNow();
@@ -21604,9 +21886,9 @@ static void buildDisplayPage() {
     }
 #if defined(HAS_TDISPLAY_P4) && defined(ESP32)
     if (p4ImuPresent()) {
-      const char* modes[] = { TR("Off"), TR("Flip only"), TR("Full") };
+      const char* modes[] = { TR("Off"), TR("Flip only"), TR("All sides") };
       setChoiceRow(c, "Auto-rotate", "Turns the screen to match how you hold it. Flip only turns it upside "
-                   "down without a restart; Full also offers to restart between portrait and landscape.",
+                   "down without a restart; All sides also offers to restart between portrait and landscape.",
                    modes, 3, touchPrefsGetAutoRotate(), autoRotatePickCb);
     }
 #endif
@@ -22718,6 +23000,20 @@ static void emojiPackDownloadCb(lv_event_t* e) {
 }
 #endif
 
+#if defined(HELTEC_LORA_V4_TFT)
+static void kbLargeKeysToggleCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const uint8_t on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED) ? 1 : 0;
+  touchPrefsSetBlob("kb_large", &on, 1);
+  keyboardLayoutsSetLargeKeys(on != 0);
+  if (!g_lv.keyboard) return;
+#if defined(HELTEC_LORA_V4_R8)
+  lv_keyboard_set_popovers(g_lv.keyboard, on != 0);
+#endif
+  keyboardLayoutsApply(g_lv.keyboard, keyboardLayoutsGetCurrent());   // its height follows when it opens
+}
+#endif
+
 static void buildKeyboardPage() {
 #if KB_BL_DIMMABLE
   // Keyboard backlight (#84, the M9 since #664): a live slider plus one-tap presets.
@@ -22784,6 +23080,10 @@ static void buildKeyboardPage() {
   }
   {
     lv_obj_t* c = setCard("Typing");
+#if defined(HELTEC_LORA_V4_TFT)
+    setSwitchRow(c, "Large keys", "Bigger letters and fewer other keys. Punctuation is under 1#.",
+                 keyboardLayoutsLargeKeys(), kbLargeKeysToggleCb);
+#endif
     setSwitchRow(c, "Accent popups", "Pick accented letters as you type. Off is plain typing.",
 #if defined(ESP32)
                  touchPrefsGetAccentPopups(),
@@ -25052,6 +25352,7 @@ static void buildWifiSettings() {
     lv_obj_set_style_pad_left(st, 2, LV_PART_MAIN);
     lv_label_set_text(st, TR("Loading..."));
     g_set_modal.wifi_sta_status_l = st;
+    refreshSettingsSectionSubtitles();   // the state at once, not "Loading..." until the next tick
   }
 
   // Make sure the network we're currently using shows up as saved, and on first
@@ -27768,7 +28069,7 @@ static void openJoinPrivateChannelModal() {
     lv_area_t ba;
     lv_obj_get_coords(body, &ba);
     const lv_coord_t sw = lv_disp_get_hor_res(nullptr), sh = lv_disp_get_ver_res(nullptr);
-    const lv_coord_t kb_h = (sw > sh) ? sh / 2 : CHAT_KB_H;   // matches kbApplyLayoutForRotation
+    const lv_coord_t kb_h = (sw > sh) ? sh / 2 : kbPortraitH();   // matches kbApplyLayoutForRotation
     const int free_h = (sh - kb_h) - ba.y1 - kFormH - 8;
     if (free_h > 0) y = free_h;
   }
@@ -28377,11 +28678,13 @@ static bool batteryIsCharging(uint16_t mv) {
     const int chg = board.isCharging();
     if (chg >= 0) return chg == 1;
   }
-#elif defined(TLORA_PAGER) || defined(WADA_ZERO_DESKTOP)
+#elif defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4) || defined(WADA_ZERO_DESKTOP)
   // The Pager's BQ25896 charger knows whether USB power is in, and its gauge reads
   // the CELL voltage, which never rises past the charger's target: the voltage test
   // below could not report charging on this board at all. Fall back to it only
-  // while the charger is not answering.
+  // while the charger is not answering. The T-Display P4's BQ27220 also reads the
+  // cell, and a pack fresh off the charger rested above the threshold, so the bolt
+  // stayed after unplugging (#990): ask its gauge the same way.
   if (mv != 0) {
     const int ext = board.externalPowerPresent();
     if (ext >= 0) return ext != 0;
@@ -28421,7 +28724,7 @@ static uint16_t batteryMvSmoothed() {
   // Normally hold for 20 s to kill jitter — BUT publish at once when the charge
   // state flips, so plugging/unplugging the charger is recognized immediately
   // instead of waiting out the hold window.
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(WADA_ZERO_DESKTOP)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_TDISPLAY_P4) || defined(WADA_ZERO_DESKTOP)
   // The verdict above is the charger's, not a function of the reading, so comparing
   // two readings never sees it change: watch the charger's own state instead.
   static int s_ext_prev = -2;
@@ -31191,6 +31494,8 @@ static inline SPIClass* sdSharedSPI() { return heltecV4R8SharedSPI(); }   // V4-
 static inline SPIClass* sdSharedSPI() { return m9SharedSPI(); }
 #elif defined(WADA_WEB)
 static inline SPIClass* sdSharedSPI() { return nullptr; }   // no bus: SD.cardType() mounts the folder (sdAdoptLiveMount)
+#elif defined(HAS_ATTAKY_MESH_V19_SD)
+static inline SPIClass* sdSharedSPI() { return attakyMeshSeriesSharedSPI(); }   // microSD shares the LoRa SPI bus (CS=39)
 #else
 static inline SPIClass* sdSharedSPI() { return tdeckSharedSPI(); }
 #endif
@@ -31495,7 +31800,7 @@ static void fmHideFormatOverlay() {
 //     retries the mount, and the alert it raises on failure points at the host.
 // Formatting a card on a computer is a 30-second task with no such risk. Revisit
 // only with a Pager in hand and a card that is safe to lose.
-#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8)   // SD format helpers resume (Arduino SD targets)
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8) || defined(HAS_ATTAKY_MESH_V19_SD)   // SD format helpers resume (Arduino SD targets)
 // Confirm callback: paint the formatting notice, then defer the (blocking)
 // f_mkfs to UITask::loop so the notice is on-screen before the loop freezes.
 static void fmSdDoFormat() {
@@ -32989,7 +33294,7 @@ static void fmShowRoots() {
   fmStyleRow(b, COLOR_TEXT);
   lv_obj_add_event_cb(b, fmInternalClickCb, LV_EVENT_CLICKED, nullptr);
 
-#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8)  // microSD row (Arduino SD targets)
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8) || defined(HAS_ATTAKY_MESH_V19_SD)  // microSD row (Arduino SD targets)
   // Probe the SD only when not in a mount-backoff window, so a persistently
   // unmountable card doesn't re-grind the full retry ladder on every render of
   // this page. Tapping the row below (fmSdMountOrFormatCb) bypasses the gate.
@@ -33794,7 +34099,7 @@ static void readerFetchTaskFn(void*) {
       HTTPClient httpc;
       httpc.setReuse(false); httpc.setConnectTimeout(9000); httpc.setTimeout(15000);
       httpc.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS); httpc.setUserAgent("wadamesh-reader");
-      WiFiClientSecure scli; WiFiClient pcli; bool began;
+      TlsClient scli; WiFiClient pcli; bool began;
       if (https) { scli.setInsecure(); began = httpc.begin(scli, url); }
       else       {                       began = httpc.begin(pcli, url); }
       if (began) { httpc.addHeader("Accept-Encoding", "identity"); code = httpc.GET(); }
@@ -34598,8 +34903,15 @@ static bool discoverRowsReady() {
 static void discoverBuildFeed() {
   if (!s_discover_feed) return;
   const uint32_t now = millis();
-  static MyMesh::DiscoverHit hits[MyMesh::DISCOVER_MAX];
-  static uint8_t idx[MyMesh::DISCOVER_MAX];
+  constexpr size_t kBufCap = 3200;
+  auto* hits = (MyMesh::DiscoverHit*)lvglPsramAlloc(sizeof(MyMesh::DiscoverHit) * MyMesh::DISCOVER_MAX);
+  char* buf  = (char*)lvglPsramAlloc(kBufCap);
+  if (!hits || !buf) {
+    lvglPsramFree(hits);
+    lvglPsramFree(buf);
+    return;
+  }
+  uint8_t idx[MyMesh::DISCOVER_MAX];
   uint8_t m = 0;
   uint8_t n = the_mesh.discoverCount();
   for (uint8_t i = 0; i < n && m < MyMesh::DISCOVER_MAX; i++) {
@@ -34609,11 +34921,10 @@ static void discoverBuildFeed() {
     for (uint8_t b = (uint8_t)(a + 1); b < m; b++)
       if (hits[idx[b]].our_rssi > hits[idx[a]].our_rssi) { uint8_t t = idx[a]; idx[a] = idx[b]; idx[b] = t; }
 
-  static char buf[3200];
   int q = 0, rpt = 0, comp = 0;
   const int MAXROWS = DISC_MAXROWS;
   s_disc_row_n = 0;
-  for (uint8_t k = 0; k < m && k < MAXROWS && q < (int)sizeof(buf) - 112; k++) {
+  for (uint8_t k = 0; k < m && k < MAXROWS && q < (int)kBufCap - 112; k++) {
     const MyMesh::DiscoverHit& h = hits[idx[k]];
     if (h.node_type == ADV_TYPE_REPEATER) rpt++;
     else if (h.node_type == ADV_TYPE_CHAT) comp++;
@@ -34652,15 +34963,17 @@ static void discoverBuildFeed() {
     char disp[15], disp_esc[30];
     copyUtf8ReplacingMissingGlyphs(&g_font_12, disp, sizeof disp, name);
     recolorEscape(disp_esc, sizeof disp_esc, disp);
-    q += snprintf(buf + q, sizeof(buf) - q,
+    q += snprintf(buf + q, kBufCap - q,
       "#%06X %s#  %s  %ddBm %.1f%s%s  \xC2\xB7 %s\n",
       (unsigned)discTypeColor(h.node_type), disp_esc, discTypeShort(h.node_type),
       (int)h.our_rssi, (double)h.our_snr_q4 / 4.0, direct, dist_seg, ago);
   }
-  if (q == 0) snprintf(buf, sizeof buf, TR("#7A7F87 Scanning\xE2\x80\xA6 nothing has answered yet#"));
+  if (q == 0) snprintf(buf, kBufCap, TR("#7A7F87 Scanning\xE2\x80\xA6 nothing has answered yet#"));
   else if (buf[q - 1] == '\n') buf[q - 1] = '\0';
   normalizeLightSurfaceRecolor(buf);
   lv_label_set_text(s_discover_feed, buf);
+  lvglPsramFree(buf);
+  lvglPsramFree(hits);
   if (s_discover_status)
     lv_label_set_text_fmt(s_discover_status, TR("%s \xC2\xB7 %d nearby (%d rpt, %d comp)"), s_discover_scanning ? TR("Scanning\xE2\x80\xA6") : TR("Paused"), (int)m, rpt, comp);
 }
@@ -35905,6 +36218,65 @@ static bool fileTransferEnsureDirectory(fs::FS& storage, const char* path) {
   }
   return storage.mkdir(path);
 }
+
+#if CAP_LUA_APPS
+// wada.fs.export: copies one file of an app's private folder (`src`, on the app storage)
+// to /transfer/<leaf>, where the Wi-Fi Transfer page, USB Files and a card reader find it.
+// Never replaces a file: a second export of the same name becomes "<stem>-2.<ext>". `leaf`
+// starts with the app's id (LuaAppHost), so it cannot pass for a file the firmware looks
+// for there. nullptr on success, else a short reason for the app.
+fs::FS* luaHostAppFs();
+const char* luaHostExport(const char* src, const char* leaf, char* out_leaf, size_t out_cap) {
+  constexpr size_t kMax = 2u * 1024u * 1024u, kBuf = 4096;
+  fs::FS* from = luaHostAppFs();
+  if (!from) return "no storage";
+  if (s_file_transfer_uploading || s_file_transfer_downloading) return "busy";
+  File in = from->open(src, FILE_READ);
+  if (!in || in.isDirectory()) { if (in) in.close(); return "no file"; }
+  const size_t size = in.size();
+  if (size > kMax) { in.close(); return "too big"; }
+  if (!fileTransferStorageReady()) { in.close(); return "no card"; }
+  fs::FS& to = fileTransferStorage();
+#if WADA_WEB_FILE_TRANSFER_INTERNAL
+  if (size + kInternalTransferReserve > internalTransferFsFree()) { in.close(); return "full"; }
+#endif
+  if (!fileTransferEnsureDirectory(to, "/transfer")) { in.close(); return "write failed"; }
+  const char* dot = strrchr(leaf, '.');
+  const int stem = dot ? (int)(dot - leaf) : (int)strlen(leaf);
+  char path[96], tmp[104];
+  int n = 1;
+  for (; n < 100; ++n) {
+    if (n == 1) snprintf(out_leaf, out_cap, "%s", leaf);
+    else        snprintf(out_leaf, out_cap, "%.*s-%d%s", stem, leaf, n, dot ? dot : "");
+    snprintf(path, sizeof path, "/transfer/%s", out_leaf);
+    if (!to.exists(path)) break;
+  }
+  if (n == 100) { in.close(); return "too many copies"; }
+  snprintf(tmp, sizeof tmp, "%s.part", path);
+  if (to.exists(tmp)) to.remove(tmp);
+  // SD writes need a DMA-capable source, so never straight from PSRAM.
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(kBuf, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!buf) { in.close(); return "no memory"; }
+  bool ok;
+  {
+    WdtHeavyGuard guard;
+    File f = to.open(tmp, FILE_WRITE);
+    ok = (bool)f;
+    for (size_t left = size; ok && left;) {
+      const size_t k = in.read(buf, left < kBuf ? left : kBuf);
+      ok = k > 0 && f.write(buf, k) == k;
+      left -= ok ? k : 0;
+      yield();
+    }
+    if (f) f.close();
+    if (ok) ok = to.rename(tmp, path);
+    if (!ok && to.exists(tmp)) to.remove(tmp);
+  }
+  free(buf);
+  in.close();
+  return ok ? nullptr : "write failed";
+}
+#endif  // CAP_LUA_APPS
 
 enum class FileTransferExistingMode : uint8_t { Reject, Skip, Replace };
 
@@ -40581,7 +40953,7 @@ static const char kLuaTlsRoots[] =
 static void luaNetTlsTaskFn(void*) {
   extern void luaNetWorkerService(void* client, void* http);
   {
-    WiFiClientSecure scli;
+    TlsClient scli;
     scli.setCACert(kLuaTlsRoots);
     HTTPClient http;
     luaNetWorkerService(static_cast<WiFiClient*>(&scli), &http);
@@ -41214,6 +41586,10 @@ static int wifiScanWatchdogSafe(uint32_t cap_ms, uint16_t per_chan_ms = 300) {
   #else
 #define WADA_BOARD_ID "tlora-pager-sx1262"
   #endif
+#elif defined(HAS_ATTAKY_MESH_V19_SD)
+// The 1 W pager module (E22-900M30S): its radio needs the TCXO and RXEN settings the
+// plain Attaky image does not have, so each must only ever update to its own image.
+#define WADA_BOARD_ID "attaky-v19"
 #elif defined(ATTAKY_MESH_SERIES)
 #define WADA_BOARD_ID "attaky"
 #elif defined(HAS_SENSECAP_INDICATOR)
@@ -43973,7 +44349,7 @@ static void applyMapTextVis() {
 // "me". All overlay widgets live on the map pan layer and are freed by
 // freeMapMarkers() at the start of the next render.
 struct RouteNode { double lat, lon; bool has_pos; char tag[6]; char name[36]; char id[9]; };
-static constexpr int k_route_max = 10;
+static constexpr int k_route_max = 22;   // 21 hops (a full path of 3-byte hashes) + this node
 static RouteNode*  s_route = (RouteNode*)psAlloc(sizeof(RouteNode) * k_route_max);   // PSRAM (0.7 KB off internal .bss)
 static int         s_route_n      = 0;       // nodes captured
 static int         s_route_reveal = 0;       // nodes shown so far (animation cursor)
@@ -44065,52 +44441,49 @@ static void freeMapMarkers() {
 #endif
 }
 
-// ---- Traffic pulses (#827) ------------------------------------------------------
-// A message or ACK leaving or arriving shows as a dot running along the line between
-// us and that contact for about a second, lighting the line behind it as it goes.
-// Traffic we only hear shows the same way along the line to the node our radio heard
-// it from: the last repeater of a flood, or a contact's own advert (mapPulseFromRxLog).
-// Channel traffic, and a contact with no
-// position, shows as a ring spreading out from our own marker. With no position of our
-// own (no fix yet, none set by hand) the ring spreads from the contact's marker instead,
-// so traffic still shows on a node that has never had a position. Only while the map is
-// on screen and animations are on. Endpoints are kept as lat/lon and re-projected
-// every frame against the centre the markers were last drawn for, so a pan or zoom
-// mid-pulse keeps it on its line.
+// ---- Traffic on the map (#827) ------------------------------------------------------
+// A message or ACK leaving or arriving runs along the line between us and that contact: a
+// glowing comet with a tail, a shockwave at every stop it passes, and a burst of rings and
+// sparks where it ends. Traffic we only hear runs along the route it took to us the same
+// way: the origin when the packet says who that is (an advert), each repeater it came
+// through, and us, every route in a colour of its own (mapPulseFromRxLog).
+// Channel traffic, a contact with no position, and a route too short to see at this zoom
+// show as sonar rings: going out from us when we send, closing in on us when it arrives.
+// With no position of our own (no fix yet, none set by hand) the rings are around the
+// contact instead, so traffic still shows on a node that has never had a position. Only
+// while the map is on screen. Stops are kept as lat/lon and projected again every frame
+// against the centre the markers were last drawn for, so a pan or zoom keeps them in place.
+//
+// Everything is drawn by one transparent object over the map (s_map_fx), which repaints
+// just the part each pulse covers, and only while there are any.
 enum MapPulseKind : uint8_t { MAP_PULSE_OUT, MAP_PULSE_IN, MAP_PULSE_ACK, MAP_PULSE_HEARD };
 #if CAP_MAP_PULSES
+constexpr int k_map_pulse_pts = 10;   // an origin, eight repeaters and us
+struct MapPulsePt { int32_t lat_e6, lon_e6; };
 struct MapPulse {
-  lv_obj_t* obj;
-  lv_obj_t* trail;            // the lit stretch of line behind the dot (null for a ring)
-  int32_t   lat_e6, lon_e6;   // the contact's end (unused for a ring)
-  bool      ring;
-  bool      at_contact;       // a ring around the contact (we have no position)
-  bool      inbound;          // the dot runs contact -> self
-  uint32_t  born;
+  bool       on;
+  bool       inward;                // rings that close in on the centre
+  uint8_t    n;                     // stops in the order of travel; 1 = rings around it
+  uint8_t    self;                  // which stop is us (looked up every frame: we may move)
+  uint32_t   born, travel;          // ms; `travel` is the way from the first stop to the last
+  uint32_t   color;
+  MapPulsePt at[k_map_pulse_pts];
+  lv_area_t  drawn;                 // where it was last painted, on the screen
+  uint32_t   painted;               // ...and when; 0 = not yet
+  float      from_x, from_y;        // ...and where its first stop lay: a pan or zoom moves it
 };
-constexpr int      k_map_pulse_max = 6;      // more at once drops the oldest
-constexpr uint32_t k_map_pulse_ms  = 1000;
-constexpr int      k_map_pulse_dot = 8;
-constexpr int      k_map_pulse_ring_max = 44;
-static MapPulse s_map_pulses[k_map_pulse_max];
-static double   s_map_pulse_cwx = 0.0, s_map_pulse_cwy = 0.0;   // renderMapMarkers' centre
-static uint8_t  s_map_pulse_zoom = 0;
-static bool     s_map_pulse_have_centre = false;
-
-static void mapPulseDeletedCb(lv_event_t* e) {
-  lv_obj_t* o = lv_event_get_target(e);
-  for (auto& p : s_map_pulses) {
-    if (p.obj != o) continue;
-    p.obj = nullptr;
-    if (p.trail) { lv_obj_del_async(p.trail); p.trail = nullptr; }
-  }
-}
-
-// The trail owns its two points (lv_line keeps the pointer), so a slot reused while the
-// old trail waits for its async delete never moves it.
-static void mapPulseTrailDeletedCb(lv_event_t* e) {
-  lv_mem_free(lv_obj_get_user_data(lv_event_get_target(e)));
-}
+constexpr int      k_map_pulse_max    = 6;       // more at once drops the oldest
+constexpr uint32_t k_map_pulse_leg_ms = 1000;    // the first leg; each further one adds a bit
+constexpr uint32_t k_map_pulse_end_ms = 1150;    // the burst at the end, and the fade
+constexpr int      k_map_pulse_min_px = 40;      // a shorter route (zoomed out) shows as rings
+constexpr int      k_map_burst_r      = 95;      // how far the last shockwave reaches
+static MapPulse*   s_map_pulses = nullptr;       // PSRAM, k_map_pulse_max of them
+static lv_obj_t*   s_map_fx = nullptr;
+static lv_timer_t* s_map_fx_timer = nullptr;
+static uint32_t    s_map_fx_now = 0;             // the frame's time: painting and repaint area agree
+static double      s_map_pulse_cwx = 0.0, s_map_pulse_cwy = 0.0;   // renderMapMarkers' centre
+static uint8_t     s_map_pulse_zoom = 0;
+static bool        s_map_pulse_have_centre = false;
 
 static bool mapPulseScreenPt(double lat, double lon, int* sx, int* sy) {
   if (!s_map_pulse_have_centre) return false;
@@ -44121,209 +44494,444 @@ static bool mapPulseScreenPt(double lat, double lon, int* sx, int* sy) {
   *sy = clampc(wy - s_map_pulse_cwy + k_map_canvas_h / 2);
   return true;
 }
+static int mapRingReach() {
+  const int m = LV_MIN((int)k_map_canvas_w, (int)k_map_canvas_h) / 2 + 10;
+  return LV_MIN(m, 170);
+}
 
-static void mapPulseAnimCb(void* var, int32_t v) {   // v: 0..1000
-  lv_obj_t* o = static_cast<lv_obj_t*>(var);
-  MapPulse* p = static_cast<MapPulse*>(lv_obj_get_user_data(o));
-  if (!p || p->obj != o || !g_lv.task) return;
-  int ssx, ssy;
-  if (p->at_contact) {
-    if (!mapPulseScreenPt(p->lat_e6 / 1.0e6, p->lon_e6 / 1.0e6, &ssx, &ssy)) return;
-  } else if (!mapPulseScreenPt(g_lv.task->getNodeLat(), g_lv.task->getNodeLon(), &ssx, &ssy)) {
-    return;
-  }
-  // Fade over the last third.
-  const int32_t opa = v < 667 ? 255 : (255 * (1000 - v)) / 333;
-  if (p->ring) {
-    const int d = k_map_pulse_dot + ((k_map_pulse_ring_max - k_map_pulse_dot) * v) / 1000;
-    lv_obj_set_size(o, d, d);
-    lv_obj_set_pos(o, ssx - d / 2, ssy - d / 2);
-    lv_obj_set_style_border_opa(o, (lv_opa_t)opa, LV_PART_MAIN);
-    return;
-  }
-  int csx, csy;
-  if (!mapPulseScreenPt(p->lat_e6 / 1.0e6, p->lon_e6 / 1.0e6, &csx, &csy)) return;
-  const int32_t t = p->inbound ? 1000 - v : v;
-  const int x = ssx + (int)(((int64_t)(csx - ssx) * t) / 1000);
-  const int y = ssy + (int)(((int64_t)(csy - ssy) * t) / 1000);
-  lv_obj_set_pos(o, x - k_map_pulse_dot / 2, y - k_map_pulse_dot / 2);
-  lv_obj_set_style_bg_opa(o, (lv_opa_t)opa, LV_PART_MAIN);
-  if (p->trail) {
-    lv_point_t* pts = static_cast<lv_point_t*>(lv_obj_get_user_data(p->trail));
-    pts[0].x = (lv_coord_t)(p->inbound ? csx : ssx);
-    pts[0].y = (lv_coord_t)(p->inbound ? csy : ssy);
-    pts[1].x = (lv_coord_t)x;
-    pts[1].y = (lv_coord_t)y;
-    lv_line_set_points(p->trail, pts, 2);
-    lv_obj_set_style_line_opa(p->trail, (lv_opa_t)((opa * 200) / 255), LV_PART_MAIN);
+// The stops of a pulse on the canvas and how far along the route each lies, in pixels.
+struct MapFxPath { float x[k_map_pulse_pts], y[k_map_pulse_pts], d[k_map_pulse_pts]; int n; };
+static void mapFxProject(const MapPulse& p, MapFxPath* o) {
+  o->n = p.n;
+  for (int i = 0; i < p.n; ++i) {
+    int x = 0, y = 0;
+    const bool me = i == p.self && g_lv.task;
+    mapPulseScreenPt(me ? g_lv.task->getNodeLat() : p.at[i].lat_e6 / 1.0e6,
+                     me ? g_lv.task->getNodeLon() : p.at[i].lon_e6 / 1.0e6, &x, &y);
+    o->x[i] = (float)x; o->y[i] = (float)y;
+    o->d[i] = i ? o->d[i - 1] + hypotf(o->x[i] - o->x[i - 1], o->y[i] - o->y[i - 1]) : 0.0f;
   }
 }
 
-static void mapPulseDoneCb(lv_anim_t* a) {
-  lv_obj_del_async(static_cast<lv_obj_t*>(a->var));   // its delete callback takes the trail
+// The brush: discs, rings and route stretches, in canvas coordinates.
+struct MapFxBrush {
+  lv_draw_ctx_t* ctx;
+  float ox, oy;        // the canvas origin on the screen
+  float fade;          // 1 = full, over everything painted
+  lv_opa_t opa(float a) const { a *= fade; return a <= 0 ? 0 : a >= 255 ? 255 : (lv_opa_t)a; }
+  void disc(float x, float y, float r, uint32_t color, float a) const {
+    const lv_opa_t o = opa(a);
+    if (r < 1.0f || o < 6) return;
+    lv_draw_rect_dsc_t d; lv_draw_rect_dsc_init(&d);
+    d.bg_color = lv_color_hex(color); d.bg_opa = o; d.radius = LV_RADIUS_CIRCLE;
+    const lv_area_t c = box(x, y, r);
+    lv_draw_rect(ctx, &d, &c);
+  }
+  void ring(float x, float y, float r, float w, uint32_t color, float a) const {
+    const lv_opa_t o = opa(a);
+    if (r < 2.0f || o < 6) return;
+    lv_draw_rect_dsc_t d; lv_draw_rect_dsc_init(&d);
+    d.bg_opa = LV_OPA_TRANSP; d.radius = LV_RADIUS_CIRCLE;
+    d.border_color = lv_color_hex(color); d.border_opa = o;
+    d.border_width = (lv_coord_t)LV_MAX(1.0f, w);
+    const lv_area_t c = box(x, y, r);
+    lv_draw_rect(ctx, &d, &c);
+  }
+  // The route from `from` to `to` pixels along it.
+  void stretch(const MapFxPath& p, float from, float to, float w, uint32_t color, float a) const {
+    const lv_opa_t o = opa(a);
+    if (from < 0) from = 0;
+    if (to <= from || o < 6) return;
+    lv_draw_line_dsc_t d; lv_draw_line_dsc_init(&d);
+    d.color = lv_color_hex(color); d.opa = o; d.width = (lv_coord_t)w;
+    d.round_start = d.round_end = 1;
+    for (int i = 1; i < p.n; ++i) {
+      const float a0 = p.d[i - 1], a1 = p.d[i], len = a1 - a0;
+      if (len < 0.5f || to <= a0 || from >= a1) continue;
+      const float t0 = from > a0 ? (from - a0) / len : 0.0f, t1 = to < a1 ? (to - a0) / len : 1.0f;
+      const float dx = p.x[i] - p.x[i - 1], dy = p.y[i] - p.y[i - 1];
+      const lv_point_t q0 = pt(p.x[i - 1] + dx * t0, p.y[i - 1] + dy * t0);
+      const lv_point_t q1 = pt(p.x[i - 1] + dx * t1, p.y[i - 1] + dy * t1);
+      lv_draw_line(ctx, &d, &q0, &q1);
+    }
+  }
+  lv_point_t pt(float x, float y) const { return { (lv_coord_t)(ox + x), (lv_coord_t)(oy + y) }; }
+  lv_area_t box(float x, float y, float r) const {
+    return { (lv_coord_t)(ox + x - r), (lv_coord_t)(oy + y - r), (lv_coord_t)(ox + x + r), (lv_coord_t)(oy + y + r) };
+  }
+};
+static inline float mapFxOut(float u) { return 1.0f - (1.0f - u) * (1.0f - u); }   // fast, then settling
+
+// One shockwave, `age` ms after it started.
+static void mapFxWave(const MapFxBrush& b, float x, float y, float age, float dur, float r0, float r1,
+                      float w, uint32_t color) {
+  if (age < 0 || age >= dur) return;
+  const float u = age / dur;
+  b.ring(x, y, r0 + (r1 - r0) * mapFxOut(u), w * (1.0f - u) + 1.0f, color, 255.0f * (1.0f - u));
+}
+// The end of a pulse: a white flash, three shockwaves and a spray of sparks.
+static void mapFxBurst(const MapFxBrush& b, float x, float y, float age, uint32_t color) {
+  if (age < 0) return;
+  if (age < 320) b.disc(x, y, 34.0f * (1.0f - age / 480.0f), 0xFFFFFF, 220.0f * (1.0f - age / 320.0f));
+  for (int k = 0; k < 3; ++k)
+    mapFxWave(b, x, y, age - k * 140.0f, 850.0f, 10.0f, (float)k_map_burst_r - k * 16.0f, 9.0f - k * 2.0f,
+              k == 1 ? 0xFFFFFF : color);
+  const float u = age / 800.0f;
+  if (u >= 1.0f) return;
+  for (int k = 0; k < 14; ++k) {
+    const float ang = k * 0.4488f + (k & 1) * 0.17f;                     // 2 pi / 14, every other one turned
+    const float far_ = ((k & 1) ? 62.0f : 88.0f) * mapFxOut(u);
+    b.disc(x + cosf(ang) * far_, y + sinf(ang) * far_, 5.5f * (1.0f - u) + 1.0f,
+           (k % 3) ? color : 0xFFFFFF, 255.0f * (1.0f - u * u));
+  }
 }
 
-// pub: the other end, or nullptr for channel traffic (a ring around self).
-// `at` (when non-null) gives the far end's position directly, for a node that is not
-// a contact (a Discovered repeater); otherwise `pub` is looked up in the contacts.
-static void mapPulseAt(const uint8_t* pub, const int32_t* at, MapPulseKind kind) {
+// How far along a route of `total` px the head is after `age` ms: slow at both ends, quick
+// in between. And the way back: when it passes the point `d` px along.
+static float mapFxHead(float age, float travel, float total) {
+  const float t = age >= travel ? 1.0f : age / travel;
+  return total * t * t * (3.0f - 2.0f * t);
+}
+static float mapFxPassAt(float d, float travel, float total) {
+  return travel * (0.5f - sinf(asinf(1.0f - 2.0f * (total > 0 ? d / total : 0)) / 3.0f));
+}
+
+static void mapFxPaint(MapFxBrush& b, const MapPulse& p, uint32_t now) {
+  const float age = (float)(now - p.born), travel = (float)p.travel;
+  const float out = age - travel - (k_map_pulse_end_ms - 500.0f);        // the last half second fades
+  b.fade = out <= 0 ? 1.0f : LV_MAX(0.0f, 1.0f - out / 500.0f);
+  MapFxPath path;
+  mapFxProject(p, &path);
+
+  if (p.n == 1) {                                                        // sonar rings
+    const float x = path.x[0], y = path.y[0], reach = (float)mapRingReach();
+    if (!p.inward) {
+      for (int k = 0; k < 5; ++k)
+        mapFxWave(b, x, y, age - k * 170.0f, 1150.0f, 8.0f, reach, 9.0f, (k & 1) ? 0xFFFFFF : p.color);
+      mapFxBurst(b, x, y, age, p.color);
+      return;
+    }
+    for (int k = 0; k < 4; ++k) {
+      const float a = age - k * 130.0f, dur = travel - 390.0f;
+      if (a < 0 || a >= dur) continue;
+      const float u = a / dur;
+      b.ring(x, y, reach * (1.0f - u * u) + 6.0f, 2.0f + 7.0f * u, (k & 1) ? 0xFFFFFF : p.color, 80.0f + 175.0f * u);
+    }
+    mapFxBurst(b, x, y, age - travel, p.color);
+    return;
+  }
+
+  // What moves here (the head with its tail, the shockwaves, the burst) also has its place
+  // in mapFxInvalidate(), which repaints no more than that.
+  const float total = path.d[p.n - 1], head = mapFxHead(age, travel, total);
+  b.stretch(path, head, total, 2.0f, p.color, 110.0f);                   // the way still to go
+  b.stretch(path, 0, head, 17.0f, p.color, 75.0f);                       // the glow around the lit route
+  b.stretch(path, 0, head, 7.0f, p.color, 235.0f);
+  b.stretch(path, 0, head, 2.0f, 0xFFFFFF, 190.0f);
+  for (int i = 0; i < p.n; ++i) {
+    const float since = age - mapFxPassAt(path.d[i], travel, total);
+    if (since < 0) continue;
+    b.disc(path.x[i], path.y[i], 9.0f, p.color, 255.0f);
+    b.disc(path.x[i], path.y[i], 5.0f, 0xFFFFFF, 255.0f);
+    if (i + 1 < p.n) {
+      mapFxWave(b, path.x[i], path.y[i], since, 800.0f, 9.0f, 50.0f, 7.0f, p.color);
+      mapFxWave(b, path.x[i], path.y[i], since - 150.0f, 700.0f, 9.0f, 38.0f, 4.0f, 0xFFFFFF);
+    }
+  }
+  if (age < travel) {                                                    // the comet
+    b.stretch(path, head - 90.0f, head - 55.0f, 4.0f, 0xFFFFFF, 110.0f);
+    b.stretch(path, head - 55.0f, head - 25.0f, 7.0f, 0xFFFFFF, 170.0f);
+    b.stretch(path, head - 25.0f, head, 10.0f, 0xFFFFFF, 235.0f);
+    for (int i = 1; i < p.n; ++i) {
+      if (head > path.d[i] && i + 1 < p.n) continue;
+      const float len = path.d[i] - path.d[i - 1], u = len > 0.5f ? (head - path.d[i - 1]) / len : 1.0f;
+      const float x = path.x[i - 1] + (path.x[i] - path.x[i - 1]) * u;
+      const float y = path.y[i - 1] + (path.y[i] - path.y[i - 1]) * u;
+      const float beat = 3.0f * sinf(age * 0.02f);
+      b.disc(x, y, 24.0f + beat, p.color, 80.0f);
+      b.disc(x, y, 15.0f + beat, p.color, 170.0f);
+      b.disc(x, y, 8.0f, 0xFFFFFF, 255.0f);
+      break;
+    }
+  } else {
+    mapFxBurst(b, path.x[p.n - 1], path.y[p.n - 1], age - travel, p.color);
+  }
+}
+
+static void mapFxDrawCb(lv_event_t* e) {
+  lv_draw_ctx_t* ctx = lv_event_get_draw_ctx(e);
+  if (!ctx || !s_map_pulses) return;
+  lv_area_t a;
+  lv_obj_get_coords(lv_event_get_target(e), &a);
+  MapFxBrush b{ ctx, (float)a.x1, (float)a.y1, 1.0f };
+  for (int i = 0; i < k_map_pulse_max; ++i) {
+    const MapPulse& p = s_map_pulses[i];
+    lv_area_t both;
+    if (p.on && _lv_area_intersect(&both, &p.drawn, ctx->clip_area)) mapFxPaint(b, p, s_map_fx_now);
+  }
+}
+
+// Everything this pulse may touch, on the screen.
+static lv_area_t mapFxBounds(const MapPulse& p) {
+  MapFxPath path;
+  mapFxProject(p, &path);
+  lv_area_t a;
+  lv_obj_get_coords(s_map_fx, &a);
+  float x1 = 1e6f, y1 = 1e6f, x2 = -1e6f, y2 = -1e6f;
+  for (int i = 0; i < p.n; ++i) {
+    const float m = p.n == 1 ? (float)LV_MAX(mapRingReach(), k_map_burst_r) + 12.0f
+                  : i + 1 == p.n ? (float)k_map_burst_r + 12.0f : 60.0f;
+    x1 = LV_MIN(x1, path.x[i] - m); x2 = LV_MAX(x2, path.x[i] + m);
+    y1 = LV_MIN(y1, path.y[i] - m); y2 = LV_MAX(y2, path.y[i] + m);
+  }
+  const float w = (float)(a.x2 - a.x1), h = (float)(a.y2 - a.y1);
+  return { (lv_coord_t)(a.x1 + LV_CLAMP(0.0f, x1, w)), (lv_coord_t)(a.y1 + LV_CLAMP(0.0f, y1, h)),
+           (lv_coord_t)(a.x1 + LV_CLAMP(0.0f, x2, w)), (lv_coord_t)(a.y1 + LV_CLAMP(0.0f, y2, h)) };
+}
+
+// Repaints what moved since the last frame. The lit route stays as it is behind the head,
+// and redrawing all of it every time cost half the frame rate.
+static void mapFxInvalidate(MapPulse& p) {
+  const lv_area_t now_at = mapFxBounds(p);
+  MapFxPath path;
+  mapFxProject(p, &path);
+  const bool moved = memcmp(&now_at, &p.drawn, sizeof now_at) != 0 || path.x[0] != p.from_x || path.y[0] != p.from_y;
+  p.from_x = path.x[0]; p.from_y = path.y[0];
+  const float age = (float)(s_map_fx_now - p.born), travel = (float)p.travel;
+  const bool fading = age > travel + (k_map_pulse_end_ms - 500.0f);
+  if (p.n == 1 || !p.painted || moved || fading) {
+    if (moved) lv_obj_invalidate_area(s_map_fx, &p.drawn);   // where it was: the map moved under it
+    p.drawn = now_at;
+    lv_obj_invalidate_area(s_map_fx, &p.drawn);
+    p.painted = s_map_fx_now;
+    return;
+  }
+  lv_area_t o;
+  lv_obj_get_coords(s_map_fx, &o);
+  auto dirty = [&](float x1, float y1, float x2, float y2, float pad) {
+    const lv_area_t a = { (lv_coord_t)(o.x1 + x1 - pad), (lv_coord_t)(o.y1 + y1 - pad),
+                          (lv_coord_t)(o.x1 + x2 + pad), (lv_coord_t)(o.y1 + y2 + pad) };
+    lv_obj_invalidate_area(s_map_fx, &a);   // LVGL clips it to the map
+  };
+  const float was = (float)(p.painted - p.born), total = path.d[p.n - 1];
+  if (was < travel) {                       // the comet: from the end of its old tail to its head
+    const float from = LV_MAX(0.0f, mapFxHead(was, travel, total) - 95.0f), to = mapFxHead(age, travel, total);
+    for (int i = 1; i < p.n; ++i) {
+      const float a0 = path.d[i - 1], a1 = path.d[i], len = a1 - a0;
+      if (len < 0.5f || to < a0 || from > a1) continue;
+      const float t0 = from > a0 ? (from - a0) / len : 0.0f, t1 = to < a1 ? (to - a0) / len : 1.0f;
+      const float dx = path.x[i] - path.x[i - 1], dy = path.y[i] - path.y[i - 1];
+      const float xa = path.x[i - 1] + dx * t0, xb = path.x[i - 1] + dx * t1;
+      const float ya = path.y[i - 1] + dy * t0, yb = path.y[i - 1] + dy * t1;
+      dirty(LV_MIN(xa, xb), LV_MIN(ya, yb), LV_MAX(xa, xb), LV_MAX(ya, yb), 30.0f);
+    }
+  }
+  for (int i = 0; i + 1 < p.n; ++i) {       // the shockwaves at the stops it passed
+    const float at = mapFxPassAt(path.d[i], travel, total);
+    if (age >= at && was < at + 860.0f) dirty(path.x[i], path.y[i], path.x[i], path.y[i], 54.0f);
+  }
+  if (age >= travel) dirty(path.x[p.n - 1], path.y[p.n - 1], path.x[p.n - 1], path.y[p.n - 1], k_map_burst_r + 8.0f);
+  p.painted = s_map_fx_now;
+}
+
+static void mapFxTick(lv_timer_t*) {
+  if (!s_map_fx || !s_map_pulses) { if (s_map_fx_timer) lv_timer_pause(s_map_fx_timer); return; }
+  const bool seen = g_lv.task && !g_lv.task->isScreenOff() && getActiveTab() == MAP_TAB_INDEX;
+  // A finger on the map is panning it: leave it all the frames, the pulses go on after.
+  lv_indev_t* in = lv_indev_get_next(nullptr);
+  while (in && lv_indev_get_type(in) != LV_INDEV_TYPE_POINTER) in = lv_indev_get_next(in);
+  const bool finger = in && in->proc.state == LV_INDEV_STATE_PRESSED;
+  s_map_fx_now = lv_tick_get();
+  int left = 0;
+  for (int i = 0; i < k_map_pulse_max; ++i) {
+    MapPulse& p = s_map_pulses[i];
+    if (!p.on) continue;
+    if (!seen || s_map_fx_now - p.born >= p.travel + k_map_pulse_end_ms) {
+      p.on = false;
+      if (seen) lv_obj_invalidate_area(s_map_fx, &p.drawn);
+      continue;
+    }
+    ++left;
+    if (finger) continue;
+    mapFxInvalidate(p);
+  }
+  if (!left) {
+    lv_timer_pause(s_map_fx_timer);
+    lv_obj_add_flag(s_map_fx, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+static void mapFxDeletedCb(lv_event_t* e) {
+  if (lv_event_get_target(e) == s_map_fx) s_map_fx = nullptr;
+}
+
+// Starts one pulse along `stops` (n of them, far end first, without us), or rings around us
+// when there are none. `kind` OUT runs it the other way, from us. `route` picks the colour
+// of overheard traffic, the same one for the same route.
+static void mapPulseRun(const MapPulsePt* stops, int n, MapPulseKind kind, uint32_t route = 0) {
   if (s_ui_muted || !s_map_pan_layer || !s_map_pulse_have_centre || !g_lv.task) return;
   if (g_lv.task->isScreenOff() || getActiveTab() != MAP_TAB_INDEX) return;
+  if (!s_map_pulses) s_map_pulses = (MapPulse*)psAlloc(sizeof(MapPulse) * k_map_pulse_max);
+  if (!s_map_pulses) return;
   const bool self_has = g_lv.task->getNodeLat() != 0.0 || g_lv.task->getNodeLon() != 0.0;
+  if (n < 0) n = 0;
+  if (n > k_map_pulse_pts - 1) n = k_map_pulse_pts - 1;
+  if (!self_has && n == 0) return;    // neither end on the map: nothing to draw from
 
   MapPulse np = {};
-  np.ring = true;
-  np.inbound = kind != MAP_PULSE_OUT;
-  if (at && (at[0] != 0 || at[1] != 0)) {
-    np.ring = false;
-    np.lat_e6 = at[0];
-    np.lon_e6 = at[1];
-  } else if (pub && s_map_show_contacts) {
-    ContactInfo* c = the_mesh.lookupContactByPubKey(pub, PUB_KEY_SIZE);
-    if (c && (c->gps_lat != 0 || c->gps_lon != 0)) {
-      np.ring = false;
-      np.lat_e6 = c->gps_lat;
-      np.lon_e6 = c->gps_lon;
-    }
-  }
-  if (!self_has) {
-    if (np.ring) return;   // neither end on the map: nothing to draw from
-    np.ring = true;        // no line without us: a ring around the contact
-    np.at_contact = true;
-  }
-
-  MapPulse* slot = nullptr;
-  for (auto& p : s_map_pulses) if (!p.obj) { slot = &p; break; }
-  if (!slot) {
-    slot = &s_map_pulses[0];
-    for (auto& p : s_map_pulses) if ((int32_t)(p.born - slot->born) < 0) slot = &p;
-    lv_obj_del(slot->obj);   // also stops its anim; the delete callback clears slot->obj
-  }
-
-  const uint32_t col = kind == MAP_PULSE_OUT ? 0x4FC3F7 : kind == MAP_PULSE_IN ? 0x81C784
-                     : kind == MAP_PULSE_ACK ? 0xFFD54F : 0xCE93D8;   // HEARD: lilac
-  lv_obj_t* trail = nullptr;
-  if (!np.ring) {
-    lv_point_t* pts = static_cast<lv_point_t*>(lv_mem_alloc(2 * sizeof(lv_point_t)));
-    if (pts) {
-      pts[0].x = pts[0].y = pts[1].x = pts[1].y = -100;
-      trail = lv_line_create(s_map_pan_layer);
-      lv_obj_set_user_data(trail, pts);
-      lv_obj_add_event_cb(trail, mapPulseTrailDeletedCb, LV_EVENT_DELETE, nullptr);
-      lv_obj_clear_flag(trail, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-      lv_obj_add_flag(trail, LV_OBJ_FLAG_IGNORE_LAYOUT);
-      lv_line_set_points(trail, pts, 2);
-      lv_obj_set_style_line_width(trail, 3, LV_PART_MAIN);
-      lv_obj_set_style_line_color(trail, lv_color_hex(col), LV_PART_MAIN);
-      lv_obj_set_style_line_rounded(trail, true, LV_PART_MAIN);
-      lv_obj_move_foreground(trail);
-    }
-  }
-  lv_obj_t* o = lv_obj_create(s_map_pan_layer);
-  lv_obj_remove_style_all(o);
-  lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(o, LV_OBJ_FLAG_IGNORE_LAYOUT);
-  lv_obj_set_size(o, k_map_pulse_dot, k_map_pulse_dot);
-  lv_obj_set_pos(o, -100, -100);   // placed by the first anim frame
-  lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-  if (np.ring) {
-    lv_obj_set_style_border_width(o, 2, LV_PART_MAIN);
-    lv_obj_set_style_border_color(o, lv_color_hex(col), LV_PART_MAIN);
-    lv_obj_set_style_border_opa(o, LV_OPA_COVER, LV_PART_MAIN);
+  const bool out = kind == MAP_PULSE_OUT;
+  if (!self_has) {                    // no line without us: rings around the contact
+    np.n = 1;
+    np.self = 0xFF;
+    np.at[0] = stops[0];
   } else {
-    lv_obj_set_style_bg_color(o, lv_color_hex(col), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
+    np.n = (uint8_t)(n + 1);
+    np.self = out ? 0 : (uint8_t)n;
+    for (int i = 0; i < n; ++i) np.at[out ? n - i : i] = stops[i];
+    if (n > 0) {
+      MapFxPath path;
+      mapFxProject(np, &path);
+      if (path.d[np.n - 1] < (float)k_map_pulse_min_px) { np.n = 1; np.self = 0; }   // zoomed far out
+    }
   }
-  lv_obj_move_foreground(o);
+  if (np.n == 1) {
+    np.inward = !out;
+    np.travel = out ? 750 : 1000;
+  } else {
+    np.travel = k_map_pulse_leg_ms + (uint32_t)(np.n - 2) * 450u;
+  }
+  // Cyan is sent, green received, gold acknowledged: overheard routes stay clear of those.
+  static const uint32_t k_heard[] = { 0xFF2BD6, 0xFF7A00, 0xA46BFF, 0xFF3B5C, 0xFF9CF0, 0x7A5CFF };
+  np.color = kind == MAP_PULSE_OUT ? 0x00E5FF : kind == MAP_PULSE_IN ? 0x2BFF7A
+           : kind == MAP_PULSE_ACK ? 0xFFD000 : k_heard[(route ^ (route >> 13)) % (sizeof k_heard / sizeof k_heard[0])];
+  np.on = true;
+  np.born = s_map_fx_now = lv_tick_get();
 
-  np.obj = o;
-  np.trail = trail;
-  np.born = millis();
+  if (!s_map_fx) {
+    s_map_fx = lv_obj_create(s_map_pan_layer);
+    lv_obj_remove_style_all(s_map_fx);
+    lv_obj_clear_flag(s_map_fx, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_map_fx, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_add_event_cb(s_map_fx, mapFxDrawCb, LV_EVENT_DRAW_MAIN, nullptr);
+    lv_obj_add_event_cb(s_map_fx, mapFxDeletedCb, LV_EVENT_DELETE, nullptr);
+  }
+  lv_obj_set_pos(s_map_fx, 0, 0);
+  lv_obj_set_size(s_map_fx, k_map_canvas_w, k_map_canvas_h);
+  lv_obj_clear_flag(s_map_fx, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_move_foreground(s_map_fx);          // over the markers drawn since the last one
+  lv_obj_update_layout(s_map_fx);
+
+  MapPulse* slot = &s_map_pulses[0];
+  for (int i = 0; i < k_map_pulse_max; ++i) {
+    MapPulse& p = s_map_pulses[i];
+    if (!p.on) { slot = &p; break; }
+    if ((int32_t)(p.born - slot->born) < 0) slot = &p;
+  }
+  if (slot->on) lv_obj_invalidate_area(s_map_fx, &slot->drawn);
   *slot = np;
-  lv_obj_set_user_data(o, slot);
-  lv_obj_add_event_cb(o, mapPulseDeletedCb, LV_EVENT_DELETE, nullptr);
+  slot->drawn = mapFxBounds(*slot);
+  if (!s_map_fx_timer) s_map_fx_timer = lv_timer_create(mapFxTick, 33, nullptr);
+  if (s_map_fx_timer) lv_timer_resume(s_map_fx_timer);
+}
 
-  lv_anim_t a;
-  lv_anim_init(&a);
-  lv_anim_set_var(&a, o);
-  lv_anim_set_exec_cb(&a, mapPulseAnimCb);
-  lv_anim_set_values(&a, 0, 1000);
-  lv_anim_set_time(&a, k_map_pulse_ms);
-  lv_anim_set_ready_cb(&a, mapPulseDoneCb);
-  lv_anim_start(&a);
-  mapPulseAnimCb(o, 0);
+// pub: the other end, or nullptr for channel traffic (a ring around us).
+static void mapPulse(const uint8_t* pub, MapPulseKind kind) {
+  MapPulsePt at;
+  int n = 0;
+  if (pub && s_map_show_contacts) {
+    ContactInfo* c = the_mesh.lookupContactByPubKey(pub, PUB_KEY_SIZE);
+    if (c && (c->gps_lat != 0 || c->gps_lon != 0)) { at = { c->gps_lat, c->gps_lon }; n = 1; }
+  }
+  mapPulseRun(&at, n, kind);
 }
 
 // Traffic we hear but did not send or receive ourselves (#827: "data passing between
-// nodes"). Reads the receptions logRxRaw recorded since the last call and pulses along the
-// line to the node our radio heard each one from, when that node is a contact with a
-// position: the last repeater of a flood, or the origin of an advert heard first-hand. A
-// direct frame does not say who sent it on, so it is left out. Paced: at most one per
-// k_heard_gap_ms and none for the same node within k_heard_same_ms, so a busy mesh keeps a
-// readable map and the pulses' repaints stay bounded.
-static void mapPulse(const uint8_t* pub, MapPulseKind kind) { mapPulseAt(pub, nullptr, kind); }
-
+// nodes"). Reads the receptions logRxRaw recorded since the last call and runs a pulse
+// along the route of each: the origin of an advert, the repeaters the flood names, us. A
+// stop is drawn when a contact or a Discovered node with a position matches it; the others
+// are skipped. A direct frame does not say who sent it on, so it is left out. Paced: at
+// most one per k_heard_gap_ms and none for the same route within k_heard_same_ms, so a busy
+// mesh keeps a readable map and the pulses' repaints stay bounded.
 static void mapPulseFromRxLog(unsigned long now) {
   static uint32_t s_seen = 0;
   static unsigned long s_last_ms = 0;
-  static uint8_t s_last_key[4] = {0};
-  static unsigned long s_last_key_ms = 0;
-  constexpr unsigned long k_heard_gap_ms = 250, k_heard_same_ms = 1200, k_heard_max_age_ms = 2000;
+  static uint32_t s_last_route = 0;
+  static unsigned long s_last_route_ms = 0;
+  constexpr unsigned long k_heard_gap_ms = 500, k_heard_same_ms = 2500, k_heard_max_age_ms = 2000;
+  constexpr int k_stops = k_map_pulse_pts - 1;   // stops before us; a longer path keeps its last ones
+  constexpr int k_cands = 4;
   const uint32_t seq = the_mesh.uiRxLogSeq();
   if (seq == s_seen) return;
   uint32_t fresh = seq - s_seen;
   s_seen = seq;
   if (s_ui_muted || !s_map_pan_layer || !s_map_pulse_have_centre || !s_map_show_contacts || !g_lv.task) return;
   if (g_lv.task->isScreenOff() || getActiveTab() != MAP_TAB_INDEX) return;
-  if (g_lv.task->getNodeLat() == 0.0 && g_lv.task->getNodeLon() == 0.0) return;   // no line without us
+  const int32_t self_lat = (int32_t)(g_lv.task->getNodeLat() * 1.0e6);
+  const int32_t self_lon = (int32_t)(g_lv.task->getNodeLon() * 1.0e6);
+  if (self_lat == 0 && self_lon == 0) return;   // no line without us
   if (now - s_last_ms < k_heard_gap_ms) return;
   if (fresh > the_mesh.uiRxLogCount()) fresh = the_mesh.uiRxLogCount();
   for (uint32_t i = 0; i < fresh; ++i) {   // newest first
     MyMesh::UiRxRec r;
     if (!the_mesh.uiRxLogGet((uint8_t)i, r)) break;
     if ((uint32_t)(millis() - r.ms) > k_heard_max_age_ms) break;
-    const uint8_t* key = nullptr;
-    uint8_t key_sz = 0;
-    if (r.last_hop_sz) { key = r.last_hop; key_sz = r.last_hop_sz; }
-    else if (r.org_kind == 1 && r.hops == 0) { key = r.org; key_sz = 4; }   // an advert, first-hand
-    if (!key) continue;
-    if (memcmp(key, s_last_key, key_sz) == 0 && now - s_last_key_ms < k_heard_same_ms) continue;
-    // A one-byte hash can match several contacts: take the first with a position,
-    // preferring a repeater, since that is what relays.
-    ContactInfo best{};
-    bool have = false;
-    for (uint32_t c = 0; c < the_mesh.getNumContacts(); ++c) {
-      ContactInfo ci;
-      if (!the_mesh.getContactByIdx(c, ci)) continue;
-      if (ci.gps_lat == 0 && ci.gps_lon == 0) continue;
-      if (memcmp(ci.id.pub_key, key, key_sz) != 0) continue;
-      if (!have || (ci.type == ADV_TYPE_REPEATER && best.type != ADV_TYPE_REPEATER)) { best = ci; have = true; }
-      if (best.type == ADV_TYPE_REPEATER) break;
-    }
-    if (!have && s_discovered) {
-      // Not a saved contact: a Discovered node with a position will do, so a repeater
-      // nobody added still lights its line (asked for on Discord).
-      for (int d = 0; d < DISCOVERED_MAX; ++d) {
-        const LvDiscoveredEntry& de = s_discovered[d];
-        if (!de.used || de.in_contacts) continue;
-        if (de.ci.gps_lat == 0 && de.ci.gps_lon == 0) continue;
-        if (memcmp(de.ci.id.pub_key, key, key_sz) != 0) continue;
-        if (!have || (de.ci.type == ADV_TYPE_REPEATER && best.type != ADV_TYPE_REPEATER)) { best = de.ci; have = true; }
-        if (best.type == ADV_TYPE_REPEATER) break;
+
+    // The stops, nearest to us first. key/key_sz: what the packet says about each.
+    struct Stop { const uint8_t* key; uint8_t sz; bool relay; uint8_t n; MapPulsePt c[k_cands]; };
+    Stop st[k_stops];
+    int ns = 0;
+    const uint8_t hsz = r.path_hash_sz;
+    if (r.last_hop_sz) st[ns++] = { r.last_hop, r.last_hop_sz, true, 0, {} };
+    const int kept = hsz ? r.path_bytes / hsz : 0;
+    // A path cut at the ring's 64 bytes ends before the last hop: then nothing is certain
+    // about the gap, so only the last hop is drawn.
+    if (kept == r.hops)
+      for (int h = kept - 2; h >= 0 && ns < k_stops; --h) st[ns++] = { r.path + h * hsz, hsz, true, 0, {} };
+    if (r.org_kind == 1 && ns < k_stops && kept == r.hops) st[ns++] = { r.org, 4, false, 0, {} };
+    if (!ns) continue;
+    uint32_t route = 2166136261u;
+    for (int k = 0; k < ns; ++k)
+      for (int b = 0; b < st[k].sz; ++b) route = (route ^ st[k].key[b]) * 16777619u;
+    if (route == s_last_route && now - s_last_route_ms < k_heard_same_ms) continue;
+
+    // One pass over the nodes with a position for all stops together. A short hash can match
+    // several: keep a few, repeaters only for a stop that relayed.
+    auto offer = [&](const ContactInfo& ci) {
+      if (ci.gps_lat == 0 && ci.gps_lon == 0) return;
+      for (int k = 0; k < ns; ++k) {
+        Stop& t = st[k];
+        if (t.n >= k_cands || (t.relay && ci.type != ADV_TYPE_REPEATER && ci.type != ADV_TYPE_ROOM)) continue;
+        if (memcmp(ci.id.pub_key, t.key, t.sz) == 0) t.c[t.n++] = { ci.gps_lat, ci.gps_lon };
       }
-      if (have) {
-        const int32_t at[2] = { best.gps_lat, best.gps_lon };
-        mapPulseAt(best.id.pub_key, at, MAP_PULSE_HEARD);
-        memcpy(s_last_key, key, key_sz);
-        s_last_key_ms = now;
-        s_last_ms = now;
-        return;   // one per pass
+    };
+    ContactInfo ci;
+    for (uint32_t c = 0; c < the_mesh.getNumContacts(); ++c)
+      if (the_mesh.getContactByIdx(c, ci)) offer(ci);
+    for (int d = 0; s_discovered && d < DISCOVERED_MAX; ++d)   // a repeater nobody added counts too
+      if (s_discovered[d].used && !s_discovered[d].in_contacts) offer(s_discovered[d].ci);
+
+    // From us outwards, take for each stop the match nearest to the one before it: that is
+    // the one that could have been heard there. None within about 300 km: unknown.
+    MapPulsePt stops[k_stops];   // filled from the back: the far end comes first
+    int n = 0;
+    MapPulsePt from = { self_lat, self_lon };
+    const float coslat = cosf((float)self_lat * 1.745329e-8f);
+    for (int k = 0; k < ns; ++k) {
+      float best = 2.7f * 2.7f;   // degrees of latitude, squared
+      int pick = -1;
+      for (int q = 0; q < st[k].n; ++q) {
+        const float dy = (float)(st[k].c[q].lat_e6 - from.lat_e6) * 1e-6f;
+        const float dx = (float)(st[k].c[q].lon_e6 - from.lon_e6) * 1e-6f * coslat;
+        const float dd = dx * dx + dy * dy;
+        if (dd < best) { best = dd; pick = q; }
       }
+      if (pick < 0) continue;
+      from = st[k].c[pick];
+      stops[k_stops - 1 - n++] = from;
     }
-    if (!have) continue;
-    mapPulse(best.id.pub_key, MAP_PULSE_HEARD);
-    memcpy(s_last_key, key, key_sz);
-    s_last_key_ms = now;
+    if (!n) continue;
+    mapPulseRun(&stops[k_stops - n], n, MAP_PULSE_HEARD, route);
+    s_last_route = route;
+    s_last_route_ms = now;
     s_last_ms = now;
     return;   // one per pass
   }
@@ -44613,7 +45221,7 @@ static void drawRouteOverlay(lv_obj_t* parent, double cwx, double cwy) {
     s_route_seg_pts[seg][1].x = clampc(nsx[b]); s_route_seg_pts[seg][1].y = clampc(nsy[b]);
     lv_obj_t* ln = lv_line_create(parent);
     lv_line_set_points(ln, s_route_seg_pts[seg], 2);
-    lv_obj_set_style_line_width(ln, 3, LV_PART_MAIN);
+    lv_obj_set_style_line_width(ln, 5, LV_PART_MAIN);
     lv_obj_set_style_line_color(ln, lv_color_hex(0xFFC233), LV_PART_MAIN);
     lv_obj_set_style_line_opa(ln, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_line_rounded(ln, true, LV_PART_MAIN);
@@ -44686,6 +45294,28 @@ static void fitMapToRoute() {
 }
 
 // Reveal one more node each tick; stop (and keep the full path drawn) at the end.
+#if CAP_MAP_PULSES
+// The whole route is on the map: run a pulse over it, or over each line of a star.
+static void routeReplayPulse() {
+  MapPulsePt at[k_map_pulse_pts];
+  int n = 0;
+  for (int i = 0; i < s_route_n; ++i) {
+    if (!s_route[i].has_pos || (s_route[i].tag[0] == 'M' && s_route[i].tag[1] == 'E')) continue;
+    if (n == k_map_pulse_pts - 1) {                       // longer than a pulse: its last stops
+      if (s_route_mode == 1) break;
+      for (int k = 1; k < n; ++k) at[k - 1] = at[k];
+      --n;
+    }
+    at[n++] = { (int32_t)(s_route[i].lat * 1.0e6), (int32_t)(s_route[i].lon * 1.0e6) };
+  }
+  if (!n) return;
+  if (s_route_mode == 1) for (int i = 0; i < n; ++i) mapPulseRun(&at[i], 1, MAP_PULSE_ACK);
+  else                   mapPulseRun(at, n, MAP_PULSE_ACK);
+}
+#else
+static inline void routeReplayPulse() {}
+#endif
+
 static void routeReplayTick(lv_timer_t* t) {
   (void)t;
   if (!s_route_active) {
@@ -44699,6 +45329,7 @@ static void routeReplayTick(lv_timer_t* t) {
   }
   if (s_route_reveal >= s_route_n) {
     if (s_route_timer) { lv_timer_del(s_route_timer); s_route_timer = nullptr; }
+    routeReplayPulse();
   }
 }
 
@@ -50490,8 +51121,13 @@ static void openMessageInfoPopup(int msg_idx) {
   //   SNR    -3.5 dB             (or "—")
   //   RSSI   -101 dBm            (or "—")
   //   Status sent / delivered / failed   (only when outgoing DM)
-  char body[1400];  // headroom for the FULL per-hop route list + recolor markers (#RRGGBB ... #)
-  messageInfoBody(m, body, (int)sizeof(body), card_w - 28);
+  // Room for the whole per-hop route list + recolor markers (#RRGGBB ... #): a path is up to
+  // 64 hash bytes, 21 hops of 3-byte hashes or 64 of one. PSRAM, kept for the next time.
+  constexpr size_t kBodyCap = 6144;
+  static char* body = nullptr;
+  if (!body) body = (char*)psAlloc(kBodyCap);
+  if (!body) { closeMsgInfoPopup(); return; }
+  messageInfoBody(m, body, (int)kBodyCap, card_w - 28);
 
   // Title row at top-left, sized to clear the close-X (top-right 32 px). Pinned.
   lv_obj_t* title = lv_label_create(card);
@@ -60696,6 +61332,7 @@ static void handleHwKey(int key) {
 #endif
      ) {
 #if defined(HAS_M9_KEYBOARD)
+    navHideFocus();   // the app has the keys: no second cursor on its buttons
     // The M9 d-pad emits raw sentinel bytes no app understands (sendKey maps
     // only LV_KEY_*/printables) — feed them through the same steer/press
     // channel the T-Deck trackball uses, so store apps (Snake, 2048, …) are
@@ -62062,11 +62699,16 @@ static void bleKbdUiTick() {
 // restart behind a short cancellable countdown. Live flips are not saved (no
 // flash wear for turning the device over); the saved orientation stays the base.
 //
-// Sensor -> panel axes. The mounting is not documented; these assume the part's
-// +X runs to the panel's right and +Y to its top in native portrait. Correct
-// them here after measuring on a unit (P4_IMU_DEBUG=1 logs the raw vector).
+// Sensor -> panel axes. The mounting is not documented. The first guess (+X to
+// the panel's right, +Y to its top) was a quarter turn out on a beta_112 unit
+// (#988): held portrait it offered landscape and the other way round, and a
+// half turn read as an aspect change, so Flip only never fired. The part is
+// taken as turned and mirrored (mounted facing the back): panel right = +Y,
+// panel up = +X. Measured on a unit: with up = -X landscape was right and
+// portrait came out upside down, with right = -Y the other way round. Every
+// [AUTOROT] line carries the raw vector; P4_IMU_DEBUG=1 logs it each second.
 #ifndef P4_IMU_SWAP_XY
-#define P4_IMU_SWAP_XY 0
+#define P4_IMU_SWAP_XY 1
 #endif
 #ifndef P4_IMU_FLIP_X
 #define P4_IMU_FLIP_X 0
@@ -62096,6 +62738,8 @@ static lv_obj_t*   s_ar_modal   = nullptr;   // the countdown dialog this owns
 static int         s_ar_left    = 0;
 static uint8_t     s_ar_target  = 0;
 static bool        s_ar_snoozed = false;     // aspect prompt cancelled: wait for the device to go back
+static bool        s_ar_restarting = false;  // restart taken: no new offer in the reboot notice's gap
+static float       s_ar_raw[3]  = {0, 0, 0}; // last raw sensor vector, for the [AUTOROT] logs
 
 static uint8_t arMode() {
   if (s_auto_rot_mode < 0) s_auto_rot_mode = (int8_t)touchPrefsGetAutoRotate();
@@ -62169,7 +62813,8 @@ static void p4ApplyUiRotationLive(uint8_t rot) {
   lv_obj_invalidate(lv_scr_act());
   lv_obj_invalidate(lv_layer_top());
   lv_obj_invalidate(lv_layer_sys());
-  printf("[AUTOROT] live turn to %u\n", (unsigned)rot);
+  printf("[AUTOROT] live turn to %u (raw x=%+.2f y=%+.2f z=%+.2f)\n", (unsigned)rot,
+         (double)s_ar_raw[0], (double)s_ar_raw[1], (double)s_ar_raw[2]);
 }
 
 static void arPromptStop() {
@@ -62184,6 +62829,7 @@ static void arPromptCancelOwn() {   // the device went back: take our dialog dow
 
 static void arRotateNow() {
   arPromptStop();
+  s_ar_restarting = true;
   touchPrefsSetUiRotation(s_ar_target);
   rebootWithNotice(TR("Rotating\xe2\x80\xa6 restarting to apply it"));
 }
@@ -62209,6 +62855,8 @@ static void arPromptTick(lv_timer_t*) {
 }
 
 static void arPromptOffer(uint8_t target) {
+  printf("[AUTOROT] offer turn to %u (raw x=%+.2f y=%+.2f z=%+.2f)\n", (unsigned)target,
+         (double)s_ar_raw[0], (double)s_ar_raw[1], (double)s_ar_raw[2]);
   s_ar_target = target;
   s_ar_left   = kArPromptSecs;
   char m[96];
@@ -62229,7 +62877,7 @@ static void p4AutoRotateTick(uint32_t now) {
   static uint32_t s_touch_at = 0;
   static uint32_t s_home_since = 0;
 
-  if (now < kArStartMs || (int32_t)(now - s_next) < 0) return;
+  if (s_ar_restarting || now < kArStartMs || (int32_t)(now - s_next) < 0) return;
   s_next = now + kArPollMs;
   if (!p4ImuBegin()) return;   // probes once; no IMU = no-op from here on
 
@@ -62254,6 +62902,7 @@ static void p4AutoRotateTick(uint32_t now) {
 
   float sx, sy, sz;
   if (!p4ImuReadAccelG(&sx, &sy, &sz)) return;
+  s_ar_raw[0] = sx; s_ar_raw[1] = sy; s_ar_raw[2] = sz;
   float r, u, o;
   arToPanel(sx, sy, sz, &r, &u, &o);
 #if P4_IMU_DEBUG
@@ -62317,6 +62966,7 @@ static uint8_t p4AutoRotateBootPick(uint8_t saved) {
     delay(25);
     float sx, sy, sz, r, u, o;
     if (!p4ImuReadAccelG(&sx, &sy, &sz)) continue;
+    s_ar_raw[0] = sx; s_ar_raw[1] = sy; s_ar_raw[2] = sz;
     arToPanel(sx, sy, sz, &r, &u, &o);
     const float mag = sqrtf(r * r + u * u + o * o);
     if (fabsf(mag - 1.0f) > kArMotionG) continue;
@@ -62330,6 +62980,8 @@ static uint8_t p4AutoRotateBootPick(uint8_t saved) {
   const int sector = (int)lroundf(theta / 90.0f) & 3;
   if (arAngDist(theta, sector * 90.0f) > kArAcceptDeg) return saved;
   const uint8_t rot = arRotForSector(sector);
+  printf("[AUTOROT] boot: saved %u, held as %u (raw x=%+.2f y=%+.2f z=%+.2f)\n", (unsigned)saved,
+         (unsigned)rot, (double)s_ar_raw[0], (double)s_ar_raw[1], (double)s_ar_raw[2]);
   return rot == (uint8_t)(saved ^ 2) ? rot : saved;
 }
 #endif  // HAS_TDISPLAY_P4 && ESP32
@@ -62802,7 +63454,7 @@ static void refreshSettingsSectionSubtitles() {
 
   // Live GPS status while the GPS page (or the legacy Device modal) is open. (The control-center
   // drop-down's GPS + system line are refreshed from the periodic refreshStatusLabels tick
-  // instead — this function only runs while Settings is.)
+  // instead — this function only runs while Settings or a settings page is open.)
   //
   // This used to require kind == SettingsModalKind::Device, which stopped being true when the
   // settings reorg moved the GPS block into its own PAGE (CAT_GPS -> buildDeviceSettings(DSEC_GPS)).
@@ -66016,6 +66668,9 @@ static void openLuaStorePage() {
     s_nav_store_tools[0] = ta;
     s_nav_store_tools[1] = sb;
     s_luastore_tools_dy = tools_h + tools_gap;   // list keeps its 4 px gap below
+    // Before the list, as it looks: a knob (the Pager) walks the stops in this order, and
+    // after the list the search came last, past every app.
+    if (s_luastore_list) lv_obj_move_to_index(tb, (int32_t)lv_obj_get_index(s_luastore_list));
   }
 #endif
 
@@ -68366,7 +69021,7 @@ static void buildGlobalStatusBar() {
   // Clickable child intercepts the tap, so it doesn't trigger the bar's close-tap.
   g_statusbar.chan_gear = lv_label_create(g_statusbar.root);
   lv_label_set_text(g_statusbar.chan_gear, LV_SYMBOL_SETTINGS);
-  navSetTip(g_statusbar.chan_gear, TR("Chat settings"));
+  navSetTip(g_statusbar.chan_gear, TR("Chat settings"), nullptr, nullptr, /*own_hold=*/true);
   lv_obj_set_style_text_color(g_statusbar.chan_gear, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
 #if defined(TLORA_PAGER)
   lv_obj_set_style_text_font(g_statusbar.chan_gear, uiChromeFont(), LV_PART_MAIN);
@@ -68383,6 +69038,7 @@ static void buildGlobalStatusBar() {
 #endif
   lv_obj_add_flag(g_statusbar.chan_gear, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(g_statusbar.chan_gear, channelGearCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(g_statusbar.chan_gear, channelGearCb, LV_EVENT_LONG_PRESSED, nullptr);
 #if defined(HAS_TANMATSU)
   // Ring the channel-settings gear with the green ○ key colour (matches the green F4 hardware key
   // that opens channel settings in-chat). Keep the gear GLYPH white — only the ring is green.
@@ -68396,11 +69052,12 @@ static void buildGlobalStatusBar() {
   // Conversation header (redesign): avatar, title and a subtitle across the tall
   // bar while a chat is open; tapping them opens the chat's settings.
   g_statusbar.chat_head = lv_obj_create(g_statusbar.root);
-  navSetTip(g_statusbar.chat_head, TR("Chat settings"));
+  navSetTip(g_statusbar.chat_head, TR("Chat settings"), nullptr, nullptr, /*own_hold=*/true);
   lv_obj_remove_style_all(g_statusbar.chat_head);
   lv_obj_clear_flag(g_statusbar.chat_head, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(g_statusbar.chat_head, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(g_statusbar.chat_head, channelGearCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(g_statusbar.chat_head, channelGearCb, LV_EVENT_LONG_PRESSED, nullptr);
   #if defined(HAS_TDECK_PRO)
   g_statusbar.chat_avatar = makeGlyphAvatar(g_statusbar.root, "", GLYPH_SQUARE, 20);   // fits the 22 px second row
 #elif CAP_TWO_ROW_BAR_PORTRAIT
@@ -68771,7 +69428,9 @@ static void statusBarLayoutOneRow() {
 static void chatHeaderSubtitle(char* out, size_t cap) {
   out[0] = '\0';
   if (!g_lv.task || !g_lv.task->hasActiveThread()) return;
-  static int idx[512];
+  static int* idx = nullptr;
+  if (!idx) idx = (int*)lvglPsramAlloc(sizeof(int) * 512);
+  if (!idx) return;
   const int n = g_lv.task->getActiveThreadMessageCount(idx, 512, true);
   const bool ch = g_lv.task->activeThreadIsChannel();
   mesh::RTCClock* rtc = the_mesh.getRTCClock();
@@ -69730,7 +70389,13 @@ static void updateGlobalStatusBar() {
         lv_obj_get_coords(g_statusbar.clock, &ca);
         const lv_coord_t room = ca.x1 - lv_obj_get_x(g_statusbar.root) - 6 - SC(6);
         if (lv_txt_get_width(credit, strlen(credit), sbFixed(&g_font_12), 0, LV_TEXT_FLAG_NONE) > room)
-          sbFont(g_statusbar.left_label, &lv_font_montserrat_12, LV_PART_MAIN);
+        {
+          // With the normal chain behind it: the plain face has no (c) sign and showed a box.
+          static lv_font_t s_credit_font;
+          s_credit_font = lv_font_montserrat_12;
+          s_credit_font.fallback = &g_font_12;
+          sbFont(g_statusbar.left_label, &s_credit_font, LV_PART_MAIN);
+        }
       }
 #endif
       setLabelIfChanged(g_statusbar.left_label, credit);
@@ -72142,7 +72807,7 @@ static void hwRadioUpdate(int i) {
   }
   const int pi = displayedMeshRadioPreset(p);
   const char* preset = pi >= 0 ? k_mesh_radio_presets[pi].label : TR("Custom");
-  const int nf = radio_driver.getNoiseFloor();
+  const int nf = lastNoiseFloor();
   if (nf < 0) snprintf(b, sizeof b, "SF%u \xC2\xB7 BW%s \xC2\xB7 NF %d", (unsigned)p->sf, bw, nf);
   else        snprintf(b, sizeof b, "SF%u \xC2\xB7 BW%s \xC2\xB7 CR%u", (unsigned)p->sf, bw, (unsigned)p->cr);
   snprintf(a, sizeof a, "%s", f);
@@ -74849,7 +75514,10 @@ static void refreshStatusLabels() {
         onOff(g_lv.task->getGPSState()), g_lv.task->isBuzzerQuiet() ? "quiet" : "on");
     setLabelIfChanged(g_lv.settings_status, ss);
   }
-  if (settings_active || g_set_modal.root) refreshSettingsSectionSubtitles();
+  // A page opened over another tab (Home's Links widget opens Wi-Fi, a held control
+  // panel tile opens its page) keeps its live lines too: gated on the Settings tab
+  // alone, its Wi-Fi status stayed on "Loading..." (#978).
+  if (settings_active || g_set_modal.root || s_settings_sheet) refreshSettingsSectionSubtitles();
 }
 
 // ============================================================
@@ -78537,8 +79205,18 @@ static void openActiveChatSettings() {
   s_chat_del_thread_idx = idx; s_chat_del_is_channel = ch;
   openThreadActionSheet(idx, name, ch);
 }
+// The gear and the conversation header. A finger held on them opens the settings too:
+// their tooltip card ("Chat settings") read as a button that did nothing.
 static void channelGearCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED) openActiveChatSettings();
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_LONG_PRESSED) {
+    lv_indev_t* in = lv_indev_get_act();
+    if (!in || lv_indev_get_type(in) != LV_INDEV_TYPE_POINTER) return;   // a held key still ends in CLICKED
+    lv_indev_wait_release(in);
+    openActiveChatSettings();
+  } else if (code == LV_EVENT_CLICKED) {
+    openActiveChatSettings();
+  }
 }
 
 // Full-screen pickers sit on lv_layer_top, but the swipe/gesture handler is global
@@ -79391,24 +80069,39 @@ static void buildUiTree() {
 #endif
 
   // ---- Shared on-screen keyboard (child of root, hidden initially) ----
+#if defined(HELTEC_LORA_V4_TFT)
+  {   // on unless it was switched off: the standard keys are small for a finger on this panel
+    uint8_t v = 1;
+    if (touchPrefsGetBlob("kb_large", &v, 1) != 1) v = 1;
+    keyboardLayoutsSetLargeKeys(v != 0);
+  }
+#endif
   /* On `lv_layer_top()` so the keyboard appears above fullscreen settings/chat overlays. */
   g_lv.keyboard = lv_keyboard_create(lv_layer_top());
 #if defined(HAS_TDISPLAY_P4)
   // Full width: the letters get every pixel the panel has (the old 16-px side
   // inset left the wide gaps the user could see), and the small bottom lift
   // keeps the bottom row's corner keys off the AMOLED's corner arcs.
-  lv_obj_set_size(g_lv.keyboard, lv_disp_get_hor_res(nullptr), CHAT_KB_H);
+  lv_obj_set_size(g_lv.keyboard, lv_disp_get_hor_res(nullptr), kbPortraitH());
   lv_obj_align(g_lv.keyboard, LV_ALIGN_BOTTOM_MID, 0, -KB_BOTTOM_LIFT);
 #else
-  lv_obj_set_size(g_lv.keyboard, lv_disp_get_hor_res(nullptr), CHAT_KB_H);
+  lv_obj_set_size(g_lv.keyboard, lv_disp_get_hor_res(nullptr), kbPortraitH());
   lv_obj_align(g_lv.keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
 #endif
   lv_obj_add_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN);
+  // Same NAV_SKIP treatment as the mirror strip: the on-screen keys are touch
+  // targets, not focus stops — and letting the nav collector see them flips
+  // the nav tree signature on every show/hide (rebuild churn while typing).
+#if defined(ATTAKY_MESH_SERIES)
+  lv_obj_add_flag(g_lv.keyboard, NAV_SKIP_FLAG);
+#endif
 #if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
   // Magnify the selected key above the finger before release. The compact V4
   // maps mark character keys as POPOVER-capable; LVGL leaves the feature off
   // unless it is explicitly enabled on the keyboard widget.
   lv_keyboard_set_popovers(g_lv.keyboard, true);
+#elif defined(HELTEC_LORA_V4_R8)
+  lv_keyboard_set_popovers(g_lv.keyboard, keyboardLayoutsLargeKeys());
 #endif
   // Insert our backspace-deletes-selection interceptor AHEAD of the keyboard's
   // own default handler: remove the auto-registered default, add the interceptor
@@ -79417,7 +80110,7 @@ static void buildUiTree() {
   lv_obj_remove_event_cb(g_lv.keyboard, lv_keyboard_def_event_cb);
   lv_obj_add_event_cb(g_lv.keyboard, kbPressStatePreCb,
                       (lv_event_code_t)(LV_EVENT_ALL | LV_EVENT_PREPROCESS), nullptr);
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+#if defined(HELTEC_LORA_V4_TFT)
   lv_obj_add_event_cb(g_lv.keyboard, kbV4SpecialPageCb,       LV_EVENT_VALUE_CHANGED, nullptr);
 #endif
   lv_obj_add_event_cb(g_lv.keyboard, kbBackspaceSelCb,         LV_EVENT_VALUE_CHANGED, nullptr);
@@ -79511,7 +80204,7 @@ static void buildUiTree() {
   // On-screen language-cycle key. Every ordinary layout now carries a real key in
   // its bottom row (KB_LANG_KEY in KeyboardLayouts.cpp), so only the V4's compact
   // maps still get this floating button. Its label is the active layout's code.
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+#if defined(HELTEC_LORA_V4_TFT)
   s_kb_lang_btn = makeRotBtn(kbLayoutCode(keyboardLayoutsGetCurrent()), kbLangCycleCb);
   s_kb_lang_lbl = lv_obj_get_child(s_kb_lang_btn, 0);
 #endif
@@ -80816,13 +81509,40 @@ void UITask::flushHistoryIfDue(unsigned long now) {
     // retry every 5 min instead of every 30 s — the RAM ring keeps
     // everything meanwhile, and a successful write resets the counter.
     markMsgsDirty(s_msgs_write_fails >= 5 ? 300000 : 5000);
-    if (s_msgs_write_fails >= 3 && (s_msgs_write_fails % 3) == 0) {
+    // One dialog per failure streak, and it stays until dismissed: the toast
+    // alone clears in ~3 s and, once the retries back off, shows about every
+    // quarter of an hour, so a device could lose history unnoticed (#363). A
+    // count below the last one seen means a save succeeded in between.
+    static uint16_t s_fail_seen = 0;
+    static bool     s_fail_prompted = false;
+    const uint16_t fails = s_msgs_write_fails;
+    if (fails < s_fail_seen) s_fail_prompted = false;
+    s_fail_seen = fails;
+    if (fails >= 3 && (fails % 3) == 0) {
       char why[64]; chatSaveFailText(why, sizeof why);
-      char msg[128];
-      snprintf(msg, sizeof msg, "%s\n%s", TR("Chat history is NOT saving"), why);
-      showAlert(msg, 3200);
+      // Never over the setup wizard or another open confirm (showConfirm would
+      // replace it): toast now, and the dialog gets its turn three failures on.
+      // Console mode has no LVGL screen to put it on; showAlert routes there.
+      bool uiConsoleModeActive();   // defined with the console front end below
+      const bool modal_ok = !s_fail_prompted && !s_confirm_modal && !s_setup_root &&
+                            !uiConsoleModeActive();
+      if (modal_ok) {
+        static char m[256];
+        snprintf(m, sizeof m, LV_SYMBOL_WARNING "  %s\n%s\n\n%s",
+                 TR("Chat history is NOT saving"), why,
+                 TR("New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store."));
+        showConfirm(m, nullptr, nullptr);
+        s_fail_prompted = true;
+      } else {
+        char msg[128];
+        snprintf(msg, sizeof msg, "%s\n%s", TR("Chat history is NOT saving"), why);
+        showAlert(msg, 3200);
+      }
     }
   }
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (!s_v19_hist_gen_ok) return;   // no valid boot generation: never overwrite or purge the store
+#endif
   // Thread metadata (~4 KB) flushes on a short delay; the message ring
   // (scales with MAX_UI_MESSAGES) flushes lazily to reduce flash write pressure.
   if (_threads_dirty && now >= _next_threads_flush_ms) {
@@ -80940,16 +81660,34 @@ static char    s_ui_data_root[16] = "";
 #if defined(HAS_WIO_TRACKER_L2)
 extern bool g_full_data_on_sd;   // boot adopted the SD_MMC profile
 #endif
-#if defined(TLORA_PAGER)
+#if defined(TLORA_PAGER) || defined(HAS_ATTAKY_MESH_V19_SD)
 static bool    s_ui_data_boot_finalized = false;
 #endif
 // History stays on the filesystem selected during UITask::begin() for the
 // whole boot. Switching a live ring from SPIFFS to a newly inserted card can
 // purge history that was never loaded into RAM; switching a 5000-record SD ring
 // to SPIFFS can fill the small internal partition.
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+// Real card I/O (write, read back, remove): sdAdoptLiveMount() only trusts the
+// cached cardType(), which stays valid after the card is pulled.
+static bool v19SdIoProbe() {
+  static const char* kProbe = "/meshcomod/.io_probe";
+  SD.mkdir("/meshcomod");
+  File w = SD.open(kProbe, FILE_WRITE);
+  if (!w) return false;
+  const bool wrote = w.write((uint8_t)'x') == 1;
+  w.close();
+  bool read_back = false;
+  if (wrote) {
+    File r = SD.open(kProbe, FILE_READ);
+    if (r) { read_back = r.read() == 'x'; r.close(); }
+  }
+  return SD.remove(kProbe) && read_back;
+}
+#endif
 static bool uiDataFsReady() {
   if (s_ui_data_fs != nullptr) return true;   // cache SUCCESS only — a failed resolve MUST stay retryable
-#if defined(TLORA_PAGER)
+#if defined(TLORA_PAGER) || defined(HAS_ATTAKY_MESH_V19_SD)
   if (s_ui_data_boot_finalized) {
     // A boot-adopted card owns the active identity/profile. Never fall back to
     // another profile's internal history if that card becomes unavailable. If
@@ -81046,8 +81784,8 @@ static bool uiDataFsReady() {
     return true;
   }
   if (SPIFFS.begin(false)) { s_ui_data_fs = &SPIFFS; s_ui_data_root[0] = '\0'; return true; }
-#elif defined(HELTEC_LORA_V4_R8)
-  // R8 (Expansion Kit V2, REMOVABLE card): follow the boot adoption decision,
+#elif defined(HELTEC_LORA_V4_R8) || defined(HAS_ATTAKY_MESH_V19_SD)
+  // R8 / Attaky v1.9 (REMOVABLE card): follow the boot adoption decision,
   // never bare card presence — mirrors the pager's profile-keyed shape. When
   // the boot store adopted the card (g_full_data_on_sd: identity/prefs/
   // contacts live there), chat history + battery log + Lua app files follow;
@@ -81056,6 +81794,9 @@ static bool uiDataFsReady() {
   // card — Settings > Storage > "Copy internal data to SD" refreshes it.
   if (g_full_data_on_sd) {
     if (!(sdAdoptLiveMount() || fmSdTryMount())) return false;
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+    if (!v19SdIoProbe()) return false;
+#endif
     SD.mkdir("/meshcomod");
     s_ui_data_fs = &SD;
     strncpy(s_ui_data_root, "/meshcomod", sizeof s_ui_data_root - 1);
@@ -82144,7 +82885,7 @@ int luaHostRxLogAt(int idx, uint32_t* ms_ago, int* ptype, int* rssi, float* snr,
 void luaHostRadioStats(float* rssi, float* noise, uint32_t* rx_air_s, uint32_t* tx_air_s,
                        uint32_t* rx_pkts, uint32_t* rx_err, int* budget_ms) {
   *rssi     = radio_driver.getCurrentRSSI();
-  *noise    = radio_driver.getNoiseFloor();
+  *noise    = lastNoiseFloor();
   *rx_air_s = (uint32_t)(the_mesh.getReceiveAirTime() / 1000UL);
   *tx_air_s = (uint32_t)(the_mesh.getTotalAirTime() / 1000UL);
   *rx_pkts  = radio_driver.getPacketsRecv();
@@ -83021,6 +83762,23 @@ static void uiDataRemove(const char* name) {
   char p[80]; snprintf(p, sizeof p, "%s%s", s_ui_data_root, name);
   s_ui_data_fs->remove(p);
 }
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+// A failed open/read on SD may be a pulled card, not a corrupt file: probe the
+// card first; on failure mark the boot load untrusted and touch nothing.
+static bool v19HistIoBad() {
+  if (s_v19_hist_load_io_failed) return true;   // sticky: never re-trust after a failed probe
+  if (s_ui_data_fs != &SD || v19SdIoProbe()) return false;
+  s_v19_hist_load_io_failed = true;
+  return true;
+}
+#endif
+// Quarantine after a failed load; on v19 only when the card itself is healthy.
+static void uiDataQuarantine(const char* name) {
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (v19HistIoBad()) return;
+#endif
+  uiDataRemove(name);
+}
 // Atomically replace a ui-data file (write tmp, then rename) so a panic mid-write
 // cannot leave a truncated header that quarantines the whole chat on next boot.
 static bool uiDataReplaceFile(const char* final_name, const char* tmp_name) {
@@ -83052,11 +83810,11 @@ bool UITask::loadThreadsFromStorage() {
   if (f.readBytes(reinterpret_cast<char*>(&hdr), sizeof(hdr)) != static_cast<int>(sizeof(hdr)) ||
       hdr.magic != k_ui_threads_magic ||
       hdr.version < k_ui_history_min_version || hdr.version > k_ui_history_version) {
-    f.close(); uiDataRemove(k_ui_threads_path); return false;   // corrupt header — quarantine so it can't wedge every boot
+    f.close(); uiDataQuarantine(k_ui_threads_path); return false;   // corrupt header — quarantine so it can't wedge every boot
   }
   const size_t disk_sz =
       (hdr.version >= 5 && hdr.thread_rec_size) ? hdr.thread_rec_size : sizeof(UiHistoryThread);
-  if (disk_sz == 0 || disk_sz > 4096) { f.close(); uiDataRemove(k_ui_threads_path); return false; }
+  if (disk_sz == 0 || disk_sz > 4096) { f.close(); uiDataQuarantine(k_ui_threads_path); return false; }
   // Restore the companion message counter carried here for the segmented msgs
   // store (older writers left it 0; the msgs-file loaders overwrite it anyway
   // when they run, and the mesh re-asserts it with every message).
@@ -83064,7 +83822,7 @@ bool UITask::loadThreadsFromStorage() {
 
   UiHistoryThread t{};
   for (int i = 0; i < MAX_UI_THREADS; ++i) {
-    if (!readHistoryRec(f, &t, sizeof(t), disk_sz)) { f.close(); uiDataRemove(k_ui_threads_path); return false; }   // truncated/corrupt record
+    if (!readHistoryRec(f, &t, sizeof(t), disk_sz)) { f.close(); uiDataQuarantine(k_ui_threads_path); return false; }   // truncated/corrupt record
     _ui_threads[i].used              = t.used != 0;
     _ui_threads[i].channel           = t.channel != 0;
     _ui_threads[i].unread            = t.unread;
@@ -83101,11 +83859,11 @@ bool UITask::loadMsgsFromStorage() {
   if (f.readBytes(reinterpret_cast<char*>(&hdr), sizeof(hdr)) != static_cast<int>(sizeof(hdr)) ||
       hdr.magic != k_ui_msgs_magic ||
       hdr.version < k_ui_history_min_version || hdr.version > k_ui_history_version) {
-    f.close(); uiDataRemove(k_ui_msgs_path); return false;   // corrupt header — quarantine so it can't crash/wedge every boot
+    f.close(); uiDataQuarantine(k_ui_msgs_path); return false;   // corrupt header — quarantine so it can't crash/wedge every boot
   }
   const size_t disk_sz =
       (hdr.version >= 5 && hdr.msg_rec_size) ? hdr.msg_rec_size : sizeof(UiHistoryMsg);
-  if (disk_sz == 0 || disk_sz > 4096) { f.close(); uiDataRemove(k_ui_msgs_path); return false; }
+  if (disk_sz == 0 || disk_sz > 4096) { f.close(); uiDataQuarantine(k_ui_msgs_path); return false; }
 
   // The file carries the WRITER's full ring (one record per slot), so its slot
   // count is derived from the file size — NOT from this build's capacity. That
@@ -83127,7 +83885,7 @@ bool UITask::loadMsgsFromStorage() {
   }
   if (file_slots <= 0 ||
       hdr.ui_msg_count > file_slots || hdr.ui_msg_head >= file_slots) {
-    f.close(); uiDataRemove(k_ui_msgs_path); return false;   // header disagrees with the file body
+    f.close(); uiDataQuarantine(k_ui_msgs_path); return false;   // header disagrees with the file body
   }
 
   // Linearize while reading: chronological rank c of file slot i is derived from
@@ -83140,7 +83898,7 @@ bool UITask::loadMsgsFromStorage() {
 
   UiHistoryMsg m{};
   for (int i = 0; i < file_slots; ++i) {
-    if (!readHistoryRec(f, &m, sizeof(m), disk_sz)) { f.close(); uiDataRemove(k_ui_msgs_path); return false; }   // truncated/corrupt record
+    if (!readHistoryRec(f, &m, sizeof(m), disk_sz)) { f.close(); uiDataQuarantine(k_ui_msgs_path); return false; }   // truncated/corrupt record
     const int c = (i - oldest + file_slots) % file_slots;   // chronological rank (0 = oldest)
     if (c < drop || c >= n_file) continue;                  // empty slot / outside the kept window
     UIMessage& d = _ui_msgs[c - drop];
@@ -83185,6 +83943,9 @@ bool UITask::loadMsgsFromSegments() {
   const int nseg = uiSegScan(seqs, k_ui_seg_max, true /*sweep orphaned tmps*/);
   s_seg_count = 0;
   s_seg_total_bytes = 0;
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (nseg < 0) s_v19_hist_load_io_failed = true;   // scan location unreadable, not "no segments"
+#endif
   if (nseg <= 0) return false;
   // Commit marker missing => this segment set is an unfinished migration (a
   // power cut between chunk writes). Wipe it and let the caller fall back to
@@ -83195,6 +83956,9 @@ bool UITask::loadMsgsFromSegments() {
     const bool have_marker = (bool)okf;
     if (okf) okf.close();
     if (!have_marker) {
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+      if (v19HistIoBad()) return false;   // unreadable marker is not a missing marker
+#endif
       for (int i = 0; i < nseg; ++i) uiSegRemoveFile(seqs[i]);
       return false;
     }
@@ -83207,6 +83971,9 @@ bool UITask::loadMsgsFromSegments() {
     File f;
     uint16_t rec_sz = 0;
     if (!uiSegOpenValidated(seqs[si], f, &rec_sz)) {
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+      if (v19HistIoBad()) { s_seg_count = 0; s_seg_total_bytes = 0; return false; }
+#endif
       uiSegRemoveFile(seqs[si]);   // quarantine THIS segment only
       continue;
     }
@@ -83230,7 +83997,14 @@ bool UITask::loadMsgsFromSegments() {
       ++w;
       ++nrec;
     }
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+    // A read error looks like EOF; stopping short of the file end is suspect.
+    const bool short_read = f.position() < f.size();
     f.close();
+    if (short_read && v19HistIoBad()) { s_seg_count = 0; s_seg_total_bytes = 0; return false; }
+#else
+    f.close();
+#endif
     info.disk_recs = nrec;
     info.live_recs = nrec;
     info.bytes     = (uint32_t)sizeof(UiSegHeader) + (uint32_t)nrec * (uint32_t)rec_sz;
@@ -83248,7 +84022,13 @@ bool UITask::loadMsgsFromSegments() {
     // The file holds records the table doesn't account for — rewrite it so disk
     // and table agree again (also drops the dead weight for good).
     if (skipped) info.rewrite_open = 1;
-    if (nrec == 0) { uiSegRemoveFile(seqs[si]); continue; }   // header-only husk — reclaim
+    if (nrec == 0) {
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+      if (v19HistIoBad()) { s_seg_count = 0; s_seg_total_bytes = 0; return false; }
+#endif
+      uiSegRemoveFile(seqs[si]);   // header-only husk — reclaim
+      continue;
+    }
     if (s_seg_count < k_ui_seg_max) s_seg[s_seg_count++] = info;
   }
 
@@ -83282,6 +84062,9 @@ bool UITask::loadMsgsFromSegments() {
   const uint32_t min_kept_seq = n_keep > 0 ? _ui_msgs[0].seq : 0;
   int out = 0;
   uint32_t total_bytes = 0;
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (v19HistIoBad()) { s_seg_count = 0; s_seg_total_bytes = 0; return false; }   // before any reconcile delete
+#endif
   for (int i = 0; i < s_seg_count; ++i) {
     if (n_keep == 0 || s_seg[i].last_seq < min_kept_seq) {
       uiSegRemoveFile(s_seg[i].first_seq);
@@ -83320,7 +84103,13 @@ bool UITask::loadMsgsFromSegments() {
 // would otherwise shadow it in the loader's precedence order).
 bool UITask::migrateRingToSegments() {
 #if defined(ESP32)
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (s_v19_hist_load_io_failed) return false;   // never rewrite a store the boot load could not read
+#endif
   Serial.println("[chatstore] migration: starting");
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (v19HistIoBad()) return false;   // before removing the marker / earlier segments
+#endif
   uiDataEnsureDirs();
   // The marker goes away FIRST: from here until the verified end of this
   // migration the on-disk segment set is provisional, and a boot that finds it
@@ -83419,6 +84208,21 @@ bool UITask::migrateRingToSegments() {
     okf.print("segstore v1\n");
     okf.close();
   }
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  {   // the old file is the only good copy until the marker reads back
+    bool marker_ok = false;
+    File rk = uiDataOpen(k_ui_seg_ok, FILE_READ);
+    if (rk) { marker_ok = rk.read() == 's'; rk.close(); }
+    if (!marker_ok || v19HistIoBad()) {
+      Serial.println("[chatstore] migration: commit marker not verified; old file kept");
+      s_v19_hist_load_io_failed = true;
+      for (int i = 0; i < s_seg_count; ++i) uiSegRemoveFile(s_seg[i].first_seq);
+      s_seg_count = 0;
+      s_seg_total_bytes = 0;
+      return false;
+    }
+  }
+#endif
   uint32_t total_bytes = 0;
   for (int i = 0; i < s_seg_count; ++i) total_bytes += s_seg[i].bytes;
   s_seg_total_bytes = total_bytes;
@@ -83532,11 +84336,17 @@ bool UITask::loadLegacyHistoryFromStorage() {
 bool UITask::loadHistoryFromStorage() {
 #if defined(ESP32)
   const bool have_threads = loadThreadsFromStorage();
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (s_v19_hist_load_io_failed) return false;   // threads quarantine probe failed: touch nothing more
+#endif
   // Format precedence: segments (generation 3) > split v6 single file >
   // legacy combined file. The older loaders are retained as migration
   // readers; whenever one of them supplies the ring, migrateRingToSegments()
   // below converts it (verify-then-delete, rollback on any failure).
   const bool from_segments = loadMsgsFromSegments();
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (s_v19_hist_load_io_failed) return false;   // unreadable store: no cleanup, legacy load or migration
+#endif
   bool have_msgs = from_segments;
   if (!from_segments) {
     // Single-file-era hygiene: a crash mid-flush can orphan a temp file;
@@ -83604,7 +84414,11 @@ bool UITask::loadHistoryFromStorage() {
       _ui_msgs[slot].seq = (uint32_t)(i + 1);
     }
     _ui_seq_next = (uint32_t)_ui_msg_count + 1;
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+    if (!migrateRingToSegments()) s_v19_hist_load_io_failed = true;
+#else
     migrateRingToSegments();
+#endif
   }
   return true;
 #else
@@ -83622,6 +84436,9 @@ bool UITask::saveThreadsToStorage() {
     p4StorageCall([](void* p){ auto* a = (A*)p; a->ok = a->t->saveThreadsToStorage(); }, &a);
     return a.ok;
   }
+#endif
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (!s_v19_hist_gen_ok) return false;
 #endif
   WdtHeavyGuard _wg;
   // Write to the tmp, commit with rename: a power cut mid-write leaves the old
@@ -83736,6 +84553,82 @@ static void uiDataEnsureDirs() {
   snprintf(p, sizeof p, "%s%s", s_ui_data_root, k_ui_seg_dir);
   s_ui_data_fs->mkdir(p);   // no-op/failure on SPIFFS is fine (flat names)
 }
+
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9)
+// On these boards the chat history and the installed apps live on the card whenever one
+// is in, while the identity stays internal unless "Store data on the SD card" is on. A
+// device set up without a card lost sight of both the day a card went in: the folder on
+// the card was empty. Copy them over once, before the boot loader reads them. Only onto
+// a card without any history; nothing on it is replaced and the internal copy stays.
+//
+// Files land under a temporary name and are renamed when complete, and a marker says a
+// copy is under way, so a power cut halfway resumes at the next boot. A copy that fails
+// for another reason (card full) is not tried again: by then new messages may have been
+// numbered over the missing ones.
+static void uiDataSeedCard() {
+  extern bool g_full_data_on_sd;
+  if (!uiDataFsIsSdCard() || g_full_data_on_sd || !SPIFFS.begin(false)) return;
+  if (!SPIFFS.exists(k_ui_threads_path) && !SPIFFS.exists(k_ui_history_path)) return;
+  char mark[48], dst[112], tmp[120];
+  snprintf(mark, sizeof mark, "%s/.history-copy", s_ui_data_root);
+  if (!SD.exists(mark)) {
+    for (const char* f : { k_ui_threads_path, k_ui_msgs_path, k_ui_history_path }) {
+      snprintf(dst, sizeof dst, "%s%s", s_ui_data_root, f);
+      if (SD.exists(dst)) return;
+    }
+    snprintf(dst, sizeof dst, "%s%s", s_ui_data_root, k_ui_seg_dir);
+    File d = SD.open(dst);
+    if (!d || !d.isDirectory()) return;              // unreadable is not the same as empty
+    const bool any = d.getNextFileName().length() > 0;
+    d.close();
+    if (any) return;
+    File m = SD.open(mark, FILE_WRITE);
+    if (!m) return;
+    m.print("1");
+    m.close();
+    if (!SD.exists(mark)) return;
+  }
+  constexpr size_t kBuf = 4096;
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(kBuf, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);   // the SD driver needs DMA-capable RAM
+  if (!buf) return;                                  // the marker stays: next boot
+  WdtHeavyGuard wdt_guard;
+  int copied = 0, failed = 0;
+  File root = SPIFFS.open("/");
+  for (File f = root ? root.openNextFile() : File(); f; f = root.openNextFile()) {
+    const char* name = f.path();
+    const bool want = name && !f.isDirectory() &&
+                      (!strcmp(name, k_ui_threads_path) || !strcmp(name, k_ui_msgs_path) ||
+                       !strcmp(name, k_ui_history_path) || !strncmp(name, "/msgs/", 6) ||
+                       !strncmp(name, "/apps/", 6));
+    const size_t nl = want ? strlen(name) : 0;
+    if (!want || (nl > 4 && !strcmp(name + nl - 4, ".tmp"))) { f.close(); continue; }
+    snprintf(dst, sizeof dst, "%s%s", s_ui_data_root, name);
+    if (SD.exists(dst)) { f.close(); continue; }     // resumed, or an app already on the card
+    for (char* sl = strchr(dst + 1, '/'); sl; sl = strchr(sl + 1, '/')) { *sl = 0; SD.mkdir(dst); *sl = '/'; }
+    snprintf(tmp, sizeof tmp, "%s.mig", dst);
+    if (SD.exists(tmp)) SD.remove(tmp);
+    File o = SD.open(tmp, FILE_WRITE);
+    bool ok = (bool)o;
+    size_t left = f.size();
+    while (ok && left) {
+      const size_t n = f.read(buf, left < kBuf ? left : kBuf);
+      ok = n > 0 && o.write(buf, n) == n;
+      left -= ok ? n : 0;
+      yield();
+    }
+    if (o) o.close();
+    f.close();
+    if (ok) ok = SD.rename(tmp, dst);
+    if (ok) ++copied; else { ++failed; SD.remove(tmp); }
+  }
+  root.close();
+  free(buf);
+  SD.remove(mark);
+  Serial.printf("[BOOT] history and apps copied to the new card: %d files, %d failed\n", copied, failed);
+}
+#else
+static void uiDataSeedCard() {}
+#endif
 
 // Marshal one RAM record into the on-disk segment record (drops the RAM-only
 // fields, carries seq). Mirrors the old writer's field list exactly.
@@ -84404,6 +85297,9 @@ bool UITask::saveMsgsToStorage() {
   // empirically reliable path on the shared SPI bus. Returns true only when
   // everything is durable.
   if (!uiDataFsReady()) return false;
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  if (!s_v19_hist_gen_ok) return false;
+#endif
   // A worker that outlived uiHistWaitWorkerIdle's 9 s cap still holds a segment
   // file OPEN. Writing here would remove/rename a path under that open handle:
   // with FF_FS_LOCK=0 the stalled handle keeps writing into clusters the FS has
@@ -85355,6 +86251,7 @@ void UITask::allocMessageStore() {
 #if defined(ESP32)
   _ui_msg_cap = uiDataFsIsSdCard() ? MAX_UI_MESSAGES_SD : MAX_UI_MESSAGES;
   uiDataEnsureDirs();   // segment dir exists before the loader scans / the first append
+  uiDataSeedCard();     // a card put in after the first setup: bring the history along
 #endif
   size_t msgs_bytes          = sizeof(UIMessage) * (size_t)_ui_msg_cap;
   const size_t threads_bytes = sizeof(UIThread)  * MAX_UI_THREADS;
@@ -85560,7 +86457,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
     tzset();
   }
 
-#if defined(TLORA_PAGER) || defined(HELTEC_LORA_V4_R8) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HELTEC_LORA_V4_R8) || defined(HAS_THINKNODE_M9) || defined(HAS_ATTAKY_MESH_V19_SD)
   // Boot storage setup may have mounted SD before UITask starts. Synchronize
   // the UI's lifecycle state before tile-backend selection and before the
   // first loop tick can run health/remount logic. (R8: without this the
@@ -85740,7 +86637,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
     WIRE_DBG("[TILE] microSD-tile mode -> caching Wi-Fi tiles on SD /tiles (merges with library)");
   }
 #endif
-#if defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8)
+#if defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8) || defined(HAS_ATTAKY_MESH_V19_SD)
   // Prefer the SD card for the Wi-Fi tile cache even when "Tiles from SD card"
   // is off. The 4.75 MB tiles partition fills after a few panned screens of
   // downloads and has NO eviction, after which every further tile fetch fails
@@ -85753,7 +86650,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   // M9: the card is BUILT IN — always worth walking the full mount ladder.
   if (s_tile_fs != &SD && (sdAdoptLiveMount() || fmSdTryMount())) {
 #else
-  // R8: the Expansion-Kit card is REMOVABLE — follow the boot mount only
+  // R8 / Attaky v1.9: the card is REMOVABLE — follow the boot mount only
   // (adopting is a cached cardType() check; a card-less boot pays nothing and
   // a late-inserted card is adopted by sdHealthTick + mapNoteStorageChanged).
   if (s_tile_fs != &SD && sdAdoptLiveMount()) {
@@ -85938,8 +86835,14 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   _next_threads_flush_ms = 0;
   _msgs_dirty = false;
   _next_msgs_flush_ms = 0;
+#if defined(HAS_ATTAKY_MESH_V19_SD)
   loadHistoryFromStorage();
-#if defined(TLORA_PAGER)
+  s_v19_hist_gen_ok = s_ui_data_fs != nullptr && !s_v19_hist_load_io_failed &&
+                      (s_ui_data_fs != &SD || v19SdIoProbe());
+#else
+  loadHistoryFromStorage();
+#endif
+#if defined(TLORA_PAGER) || defined(HAS_ATTAKY_MESH_V19_SD)
   // From here on, the loaded ring and its filesystem are one atomic history
   // generation. If no backing store was available, wait for a reboot rather
   // than adopting an inserted card whose on-disk history was never loaded.
@@ -86061,8 +86964,8 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
       // displays are fed by the CPU (Adafruit's FIFO writes, LovyanGFX copying into its own
       // DMA buffers, the Pager's pushColors), so it needs no DMA-capable RAM, and the
       // internal RAM it used to take pays for the faster LVGL build (perf_lvgl.py). Measured
-      // on the T-Deck with the frame benchmark (2026-10-09), the same pixels. The V4 keeps
-      // its internal 240x24 band (2 MB of quad PSRAM is too little and too slow).
+      // on the T-Deck with the frame benchmark (2026-10-09), the same pixels. The Heltec V4
+      // keeps its 240x24 band size, also in PSRAM so Wi-Fi + BLE have internal DRAM headroom.
       bool band_psram = false;
 #if defined(DOC_CAPTURE) && defined(BENCH_BAND_W)
       const int draw_band_w = BENCH_BAND_W;   // perf benchmark builds only
@@ -86095,10 +86998,12 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
       // band on top of that starves the LCD_CAM DMA and tears the picture.
       const int draw_band_w = 800;
       g_draw_buf_px = draw_band_w * 20;
-#elif defined(HELTEC_LORA_V4_R8)
-      // The R8's async flush byte-swaps each band into a 6144-px internal DMA buffer
-      // (LGFX_SWAP_BUF_PX) and the band has to fit it, so it stays 240x24; in PSRAM all the
-      // same, which gives its internal RAM to the faster LVGL build.
+#elif defined(HELTEC_LORA_V4_TFT)
+      // Both the plain V4 (TFT_eSPI pushPixels, CPU-driven SPI FIFO) and the R8 (LGFX
+      // async flush copies into its internal swap buffer) do not DMA directly out of the
+      // LVGL draw band. Keeping the 240x24 band (11.5 KB) in PSRAM leaves internal DRAM
+      // headroom for Wi-Fi + BLE coexistence (with BLE on, the plain V4 otherwise dropped
+      // to ~3.6 KB internal heap at WiFi.begin() and failed WPA3/auth with reason 202).
       const int draw_band_w = 240;
       g_draw_buf_px = draw_band_w * LV_DRAW_BUF_LINES;
       band_psram = true;
@@ -89408,8 +90313,13 @@ bool UITask::enableBle() {
 
 void UITask::persistHistoryNow() {
   uiHistWaitWorkerIdle();   // writes below cover strictly newer data
+#if defined(HAS_ATTAKY_MESH_V19_SD)
+  const bool threads_ok = saveThreadsToStorage();
+  s_v19_persist_ok = saveMsgsToStorage() && threads_ok;
+#else
   saveThreadsToStorage();
   saveMsgsToStorage();
+#endif
 }
 
 void UITask::rebootDevice() {
@@ -90136,7 +91046,7 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
   if (luaAppIsOpen()) {
     const char* kind = channel ? "channel" : (have_sender_override ? "room" : "dm");
     // path_len is the packed wire byte: hop count below, bytes per hash above.
-    uint8_t hop_path[32], hop_bytes = 0;
+    uint8_t hop_path[MAX_UI_PATH], hop_bytes = 0;
     const bool flood = (meta_flags & MSG_META_IS_FLOOD) != 0;
     if (flood) hop_bytes = the_mesh.lastRxPath(hop_path, sizeof hop_path);
     luaAppMessage(kind, channel ? thread : "", sender, body, flood ? (path_len & 0x3F) : -1,
@@ -91236,6 +92146,9 @@ void UITask::loop() {
 
     // Nothing to draw while the panel is dark; skip the render entirely.
     if (!_screen_off) consoleLoop();
+#if defined(HAS_ATTAKY_MESH_MOTOR)
+    attakyHapticPoll();
+#endif
     return;                      // the graphical loop is never entered
   }
 #endif
@@ -92033,7 +92946,12 @@ void UITask::loop() {
   }
 
 #if defined(HAS_TOUCH_UI)
-  if (!g_lv.ready) return;
+  if (!g_lv.ready) {
+#if defined(HAS_ATTAKY_MESH_MOTOR)
+    attakyHapticPoll();
+#endif
+    return;
+  }
 #if defined(HELTEC_LORA_V4_R8)
   r8RotationAskTick(now);
 #endif
@@ -92634,6 +93552,9 @@ void UITask::loop() {
   // POWER_BTN (AW9523 @0x59 P07) toggles the panel. Polled before the screen-off
   // early-outs so it works with the backlight down; it is this board's only wake.
   attakyKeysPoll();
+#if defined(HAS_ATTAKY_MESH_MOTOR)
+  attakyHapticPoll();   // expire the notify pulse; retry a failed park
+#endif
   if (attakyPowerKeyPressed()) {
     if (_screen_off) wakeScreen();
     else             sleepScreen();
@@ -92691,7 +93612,10 @@ void UITask::loop() {
         }
         else if (s_kb_panel) lv_textarea_add_char(akb_ta, '\n');   // enter-sends off: compose multi-line
         else if (cmdLineEnter()) break;   // terminal / admin CLI: run it, keep the field ready
-        else                 lv_event_send(g_lv.keyboard, LV_EVENT_READY, nullptr);  // settings field: confirm
+        else {
+          lv_event_send(g_lv.keyboard, LV_EVENT_READY, nullptr);   // settings field: confirm
+          break;   // READY may hide/rebind the keyboard; refresh akb_ta next loop
+        }
       }
       else if (key == 0x08 || key == 0x7F) taDeletePreviousGrapheme(akb_ta);
       // '#' summons the on-screen keys for this editing session (hideKb clears it),
@@ -93013,7 +93937,7 @@ void UITask::loop() {
 #endif
   uiCp("ui:tail");
 #if (CAP_SD || defined(TLORA_PAGER)) && \
-  (defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9))
+  (defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_ATTAKY_MESH_V19_SD))
   sdRestoreRun();   // intentionally outside the LVGL event/render call stack
 #endif
 #if CAP_REMOTE_ACCESS
@@ -93034,7 +93958,7 @@ void UITask::loop() {
       lv_group_focus_obj(s_nav_last);
   }
 #endif
-#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8)
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_THINKNODE_M9) || defined(HELTEC_LORA_V4_R8) || defined(HAS_ATTAKY_MESH_V19_SD)
   // Deferred microSD FAT32 format (runs a couple ticks after the notice paints).
   // f_mkfs blocks the loop for tens of seconds on a big card, so drop the loop
   // watchdog around it (CPU0 idle keeps running, so no reset) to avoid a
@@ -93224,7 +94148,7 @@ static const PopupEnt k_popup_registry[] = {
   { P_OPEN(s_local_sensors_root),    []{ closeLocalSensorsPage(); },      PF_COUNT },   // was in no registry at all
 #endif
   { P_OPEN(s_siginfo_root),          []{ closeSigInfoPopup(); },          PF_COUNT },
-#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_ATTAKY_MESH_V19_SD)
   { P_OPEN(s_fm_img_root),           []{ fmImageClose(); },               PF_COUNT },
   { P_OPEN(s_editor_root),           []{ fmEditorClose(); },              PF_COUNT },
   { P_OPEN(s_fm_prompt),             []{ fmPromptClose(); },              PF_COUNT },

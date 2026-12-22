@@ -1,0 +1,54 @@
+# beta_112 - stable: MeshCore 1.19, companion apps get each message once, Do Not Disturb that means now, T-Display P4 auto-rotate, and 35 new Store apps
+# beta_112 promoted to STABLE - cumulative over beta_110..beta_112 (previous stable: beta_109)
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# Curated from the three beta notes: per-build framing dropped.
+
+# --- Read this first if you are coming from beta_109 ---
+MeshCore 1.19: wadamesh now runs on MeshCore 1.19 (meshcomod v1.19.0), and About says so. The merge of 1.19 into meshcomod is by oumike (meshcomod #69), asked for by catparty.
+Companion apps such as KiekR get each received message once. Every message, channel post and channel datagram was sent to the app as it arrived and then again when the app synced, so stock-style apps synced on every message and saw it twice. Now only apps that ask for live delivery get it live; every other app gets the usual "message waiting" signal and takes the message once, as on stock MeshCore (#975 by marcelverdult, confirmed by ge0rg).
+Do Not Disturb: the DND tile in the control panel and the Home widget now mean Quiet now, on until you switch it off, on every board. Before, they only switched on the daily window (22:00 to 06:00 by default), so in the daytime the tile lit up and nothing went quiet. While DND is on, "Flash on new message" no longer wakes the screen or lights the keys either. The daily window stays in Settings > Sound, next to a Quiet now switch (reported by ge0rg).
+
+# --- Fixes from MeshCore 1.19 ---
+A packet that arrives without a CRC is dropped by the radio layer instead of being handed to the mesh, and the radio library moves to RadioLib 7.8.1.
+A text message from another node must be valid UTF-8; one that is not is ignored instead of shown as garbage.
+Empty contact slots are skipped when adverts are matched, contacts are searched and a contact is removed.
+A flood sent with region scope 0 counts as unscoped, so it is passed on like any other flood.
+Companion app: a contact name sent by the app always ends inside its field, and a channel message frame that is too short to hold a message is refused instead of read past its end.
+
+# --- Fixes ---
+Opening a channel after another one no longer crashes the T-Deck: three chat scroll corrections answered each other until the stack ran out (#966 by feraudet, #958 reported by J14111).
+Removing a channel, or deleting a chat, from inside that chat closes it and goes back to the list, instead of leaving an emptied chat on screen (reported by ge0rg).
+On a board installed through the Launcher with a single update slot, "Install update" no longer crashes at 0%: the update would have written over the firmware that was running. Those boards now update through the Launcher or the SD card (reported by syadasti).
+Launcher installs of the T-Deck and Heltec V4 work at the first try again: a leftover build job replaced those two downloads on GitHub minutes after each release, so their size no longer matched what the Launcher expected ("Download incomplete") (reported by syadasti).
+The Wi-Fi scan no longer stays on "Scanning..." away from home: the radio kept trying to join a saved network that is not around, which blocked the scan. The scan now stops that attempt first and joins again afterwards (reported by ge0rg).
+Settings > App permissions lists every installed app. It stopped at 12, so the 13th app had no switches. Each app now shows how many permissions it has, and a tap opens its switches (reported by ge0rg and randomdive).
+"Heard by N repeaters" counts the repeats of short messages: the radio listens again the moment a send ends, instead of after the screen has redrawn, by which time a nearby repeater's echo was already gone (#933 by oumike, #927 reported by DomM1955).
+A restart no longer says "Clock not set" on a board without a clock chip. A software restart keeps the time when it was current and has lost under a minute; a power cut, a crash or a watchdog reset still starts from the saved floor (#931 by jcyrio).
+A message made only of spaces is not sent; it showed as a blank bubble on every radio on the channel (#930 by jcyrio).
+T-Deck: a DS3231 clock module is looked for again once the I2C bus is up, so a module the first check missed is found, and About > Clock says what it found. Sunday is now written to the module as the module expects (#378 by jrote1, traced by robots, reported by zomgugoff).
+Control panel: on screens where the tiles did not fit, such as the T-Display P4 in landscape, the tiles wrap onto more rows, get a little smaller, or the panel scrolls, so every tile can be reached (#964 by caffeine-1).
+T-Display P4: the symbols page of the on-screen keyboard has - _ : ~ | ^ and the backtick, so a Wi-Fi password with a hyphen can be typed (#972 by oumike, #961 reported by wb6zsu, also fixed in #967 by feraudet).
+T-Display P4 with the LR2021 radio: a radio that holds its BUSY line no longer trips the watchdog, Spectrum works with it, and a radio stuck for 3 seconds is reset (#969 by oumike, #965 reported by Banan353).
+High Contrast: the route list in a message's Info is plain text instead of each repeater's colour, and the accent surfaces, borders and glow are grey, black and white (#963 by oumike, #962 reported by wb6zsu).
+ThinkNode M9: paste works in Add contact and in Create or Join private channel, Back closes only the Cut, Copy and Paste menu, the lock screen says to press OK twice to unlock (it said the d-pad centre, which does not unlock), and option sheets open on the current choice instead of the close button (#943 by oumike, #940 by jcyrio, #944).
+
+# --- New ---
+T-Display P4: Settings > Layout > Auto-rotate turns the screen to how the board is held, from its accelerometer: Off, Flip only or Full. Off by default (#970 by oumike, #968).
+Settings > Display > Screen has a Brightness slider on every board with adjustable brightness, the same level as the control panel's (#942 by oumike, asked for in #941 by SuspectTheGoose). On the T-LoRa Pager, Shift + turn still sets it from anywhere.
+Map: contact names show beside the markers from zoom 15, so a dot can be told apart without tapping it. Map options > Names at zoom 15+ turns it off (#947 by oumike, asked for in #934 by caffeine-1).
+Map traffic: traffic you only hear also runs to a Discovered repeater with a position, not only to repeaters saved as contacts (asked for by gubbinsgalore).
+Sheets and lists that hold more than they show, such as a contact's actions, now have a slim scroll bar at the side (asked for by ge0rg and gm1dsv3990).
+A Lua app that reads the GPS keeps the GPS saver from resting the receiver while it is open, so a GPS status app sees live satellites with the battery saver on.
+T-Deck Pro and T-Deck Max: e-paper updates are faster, sending the frame straight to the panel and only the rows that changed, and a tap costs one panel update instead of two or three (#928 and #929 by jcyrio). "Flash on new message" lights the keyboard (#935 by jcyrio), and the T-Deck Pro says which button is BOOT: the top one (#932 by jcyrio).
+The Store has room for 96 apps, and up to 64 can be installed.
+M5Stack Cardputer Zero: a .deb package for apt and the CardputerZero app store, next to the archive (#949 by oumike).
+
+# --- Apps ---
+27 apps for looking at your mesh: Reps Heard, Link Meter, Advert Log, Adv Paths, Packet Log, TrafficMix, Hop Counts, Hash Sizes, Hash Clash, Mesh Links, SNR Trend, Talkers, Node Pairs, RX Errors, Chan Stats, Msg Paths, Home Reps, Rep Check, Link Test, Mesh Depth, Backbone, Route Flap, Pkt Sizes, Echo Test, GPS Status, Interfere and Flooders. They handle large meshes with search, paging and double tap to open a row, and GPS Status has a view per screen, vertical signal bars and a sky plot (#936 and #957 by thepacket).
+Weather: hourly, tomorrow and 7-day forecast for your position from Open-Meteo, with a Home widget (#974 by JackCortines).
+Calc+: a scientific calculator (#976 by hamm-spec).
+Link Calc, Mesh Chess, Battleship and Mesh Cache: repeater siting and link budgets, chess and battleship over DMs, and offline geocaching (#973 by maughanorama).
+Compress: compress and decompress text with SMAZ, the compression MeshCore Open can use for messages (#946 by Momo8289).
+HomeBase 1.1: family check-in with I'm OK, Heading Home and NEED HELP, a reach-home test against your home repeater, and a storm board for a local channel (#938 by FinestDice17).
+Language store v37: every new string and the new apps are in every language.
+Heltec V4: the diagnostic apps run in English there. Their translations in 14 languages do not fit in the V4's flash next to everything else; every other board downloads them with its language, except in Polish, which is translated so completely that the file would no longer fit the download.

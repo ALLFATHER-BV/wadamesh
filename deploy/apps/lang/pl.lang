@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: pl
-# ver: 37
+# ver: 38
 # name: Polski
 # base: pl
 Connect to Wi-Fi to download the emoji pack.	Połącz się z Wi-Fi, aby pobrać pakiet emoji.
@@ -2885,3 +2885,22 @@ Devices	Urządzenia
 Other devices	Inne urządzenia
 No devices found	Nie znaleziono urządzeń
 connected	połączone
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Silny sygnał w pobliżu może ogłuszyć odbiornik na słabe. To co jakiś czas kalibruje go ponownie, w kilka milisekund. Spróbuj 4 s, jeśli urządzenie słyszy mniej niż inne obok.
+Auto-rotate	Autoobrót
+Auto-rotate off. Restarting to apply it	Autoobrót wyłączony. Restart, aby zastosować
+Bigger letters and fewer other keys. Punctuation is under 1#.	Większe litery i mniej innych klawiszy. Interpunkcja jest pod 1#.
+Flip only	Tylko odwracanie
+Large keys	Duże klawisze
+Name this setup	Nazwij to ustawienie
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Nowe wiadomości są tylko w pamięci i przepadną po restarcie. Szczegóły: Ustawienia > Informacje > Magazyn czatów.
+No room for more: remove one first	Brak miejsca: najpierw usuń jedno
+Nothing to copy: no internal profile on this device	Nie ma czego kopiować: brak profilu wewnętrznego na tym urządzeniu
+Receiver reset (AGC)	Reset odbiornika (AGC)
+Restart Now	Uruchom ponownie
+Save current	Zapisz bieżące
+Saved setups	Zapisane ustawienia
+Turned to landscape.\nRestarting in %d s.	Obrócono poziomo.\nRestart za %d s.
+Turned to portrait.\nRestarting in %d s.	Obrócono pionowo.\nRestart za %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Obraca ekran zgodnie z tym, jak go trzymasz. Tylko odwracanie obraca go do góry nogami bez restartu; Wszystkie strony proponuje też restart między pionem a poziomem.
+All sides	Wszystkie strony
+Use this setup	Użyj tego ustawienia

@@ -787,7 +787,8 @@ void traceRouteResult(const char* body) {
 // openMessageInfoPopup: what is known of how a message travelled, with its Replay
 // (the repeaters on the map) and Trace route (a direct chat's) above it.
 static void messageInfo(int ring) {
-  char body[1400] = "";
+  static char body[6144];   // the whole route: up to 64 hops (openMessageInfoPopup's kBodyCap)
+  body[0] = 0;
   if (!win() || !wadaDeskMsgInfo(ring, body, sizeof body)) return;
   WadaDeskMsgMenu mm{};
   wadaDeskMsgMenu(ring, mm);

@@ -243,7 +243,11 @@ static const lv_btnmatrix_ctrl_t kb_en_upper_ctrl[] = {
     LV_KEYBOARD_CTRL_BTN_FLAGS | 2, LV_BTNMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BTN_FLAGS | 2, 5, LV_BTNMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BTN_FLAGS | 2
 };
 
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+static bool s_large_keys = false;
+void keyboardLayoutsSetLargeKeys(bool on) { s_large_keys = on; }
+bool keyboardLayoutsLargeKeys() { return s_large_keys; }
+
+#if defined(HELTEC_LORA_V4_TFT)   // the original V4 always, the V4-R8 with large keys on
 // Original V4 Expansion Kit: the 240 px portrait keyboard's stock first row
 // spends most of its width on mode/backspace controls, leaving ~18 px letters.
 // Keep QWERTY order but move controls to the bottom so letters get 24-27 px.
@@ -354,6 +358,21 @@ static void kbV4BuildSecondary(const char* const* source, bool upper,
         row_has_key = true;
     }
     if (row_has_key) map[map_count++] = "\n";
+
+    if (s_large_keys) {
+        const char* const row[] = { upper ? "abc" : "ABC", "1#", LV_SYMBOL_KEYBOARD, " ", ".",
+                                    LV_SYMBOL_BACKSPACE, LV_SYMBOL_OK };
+        const lv_btnmatrix_ctrl_t ctrl[] = {
+            LV_KEYBOARD_CTRL_BTN_FLAGS | 3, LV_KEYBOARD_CTRL_BTN_FLAGS | 3, LV_KEYBOARD_CTRL_BTN_FLAGS | 2,
+            5, EN_KB_BTN(2), LV_BTNMATRIX_CTRL_CHECKED | 3, LV_KEYBOARD_CTRL_BTN_FLAGS | 3
+        };
+        for (size_t i = 0; i < 7; ++i) {
+            map[map_count++] = row[i];
+            controls[control_count++] = ctrl[i];
+        }
+        map[map_count] = "";
+        return;
+    }
 
     static const char* const footer_lower[] = {
         "ABC", "1#", LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT,
@@ -1190,6 +1209,31 @@ static_assert(sizeof(kb_p4_special) / sizeof(kb_p4_special[0]) ==
 
 #endif  // HAS_TDISPLAY_P4
 
+#if defined(HELTEC_LORA_V4_TFT) && defined(HELTEC_LORA_V4_R8)
+// LVGL's own symbols page, to put back when large keys go off: lv_keyboard_set_map() writes
+// LVGL's global table, so setting the large page replaced the stock one until a reboot.
+static const char* const kb_stock_special[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", LV_SYMBOL_BACKSPACE, "\n",
+    "abc", "+", "&", "/", "*", "=", "%", "!", "?", "#", "<", ">", "\n",
+    "\\", "@", "$", "(", ")", "{", "}", "[", "]", ";", "\"", "'", "\n",
+    LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""
+};
+static const lv_btnmatrix_ctrl_t kb_stock_special_ctrl[] = {
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    LV_BTNMATRIX_CTRL_CHECKED | 2,
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1), EN_KB_BTN(1),
+    LV_KEYBOARD_CTRL_BTN_FLAGS | 2, LV_BTNMATRIX_CTRL_CHECKED | 2, 6,
+    LV_BTNMATRIX_CTRL_CHECKED | 2, LV_KEYBOARD_CTRL_BTN_FLAGS | 2
+};
+static_assert(sizeof(kb_stock_special) / sizeof(kb_stock_special[0]) ==
+              sizeof(kb_stock_special_ctrl) / sizeof(kb_stock_special_ctrl[0]) + 4,
+              "stock symbols page: map and control map out of step");
+#endif
+
 void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id) {
     if (static_cast<uint8_t>(id) >= KEYBOARD_LAYOUT_COUNT) id = KeyboardLayoutId::EN;
     // Track the active layout even with NO on-screen keyboard to re-map — the
@@ -1200,8 +1244,12 @@ void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id) {
     if (!keyboard) return;
 
   const OsKeyboardLayout& lo = k_os_layouts[static_cast<int>(id)];
-#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
-    if (id == KeyboardLayoutId::EN) {
+#if defined(HELTEC_LORA_V4_TFT)
+#if defined(HELTEC_LORA_V4_R8)
+  if (s_large_keys)
+#endif
+  {
+    if (id == KeyboardLayoutId::EN && !s_large_keys) {
         lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_LOWER,
                                                 const_cast<const char**>(kb_v4_lower), kb_v4_text_ctrl);
         lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_UPPER,
@@ -1221,7 +1269,10 @@ void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id) {
     lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_USER_1,
                                             const_cast<const char**>(kb_v4_special_more), kb_v4_special_ctrl);
     s_lang_btn = 0xFFFF;   // V4 keeps the floating language button instead
-#else
+    return;
+  }
+#endif
+#if !defined(HELTEC_LORA_V4_TFT) || defined(HELTEC_LORA_V4_R8)
   snprintf(s_lang_code, sizeof s_lang_code, "%s", lo.name);
 #if !defined(HAS_TDISPLAY_P4)
   uint16_t lower_lang_btn = 0xFFFF;
@@ -1236,6 +1287,9 @@ void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id) {
   lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_TEXT_UPPER, const_cast<const char**>(s_live_upper), s_live_upper_ctrl);
   lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_SPECIAL, const_cast<const char**>(kb_p4_special), kb_p4_special_ctrl);
 #else
+#if defined(HELTEC_LORA_V4_R8)
+  lv_keyboard_set_map(keyboard, LV_KEYBOARD_MODE_SPECIAL, const_cast<const char**>(kb_stock_special), kb_stock_special_ctrl);
+#endif
   if (keyboardLayoutsAnySecondary()) {
     kbCopyMapWithLang(lo.lower_map, s_live_lower, &lower_lang_btn);
     kbCopyMapWithLang(lo.upper_map, s_live_upper, &s_lang_btn);   // same cell index in both

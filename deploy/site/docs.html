@@ -297,6 +297,7 @@
       <div class="row">
         <div class="prose">
           <p>An OpenStreetMap or OpenTopoMap view with your position and your contacts plotted as markers, plus link lines from you to each node. Tiles are fetched over Wi-Fi through the wadamesh proxy and cached to flash (or microSD), so areas you have viewed work offline. The map's options can leave only your favourite contacts on it (<b>Favorites only</b>) or only the ones heard directly. From zoom 15 in, each contact's dot carries its name (or the nickname you gave it); <b>Names at zoom 15+</b> in the map's options turns that off. Coloured dots along a route you have walked or driven come from <a href="#discover">wardriving</a>.</p>
+          <p>While the map is open, traffic shows as it happens: each packet is a comet that runs the way it came, with a shockwave at every repeater it passed and a burst where it ends. What you send is cyan, what reaches you green and an acknowledgement gold. Traffic you only overhear has a colour per route, and a channel post spreads out in rings. Only stops whose position is known can be drawn.</p>
           <p>It also has a line-of-sight analyzer: pick a contact and it uses SRTM elevation to show whether terrain blocks the path.</p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/map.png?v=92" alt="Map"></div><div class="cap">Map</div></div>
@@ -760,8 +761,10 @@
           <div class="lede">Every LoRa and mesh parameter, in Radio, Mesh and Signal sections.</div>
           <ul>
             <li><b>Radio</b>: preset, frequency, bandwidth, spreading factor, coding rate, TX power, with a live duty-cycle and airtime-per-packet readout</li>
+            <li><b>Saved setups</b>: <b>Save current</b> keeps the radio settings of the moment under a name of your own, up to 8 of them, and tap one to switch to it or remove it</li>
             <li><b>Mesh</b>: answer telemetry, path-hash size, region scope, scope direct messages</li>
             <li><b>Signal</b>: high-gain receiver (Heltec V4.3), signal probe, and a shortcut to the Advertise app</li>
+            <li><b>Receiver reset (AGC)</b>: recalibrates the receiver every 4 s, 32 s, 2 min or 10 min. A strong transmitter nearby can leave it deaf to weak signals; try 4 s if the device hears less than others beside it. Off by default, and <code>set agc.reset.interval</code> sets it in seconds from the Terminal</li>
             <li><b>Experimental</b>: multi-ACKs, client repeat, RX boost, duty meter</li>
           </ul>
         </div>
@@ -845,6 +848,7 @@
             <li><b>Screensaver</b>, how long it shows <b>on battery</b>, and <b>always on when connected to power</b>, with a preview (<a href="#screensaver">Screensaver</a>)</li>
             <li><b>Launcher layout</b>, <b>UI size</b> and <b>Condense Nav</b> (a navigation rail in landscape)</li>
             <li><b>Orientation</b>, portrait or landscape, on boards that can turn. On the Heltec V4-R8 the first start in a new landscape asks <b>Keep this orientation?</b> with one button in the corner. Leave it and it goes back to portrait by itself after 15 seconds, so a screen whose touch does not line up can never leave you stuck.</li>
+            <li><b>Auto-rotate</b>, on the T-Display P4: <b>Flip only</b> turns the picture upside down as you turn the board, without a restart; <b>All sides</b> also offers to restart between portrait and landscape</li>
             <li><b>At a glance</b> and <b>at a glance while locked</b> (<a href="#glance">New messages</a>)</li>
             <li><b>Hide device name</b>, <b>distance in miles</b> and <b>temperature in Fahrenheit</b></li>
           </ul>
@@ -891,6 +895,7 @@
             <li><b>Secondary layouts</b>: Cyrillic, Greek, Arabic, French, German and more</li>
             <li><b>Arabic on a built-in keyboard</b>: the letters follow the Arabic 101 layout. The seven that sit on punctuation keys there are on the digits: ج د ذ ز ط ظ و on 1 to 7 and ك on 8 (Alt+Q to Alt+I on the T-LoRa Pager). Shift gives أ (H), إ (Y), آ (N), لأ لإ لآ (G, T, B), ، (K), ؛ (P), the tashkeel (Q W E R A S X, shadda on Z) and ؟ on the question mark</li>
             <li><b>Accent popups</b>: long-press for accented letters</li>
+            <li><b>Large keys</b>, on the Heltec V4 and V4-R8: bigger letters and fewer other keys, with punctuation under <b>1#</b>. On by default</li>
             <li><b>Enter sends</b> the message, and a <b>flash</b> of the screen and keys on a new message</li>
             <li><b>Keyboard navigation</b>, and on the T-Deck the <b>Trackball</b> mode: Scroll, Cursor or Navigate</li>
           </ul>
@@ -898,7 +903,7 @@
         <div class="scard">
           <div class="thumb"><img src="docs-img/set_language.png?v=92" alt="Language settings"></div>
           <h3>Language</h3>
-          <div class="lede">Fifteen UI languages.</div>
+          <div class="lede">English and sixteen other languages.</div>
           <ul>
             <li>Tap a language; the device restarts to apply it</li>
           </ul>

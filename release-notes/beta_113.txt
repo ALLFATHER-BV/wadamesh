@@ -1,0 +1,38 @@
+# beta_113 - https requests no longer close open files, map traffic you cannot miss, saved radio setups, the Attaky 1 W pager, D-pad control in nine Store apps. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# Order: what this build is, fixes, new, apps, for app makers.
+
+Test build, on top of beta_112, which is also the stable build.
+
+# --- Fixes ---
+An https request no longer closes a file the firmware has open. The TLS library forgot its socket number after closing it, so closing it a second time shut whatever file was open at that moment: the contacts, the chat history or the settings. Every page in the Reader and every app that uses https (Weather, Cyberspace) did this, and it could crash the device or lose a save. It was found in the crash file of #982 (reported by JackCortines).
+Holding the contact name at the top of a chat opens the chat's settings, the same as tapping it. It only showed a "Chat settings" label, which looked like a button that did nothing (reported by lp_2002165).
+Message info lists the whole route. With 3-byte hashes it stopped at 10 hops, and Replay on the map at 9 (reported by playthatb3at and benanderson).
+T-Deck: putting in an SD card later brings the chat history and the installed apps along. They are kept on the card whenever one is in, so a device set up without a card seemed to have lost them (reported by medievalmaker).
+Heltec V4: Wi-Fi connects with Bluetooth on again. The screen's draw buffer took the internal memory the Wi-Fi login needs (#989 by tekk).
+The Wi-Fi page opened from Home's Links tile shows the connection instead of "Loading..." (#981 by oumike, #978 reported by ofnabua).
+T-Display P4: Auto-rotate follows the way the screen is held, and tapping Restart now no longer brings the question back. Full is now called All sides (#994 by oumike, #988 reported by wb6zsu).
+T-Display P4: the charging bolt goes away when the cable does. It is read from the battery gauge now instead of guessed from the voltage (#993 by oumike, #990 reported by booksearchers219).
+"Chat history is NOT saving" stays on screen until it is dismissed (#979 by feraudet, #363).
+The Slovakia (Narrow) preset is SF7 CR5, as that network uses since August (#991 by tekk).
+Settings buttons with a long name, such as "Copy internal data to SD" on a 240 px screen, take a second line instead of ending in dots, and the strip above the on-screen keyboard names the field you are editing.
+The map's credit line shows its copyright sign on narrow screens, where it was an empty box.
+
+# --- New ---
+Map: traffic is drawn as a comet with a tail that runs the whole way a packet came, with a shockwave at every repeater it passed and a burst where it ends. Each overheard route has a colour of its own, channel posts are sonar rings, and what you send, receive and get acknowledged is cyan, green and gold. Replaying a message's route ends in one too. Now also on the T-LoRa Pager (asked for by gubbinsgalore, #827).
+Settings > Radio & Mesh > Saved setups: keep frequencies of your own under a name, with everything that goes with them, and switch between them (asked for by noble_dolphin).
+Settings > Radio & Mesh > Receiver reset (AGC): recalibrates the receiver every so often, for a device that has gone deaf to weak signals next to a strong one. Off by default, also as "set agc.reset.interval" (#996 by FortWorthMadScientist).
+Attaky Mesh Deck Pager 1W 6X (v1.9): a new board, with its 1 W radio, microSD, buzzer, vibration and battery gauge. Use this image and not the Attaky Core one, which does not start its radio. Contributed by halflive-743 (#987).
+Heltec V4 and V4-R8: the on-screen keyboard is bigger, with larger letters and fewer other keys. Punctuation is under 1#, and Settings > Keyboard > Large keys switches back to the old one (asked for by bertuk).
+T-LoRa Pager: the Store has its search field and sort button, a contact shared in a chat is a card, replies show the line they answer, apps can draw pictures, and the browser access code can be a fixed one.
+
+# --- Apps ---
+Nine Store apps work with the D-pad on boards without a touchscreen, such as the ThinkNode M9: Weather 1.1, HomeBase 1.2, Calc+ 1.1, Mesh Chess 1.1, Battleship 1.1, Link Calc 1.1, Mesh Cache 1.1, Trip Odometer 1.2 and ToDo+ 1.1 (reported by benanderson).
+GPS Tracker: records a track with a live map and speed, and saves it as GPX in the transfer folder (#985 by ViVSoft).
+Fix Scatter, DX Log and Net Log are new, Packet Log, Link Meter and Advert Log reach 1.2, and one tap opens a row in 18 radio apps (#957 by thepacket).
+MECP 1.2 follows MECP 1.5.0: 12 more codes and stricter reading of what comes in (#992 by Blake-Latchford).
+ToDo+ 1.1 holds five times as much and has longer group names. It takes over the list of 1.0 (#995 by hamm-spec).
+Apps get twice the memory on boards with 8 MB or more, which gives Ebook room for larger books (reported by benanderson).
+
+# --- For app makers ---
+wada.fs.export copies one of an app's files to the transfer folder, and app.on_tap reports a tap or a long press (asked for by ViVSoft and ge0rg).

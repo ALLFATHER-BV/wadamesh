@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: de
-# ver: 37
+# ver: 38
 # name: Deutsch
 # base: de
 Connect to Wi-Fi to download the emoji pack.	Verbinde dich mit WLAN, um das Emoji-Paket herunterzuladen.
@@ -2872,3 +2872,22 @@ Devices	Geräte
 Other devices	Andere Geräte
 No devices found	Keine Geräte gefunden
 connected	verbunden
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Ein starkes Signal in der Nähe kann den Empfänger für schwache taub machen. Dies kalibriert ihn ab und zu neu, was einige Millisekunden dauert. Versuche 4 s, wenn das Gerät weniger hört als andere daneben.
+Auto-rotate	Automatisch drehen
+Auto-rotate off. Restarting to apply it	Automatisches Drehen aus. Neustart zum Anwenden
+Bigger letters and fewer other keys. Punctuation is under 1#.	Größere Buchstaben und weniger andere Tasten. Satzzeichen sind unter 1#.
+Flip only	Nur umdrehen
+Large keys	Große Tasten
+Name this setup	Name für diese Einstellung
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Neue Nachrichten bleiben nur im Speicher und gehen bei einem Neustart verloren. Details: Einstellungen > Info > Chat-Speicher.
+No room for more: remove one first	Kein Platz mehr: zuerst eine entfernen
+Nothing to copy: no internal profile on this device	Nichts zu kopieren: kein internes Profil auf diesem Gerät
+Receiver reset (AGC)	Empfänger-Reset (AGC)
+Restart Now	Jetzt neu starten
+Save current	Aktuelle sichern
+Saved setups	Gespeicherte Einstellungen
+Turned to landscape.\nRestarting in %d s.	Ins Querformat gedreht.\nNeustart in %d s.
+Turned to portrait.\nRestarting in %d s.	Ins Hochformat gedreht.\nNeustart in %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Dreht den Bildschirm passend zur Haltung. Nur umdrehen stellt ihn ohne Neustart auf den Kopf; Alle Seiten bietet auch einen Neustart zwischen Hoch- und Querformat an.
+All sides	Alle Seiten
+Use this setup	Diese Einstellung verwenden

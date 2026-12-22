@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: es
-# ver: 37
+# ver: 38
 # name: Español
 # base: es
 Connect to Wi-Fi to download the emoji pack.	Conéctate a Wi-Fi para descargar el paquete de emojis.
@@ -2872,3 +2872,22 @@ Devices	Dispositivos
 Other devices	Otros dispositivos
 No devices found	No se encontraron dispositivos
 connected	conectados
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Una señal fuerte cercana puede dejar el receptor sordo a las débiles. Esto lo recalibra cada cierto tiempo, en unos milisegundos. Prueba 4 s si el dispositivo oye menos que otros a su lado.
+Auto-rotate	Rotación automática
+Auto-rotate off. Restarting to apply it	Rotación automática desactivada. Reiniciando para aplicarlo
+Bigger letters and fewer other keys. Punctuation is under 1#.	Letras más grandes y menos teclas extra. La puntuación está en 1#.
+Flip only	Solo invertir
+Large keys	Teclas grandes
+Name this setup	Nombre de esta configuración
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Los mensajes nuevos solo quedan en memoria y se pierden al reiniciar. Detalles: Ajustes > Acerca de > Almacén de chats.
+No room for more: remove one first	No hay sitio: elimina una primero
+Nothing to copy: no internal profile on this device	Nada que copiar: no hay perfil interno en este dispositivo
+Receiver reset (AGC)	Reinicio del receptor (AGC)
+Restart Now	Reiniciar ahora
+Save current	Guardar actual
+Saved setups	Configuraciones guardadas
+Turned to landscape.\nRestarting in %d s.	Girado a horizontal.\nReinicio en %d s.
+Turned to portrait.\nRestarting in %d s.	Girado a vertical.\nReinicio en %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Gira la pantalla según cómo la sostengas. Solo invertir la pone del revés sin reiniciar; Todos los lados también ofrece reiniciar entre vertical y horizontal.
+All sides	Todos los lados
+Use this setup	Usar esta configuración

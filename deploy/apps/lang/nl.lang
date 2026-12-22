@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: nl
-# ver: 37
+# ver: 38
 # name: Nederlands
 # base: nl
 Connect to Wi-Fi to download the emoji pack.	Maak verbinding met wifi om het emoji-pakket te downloaden.
@@ -2872,3 +2872,22 @@ Devices	Apparaten
 Other devices	Andere apparaten
 No devices found	Geen apparaten gevonden
 connected	verbonden
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Een sterk signaal in de buurt kan de ontvanger doof maken voor zwakke signalen. Dit kalibreert hem af en toe opnieuw, wat een paar milliseconden duurt. Probeer 4 s als het toestel minder hoort dan andere ernaast.
+Auto-rotate	Automatisch draaien
+Auto-rotate off. Restarting to apply it	Automatisch draaien uit. Herstart om het toe te passen
+Bigger letters and fewer other keys. Punctuation is under 1#.	Grotere letters en minder andere toetsen. Leestekens staan onder 1#.
+Flip only	Alleen omkeren
+Large keys	Grote toetsen
+Name this setup	Geef deze instelling een naam
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Nieuwe berichten staan alleen in het geheugen en gaan verloren bij een herstart. Details: Instellingen > Info > Chatopslag.
+No room for more: remove one first	Geen plaats meer: verwijder er eerst een
+Nothing to copy: no internal profile on this device	Niets te kopiëren: geen intern profiel op dit toestel
+Receiver reset (AGC)	Ontvanger resetten (AGC)
+Restart Now	Nu herstarten
+Save current	Huidige opslaan
+Saved setups	Opgeslagen instellingen
+Turned to landscape.\nRestarting in %d s.	Naar liggend gedraaid.\nHerstart over %d s.
+Turned to portrait.\nRestarting in %d s.	Naar staand gedraaid.\nHerstart over %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Draait het scherm mee met hoe je het vasthoudt. Alleen omkeren zet het ondersteboven zonder herstart; Alle kanten biedt ook een herstart aan tussen staand en liggend.
+All sides	Alle kanten
+Use this setup	Deze instelling gebruiken

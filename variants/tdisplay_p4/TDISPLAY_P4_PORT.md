@@ -180,7 +180,7 @@ AMOLED/SX1262 build is never reused. **Select the LCD at build time:** `WADA_P4_
   20/21 route, accelerometer only (±2 g, gyro and magnetometer off). Every transaction goes through
   `p4I2c1Acquire(P4_I2C1_AUDIO, 8 ms)`; a busy bus skips the sample instead of blocking the UI.
   Probed once, 5 s after boot; asleep whenever auto-rotate is off or suspended.
-- **Setting** Settings > Display > Layout > **Auto-rotate** (Off / Flip only / Full), raw pref
+- **Setting** Settings > Display > Layout > **Auto-rotate** (Off / Flip only / All sides), raw pref
   `auto_rot` (in backup/restore), default Off, shown only when an IMU answered. Picking an
   Orientation by hand turns it off.
 - **Behaviour** (`p4AutoRotateTick`, UITask, 5 Hz): low-pass filter, skip samples more than 0.25 g
@@ -192,6 +192,12 @@ AMOLED/SX1262 build is never reused. **Select the LCD at build time:** `WADA_P4_
   At boot the saved orientation's other half turn is used if the device is already held that way.
 - **Suspended** with the screen off or locked, in remote mode, while the on-screen keyboard is up
   (its ROT key owns rotation) and while the keyboard expansion is attached.
+- **Axis mapping** (#988): the first guess (+X right, +Y up) was a quarter turn out on a beta_112
+  AMOLED unit (portrait read as landscape, so Full offered the wrong aspect and Flip only never
+  fired). Now `P4_IMU_SWAP_XY 1` alone (panel right = +Y, up = +X): the part reads mirrored, as
+  if mounted facing the back. Measured on the unit: up = −X left portrait upside down, right = −Y
+  left landscape upside down. Every `[AUTOROT]` log line (boot pick, live turn, restart offer)
+  carries the raw vector.
 - **To verify:** which IMU production V1 units carry, and the sensor → panel axis mapping. Build with
   `-DP4_IMU_DEBUG=1` to log the raw vector each second, hold the device in all four orientations,
   then set `P4_IMU_SWAP_XY` / `P4_IMU_FLIP_X` / `P4_IMU_FLIP_Y` (UITask) so upright portrait reads

@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: el
-# ver: 37
+# ver: 38
 # name: Ελληνικά
 # base: el
 Connect to Wi-Fi to download the emoji pack.	Συνδεθείτε σε Wi-Fi για λήψη του πακέτου emoji.
@@ -2872,3 +2872,22 @@ Devices	Συσκευές
 Other devices	Άλλες συσκευές
 No devices found	Δεν βρέθηκαν συσκευές
 connected	συνδεδεμένες
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Ένα ισχυρό σήμα κοντά μπορεί να κάνει τον δέκτη κουφό στα ασθενή. Αυτό τον βαθμονομεί ξανά κατά διαστήματα, σε λίγα χιλιοστά του δευτερολέπτου. Δοκιμάστε 4 s αν η συσκευή ακούει λιγότερο από άλλες δίπλα της.
+Auto-rotate	Αυτόματη περιστροφή
+Auto-rotate off. Restarting to apply it	Αυτόματη περιστροφή ανενεργή. Επανεκκίνηση για εφαρμογή
+Bigger letters and fewer other keys. Punctuation is under 1#.	Μεγαλύτερα γράμματα και λιγότερα άλλα πλήκτρα. Τα σημεία στίξης είναι στο 1#.
+Flip only	Μόνο αναστροφή
+Large keys	Μεγάλα πλήκτρα
+Name this setup	Όνομα για αυτή τη ρύθμιση
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Τα νέα μηνύματα μένουν μόνο στη μνήμη και χάνονται σε επανεκκίνηση. Λεπτομέρειες: Ρυθμίσεις > Σχετικά > Αποθήκη συνομιλιών.
+No room for more: remove one first	Δεν υπάρχει χώρος: αφαιρέστε πρώτα μία
+Nothing to copy: no internal profile on this device	Τίποτα για αντιγραφή: δεν υπάρχει εσωτερικό προφίλ σε αυτή τη συσκευή
+Receiver reset (AGC)	Επαναφορά δέκτη (AGC)
+Restart Now	Επανεκκίνηση τώρα
+Save current	Αποθήκευση
+Saved setups	Αποθηκευμένες ρυθμίσεις
+Turned to landscape.\nRestarting in %d s.	Γύρισε οριζόντια.\nΕπανεκκίνηση σε %d s.
+Turned to portrait.\nRestarting in %d s.	Γύρισε κάθετα.\nΕπανεκκίνηση σε %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Γυρίζει την οθόνη όπως την κρατάτε. Μόνο αναστροφή τη γυρίζει ανάποδα χωρίς επανεκκίνηση· Όλες οι πλευρές προτείνει και επανεκκίνηση μεταξύ κάθετης και οριζόντιας.
+All sides	Όλες οι πλευρές
+Use this setup	Χρήση αυτής της ρύθμισης
