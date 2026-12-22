@@ -2918,3 +2918,11 @@ Address too long	Слишком длинный адрес
 Up to %d stations	До %d станций
 Buffering...	Буферизация...
 No Wi-Fi: connect in Settings	Нет Wi-Fi: подключитесь в Настройках
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Задать маршрут
+Path (hex hops, empty = flood)	Маршрут (hex-хопы, пусто = флуд)
+Path set	Маршрут задан
+Path set failed	Не удалось задать маршрут
+Invalid path. Use hex hops like a1,3f,7c	Неверный маршрут. Используйте hex-хопы, например a1,3f,7c
+No discovered nodes of this type.	Нет обнаруженных узлов этого типа.

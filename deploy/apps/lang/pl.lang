@@ -2931,3 +2931,11 @@ Address too long	Adres jest za długi
 Up to %d stations	Do %d stacji
 Buffering...	Buforowanie...
 No Wi-Fi: connect in Settings	Brak Wi-Fi: połącz w Ustawieniach
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Ustaw ścieżkę
+Path (hex hops, empty = flood)	Ścieżka (skoki hex, puste = flood)
+Path set	Ścieżka ustawiona
+Path set failed	Ustawienie ścieżki nie powiodło się
+Invalid path. Use hex hops like a1,3f,7c	Nieprawidłowa ścieżka. Użyj skoków hex, np. a1,3f,7c
+No discovered nodes of this type.	Brak wykrytych węzłów tego typu.

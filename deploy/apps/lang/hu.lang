@@ -2926,3 +2926,11 @@ Address too long	Túl hosszú cím
 Up to %d stations	Legfeljebb %d állomás
 Buffering...	Pufferelés...
 No Wi-Fi: connect in Settings	Nincs Wi-Fi: csatlakozzon a Beállításokban
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Útvonal megadása
+Path (hex hops, empty = flood)	Útvonal (hex ugrások, üres = elárasztás)
+Path set	Útvonal megadva
+Path set failed	Az útvonal megadása sikertelen
+Invalid path. Use hex hops like a1,3f,7c	Érvénytelen útvonal. Hex ugrásokat használj, pl. a1,3f,7c
+No discovered nodes of this type.	Nincs ilyen típusú felfedezett csomópont.

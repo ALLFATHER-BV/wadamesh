@@ -2918,3 +2918,11 @@ Address too long	Адресът е твърде дълъг
 Up to %d stations	До %d станции
 Buffering...	Буфериране...
 No Wi-Fi: connect in Settings	Няма Wi-Fi: свържете се от Настройки
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Задай маршрут
+Path (hex hops, empty = flood)	Маршрут (хекс стъпки, празно = наводнение)
+Path set	Маршрутът е зададен
+Path set failed	Задаването на маршрута неуспешно
+Invalid path. Use hex hops like a1,3f,7c	Невалиден маршрут. Използвайте хекс стъпки като a1,3f,7c
+No discovered nodes of this type.	Няма открити възли от този тип.

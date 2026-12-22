@@ -2932,3 +2932,11 @@ Address too long	Adresa je příliš dlouhá
 Up to %d stations	Nejvýše %d stanic
 Buffering...	Načítání do vyrovnávací paměti...
 No Wi-Fi: connect in Settings	Bez Wi-Fi: připojte se v Nastavení
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Nastavit cestu
+Path (hex hops, empty = flood)	Cesta (hex skoky, prázdné = flood)
+Path set	Cesta nastavena
+Path set failed	Nastavení cesty selhalo
+Invalid path. Use hex hops like a1,3f,7c	Neplatná cesta. Použijte hex skoky jako a1,3f,7c
+No discovered nodes of this type.	Žádné objevené uzly tohoto typu.

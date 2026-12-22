@@ -2917,3 +2917,11 @@ Address too long	Adresse trop longue
 Up to %d stations	Jusqu'à %d stations
 Buffering...	Mise en mémoire tampon...
 No Wi-Fi: connect in Settings	Pas de Wi-Fi : connectez-vous dans Réglages
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Définir le chemin
+Path (hex hops, empty = flood)	Chemin (sauts hex, vide = inondation)
+Path set	Chemin défini
+Path set failed	Échec de la définition du chemin
+Invalid path. Use hex hops like a1,3f,7c	Chemin invalide. Utilisez des sauts hex comme a1,3f,7c
+No discovered nodes of this type.	Aucun nœud découvert de ce type.

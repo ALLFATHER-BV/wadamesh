@@ -2918,3 +2918,11 @@ Address too long	Adresse zu lang
 Up to %d stations	Bis zu %d Sender
 Buffering...	Puffern...
 No Wi-Fi: connect in Settings	Kein WLAN: in den Einstellungen verbinden
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Pfad festlegen
+Path (hex hops, empty = flood)	Pfad (Hex-Hops, leer = Flood)
+Path set	Pfad festgelegt
+Path set failed	Pfad festlegen fehlgeschlagen
+Invalid path. Use hex hops like a1,3f,7c	Ungültiger Pfad. Hex-Hops wie a1,3f,7c verwenden
+No discovered nodes of this type.	Keine entdeckten Knoten dieses Typs.

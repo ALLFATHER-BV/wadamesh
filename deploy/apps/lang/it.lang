@@ -2919,3 +2919,11 @@ Address too long	Indirizzo troppo lungo
 Up to %d stations	Fino a %d stazioni
 Buffering...	Buffering...
 No Wi-Fi: connect in Settings	Nessun Wi-Fi: connettiti in Impostazioni
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Imposta percorso
+Path (hex hops, empty = flood)	Percorso (salti hex, vuoto = flood)
+Path set	Percorso impostato
+Path set failed	Impostazione percorso non riuscita
+Invalid path. Use hex hops like a1,3f,7c	Percorso non valido. Usa salti hex come a1,3f,7c
+No discovered nodes of this type.	Nessun nodo scoperto di questo tipo.

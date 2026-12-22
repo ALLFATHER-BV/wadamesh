@@ -2919,3 +2919,11 @@ Address too long	Adresa este prea lungă
 Up to %d stations	Până la %d posturi
 Buffering...	Se încarcă în buffer...
 No Wi-Fi: connect in Settings	Fără Wi-Fi: conectează-te din Setări
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Setează calea
+Path (hex hops, empty = flood)	Cale (salturi hex, gol = flood)
+Path set	Cale setată
+Path set failed	Setarea căii a eşuat
+Invalid path. Use hex hops like a1,3f,7c	Cale invalidă. Foloseşte salturi hex ca a1,3f,7c
+No discovered nodes of this type.	Niciun nod descoperit de acest tip.

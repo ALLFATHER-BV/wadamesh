@@ -2955,3 +2955,11 @@ Address too long	Adressen er for lang
 Up to %d stations	Op til %d stationer
 Buffering...	Buffer...
 No Wi-Fi: connect in Settings	Intet Wi-Fi: forbind i Indstillinger
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Angiv sti
+Path (hex hops, empty = flood)	Sti (hex-hop, tom = flood)
+Path set	Sti angivet
+Path set failed	Angivelse af sti fejlede
+Invalid path. Use hex hops like a1,3f,7c	Ugyldig sti. Brug hex-hop som a1,3f,7c
+No discovered nodes of this type.	Ingen opdagede noder af denne type.

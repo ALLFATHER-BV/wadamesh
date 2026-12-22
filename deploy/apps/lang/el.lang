@@ -2918,3 +2918,11 @@ Address too long	Η διεύθυνση είναι πολύ μεγάλη
 Up to %d stations	Έως %d σταθμοί
 Buffering...	Φόρτωση...
 No Wi-Fi: connect in Settings	Χωρίς Wi-Fi: συνδεθείτε στις Ρυθμίσεις
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Ορισμός διαδρομής
+Path (hex hops, empty = flood)	Διαδρομή (hex άλματα, κενό = flood)
+Path set	Η διαδρομή ορίστηκε
+Path set failed	Αποτυχία ορισμού διαδρομής
+Invalid path. Use hex hops like a1,3f,7c	Μη έγκυρη διαδρομή. Χρησιμοποιήστε hex άλματα όπως a1,3f,7c
+No discovered nodes of this type.	Δεν βρέθηκαν κόμβοι αυτού του τύπου.

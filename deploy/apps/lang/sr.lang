@@ -2918,3 +2918,11 @@ Address too long	Адреса је предугачка
 Up to %d stations	До %d станица
 Buffering...	Баферовање...
 No Wi-Fi: connect in Settings	Нема Wi-Fi мреже: повежите се у Подешавањима
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Постави путању
+Path (hex hops, empty = flood)	Путања (hex скокови, празно = flood)
+Path set	Путања постављена
+Path set failed	Постављање путање није успело
+Invalid path. Use hex hops like a1,3f,7c	Неисправна путања. Користите hex скокове као a1,3f,7c
+No discovered nodes of this type.	Нема откривених чворова овог типа.

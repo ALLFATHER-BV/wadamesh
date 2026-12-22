@@ -2918,3 +2918,11 @@ Address too long	Adres te lang
 Up to %d stations	Maximaal %d zenders
 Buffering...	Bufferen...
 No Wi-Fi: connect in Settings	Geen wifi: verbind in Instellingen
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Pad instellen
+Path (hex hops, empty = flood)	Pad (hex-hops, leeg = flood)
+Path set	Pad ingesteld
+Path set failed	Pad instellen mislukt
+Invalid path. Use hex hops like a1,3f,7c	Ongeldig pad. Gebruik hex-hops zoals a1,3f,7c
+No discovered nodes of this type.	Geen ontdekte nodes van dit type.

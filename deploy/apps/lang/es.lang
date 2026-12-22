@@ -2918,3 +2918,11 @@ Address too long	La dirección es demasiado larga
 Up to %d stations	Hasta %d emisoras
 Buffering...	Cargando búfer...
 No Wi-Fi: connect in Settings	Sin Wi-Fi: conéctate en Ajustes
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Fijar ruta
+Path (hex hops, empty = flood)	Ruta (saltos hex, vacía = inundación)
+Path set	Ruta fijada
+Path set failed	Error al fijar la ruta
+Invalid path. Use hex hops like a1,3f,7c	Ruta no válida. Usa saltos hex como a1,3f,7c
+No discovered nodes of this type.	No hay nodos descubiertos de este tipo.

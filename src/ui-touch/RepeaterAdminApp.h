@@ -550,7 +550,7 @@ bool raClockLocal(const char* v, char* out, size_t cap) {
   const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1;
   const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
   const long days = (long)era * 146097 + doe - 719468;
-  return raFmtLocal((time_t)(days * 86400L + hh * 3600L + mi * 60L), out, cap);
+  return raFmtLocal((time_t)days * 86400 + (time_t)(hh * 3600 + mi * 60), out, cap);   // 64-bit time_t: past 2038
 }
 
 // A field's value as the row shows it.

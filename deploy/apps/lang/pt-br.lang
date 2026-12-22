@@ -2920,3 +2920,11 @@ Address too long	Endereço longo demais
 Up to %d stations	Até %d estações
 Buffering...	Carregando buffer...
 No Wi-Fi: connect in Settings	Sem Wi-Fi: conecte em Configurações
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Definir caminho
+Path (hex hops, empty = flood)	Caminho (saltos hex, vazio = inundação)
+Path set	Caminho definido
+Path set failed	Falha ao definir caminho
+Invalid path. Use hex hops like a1,3f,7c	Caminho inválido. Use saltos hex como a1,3f,7c
+No discovered nodes of this type.	Nenhum nó descoberto deste tipo.
