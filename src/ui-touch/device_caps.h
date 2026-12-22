@@ -850,8 +850,10 @@
 
 // wada.audio.play("http://...") (#823): an Icecast/Shoutcast MP3 stream over
 // Wi-Fi, through the same decoder and speaker path as a local .mp3.
+// Not on the Tanmatsu: the stream code is ~8 KB and its app sits ~10 KB under the
+// launcher's 3,276,800 B ceiling, past which it never starts.
 #ifndef CAP_LUA_AUDIO_STREAM
-  #if CAP_LUA_AUDIO && defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  #if CAP_LUA_AUDIO && defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION) && !defined(HAS_TANMATSU)
     #define CAP_LUA_AUDIO_STREAM 1
   #else
     #define CAP_LUA_AUDIO_STREAM 0

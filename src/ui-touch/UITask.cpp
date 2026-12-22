@@ -43963,6 +43963,7 @@ static bool s_map_fav_only       = false;  // when true, only favourite contacts
 // Contact names beside the dots once zoomed in (#934): without a touchscreen a bare dot
 // can't be tapped to see who it is. Saved as "map_names" (absent = on).
 static bool s_map_marker_names   = true;
+static bool s_map_fx_on          = true;   // Map options > Traffic animations (marshalserna)
 constexpr uint8_t k_map_names_min_zoom = 15;
 
 // Apply the coords/tile-line visibility flags to the two corner labels. Safe to
@@ -44404,6 +44405,7 @@ static void mapFxDeletedCb(lv_event_t* e) {
 // when there are none. `kind` OUT runs it the other way, from us. `route` picks the colour
 // of overheard traffic, the same one for the same route.
 static void mapPulseRun(const MapPulsePt* stops, int n, MapPulseKind kind, uint32_t route = 0) {
+  if (!s_map_fx_on) return;   // switched off in Map options
   if (s_ui_muted || !s_map_pan_layer || !s_map_pulse_have_centre || !g_lv.task) return;
   if (g_lv.task->isScreenOff() || getActiveTab() != MAP_TAB_INDEX) return;
   if (!s_map_pulses) s_map_pulses = (MapPulse*)psAlloc(sizeof(MapPulse) * k_map_pulse_max);
@@ -45299,6 +45301,23 @@ static void mapOptNamesCb(lv_event_t* e) {
   renderMapMarkers();
 }
 
+#if CAP_MAP_PULSES
+// "Traffic animations": off stops the pulses along routes and the rings, and clears any
+// that are running now.
+static void mapOptFxCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  s_map_fx_on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+#if defined(ESP32)
+  const uint8_t v = s_map_fx_on ? 1 : 0;
+  touchPrefsSetBlob("map_fx", &v, 1);
+#endif
+  if (s_map_fx_on) return;
+  if (s_map_pulses) for (int i = 0; i < k_map_pulse_max; ++i) s_map_pulses[i].on = false;
+  if (s_map_fx_timer) lv_timer_pause(s_map_fx_timer);
+  if (s_map_fx) { lv_obj_invalidate(s_map_fx); lv_obj_add_flag(s_map_fx, LV_OBJ_FLAG_HIDDEN); }
+}
+#endif
+
 static void mapZoomControlsApply();   // fwd (defined near the map build) — reposition zoom controls
 // Map zoom-control style toggle (map options popup): ON = +/- buttons, OFF = slider.
 static void mapOptZoomButtonsCb(lv_event_t* e) {
@@ -45821,6 +45840,9 @@ static void openMapOptionControls(MapOptionsView view) {
   if (view != MapOptionsView::Tiles) {
     struct { const char* label; bool state; lv_event_cb_t cb; } rows[] = {
       { "Show link lines",     s_map_show_links,    mapOptLinesCb      },
+#if CAP_MAP_PULSES
+      { "Traffic animations",  s_map_fx_on,         mapOptFxCb         },
+#endif
       { "Show coordinates",    s_map_show_coords,   mapOptCoordsCb     },
       { "Show tile z/x/y",     s_map_show_tilexyz,  mapOptTileXYZCb    },
       { "Show contacts",       s_map_show_contacts, mapOptContactsCb   },
@@ -60428,8 +60450,8 @@ static bool m9HandleNavKey(int key) {
         // Already on the map: toggle pan mode (arrows pan, Map/Back exits).
         s_m9_map_pan = !s_m9_map_pan;
         s_m9_pan_gap_hinted = false;   // fresh session: the Wi-Fi-off gap hint may fire once
-        if (g_lv.task) g_lv.task->showAlert(s_m9_map_pan ? TR("Map pan: arrows pan, Back exits")
-                                                         : TR("Map pan off"), 1200);
+        if (g_lv.task) g_lv.task->showAlert(s_m9_map_pan ? TR("Map pan: arrows pan, I and O zoom, Back exits")
+                                                         : TR("Map pan off"), 1600);
       } else {
         s_m9_map_pan = false;   // fresh entry always starts in nav mode
         // Blocker check before destroying the page — see M9_KEY_LEFT_MESSAGE.
@@ -60570,6 +60592,9 @@ static bool m9HandleArrowKey(int key, lv_obj_t* ta) {
         case M9_KEY_DOWN:  mapNudge(1); break;
         case M9_KEY_LEFT:  mapNudge(2); break;
         case M9_KEY_RIGHT: mapNudge(3); break;
+        // Zoom from the keyboard (leetnightshade): the zoom control is a touch slider.
+        case 'i': case 'I': case '+': case '=': mapZoomStep(true);  break;
+        case 'o': case 'O': case '-':           mapZoomStep(false); break;
         default: return false;
       }
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
@@ -82120,6 +82145,7 @@ static LuaAudioRunResult luaAudioRunMp3Track(const LuaAudioCommand& command,
 static constexpr size_t kStreamBuffer = 64 * 1024;
 static constexpr size_t kStreamPrebuffer = 16 * 1024;
 static constexpr uint32_t kStreamConnectMs = 5000;
+static constexpr uint32_t kStreamTcpConnectMs = 3000;   // the TCP connect alone: a close waits on it
 static constexpr uint32_t kStreamStallMs = 10000;
 
 struct LuaStreamWork {
@@ -82148,7 +82174,10 @@ enum class LuaStreamOpen : uint8_t { Ok, Control, Error };
 // Connects to command.path, following redirects and a .pls/.m3u, and leaves
 // `client` positioned at the audio with the headers consumed. Any audio bytes
 // that arrived with the headers are fed through the demuxer into work->audio.
-static LuaStreamOpen luaStreamOpen(const LuaAudioCommand& command, WiFiClient& client,
+// noinline, both: their frames (URL, request, host header) would otherwise fold into
+// the audio worker's next to the WAV and MP3 runners on its 8 KB stack, the way an
+// inlined job once overflowed the tile worker.
+static LuaStreamOpen __attribute__((noinline)) luaStreamOpen(const LuaAudioCommand& command, WiFiClient& client,
                                    LuaStreamWork* work, size_t* audio_count,
                                    LuaAudioCommand* replacement, LuaAudioRunResult* result,
                                    char* error, size_t error_cap) {
@@ -82161,7 +82190,7 @@ static LuaStreamOpen luaStreamOpen(const LuaAudioCommand& command, WiFiClient& c
     if (!luaHostWifiUp()) { luaAudioCopy(error, error_cap, "no wi-fi"); return LuaStreamOpen::Error; }
 
     client.stop();
-    if (!client.connect(url.host, url.port, (int32_t)kStreamConnectMs)) {
+    if (!client.connect(url.host, url.port, (int32_t)kStreamTcpConnectMs)) {
       luaAudioCopy(error, error_cap, "connect failed");
       return LuaStreamOpen::Error;
     }
@@ -82226,11 +82255,22 @@ static LuaStreamOpen luaStreamOpen(const LuaAudioCommand& command, WiFiClient& c
     }
 
     if ((status == 301 || status == 302 || status == 303 || status == 307 || status == 308) && location) {
-      if (location[0] == '/') {
-        snprintf(work->next, sizeof work->next, "http://%s:%u%s", url.host, url.port, location);
+      // Absolute, protocol-relative ("//cdn/x"), host-relative ("/x") or relative to
+      // the current path ("x.mp3"). Too long to hold is an error, not a cut address.
+      int n;
+      if (!strncasecmp(location, "http://", 7) || !strncasecmp(location, "https://", 8)) {
+        n = snprintf(work->next, sizeof work->next, "%s", location);
+      } else if (location[0] == '/' && location[1] == '/') {
+        n = snprintf(work->next, sizeof work->next, "http:%s", location);
+      } else if (location[0] == '/') {
+        n = snprintf(work->next, sizeof work->next, "http://%s:%u%s", url.host, url.port, location);
       } else {
-        luaAudioCopy(work->next, sizeof work->next, location);
+        const char* slash = strrchr(url.path, '/');
+        const int dir = slash ? (int)(slash - url.path) + 1 : 0;
+        n = snprintf(work->next, sizeof work->next, "http://%s:%u%.*s%s%s", url.host, url.port,
+                     dir, url.path, dir ? "" : "/", location);
       }
+      if (n <= 0 || (size_t)n >= sizeof work->next) { luaAudioCopy(error, error_cap, "bad redirect"); return LuaStreamOpen::Error; }
       luaAudioCopy(work->url, sizeof work->url, work->next);
       continue;
     }
@@ -82286,7 +82326,7 @@ static LuaStreamOpen luaStreamOpen(const LuaAudioCommand& command, WiFiClient& c
   return LuaStreamOpen::Error;
 }
 
-static LuaAudioRunResult luaAudioRunStream(const LuaAudioCommand& command,
+static LuaAudioRunResult __attribute__((noinline)) luaAudioRunStream(const LuaAudioCommand& command,
                                            LuaAudioCommand* replacement) {
   void* mem = heap_caps_malloc(sizeof(LuaStreamWork), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   if (!mem) {
@@ -82719,6 +82759,11 @@ bool luaHostAudioStop(uint32_t owner, bool release) {
 
   for (int i = 0; i < 160; ++i) {
     vTaskDelay(pdMS_TO_TICKS(5));
+#if defined(HAS_WIO_TRACKER_L2)
+    // The worker may be waiting for the speaker bring-up, which only this (UI) task
+    // runs: keep serving it, or both wait out the full 800 ms.
+    wioL2AudioService();
+#endif
     portENTER_CRITICAL(&s_lua_audio_mux);
     task = s_lua_audio_task;
     portEXIT_CRITICAL(&s_lua_audio_mux);
@@ -86388,6 +86433,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   s_map_show_contacts = touchPrefsGetMapShowContacts();
   { uint8_t v = 0; s_map_fav_only = touchPrefsGetBlob("map_fav", &v, 1) == 1 && v; }   // map options: Favorites only
   { uint8_t v = 1; s_map_marker_names = touchPrefsGetBlob("map_names", &v, 1) != 1 || v; }   // map options: Names at zoom 15+
+  { uint8_t v = 1; s_map_fx_on = touchPrefsGetBlob("map_fx", &v, 1) != 1 || v; }   // map options: Traffic animations
 #if CAP_MAP_PMTILES
   { uint8_t v = 0; s_map_zoom_fit = touchPrefsGetBlob("map_zfit", &v, 1) == 1 && v; }  // map options: map zoom levels only
 #endif

@@ -25,6 +25,9 @@ local MAX_TRACKS = 200        -- each list row is a real button; keep the page l
 local MAX_DEPTH = 3
 local MAX_STATIONS = 30
 local MAX_URL = 140           -- a store line holds under 192 bytes: key, name and address
+-- The whole app store is 2048 bytes and a line past it is dropped on save, so the
+-- stations get a byte budget of their own and leave room for the other settings.
+local STATION_BYTES = 1400
 local PRESETS = {
   { name = "SomaFM Groove Salad", url = "http://ice1.somafm.com/groovesalad-128-mp3" },
   { name = "SomaFM Drone Zone", url = "http://ice1.somafm.com/dronezone-128-mp3" },
@@ -332,15 +335,28 @@ end
 
 -- ---- radio ------------------------------------------------------------------
 -- Stations live in the store as st_n plus st1..stN = "name|address".
+local saved_n = 0   -- st keys written last time: the ones past the list are cleared
+local function station_bytes(list_)
+  local n = 0
+  for i, s in ipairs(list_) do n = n + #("st" .. i) + #s.name + #s.url + 3 end
+  return n
+end
 local function save_stations()
   if not store then return end
   store.set("st_n", tostring(#stations))
   for i, s in ipairs(stations) do store.set("st" .. i, s.name .. "|" .. s.url) end
+  for i = #stations + 1, saved_n do store.set("st" .. i, nil) end
+  saved_n = #stations
 end
 
 local function load_stations()
   stations = {}
   local n = store and tonumber(store.get("st_n", "")) or nil
+  if not n and store and store.get("st1", "") ~= "" then
+    -- st_n missing but stations saved: count them rather than overwrite the list
+    n = 0
+    while n < MAX_STATIONS and store.get("st" .. (n + 1), "") ~= "" do n = n + 1 end
+  end
   if not n then
     for i, p in ipairs(PRESETS) do stations[i] = { name = p.name, url = p.url } end
     save_stations()
@@ -350,6 +366,7 @@ local function load_stations()
       local name, url = v:match("^(.-)|(.+)$")
       if name and url then stations[#stations + 1] = { name = name, url = url } end
     end
+    saved_n = n
   end
   st_cur = math.min(tonumber(store and store.get("st_last", "") or "") or 1, #stations)
 end
@@ -403,7 +420,13 @@ local function add_station()
         if not name then return end
         name = name:gsub("|", "/"):match("^%s*(.-)%s*$")
         if name == "" then name = host_of(url) end
-        stations[#stations + 1] = { name = name:sub(1, 40), url = url }
+        name = name:sub(1, 40)
+        local probe = { table.unpack(stations) }
+        probe[#probe + 1] = { name = name, url = url }
+        if station_bytes(probe) > STATION_BYTES then
+          sys.toast(string.format(tr("Up to %d stations"), #stations), 2500); return
+        end
+        stations[#stations + 1] = { name = name, url = url }
         save_stations()
         fill_radio_list()
         st_cur = #stations
@@ -561,6 +584,10 @@ function app.on_input(ev)
     if ev.dir == "left" then step(1) elseif ev.dir == "right" then step(-1) end
   end
 end
+
+-- Keys only (Pager, Tanmatsu, M9): give the keys back to the firmware's cursor, so
+-- every button and station row can be reached. Touch boards keep the shortcuts.
+if caps.touch == false then app.on_input = nil end
 
 -- Older firmware has no on_audio: fall back to watching the status while the
 -- screen is on, so a playlist still advances there.
