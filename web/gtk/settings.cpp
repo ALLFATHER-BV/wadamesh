@@ -1005,7 +1005,7 @@ void SettingsTab::profile(Gtk::Box& col) {
   });
 
   // Where your adverts say you are, and whether they say it at all. The pair saves as
-  // one, from either field. (The LVGL page's "Pick on the map" waits for the map's pick.)
+  // one, from either field, and Pick on the map sets it from the map's centre.
   auto* a = cardBox(col, "Advert location");
   auto* row = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(8)));
   row->set_homogeneous(true);
@@ -1025,6 +1025,13 @@ void SettingsTab::profile(Gtk::Box& col) {
       return false;
     });
   }
+  // With GPS on and a fix, the fix rewrites the position every loop, so a picked one
+  // would not stay: no row then.
+  if (!wadaDeskMapPickGpsOwns())
+    actionRow(*a, UI_ICON_MAP_PIN, tr("Pick on the map"), "")->signal_clicked().connect([savePos] {
+      savePos(true);   // a typed lat/lon first, so the map starts from it
+      later([] { mapPick(); });
+    });
   switchRow(*a, "Share location in advert",
             "Adverts reach every node in range, unencrypted. GPS > Location privacy can shift the position they carry.",
             p.share_loc, true,

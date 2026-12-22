@@ -98457,6 +98457,42 @@ void wadaDeskMapRemovePin() {
   s_map_location_lat = 0.0;
   s_map_location_lon = 0.0;
 }
+bool wadaDeskMapPickGpsOwns() { return mapPickGpsOwnsPosition(); }
+bool wadaDeskMapPickBegin() {   // mapPickStart's start point, without the LVGL overlay
+  if (!g_lv.task) return false;
+  if (mapPickGpsOwnsPosition()) {
+    g_lv.task->showAlert(TR("GPS sets the position while it has a fix"), 1800);
+    return false;
+  }
+  double la = g_lv.task->getNodeLat(), lo = g_lv.task->getNodeLon();
+  for (uint32_t i = 0; la == 0.0 && lo == 0.0 && i < the_mesh.getNumContacts(); ++i) {
+    ContactInfo c;
+    if (!the_mesh.getContactByIdx(i, c) || (c.gps_lat == 0 && c.gps_lon == 0)) continue;
+    la = (double)c.gps_lat / 1.0e6;
+    lo = (double)c.gps_lon / 1.0e6;
+  }
+  if (la == 0.0 && lo == 0.0) {
+    g_lv.task->showAlert(TR("Enter a rough location first"), 1800);
+    return false;
+  }
+  s_map_center_lat = la;
+  s_map_center_lon = lo;
+  s_map_view_inited = true;
+  g_lv.task->showAlert(TR("Move the map to your spot"), 1500);
+  return true;
+}
+bool wadaDeskMapPickSave(double lat, double lon) {   // mapPickUseCb, after mapPickExit
+  if (!g_lv.task) return false;
+  if (mapPickGpsOwnsPosition()) {   // a fix arrived while picking
+    g_lv.task->showAlert(TR("GPS sets the position while it has a fix"), 1800);
+    return false;
+  }
+  if ((lat == 0.0 && lon == 0.0) || lat < -90.0 || lat > 90.0) return false;   // 0,0 means "no position"
+  if (!g_lv.task->setPosition(lat, lon)) return false;
+  g_lv.task->showAlert(TR("Position saved"), 1000);
+  refreshStatusLabels();
+  return true;
+}
 bool wadaDeskSelfPosition(double* lat, double* lon) {
   const double la = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
   const double lo = g_lv.task ? g_lv.task->getNodeLon() : 0.0;

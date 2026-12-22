@@ -43,6 +43,8 @@ constexpr uint32_t DOT_REPEATER = 0x4DA8FF, DOT_ROOM = 0xC9A24A, DOT_PEER = 0xFF
 constexpr uint32_t CHIP_BG = 0x101418, LINK_COL = 0x6FA8DA;
 constexpr uint32_t PIN_COL = 0xE04455, PIN_EDGE = 0x101418;   // a message's coordinates
 
+bool s_pickPending = false;   // mapPick() asked: the map's next shown() starts the pick
+
 // accentLuma: how light a colour looks, 0 to 255.
 unsigned luma(uint32_t rgb) {
   return (299u * (rgb >> 16 & 0xFF) + 587u * (rgb >> 8 & 0xFF) + 114u * (rgb & 0xFF)) / 1000u;
@@ -120,6 +122,7 @@ public:
     tileMore_.disconnect();
     routePoll_.disconnect();
     route_ = WadaDeskRoute{};
+    pick_ = false;
     dropTiles();
     readOptions();
     wadaDeskMapView(v_);
@@ -222,6 +225,30 @@ public:
       return true;
     }, 200);
 
+    // Profile > Pick on the map (mapPickStart's bar): Cancel and Save position, above
+    // the zoom slider and the corner read-outs, left of the button column.
+    pickBar_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.sc(6)));
+    addClass(*pickBar_, "card");
+    pickBar_->set_homogeneous(true);
+    pickBar_->set_halign(Gtk::ALIGN_CENTER);
+    pickBar_->set_valign(Gtk::ALIGN_END);
+    pickBar_->set_size_request(S.sc(240), -1);
+    pickBar_->set_margin_end(S.sc(48));
+    pickBar_->set_margin_bottom(2 * lineH(*pickBar_, f12()) + S.z(12) + S.sc(32));
+    pickBar_->set_border_width(S.sc(4));
+    auto* cancel = Gtk::manage(new Gtk::Button(tr("Cancel")));
+    auto* save = Gtk::manage(new Gtk::Button(tr("Save position")));
+    addClass(*save, "primary");
+    for (Gtk::Button* b : {cancel, save}) {
+      b->set_size_request(-1, S.sc(32));
+      b->set_focus_on_click(false);
+      pickBar_->pack_start(*b, true, true);
+    }
+    cancel->signal_clicked().connect([this] { exitPick(); });
+    save->signal_clicked().connect([this] { savePick(); });
+    pickBar_->set_no_show_all(true);
+    ov->add_overlay(*pickBar_);
+
     pack_start(*ov, true, true);
     show_all();
     applyZoomControls();
@@ -246,8 +273,14 @@ public:
     syncSlider();
     refreshNodes();
     lookAgain();   // downloads may have landed while it was away
+    if (s_pickPending) {
+      s_pickPending = false;
+      enterPick();
+    }
     redraw();
   }
+
+  void left() override { exitPick(); }   // goToTab leaves the pick unsaved
 
   void tick() override {
     double la = 0, lo = 0;
@@ -260,7 +293,7 @@ public:
       redraw();
     }
     // mapAutoFollowTick: back on this node when it moved (or the view was panned away).
-    if (follow_ && have && !press_ && (std::fabs(la - v_.lat) >= 5e-5 || std::fabs(lo - v_.lon) >= 5e-5)) {
+    if (follow_ && have && !press_ && !pick_ && (std::fabs(la - v_.lat) >= 5e-5 || std::fabs(lo - v_.lon) >= 5e-5)) {
       v_.lat = la;
       v_.lon = lo;
       commit();
@@ -304,6 +337,10 @@ public:
   }
 
   bool back() override {
+    if (pick_) {
+      exitPick();
+      return true;
+    }
     if (!scale_ || !scale_->get_visible()) return false;
     sliderOpen_ = false;
     applyZoomControls();
@@ -394,6 +431,53 @@ private:
   Gtk::Box* hud_ = nullptr;
   Gtk::Label* hudText_ = nullptr;
   sigc::connection routePoll_;
+  // Pick on the map: the centre is the picked point, under a crosshair
+  bool pick_ = false;
+  Gtk::Box* pickBar_ = nullptr;
+
+  void enterPick() {
+    pick_ = true;
+    if (pickBar_) {
+      pickBar_->set_visible(true);
+      pickBar_->show_all();
+    }
+    redraw();
+  }
+
+  void exitPick() {   // mapPickExit
+    if (!pick_) return;
+    pick_ = false;
+    if (pickBar_) pickBar_->set_visible(false);
+    redraw();
+  }
+
+  void savePick() {   // mapPickUseCb
+    double lon = std::fmod(v_.lon + 180.0, 360.0);   // a pan past the antimeridian leaves it unwrapped
+    lon = (lon < 0.0 ? lon + 360.0 : lon) - 180.0;
+    const double lat = v_.lat;
+    exitPick();
+    wadaDeskMapPickSave(lat, lon);
+    refreshNodes();
+    redraw();
+    if (MainWindow* w = win()) w->poke();
+  }
+
+  // The crosshair over the map's centre (mapPickStart's): four white arms with a dark
+  // edge around a clear middle, readable on light and dark tiles.
+  void drawCrosshair(const Cr& cr, double cx, double cy) {
+    const double arm = S.z(12), gap = 3, w = 3;
+    cr->save();
+    for (int pass = 0; pass < 2; ++pass) {
+      const double grow = pass == 0 ? 1 : 0;
+      color(cr, pass == 0 ? CHIP_BG : 0xFFFFFF, pass == 0 ? 0.8 : 1.0);
+      cr->rectangle(cx - arm - grow, cy - w / 2 - grow, arm - gap + 2 * grow, w + 2 * grow);
+      cr->rectangle(cx + gap - grow, cy - w / 2 - grow, arm - gap + 2 * grow, w + 2 * grow);
+      cr->rectangle(cx - w / 2 - grow, cy - arm - grow, w + 2 * grow, arm - gap + 2 * grow);
+      cr->rectangle(cx - w / 2 - grow, cy + gap - grow, w + 2 * grow, arm - gap + 2 * grow);
+      cr->fill();
+    }
+    cr->restore();
+  }
 
   void pollRoute() {
     WadaDeskRoute r;
@@ -960,6 +1044,7 @@ private:
           hits_.push_back({PIN, px, py, -1});
         }
       }
+      if (pick_) drawCrosshair(cr, std::round(W / 2.0), std::round(H / 2.0));
     }
 
     // The read-outs: this node's position bottom-left, the count (or how the tiles are
@@ -1393,5 +1478,13 @@ private:
 }  // namespace
 
 Page* makeMap() { return Gtk::manage(new MapPage()); }
+
+void mapPick() {
+  if (!wadaDeskMapPickBegin()) return;
+  s_pickPending = true;
+  later([] {
+    if (MainWindow* w = win()) w->showTab(TAB_MAP);
+  });
+}
 
 }  // namespace wd

@@ -727,6 +727,7 @@ void MainWindow::showTab(int t) {
   if (t < 0 || t >= TAB_COUNT) return;
   if (conv_open_) closeConv();
   if (tab_ == TAB_MAP && t != TAB_MAP) wadaDeskRouteClear();   // goToTab drops the replay
+  if (tab_ != t) m_->page[tab_]->left();
   tab_ = t;
   m_->pages.set_visible_child(*m_->page[t]);
   m_->page[t]->update(m_->gens, false);
@@ -749,6 +750,7 @@ void MainWindow::showConv() {
   const int idx = wadaDeskActiveThread();
   if (idx < 0) return;
   if (tab_ == TAB_MAP && !conv_open_) wadaDeskRouteClear();   // the map was left
+  if (!conv_open_) m_->page[tab_]->left();
   conv_open_ = true;
   m_->conv->opened();
   m_->root.set_visible_child("chat");

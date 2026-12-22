@@ -594,6 +594,13 @@ bool wadaDeskSelfPosition(double* lat, double* lon);   // false while this node 
 void wadaDeskMapOpenAt(double lat, double lon);
 bool wadaDeskMapPin(double* lat, double* lon);   // false while there is no pin
 void wadaDeskMapRemovePin();                     // the pin's Delete (removeMapLocation)
+// Profile > Pick on the map (mapPickStart, the map's own overlay left to the caller): the
+// view on this node, or on the first contact with a position, and its toast; false, with
+// a toast, while GPS sets the position or there is nowhere to start from.
+bool wadaDeskMapPickBegin();
+bool wadaDeskMapPickGpsOwns();   // mapPickGpsOwnsPosition: GPS on with a fix, so no pick
+// mapPickUseCb: the picked centre saved as this node's position, with its toasts.
+bool wadaDeskMapPickSave(double lat, double lon);
 // The contacts with a position, in the contacts' order: with `filtered`, only those the
 // map's options let on it (Show contacts, Direct only, Favorites only). *positioned gets
 // how many have a position at all (the map's corner count).

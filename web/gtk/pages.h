@@ -32,6 +32,7 @@ public:
   virtual bool back() { return false; }   // Esc: true when it went back a level
   virtual bool key(GdkEventKey* e) { (void)e; return false; }   // before the focused widget: true if taken
   virtual void shown() {}                 // it came into view
+  virtual void left() {}                  // another tab (or a conversation) took its place
   virtual void tick() {}                  // once a second: clocks, ages
   // A screen that runs on under the bars (the Map, as applyMapChrome lays it) paints
   // the window's background itself, over `area` of `frame` (all of it, or beside a
@@ -54,6 +55,9 @@ Page* makeChats();
 Page* makeContacts();
 Page* makeHome();
 Page* makeMap();
+// Profile > Pick on the map (mapPickStart): the Map tab, its centre the point to save,
+// under a crosshair with Cancel and Save position (map.cpp).
+void mapPick();
 Page* makeSettings();
 
 // Settings' pages, for a screen that opens one (Home's clock opens Clock & time).
