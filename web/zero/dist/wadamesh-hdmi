@@ -18,6 +18,8 @@
 BIN=$(dirname "$(readlink -f "$0")")
 SHARE=/usr/share/wadamesh   # the .deb's copy of the desktop menu entry
 DATA=/var/lib/wadamesh-zero
+WLOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/wadamesh-hdmi-watch.lock"   # --watch holds it; its pid inside
+watcher() { [ -r "$WLOCK" ] && ! flock -n "$WLOCK" true && read -r wp < "$WLOCK" && [ -n "$wp" ] && kill -0 "$wp" 2>/dev/null; }
 
 on_display() {   # the display a wadamesh-gtk is on: the one GDK picks (main_gtk.cpp, preferX11)
   e=$(tr '\0' '\n' 2>/dev/null < "/proc/$1/environ") || { echo "another user's display"; return; }
@@ -52,7 +54,7 @@ case "$1" in
         echo "WADAMESH will open on the HDMI screen at login, and is watching for it now." ;;
       off)
         rm -f "$f"
-        pkill -o -TERM -u "$(id -u)" -f "$BIN/wadamesh-hdmi --(watch|if-hdmi)" || true
+        if watcher; then kill -TERM "$wp" 2>/dev/null || true; fi
         echo "WADAMESH no longer opens at login." ;;
       *) echo "usage: wadamesh-hdmi --autostart on|off" >&2; exit 2 ;;
     esac
@@ -72,7 +74,7 @@ case "$1" in
       *) echo "not open" ;;
     esac
     a=off; [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/autostart/wadamesh.desktop" ] && a=on
-    if pgrep -u "$(id -u)" -f "wadamesh-hdmi --(watch|if-hdmi)" >/dev/null; then w=watching
+    if watcher; then w="watching (pid $wp)"
     else w="not watching"; fi
     echo "HDMI screen: opens at login $a, $w"
     exit 0 ;;
@@ -136,8 +138,9 @@ close_app() {
 }
 
 # --watch (--if-hdmi is the older name): one watcher per session
-exec 8>"$XDG_RUNTIME_DIR/wadamesh-hdmi-watch.lock"
+exec 8>>"$WLOCK"
 flock -n 8 || exit 0
+echo $$ > "$WLOCK"
 # At login, wait for the desktop to finish coming up: a window opened before then runs but
 # never shows on the screen. The taskbar appearing is the sign; then a little longer.
 i=0
@@ -149,7 +152,7 @@ dismissed=0
 while :; do
   if hdmi_on; then
     if [ "$dismissed" = 0 ]; then
-      run_app &
+      run_app 8>&- &   # the open app doesn't hold the watcher's lock
       app=$!
       # wait until it's closed or the screen goes away
       while kill -0 "$app" 2>/dev/null; do
