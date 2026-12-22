@@ -316,6 +316,11 @@ V4_ENGLISH_ONLY = {
     "hopcounts", "hashsizes", "hashclash", "meshlinks", "snrtrend", "talkers",
     "nodepairs", "rxerrors", "meshdepth", "backbone", "routeflap", "pktsizes",
     "gpsstatus",
+    # The rest of the same diagnostic set, added since (2026-12-22): without them the
+    # Polish file was 498 B over the 128 KB download buffer even in this fallback.
+    "chanstats", "msgpaths", "homereps", "repcheck", "linktest", "echotest",
+    "interfere", "flooders", "fixscatter", "dxlog", "netlog", "snrdist", "rfscatter",
+    "snrhisto",
 }
 
 
