@@ -82,6 +82,14 @@ private:
   bool     _cs_in_place = false, _cs_any = false;
 public:
 #endif
+  // #822: when loadContacts() stopped on a read error with whole records still in the
+  // file, the table in RAM is only part of the list. A save then writing fewer records
+  // than the file held would throw the unread rest away, so it is refused until the
+  // table is back to that size or the device restarts. 0 = the load was complete.
+  uint32_t contactsLoadFloor() const { return _contacts_floor; }
+private:
+  uint32_t _contacts_floor = 0;
+public:
   void loadChannels(DataStoreHost* host);
   void saveChannels(DataStoreHost* host);
   void migrateToSecondaryFS();

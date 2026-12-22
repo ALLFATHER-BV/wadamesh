@@ -595,7 +595,11 @@ void DataStore::loadContacts(DataStoreHost* host) {
   }
 #endif
 File file = openRead(_getContactsChannelsFS(), "/contacts3");
+    _contacts_floor = 0;
     if (file) {
+      static const size_t REC = 152;     // MUST match the record packing in saveContacts
+      const size_t fsz = file.size();
+      uint32_t seen = 0, blanks = 0;     // whole records read, and the blank ones among them
       bool full = false;
       while (!full) {
         ContactInfo c;
@@ -615,13 +619,23 @@ File file = openRead(_getContactsChannelsFS(), "/contacts3");
         success = success && (file.read((uint8_t *)&c.gps_lat, 4) == 4);
         success = success && (file.read((uint8_t *)&c.gps_lon, 4) == 4);
 
-        if (!success) break; // EOF
+        if (!success) {
+          // EOF, or a read error with whole records still unread (#822: a card that
+          // fails multi-block reads made a 4.8 KB list read back as empty).
+          if ((size_t)(seen + 1) * REC <= fsz) {
+            _contacts_floor = (uint32_t)(fsz / REC) - blanks;
+            Serial.printf("[CONTACTS] read stopped at record %u of %u; saves that would drop contacts are held back\n",
+                          (unsigned)seen, (unsigned)(fsz / REC));
+          }
+          break;
+        }
+        seen++;
 
         // Skip blank records. beta_60 saved the core's reserved anon slots (the
         // save walked the raw table, which 1.17 had shifted), so an upgrade from
         // it carries up to MAX_ANON_CONTACTS empty entries that would otherwise
         // load as real, nameless contacts. The next save drops them for good.
-        if (c.type == ADV_TYPE_NONE || !c.name[0]) continue;
+        if (c.type == ADV_TYPE_NONE || !c.name[0]) { blanks++; continue; }
 
         c.id = mesh::Identity(pub_key);
         if (!host->onContactLoaded(c)) full = true;
@@ -772,6 +786,18 @@ void DataStore::saveContacts(DataStoreHost* host, bool (*filter)(const ContactIn
     return;
   }
 #endif
+  if (_contacts_floor) {
+    // #822: the load stopped on a read error. Never write a list shorter than the file
+    // was: the records that could not be read are still in it.
+    uint32_t n = 0, idx = 0;
+    ContactInfo c;
+    while (host->getContactForSave(idx++, c)) if (!filter || filter(c)) n++;
+    if (n < _contacts_floor) {
+      Serial.printf("[CONTACTS] save held back: %u in memory, the file had %u\n", (unsigned)n, (unsigned)_contacts_floor);
+      return;
+    }
+    _contacts_floor = 0;
+  }
 #if defined(ESP32)
   // A full/fragmenting contacts write on SPIFFS can trigger a multi-second GC
   // pass that disables the flash cache and starves core 0's idle task, tripping
