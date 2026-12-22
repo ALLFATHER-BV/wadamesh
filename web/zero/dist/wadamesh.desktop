@@ -7,5 +7,5 @@ Exec=/usr/local/bin/wadamesh-hdmi
 Icon=/usr/local/share/wadamesh/wadamesh.png
 Terminal=false
 StartupWMClass=wadamesh
-Categories=Network;Chat;InstantMessaging;
+Categories=Network;HamRadio;Chat;
 Keywords=meshcore;mesh;lora;radio;chat;
