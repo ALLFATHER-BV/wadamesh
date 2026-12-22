@@ -2938,3 +2938,18 @@ No discovered nodes of this type.	Nincs ilyen típusú felfedezett csomópont.
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Forgalmi animációk
 Map pan: arrows pan, I and O zoom, Back exits	Térkép mozgatása: nyilak mozgatnak, I és O nagyít, Vissza kilép
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automatikus
+Automatic is %s now: it adds %d dB here.	Az automatikus most %s: itt %d dB-t ad.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Csendes helyen segít, zajosban nem. Az automatikus néhány percenként megméri, melyik.
+Screen flash	Képernyővillanás
+Flashes the screen when a message arrives, for a device kept silent.	Új üzenetnél villan a képernyő, hang nélküli eszközhöz.
+Three times	Háromszor
+Flash colour	Villanás színe
+Flash speed	Villanás sebessége
+Slow	Lassú
+Fast	Gyors
+Full brightness	Teljes fényerő
+Flashes at full brightness, whatever the screen is set to.	Teljes fényerővel villan, bármilyen a képernyő beállítása.
+Try the flash	Villanás kipróbálása

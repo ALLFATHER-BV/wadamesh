@@ -2932,3 +2932,18 @@ No discovered nodes of this type.	Nenhum nó descoberto deste tipo.
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Animações de tráfego
 Map pan: arrows pan, I and O zoom, Back exits	Mover mapa: setas movem, I e O dão zoom, Voltar sai
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automático
+Automatic is %s now: it adds %d dB here.	O automático está %s agora: acrescenta %d dB aqui.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Ajuda em lugares silenciosos, não em barulhentos. O automático mede a cada poucos minutos qual é o caso.
+Screen flash	Piscar a tela
+Flashes the screen when a message arrives, for a device kept silent.	A tela pisca quando chega uma mensagem, para um aparelho sem som.
+Three times	Três vezes
+Flash colour	Cor do piscar
+Flash speed	Velocidade do piscar
+Slow	Lento
+Fast	Rápido
+Full brightness	Brilho máximo
+Flashes at full brightness, whatever the screen is set to.	Pisca com brilho máximo, seja qual for o da tela.
+Try the flash	Testar o piscar

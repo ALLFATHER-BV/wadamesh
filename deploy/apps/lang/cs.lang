@@ -2944,3 +2944,18 @@ No discovered nodes of this type.	Žádné objevené uzly tohoto typu.
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Animace provozu
 Map pan: arrows pan, I and O zoom, Back exits	Posun mapy: šipky posouvají, I a O zoom, Zpět ukončí
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automaticky
+Automatic is %s now: it adds %d dB here.	Automatika je teď %s: přidává tu %d dB.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Pomáhá na tichých místech, ne v rušných. Automatika každých pár minut změří, o které jde.
+Screen flash	Bliknutí obrazovky
+Flashes the screen when a message arrives, for a device kept silent.	Obrazovka blikne, když přijde zpráva, pro zařízení bez zvuku.
+Three times	Třikrát
+Flash colour	Barva bliknutí
+Flash speed	Rychlost bliknutí
+Slow	Pomalu
+Fast	Rychle
+Full brightness	Plný jas
+Flashes at full brightness, whatever the screen is set to.	Bliká plným jasem bez ohledu na nastavení obrazovky.
+Try the flash	Vyzkoušet bliknutí

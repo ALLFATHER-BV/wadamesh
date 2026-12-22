@@ -2929,3 +2929,18 @@ No discovered nodes of this type.	Aucun nœud découvert de ce type.
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Animations du trafic
 Map pan: arrows pan, I and O zoom, Back exits	Déplacer la carte : flèches pour déplacer, I et O pour zoomer, Retour pour quitter
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automatique
+Automatic is %s now: it adds %d dB here.	Automatique est %s : il apporte %d dB ici.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Utile dans les endroits calmes, pas dans les bruyants. Automatique mesure toutes les quelques minutes lequel c'est.
+Screen flash	Flash de l'écran
+Flashes the screen when a message arrives, for a device kept silent.	L'écran clignote à l'arrivée d'un message, pour un appareil silencieux.
+Three times	Trois fois
+Flash colour	Couleur du flash
+Flash speed	Vitesse du flash
+Slow	Lent
+Fast	Rapide
+Full brightness	Luminosité maximale
+Flashes at full brightness, whatever the screen is set to.	Clignote à pleine luminosité, quel que soit le réglage de l'écran.
+Try the flash	Essayer le flash

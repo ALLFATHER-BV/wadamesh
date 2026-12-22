@@ -14,6 +14,8 @@ Contacts: Set path routes a contact through repeaters you pick, written as their
 Store: apps are grouped in seven categories, Mesh, Network, Radio, Outdoor, Comms, Utilities and Games, each with its own subjects, and a category button next to search picks one. The website's app list follows the same groups (#1009 by oumike, categories proposed by hamm-spec in #1006 and #977).
 Settings > Lock screen > Lock at startup: the device starts locked after a reset or power-on, so a reset button pressed in a pocket does not leave it open (#1012 by oumike, asked for by Jamesp141 in #1010).
 Discovered: a filter next to the sort shows only repeaters, rooms, peers or sensors (#998 by feraudet, #59).
+Heltec V4.3 and V4-R8: the high-gain receiver (FEM LNA) has an Automatic setting. Every few minutes it reads the noise floor with the amplifier on and off: where the floor rises by about as much as the amplifier's gain, the noise comes from outside and the amplifier only makes it louder, so it goes off; where the floor rises less, the amplifier adds gain to signals and stays on. Settings > Radio & Mesh shows what it measured (asked for by jedrasiu).
+Settings > Display > New messages > Screen flash: the screen flashes once, twice or three times when a message arrives, in a colour, speed and brightness of your choice, also on a dark or locked screen, which stays dark and locked afterwards. For a device kept silent (asked for by oversight8488).
 Map options > Traffic animations switches the pulses on the map off (asked for by marshalserna).
 ThinkNode M9: in map pan mode I or + zooms in and O or - zooms out (reported by leetnightshade).
 Wio Tracker L2: plays music and sounds from apps through its speaker, so the Music app installs there (#1015 by oumike, #1014).

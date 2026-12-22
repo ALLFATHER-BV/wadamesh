@@ -2930,3 +2930,18 @@ No discovered nodes of this type.	Δεν βρέθηκαν κόμβοι αυτο�
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Κινούμενη κίνηση
 Map pan: arrows pan, I and O zoom, Back exits	Μετακίνηση χάρτη: τα βέλη μετακινούν, I και O ζουμ, Πίσω για έξοδο
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Αυτόματο
+Automatic is %s now: it adds %d dB here.	Το αυτόματο είναι %s τώρα: προσθέτει %d dB εδώ.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Βοηθά σε ήσυχα μέρη, όχι σε θορυβώδη. Το αυτόματο μετρά κάθε λίγα λεπτά ποιο από τα δύο είναι.
+Screen flash	Αναλαμπή οθόνης
+Flashes the screen when a message arrives, for a device kept silent.	Η οθόνη αναβοσβήνει όταν έρχεται μήνυμα, για συσκευή χωρίς ήχο.
+Three times	Τρεις φορές
+Flash colour	Χρώμα αναλαμπής
+Flash speed	Ταχύτητα αναλαμπής
+Slow	Αργά
+Fast	Γρήγορα
+Full brightness	Πλήρης φωτεινότητα
+Flashes at full brightness, whatever the screen is set to.	Αναβοσβήνει σε πλήρη φωτεινότητα, όποια κι αν είναι η ρύθμιση.
+Try the flash	Δοκιμή αναλαμπής

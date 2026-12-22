@@ -2930,3 +2930,18 @@ No discovered nodes of this type.	Нет обнаруженных узлов э�
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Анимация трафика
 Map pan: arrows pan, I and O zoom, Back exits	Сдвиг карты: стрелки двигают, I и O масштаб, Назад выход
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Автоматически
+Automatic is %s now: it adds %d dB here.	Автоматика сейчас %s: даёт здесь %d дБ.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Помогает в тихих местах, а не в шумных. Автоматика каждые несколько минут измеряет, какое это место.
+Screen flash	Вспышка экрана
+Flashes the screen when a message arrives, for a device kept silent.	Экран вспыхивает при новом сообщении, для устройства без звука.
+Three times	Трижды
+Flash colour	Цвет вспышки
+Flash speed	Скорость вспышки
+Slow	Медленно
+Fast	Быстро
+Full brightness	Полная яркость
+Flashes at full brightness, whatever the screen is set to.	Вспыхивает на полной яркости, независимо от настройки экрана.
+Try the flash	Проверить вспышку

@@ -397,6 +397,7 @@
             <li>More messages in quick succession update the card, and a count shows how many came in.</li>
           </ul>
           <p><b>Settings &rarr; Display &rarr; At a glance</b> turns it on or off; it is on unless you change it. <b>At a glance while locked</b> lets it show on a locked device too. That one is off unless you turn it on, because it makes your messages readable to whoever is holding the device. Do Not Disturb and muted channels keep it quiet.</p>
+          <p><b>Screen flash</b>, in the same place, flashes the whole screen once, twice or three times when a message arrives, for a device you keep silent. Pick the colour and the speed, and whether it flashes at full brightness; <b>Try the flash</b> shows it. It also lights a dark or locked screen for the flash, which is dark and locked again afterwards. Do Not Disturb and muted channels skip it.</p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/glance_dark.png?v=92" alt="A new message on a dark screen"></div><div class="cap">On a dark screen</div></div>
       </div>
@@ -766,6 +767,7 @@
             <li><b>Mesh</b>: answer telemetry, path-hash size, region scope, scope direct messages</li>
             <li><b>Signal</b>: high-gain receiver (Heltec V4.3), signal probe, and a shortcut to the Advertise app</li>
             <li><b>Receiver reset (AGC)</b>: recalibrates the receiver every 4 s, 32 s, 2 min or 10 min. A strong transmitter nearby can leave it deaf to weak signals; try 4 s if the device hears less than others beside it. Off by default, and <code>set agc.reset.interval</code> sets it in seconds from the Terminal</li>
+            <li><b>High-gain receiver (FEM LNA)</b>, Heltec V4.3 and V4-R8: Off, On or Automatic. The amplifier helps in quiet places and not where noise from outside is what you hear. Automatic reads the noise floor with it on and off every few minutes and keeps it on only where it adds gain to signals; the row shows what it last measured</li>
             <li><b>Experimental</b>: multi-ACKs, client repeat, RX boost, duty meter</li>
           </ul>
         </div>

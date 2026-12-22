@@ -2931,3 +2931,18 @@ No discovered nodes of this type.	Nessun nodo scoperto di questo tipo.
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Animazioni del traffico
 Map pan: arrows pan, I and O zoom, Back exits	Sposta mappa: le frecce spostano, I e O zoomano, Indietro esce
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automatico
+Automatic is %s now: it adds %d dB here.	L'automatico è %s ora: aggiunge %d dB qui.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Aiuta nei posti silenziosi, non in quelli rumorosi. L'automatico misura ogni pochi minuti quale dei due è.
+Screen flash	Lampeggio dello schermo
+Flashes the screen when a message arrives, for a device kept silent.	Lo schermo lampeggia quando arriva un messaggio, per un dispositivo silenzioso.
+Three times	Tre volte
+Flash colour	Colore del lampeggio
+Flash speed	Velocità del lampeggio
+Slow	Lento
+Fast	Veloce
+Full brightness	Luminosità massima
+Flashes at full brightness, whatever the screen is set to.	Lampeggia alla massima luminosità, qualunque sia quella dello schermo.
+Try the flash	Prova il lampeggio

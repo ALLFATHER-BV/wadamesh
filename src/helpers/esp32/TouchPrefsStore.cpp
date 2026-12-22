@@ -1324,6 +1324,17 @@ bool touchPrefsSetFemLna(bool on) {
   s_cfg.fem_lna = on ? 1 : 0;
   return cfgFlush();
 }
+// fem_lna holds the mode: 0 off, 1 on, 2 automatic. Firmware before the automatic mode reads
+// any non-zero value as on, which is what auto starts as.
+uint8_t touchPrefsGetFemLnaMode() {
+  if (!s_begun) touchPrefsBegin();
+  return s_cfg.fem_lna > 2 ? 1 : s_cfg.fem_lna;
+}
+bool touchPrefsSetFemLnaMode(uint8_t mode) {
+  if (!s_begun) touchPrefsBegin();
+  s_cfg.fem_lna = mode > 2 ? 1 : mode;
+  return cfgFlush();
+}
 
 bool touchPrefsGetMsgFlash() {
   if (!s_begun) touchPrefsBegin();

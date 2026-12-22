@@ -2930,3 +2930,18 @@ No discovered nodes of this type.	Няма открити възли от тоз
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Анимации на трафика
 Map pan: arrows pan, I and O zoom, Back exits	Местене на картата: стрелките местят, I и O мащабират, Назад излиза
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Автоматично
+Automatic is %s now: it adds %d dB here.	Автоматично е %s сега: добавя %d dB тук.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Помага на тихи места, не на шумни. Автоматично измерва на всеки няколко минути кое е това.
+Screen flash	Мигане на екрана
+Flashes the screen when a message arrives, for a device kept silent.	Екранът примигва при ново съобщение, за устройство без звук.
+Three times	Три пъти
+Flash colour	Цвят на мигането
+Flash speed	Скорост на мигането
+Slow	Бавно
+Fast	Бързо
+Full brightness	Пълна яркост
+Flashes at full brightness, whatever the screen is set to.	Мига на пълна яркост, каквато и да е яркостта на екрана.
+Try the flash	Опитай мигането

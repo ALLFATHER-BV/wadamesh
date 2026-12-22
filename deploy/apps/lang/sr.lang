@@ -2930,3 +2930,18 @@ No discovered nodes of this type.	Нема откривених чворова �
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Анимације саобраћаја
 Map pan: arrows pan, I and O zoom, Back exits	Померање мапе: стрелице померају, I и O зумирају, Назад излази
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Аутоматски
+Automatic is %s now: it adds %d dB here.	Аутоматски је сада %s: овде додаје %d dB.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Помаже на тихим местима, не на бучним. Аутоматски мери на сваких неколико минута које је.
+Screen flash	Бљесак екрана
+Flashes the screen when a message arrives, for a device kept silent.	Екран бљесне када стигне порука, за уређај без звука.
+Three times	Трипут
+Flash colour	Боја бљеска
+Flash speed	Брзина бљеска
+Slow	Споро
+Fast	Брзо
+Full brightness	Пуна осветљеност
+Flashes at full brightness, whatever the screen is set to.	Бљешти пуном осветљеношћу, ма како да је екран подешен.
+Try the flash	Испробај бљесак

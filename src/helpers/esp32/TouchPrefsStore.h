@@ -242,6 +242,8 @@ bool    touchPrefsSetScopeDirect(bool on);
  * noisy/urban areas. Only meaningful on V4.3 (board.femLnaControllable()). */
 bool    touchPrefsGetFemLna();
 bool    touchPrefsSetFemLna(bool on);
+uint8_t touchPrefsGetFemLnaMode();             // 0 off, 1 on, 2 automatic (measures where it helps)
+bool    touchPrefsSetFemLnaMode(uint8_t mode);
 
 /* New-message notify flash (T-Deck): briefly light the keyboard backlight + wake the screen when a
  * message arrives, like the Tanmatsu envelope LED. Opt-in (default off). */

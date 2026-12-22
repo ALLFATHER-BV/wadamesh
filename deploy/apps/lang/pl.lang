@@ -2943,3 +2943,18 @@ No discovered nodes of this type.	Brak wykrytych węzłów tego typu.
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Animacje ruchu
 Map pan: arrows pan, I and O zoom, Back exits	Przesuwanie mapy: strzałki przesuwają, I i O powiększają, Wstecz kończy
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automatycznie
+Automatic is %s now: it adds %d dB here.	Automat jest teraz %s: daje tu %d dB.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Pomaga w cichych miejscach, nie w hałaśliwych. Automat co kilka minut mierzy, które to.
+Screen flash	Mignięcie ekranu
+Flashes the screen when a message arrives, for a device kept silent.	Ekran miga, gdy przychodzi wiadomość, dla urządzenia bez dźwięku.
+Three times	Trzy razy
+Flash colour	Kolor mignięcia
+Flash speed	Szybkość mignięcia
+Slow	Wolno
+Fast	Szybko
+Full brightness	Pełna jasność
+Flashes at full brightness, whatever the screen is set to.	Miga z pełną jasnością, niezależnie od ustawienia ekranu.
+Try the flash	Wypróbuj mignięcie

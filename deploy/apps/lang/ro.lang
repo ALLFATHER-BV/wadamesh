@@ -2931,3 +2931,18 @@ No discovered nodes of this type.	Niciun nod descoperit de acest tip.
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Animaţii trafic
 Map pan: arrows pan, I and O zoom, Back exits	Mutare hartă: săgeţile mută, I şi O fac zoom, Înapoi iese
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automat
+Automatic is %s now: it adds %d dB here.	Automat este %s acum: adaugă %d dB aici.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Ajută în locuri liniştite, nu în cele zgomotoase. Automat măsoară la câteva minute care e cazul.
+Screen flash	Clipire ecran
+Flashes the screen when a message arrives, for a device kept silent.	Ecranul clipeşte când vine un mesaj, pentru un dispozitiv fără sunet.
+Three times	De trei ori
+Flash colour	Culoarea clipirii
+Flash speed	Viteza clipirii
+Slow	Lent
+Fast	Rapid
+Full brightness	Luminozitate maximă
+Flashes at full brightness, whatever the screen is set to.	Clipeşte la luminozitate maximă, oricare ar fi setarea ecranului.
+Try the flash	Încearcă clipirea

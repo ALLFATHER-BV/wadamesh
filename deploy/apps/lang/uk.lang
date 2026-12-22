@@ -2930,3 +2930,18 @@ No discovered nodes of this type.	Немає виявлених вузлів ц�
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Анімації трафіку
 Map pan: arrows pan, I and O zoom, Back exits	Зсув мапи: стрілки зсувають, I та O масштаб, Назад вихід
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Автоматично
+Automatic is %s now: it adds %d dB here.	Автоматика зараз %s: дає тут %d дБ.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Допомагає в тихих місцях, а не в галасливих. Автоматика що кілька хвилин вимірює, яке це місце.
+Screen flash	Спалах екрана
+Flashes the screen when a message arrives, for a device kept silent.	Екран спалахує, коли надходить повідомлення, для пристрою без звуку.
+Three times	Тричі
+Flash colour	Колір спалаху
+Flash speed	Швидкість спалаху
+Slow	Повільно
+Fast	Швидко
+Full brightness	Повна яскравість
+Flashes at full brightness, whatever the screen is set to.	Спалахує на повній яскравості, незалежно від налаштування екрана.
+Try the flash	Спробувати спалах

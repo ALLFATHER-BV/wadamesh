@@ -2930,3 +2930,18 @@ No discovered nodes of this type.	Geen ontdekte nodes van dit type.
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Verkeersanimaties
 Map pan: arrows pan, I and O zoom, Back exits	Kaart verschuiven: pijlen verschuiven, I en O zoomen, Terug stopt
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automatisch
+Automatic is %s now: it adds %d dB here.	Automatisch staat nu %s: hij levert hier %d dB.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Helpt op stille plekken, niet op lawaaierige. Automatisch meet om de paar minuten welke het is.
+Screen flash	Scherm laten flitsen
+Flashes the screen when a message arrives, for a device kept silent.	Het scherm flitst als er een bericht binnenkomt, voor een toestel zonder geluid.
+Three times	Drie keer
+Flash colour	Flitskleur
+Flash speed	Flitssnelheid
+Slow	Langzaam
+Fast	Snel
+Full brightness	Volle helderheid
+Flashes at full brightness, whatever the screen is set to.	Flitst op volle helderheid, hoe het scherm ook staat ingesteld.
+Try the flash	Flits proberen

@@ -19097,12 +19097,138 @@ static void tdmaxAntRow(lv_obj_t* c) {
 }
 #endif
 #if defined(HELTEC_LORA_V4_TFT)
-// Heltec V4.3 high-gain FEM LNA (~17 dB external receive amp). Persists + applies live.
-static void radioFemLnaToggleCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
-  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
-  touchPrefsSetFemLna(on);
-  board.setFemLnaEnable(on);
+// ---- Heltec V4.3 / V4-R8 FEM LNA: Off, On or Automatic (asked for by jedrasiu) ----------
+// Automatic follows Meshtastic's (firmware PR 12380). The LNA helps where the receiver's own
+// noise is what limits it, and does nothing where noise from outside does: then it lifts the
+// noise as much as the signal. So the noise floor is read with the LNA on and off, and what
+// the floor rises by less than the LNA's gain is gain that reaches a signal:
+//   benefit = gain - (floor_on - floor_off)
+// On at a mean of 2 dB or more, off at 1 dB or less (in between it stays as it is), and off
+// above 8 dB, which no real front end gives: a strong signal is squeezing both readings.
+// One pair every 90 s (20 s for the first three after a start), the mean of the last five
+// decides, and the decision is kept for the next start.
+// Each reading is the core's own noise floor: resetAGC() restarts it, and it then averages 64
+// samples taken only while no packet is arriving. Nothing here touches the radio's SPI, and
+// resetAGC() refuses while a packet is coming in. The FEM pins only move between
+// transmissions (HeltecV4Board::setFemLnaEnable).
+static constexpr int kLnaGainDb = 23;    // the KCT8103L's receive gain, as Meshtastic uses it
+static uint8_t  s_lna_mode  = 0;         // 0 off, 1 on, 2 automatic
+static bool     s_lna_on    = false;     // what the FEM is set to now
+static int8_t   s_lna_ben[5];
+static uint8_t  s_lna_nben  = 0, s_lna_iben = 0;
+static int      s_lna_mean  = -99;       // the last mean benefit in dB; -99 = none yet
+static uint8_t  s_lna_phase = 0;         // 0 waiting, 1 first floor, 2 restart for the second, 3 second floor, 4 re-read the kept state
+static uint32_t s_lna_t = 0, s_lna_next = 0;
+static int16_t  s_lna_fa    = 0;
+static bool     s_lna_a_on  = false;
+static int8_t   s_lna_saved = -1;        // the decision last written to prefs
+
+static void femLnaSet(bool on) { s_lna_on = on; board.setFemLnaEnable(on); }
+// Mode from Settings or at boot. A change of the LNA's state also re-reads the noise floor:
+// the core only accepts samples up to 14 dB above the floor it has, so after the LNA comes on
+// the old, lower floor would never rise to the new one by itself.
+static void femLnaApplyMode(uint8_t mode, bool boot) {
+  if (!board.femLnaControllable()) return;
+  s_lna_mode = mode > 2 ? 1 : mode;
+  s_lna_nben = s_lna_iben = 0;
+  s_lna_mean = -99;
+  bool on = s_lna_mode == 1;
+  if (s_lna_mode == 2) {
+    uint8_t v = 1;   // no decision yet: start with it on, as the V4-R8 ships
+    if (touchPrefsGetBlob("lna_auto", &v, 1) != 1) v = 1;
+    on = v != 0;
+    s_lna_saved = (int8_t)(on ? 1 : 0);
+    s_lna_next = millis() + 20000;
+  }
+  const bool changed = boot || on != s_lna_on;
+  femLnaSet(on);
+  s_lna_phase = (!boot && changed) ? 4 : 0;
+  s_lna_t = millis();
+}
+static void femLnaAutoTick(uint32_t now) {
+  if (!board.femLnaControllable()) return;
+  const int nf = radio_driver.getNoiseFloor();
+  switch (s_lna_phase) {
+    case 0: {
+      if (s_lna_mode != 2 || (int32_t)(now - s_lna_next) < 0) return;
+      if (!radio_driver.isInRecvMode() || the_mesh.isRadioReceiving()) { s_lna_next = now + 2000; return; }
+      radio_driver.resetAGC();
+      if (radio_driver.getNoiseFloor() != 0) { s_lna_next = now + 2000; return; }   // refused: a packet came in
+      s_lna_a_on = s_lna_on;
+      s_lna_t = now;
+      s_lna_phase = 1;
+      return;
+    }
+    case 1:
+      if (nf != 0) {
+        s_lna_fa = (int16_t)nf;
+        femLnaSet(!s_lna_a_on);
+        s_lna_t = now;
+        s_lna_phase = 2;
+      } else if (now - s_lna_t > 5000) {   // no floor (busy sending, or a packet stream): later
+        s_lna_phase = 0;
+        s_lna_next = now + 30000;
+      }
+      return;
+    case 2:
+      radio_driver.resetAGC();
+      if (radio_driver.getNoiseFloor() == 0) { s_lna_t = now; s_lna_phase = 3; }
+      else if (now - s_lna_t > 3000) { femLnaSet(s_lna_a_on); s_lna_t = now; s_lna_phase = 4; s_lna_next = now + 30000; }
+      return;
+    case 3: {
+      if (nf == 0) {
+        if (now - s_lna_t > 5000) { femLnaSet(s_lna_a_on); s_lna_t = now; s_lna_phase = 4; s_lna_next = now + 30000; }
+        return;
+      }
+      const int on_f  = s_lna_a_on ? s_lna_fa : nf;
+      const int off_f = s_lna_a_on ? nf : s_lna_fa;
+      int ben = kLnaGainDb - (on_f - off_f);
+      if (ben > 40) ben = 40;
+      if (ben < -40) ben = -40;
+      s_lna_ben[s_lna_iben] = (int8_t)ben;
+      s_lna_iben = (uint8_t)((s_lna_iben + 1) % 5);
+      if (s_lna_nben < 5) s_lna_nben++;
+      int sum = 0;
+      for (uint8_t i = 0; i < s_lna_nben; ++i) sum += s_lna_ben[i];
+      const int mean10 = sum * 10 / s_lna_nben;   // tenths of a dB: the thresholds are not rounded
+      s_lna_mean = (mean10 >= 0 ? mean10 + 5 : mean10 - 5) / 10;   // rounded, for Settings
+      bool want = s_lna_a_on;   // the band between the thresholds keeps what it had
+      if (s_lna_nben >= 3) {
+        if (mean10 > 80)       want = false;
+        else if (mean10 >= 20) want = true;
+        else if (mean10 <= 10) want = false;
+      }
+      Serial.printf("[LNA] floor on %d off %d, benefit %d dB, mean %d.%d of %u -> %s\n",
+                    on_f, off_f, ben, mean10 / 10, abs(mean10 % 10), (unsigned)s_lna_nben, want ? "on" : "off");
+      const bool reread = want != !s_lna_a_on;   // the floor just read belongs to the other state
+      femLnaSet(want);
+      if (s_lna_saved != (int8_t)(want ? 1 : 0)) {
+        const uint8_t v = want ? 1 : 0;
+        touchPrefsSetBlob("lna_auto", &v, 1);   // only when the decision changes
+        s_lna_saved = (int8_t)v;
+      }
+      s_lna_next = now + (s_lna_nben < 3 ? 20000u : 90000u);
+      s_lna_t = now;
+      s_lna_phase = reread ? 4 : 0;
+      return;
+    }
+    case 4:   // the LNA changed: restart the floor so it reads the state that is kept
+      if (!radio_driver.isInRecvMode() || the_mesh.isRadioReceiving()) {
+        if (now - s_lna_t > 10000) s_lna_phase = 0;
+        return;
+      }
+      radio_driver.resetAGC();
+      if (radio_driver.getNoiseFloor() == 0 || now - s_lna_t > 10000) s_lna_phase = 0;
+      return;
+  }
+}
+static void radioFemLnaModeCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int mode = setChoiceIndex(e);
+  if (mode < 0 || mode > 2) return;
+  touchPrefsSetFemLnaMode((uint8_t)mode);
+  femLnaApplyMode((uint8_t)mode, false);
+  setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), mode);
 }
 #endif
 // Buffered LoRa receive (experimental): a drain task lifts each packet out of the
@@ -19491,9 +19617,16 @@ static void buildRadioSettings() {
 #if defined(HELTEC_LORA_V4_TFT)
     // Heltec V4.3 only: the FEM's ~17 dB receive amplifier, separate from the SX1262's own
     // small boosted gain. Hidden on the V4.2, which has no switchable LNA.
-    if (board.femLnaControllable())
-      setSwitchRow(c, "High-gain receiver (FEM LNA)", "~17 dB amp for quiet/remote areas; turn off in noisy spots.",
-                   touchPrefsGetFemLna(), radioFemLnaToggleCb);
+    if (board.femLnaControllable()) {
+      const char* modes[] = { TR("Off"), TR("On"), TR("Automatic") };
+      char help[200];
+      if (s_lna_mode == 2 && s_lna_mean != -99)
+        snprintf(help, sizeof help, TR("Automatic is %s now: it adds %d dB here."),
+                 s_lna_on ? TR("on") : TR("off"), s_lna_mean);
+      else
+        snprintf(help, sizeof help, "%s", TR("Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is."));
+      setChoiceRow(c, "High-gain receiver (FEM LNA)", help, modes, 3, touchPrefsGetFemLnaMode(), radioFemLnaModeCb);
+    }
 #endif
     setSwitchRow(c, "Buffered receive (experimental)", "Reads packets on a background task so a busy screen can't drop them.",
                  touchPrefsGetRxQueue(), radioRxQueueToggleCb);
@@ -21648,6 +21781,7 @@ static void navPosPickCb(lv_event_t* e) {
 
 static void displayBrightnessRow(lv_obj_t* card);   // defined with the Control Center brightness
 
+static void screenFlashRows(lv_obj_t* card);   // Screen flash settings, with the flash below
 static void buildDisplayPage() {
   // The screen: how bright it is and how long it stays lit.
   {
@@ -21794,6 +21928,9 @@ static void buildDisplayPage() {
 #endif
                                                 glanceWhenLockedToggleCb);
     setSwitchEnable(g_set_modal.glance_locked_sw, glance_on);
+#endif
+#if !CAP_EPAPER
+    screenFlashRows(c);
 #endif
   }
 
@@ -64082,6 +64219,128 @@ static void displayBrightnessRow(lv_obj_t* card) {
   (void)card;
 #endif
 }
+
+// ---- Screen flash on a new message (asked for by oversight8488) --------------------------
+// For a device kept silent: the whole screen flashes a colour once, twice or three times, at
+// a chosen speed and, where the backlight can be set, at full brightness. A dark screen is lit
+// for the flash and goes dark again after it, its lock untouched. The flash is a plain object
+// on lv_layer_sys, shown and hidden by one timer: no animation to outlive its object.
+static const uint32_t kFlashColors[] = { 0xFFFFFF, 0xFF3030, 0xFFB000, 0x30FF60, 0x00E5FF, 0x3060FF, 0xFF40FF };
+static constexpr int  kFlashColorN = (int)(sizeof kFlashColors / sizeof kFlashColors[0]);
+struct ScreenFlashCfg { uint8_t count, color, speed, full; };   // the blob "sflash"
+static ScreenFlashCfg s_sflash = { 0, 0, 1, 1 };                 // off by default; white, normal, full
+static lv_obj_t*   s_sflash_obj = nullptr;
+static lv_timer_t* s_sflash_tmr = nullptr;
+static uint8_t     s_sflash_step = 0, s_sflash_steps = 0;
+static bool        s_sflash_lit_dark = false;                   // the flash lit a dark screen
+static int         s_sflash_saved_bright = -1;
+
+static void setCpuForScreen(bool screen_on);   // with the screen on/off code below
+static void screenFlashLoad() {
+  ScreenFlashCfg c = s_sflash;
+  if (touchPrefsGetBlob("sflash", (uint8_t*)&c, sizeof c) == sizeof c) s_sflash = c;
+  if (s_sflash.count > 3) s_sflash.count = 0;
+  if (s_sflash.color >= kFlashColorN) s_sflash.color = 0;
+  if (s_sflash.speed > 2) s_sflash.speed = 1;
+}
+static void screenFlashSave() { touchPrefsSetBlob("sflash", (const uint8_t*)&s_sflash, sizeof s_sflash); }
+static bool screenFlashCanBrighten() {
+#if defined(HAS_CC_BRIGHTNESS)
+  return true;
+#else
+  return false;
+#endif
+}
+static void screenFlashEnd() {
+  if (s_sflash_tmr) { lv_timer_del(s_sflash_tmr); s_sflash_tmr = nullptr; }
+  if (s_sflash_obj) { lv_obj_del_async(s_sflash_obj); s_sflash_obj = nullptr; }
+#if defined(HAS_CC_BRIGHTNESS)
+  if (s_sflash_saved_bright >= 0) applyBrightness((uint8_t)s_sflash_saved_bright);
+#endif
+  s_sflash_saved_bright = -1;
+  // Dark again only if nothing else woke it meanwhile (a touch, a key, the glance card).
+  if (s_sflash_lit_dark && g_lv.task && g_lv.task->isScreenOff()) {
+    touchScreenBacklight(false);
+    setCpuForScreen(false);
+  }
+  s_sflash_lit_dark = false;
+}
+static void screenFlashTick(lv_timer_t*) {
+  if (!s_sflash_obj || ++s_sflash_step >= s_sflash_steps) { screenFlashEnd(); return; }
+  if (s_sflash_step & 1) lv_obj_add_flag(s_sflash_obj, LV_OBJ_FLAG_HIDDEN);
+  else                   lv_obj_clear_flag(s_sflash_obj, LV_OBJ_FLAG_HIDDEN);
+}
+// count 0 = the setting's own count; the preview passes at least one.
+static void screenFlashStart(uint8_t count) {
+  if (CAP_EPAPER || !g_lv.task || s_sflash_obj) return;   // e-paper cannot flash; one at a time
+  if (!count) count = s_sflash.count;
+  if (!count) return;
+  lv_obj_t* o = lv_obj_create(lv_layer_sys());
+  lv_obj_remove_style_all(o);
+  lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(o, LV_OBJ_FLAG_IGNORE_LAYOUT);
+  lv_obj_set_pos(o, 0, 0);
+  lv_obj_set_size(o, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
+  lv_obj_set_style_bg_color(o, lv_color_hex(kFlashColors[s_sflash.color]), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
+  s_sflash_obj = o;
+  lv_refr_now(nullptr);   // painted before the backlight comes on
+  s_sflash_lit_dark = g_lv.task->isScreenOff();
+  if (s_sflash_lit_dark) {
+    setCpuForScreen(true);
+    touchScreenBacklight(true);
+  }
+#if defined(HAS_CC_BRIGHTNESS)
+  if (s_sflash.full) { s_sflash_saved_bright = s_brightness_pct; applyBrightness(100); }
+#endif
+  static const uint16_t kHalfMs[3] = { 450, 250, 120 };   // slow, normal, fast: each on and each off
+  s_sflash_step = 0;
+  s_sflash_steps = (uint8_t)(count * 2 - 1);              // on, off, on ... ending on
+  s_sflash_tmr = lv_timer_create(screenFlashTick, kHalfMs[s_sflash.speed], nullptr);
+}
+static void sflashCountCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int i = setChoiceIndex(e);
+  if (i < 0 || i > 3) return;
+  s_sflash.count = (uint8_t)i;
+  screenFlashSave();
+  setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
+}
+static void sflashColorCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const uint32_t col = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+  for (int i = 0; i < kFlashColorN; ++i) if (kFlashColors[i] == col) s_sflash.color = (uint8_t)i;
+  screenFlashSave();
+  setSwatchPick(lv_event_get_current_target(e));
+}
+static void sflashSpeedCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int i = setChoiceIndex(e);
+  if (i < 0 || i > 2) return;
+  s_sflash.speed = (uint8_t)i;
+  screenFlashSave();
+  setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
+}
+static void sflashFullCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  s_sflash.full = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED) ? 1 : 0;
+  screenFlashSave();
+}
+static void sflashTryCb(lv_event_t* e) {
+  if (lv_event_get_code(e) == LV_EVENT_CLICKED) screenFlashStart(s_sflash.count ? 0 : 2);
+}
+static void screenFlashRows(lv_obj_t* c) {
+  const char* counts[] = { TR("Off"), TR("Once"), TR("Twice"), TR("Three times") };
+  setChoiceRow(c, "Screen flash", "Flashes the screen when a message arrives, for a device kept silent.",
+               counts, 4, s_sflash.count, sflashCountCb);
+  setSwatchRow(c, "Flash colour", kFlashColors, kFlashColorN, kFlashColors[s_sflash.color], sflashColorCb);
+  const char* speeds[] = { TR("Slow"), TR("Normal"), TR("Fast") };
+  setChoiceRow(c, "Flash speed", nullptr, speeds, 3, s_sflash.speed, sflashSpeedCb);
+  if (screenFlashCanBrighten())
+    setSwitchRow(c, "Full brightness", "Flashes at full brightness, whatever the screen is set to.",
+                 s_sflash.full != 0, sflashFullCb);
+  setButton(c, UI_ICON_EYE, "Try the flash", sflashTryCb);
+}
 #if defined(HAS_CC_KBD_BACKLIGHT)
 static void ccKbdBlCb(lv_event_t* e) {
   applyKbdBacklight((uint8_t)lv_slider_get_value(lv_event_get_target(e)));
@@ -86454,6 +86713,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   { uint8_t v = 0; s_map_fav_only = touchPrefsGetBlob("map_fav", &v, 1) == 1 && v; }   // map options: Favorites only
   { uint8_t v = 1; s_map_marker_names = touchPrefsGetBlob("map_names", &v, 1) != 1 || v; }   // map options: Names at zoom 15+
   { uint8_t v = 1; s_map_fx_on = touchPrefsGetBlob("map_fx", &v, 1) != 1 || v; }   // map options: Traffic animations
+  screenFlashLoad();   // Settings > Display > New messages > Screen flash
 #if CAP_MAP_PMTILES
   { uint8_t v = 0; s_map_zoom_fit = touchPrefsGetBlob("map_zfit", &v, 1) == 1 && v; }  // map options: map zoom levels only
 #endif
@@ -87573,7 +87833,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 #if defined(HELTEC_LORA_V4_TFT)
     // Heltec V4.3 high-gain FEM LNA: apply the saved state at boot (default OFF / bypassed on
     // the plain V4; ON on the V4-R8 since prefs v49). No-op on a V4.2 board (femLnaControllable() == false).
-    if (board.femLnaControllable()) board.setFemLnaEnable(touchPrefsGetFemLna());
+    femLnaApplyMode(touchPrefsGetFemLnaMode(), true);   // Off, On, or Automatic from its last decision
 #endif
 #if defined(HAS_TDECK_MAX)
     if (touchPrefsGetAntExtAlways()) board.xlWrite(TDMAX_XL_LORA_SEL, false);   // #777; boot starts on-board
@@ -91256,6 +91516,9 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
     s_glance_lit_ms = millis();
     s_glance_fading_out = false;   // a new message cancels any fade-out already begun
   }
+  // Screen flash (oversight8488): the same rules as the glance for Do Not Disturb and muted
+  // channels, but whether or not the screen is dark.
+  if (s_sflash.count && !dndActive() && !glance_muted) screenFlashStart(0);
 #endif
   // Inbound route (repeater hashes) for the Info popup — flood RX only; read
   // synchronously from MyMesh, which stashed it just before this call.
@@ -92478,6 +92741,9 @@ void UITask::loop() {
 #endif
 #if CAP_MAP_PULSES
   mapPulseFromRxLog(now);   // traffic we only hear, along the map's lines (#827)
+#endif
+#if defined(HELTEC_LORA_V4_TFT)
+  if (!s_spectrum_active) femLnaAutoTick((uint32_t)now);   // the spectrum analyzer owns the radio while it is open
 #endif
 
   /* User button (BOOT / PIN_USER_BTN): press toggles the screen. When the

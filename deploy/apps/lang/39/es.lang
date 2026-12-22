@@ -2930,3 +2930,18 @@ No discovered nodes of this type.	No hay nodos descubiertos de este tipo.
 # Map traffic switch, M9 map zoom keys
 Traffic animations	Animaciones de tráfico
 Map pan: arrows pan, I and O zoom, Back exits	Mover mapa: las flechas mueven, I y O hacen zoom, Atrás sale
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automático
+Automatic is %s now: it adds %d dB here.	El automático está %s ahora: aporta %d dB aquí.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Ayuda en lugares tranquilos, no en ruidosos. El automático mide cada pocos minutos cuál es.
+Screen flash	Destello de pantalla
+Flashes the screen when a message arrives, for a device kept silent.	La pantalla destella cuando llega un mensaje, para un equipo sin sonido.
+Three times	Tres veces
+Flash colour	Color del destello
+Flash speed	Velocidad del destello
+Slow	Lento
+Fast	Rápido
+Full brightness	Brillo máximo
+Flashes at full brightness, whatever the screen is set to.	Destella con el brillo máximo, sea cual sea el de la pantalla.
+Try the flash	Probar el destello
