@@ -2868,3 +2868,50 @@ Turned to portrait.\nRestarting in %d s.	Otočeno na výšku.\nRestart za %d s.
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Otáčí obrazovku podle toho, jak ji držíte. Jen převrátit ji otočí vzhůru nohama bez restartu; Všechny strany nabídne i restart mezi výškou a šířkou.
 All sides	Všechny strany
 Use this setup	Použít toto nastavení
+
+# Store categories (#1006)
+All apps	Všechny aplikace
+Category	Kategorie
+No apps in this category	V této kategorii nejsou žádné aplikace
+Network	Síť
+Outdoor	Venku
+Comms	Komunikace
+Utilities	Nástroje
+Games	Hry
+Mesh Networking	Mesh sítě
+Routing Analysis	Analýza směrování
+Network Topology	Topologie sítě
+Node Monitoring	Sledování uzlů
+Protocol Analysis	Analýza protokolu
+Traffic Analysis	Analýza provozu
+Network Diagnostics	Diagnostika sítě
+Connectivity Testing	Testování připojení
+Channel Monitoring	Sledování kanálu
+Logging	Záznam
+Error Monitoring	Sledování chyb
+Radio & RF Tools	Rádio a RF nástroje
+Signal Monitoring	Sledování signálu
+RF Planning	Plánování RF
+Interference Monitoring	Sledování rušení
+Coverage Mapping	Mapování pokrytí
+Outdoor & Navigation	Venku a navigace
+Trip Tracking	Záznam tras
+GPS Diagnostics	Diagnostika GPS
+Outdoor Instruments	Venkovní přístroje
+Mapping & Geocaching	Mapy a geocaching
+Weather Forecasting	Předpověď počasí
+Communication	Komunikace
+Emergency Messaging	Nouzové zprávy
+Online Communities	Online komunity
+Safety & Coordination	Bezpečnost a koordinace
+Calculators	Kalkulačky
+Text Processing	Zpracování textu
+Reading & Reference	Čtení a reference
+Media Players	Přehrávače médií
+Task Management	Správa úkolů
+Security & Maintenance	Zabezpečení a údržba
+Development Tools	Vývojářské nástroje
+Arcade	Arkády
+Puzzle	Hlavolamy
+Strategy	Strategie
+Casino & Cards	Kasino a karty

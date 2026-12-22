@@ -2862,3 +2862,50 @@ Turned to portrait.\nRestarting in %d s.	Állóra fordítva.\nÚjraindítás %d 
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	A képernyőt a tartásodhoz igazítja. A Csak megfordítás újraindítás nélkül fordítja fejjel lefelé; a Minden oldal álló és fekvő között újraindítást is felajánl.
 All sides	Minden oldal
 Use this setup	Beállítás használata
+
+# Store categories (#1006)
+All apps	Minden app
+Category	Kategória
+No apps in this category	Ebben a kategóriában nincs app
+Network	Hálózat
+Outdoor	Szabadtér
+Comms	Kommunik.
+Utilities	Eszközök
+Games	Játékok
+Mesh Networking	Mesh hálózat
+Routing Analysis	Útvonal-elemzés
+Network Topology	Hálózati topológia
+Node Monitoring	Csomópont-figyelés
+Protocol Analysis	Protokollelemzés
+Traffic Analysis	Forgalomelemzés
+Network Diagnostics	Hálózati diagnosztika
+Connectivity Testing	Kapcsolattesztelés
+Channel Monitoring	Csatornafigyelés
+Logging	Naplózás
+Error Monitoring	Hibafigyelés
+Radio & RF Tools	Rádió és RF eszközök
+Signal Monitoring	Jelfigyelés
+RF Planning	RF-tervezés
+Interference Monitoring	Zavarfigyelés
+Coverage Mapping	Lefedettségi térkép
+Outdoor & Navigation	Szabadtér és navigáció
+Trip Tracking	Útvonalkövetés
+GPS Diagnostics	GPS-diagnosztika
+Outdoor Instruments	Szabadtéri műszerek
+Mapping & Geocaching	Térképek és geoládázás
+Weather Forecasting	Időjárás-előrejelzés
+Communication	Kommunikáció
+Emergency Messaging	Vészhelyzeti üzenetek
+Online Communities	Online közösségek
+Safety & Coordination	Biztonság és koordináció
+Calculators	Számológépek
+Text Processing	Szövegfeldolgozás
+Reading & Reference	Olvasás és referencia
+Media Players	Médialejátszók
+Task Management	Feladatkezelés
+Security & Maintenance	Biztonság és karbantartás
+Development Tools	Fejlesztői eszközök
+Arcade	Arcade
+Puzzle	Logikai
+Strategy	Stratégia
+Casino & Cards	Kaszinó és kártya

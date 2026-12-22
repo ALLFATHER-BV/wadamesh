@@ -4,7 +4,9 @@
 
 Names, versions and what each app needs come from deploy/apps/apps.json, the same
 catalog the devices download, so the page can never list a version the Store does not
-serve. The longer write-ups, categories, credits and screenshots live in
+serve. Each app's category and subcategory ("cat"/"sub", #1006) come from there too,
+named by src/ui-touch/StoreCategories.h through store_categories.py, the list the
+Store on the device uses. The longer write-ups, category colours, credits and screenshots live in
 deploy/site/apps-info.json (site-only: the device catalog stays small). An app in the
 catalog without an entry there still gets a card, from its catalog description.
 scripts/deploy-site.sh runs this before every upload.
@@ -15,6 +17,9 @@ import html
 import json
 import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import store_categories  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CATALOG = os.path.join(ROOT, "deploy", "apps", "apps.json")
@@ -77,13 +82,13 @@ def credit_html(info):
     return '<p class="by">%s</p>' % " &middot; ".join(parts) if parts else ""
 
 
-def card(app, info, hue):
+def card(app, info, hue, cat_id):
     req = app.get("requires", "") or ""
     runs, level = RUNS_ON.get(req, ("Check the SDK guide", "some"))
     glyph = info.get("glyph") or app.get("icon") or "game"
     tagline = info.get("tagline") or app.get("desc", "")
     about = info.get("about") or app.get("desc", "")
-    out = ['<article class="app" id="%s" data-cat="%s" style="--hue:var(%s)">' % (esc(app["id"]), esc(info.get("category", "tools")), hue)]
+    out = ['<article class="app" id="%s" data-cat="%s" style="--hue:var(%s)">' % (esc(app["id"]), esc(cat_id), hue)]
     if not info.get("shot"):
         # no screenshot yet: a poster in the category colour keeps the row even
         out.append('<div class="shot poster">%s</div>' % svg(info.get("glyph") or app.get("icon") or "game", "pg"))
@@ -106,16 +111,28 @@ def main():
     cat = json.load(open(CATALOG, encoding="utf-8"))["apps"]
     info_doc = json.load(open(INFO, encoding="utf-8"))
     infos = info_doc["apps"]
-    cats = info_doc["categories"]
-    hue = {c["id"]: c["hue"] for c in cats}
+    taxonomy = store_categories.load()
+    hue = {c["id"]: c["hue"] for c in info_doc["categories"]}
+    # Every app needs a known category and subcategory, and every category a colour:
+    # a gap would drop apps off the page without a word.
+    problems = [p for p in (store_categories.check_app(a, taxonomy) for a in cat) if p]
+    problems += ["category %r has no hue in %s" % (cid, os.path.relpath(INFO, ROOT))
+                 for cid, _, _ in taxonomy if cid not in hue]
+    if problems:
+        sys.exit("gen-apps-page: " + "; ".join(problems))
     sections, chips = [], ['<button type="button" class="chip on" data-f="all">All <span>%d</span></button>' % len(cat)]
-    for c in cats:
-        apps = [a for a in cat if infos.get(a["id"], {}).get("category", "tools") == c["id"]]
+    for cid, cname, subs in taxonomy:
+        apps = [a for a in cat if a["cat"] == cid]
         if not apps:
             continue
-        chips.append('<button type="button" class="chip" data-f="%s">%s <span>%d</span></button>' % (esc(c["id"]), esc(c["name"]), len(apps)))
-        cards = "\n".join(card(a, infos.get(a["id"], {}), hue[c["id"]]) for a in apps)
-        sections.append('<section class="cat" data-cat="%s"><h2>%s</h2><div class="grid">\n%s\n</div></section>' % (esc(c["id"]), esc(c["name"]), cards))
+        chips.append('<button type="button" class="chip" data-f="%s">%s <span>%d</span></button>' % (esc(cid), esc(cname), len(apps)))
+        groups = []
+        for sid, sname in subs:
+            in_sub = sorted((a for a in apps if a["sub"] == sid), key=lambda a: a["name"].lower())
+            if in_sub:
+                cards = "\n".join(card(a, infos.get(a["id"], {}), hue[cid], cid) for a in in_sub)
+                groups.append('<h3 class="sub">%s</h3><div class="grid">\n%s\n</div>' % (esc(sname), cards))
+        sections.append('<section class="cat" data-cat="%s"><h2>%s</h2>\n%s\n</section>' % (esc(cid), esc(cname), "\n".join(groups)))
     page = PAGE.replace("@@COUNT@@", str(len(cat))).replace("@@CHIPS@@", "\n".join(chips)) \
                .replace("@@SECTIONS@@", "\n".join(sections)).replace("@@GH@@", GH)
     open(OUT, "w", encoding="utf-8").write(page)
@@ -188,6 +205,7 @@ PAGE = r"""<!doctype html>
   .chip.on{border-color:var(--teal); background:var(--accent-soft); color:var(--teal-ink); font-weight:600}
 
   .cat h2{font-size:1.15rem; margin:30px 0 12px; text-shadow:var(--glow-text)}
+  .cat h3.sub{font-size:.8rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--mut); margin:18px 0 10px}
   .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; align-items:start}
   .app{border-radius:16px; background:var(--surface); border:1px solid var(--line); padding:16px; box-shadow:var(--shadow); scroll-margin-top:150px}
   .app .shot{margin:-4px -4px 14px; border-radius:11px; background:#05080A; border:1px solid var(--frame-edge); display:grid; place-items:center; padding:10px; height:200px}
@@ -287,7 +305,7 @@ PAGE = r"""<!doctype html>
     <div class="mk">
       <div><h3>1. Read the SDK guide</h3><p>The <a href="sdk.html">SDK guide</a> starts with <a href="sdk.html#hello">your first app</a> in ten lines and documents every call. Snake, RF Monitor and Nearby are small enough to read in one sitting.</p></div>
       <div><h3>2. Try it on your own device</h3><p>Copy your <code>.lua</code> file to <code>/meshcomod/apps/</code> on the SD card (or <code>/apps/</code> on boards that store internally) and it appears in the app drawer, no manifest needed. <a href="sdk.html#install">How side-loading works</a>.</p></div>
-      <div><h3>3. Send it in</h3><p>Fork <a href="@@GH@@" target="_blank" rel="noopener">ALLFATHER-BV/wadamesh</a>, add <code>deploy/apps/&lt;id&gt;/&lt;ver&gt;/</code> with your <code>.lua</code> and manifest, add your app to <code>deploy/apps/apps.json</code>, and open a pull request saying what it does and which boards you tried. A published version is never edited: a change ships as the next version. No git? <a href="@@GH@@/issues/new" target="_blank" rel="noopener">Open an issue</a> with the file attached. <a href="@@GH@@/blob/main/deploy/apps/README.md" target="_blank" rel="noopener">The full guide</a>.</p></div>
+      <div><h3>3. Send it in</h3><p>Fork <a href="@@GH@@" target="_blank" rel="noopener">ALLFATHER-BV/wadamesh</a>, add <code>deploy/apps/&lt;id&gt;/&lt;ver&gt;/</code> with your <code>.lua</code> and manifest, add your app to <code>deploy/apps/apps.json</code> with its category, and open a pull request saying what it does and which boards you tried. A published version is never edited: a change ships as the next version. No git? <a href="@@GH@@/issues/new" target="_blank" rel="noopener">Open an issue</a> with the file attached. <a href="@@GH@@/blob/main/deploy/apps/README.md" target="_blank" rel="noopener">The full guide</a>.</p></div>
       <div><h3>4. What review looks for</h3><ul>
         <li>Never reads, sends or stores keys, identities or channel secrets</li>
         <li>No flash writes in a loop or on every packet</li>
