@@ -1,1 +1,1 @@
-{"id":"editor","name":"Editor+","ver":"1.0","desc":"Simple, search-enabled, customizable file editor for the T-Deck rooted at editor.d/","icon":"list"}
+{"id":"editor","name":"Editor+","ver":"1.0","desc":"Text editor with search and Lua colouring, for files in its own folder.","icon":"list","requires":"sdk_ext"}

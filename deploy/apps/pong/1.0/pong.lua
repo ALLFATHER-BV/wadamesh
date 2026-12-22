@@ -16,6 +16,10 @@ local resume_at = 0
 local wins = 0
 local swiped = false
 local WIN = 5
+-- keys-only boards (ThinkNode M9) send their select key as a press at the page centre:
+-- only a real touch screen may drag the paddle
+local caps = wada.sys.caps and wada.sys.caps() or {}
+local touch = caps.touch ~= false
 
 local function clamp(v, lo, hi)
   if v < lo then return lo end
@@ -170,7 +174,7 @@ function app.on_input(ev)
     swiped = true
     if ev.dir == "up" then move(-step) elseif ev.dir == "down" then move(step) end
   elseif ev.type == "down" then
-    if state == "play" then py = clamp(ev.y - ph / 2, 0, H - ph) end
+    if touch and state == "play" then py = clamp(ev.y - ph / 2, 0, H - ph) end
   elseif ev.type == "up" then
     if swiped then
       swiped = false

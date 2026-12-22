@@ -447,9 +447,10 @@ local function n_of(n, one, many) return n .. " " .. (n == 1 and one or many) en
 --  * Send zones (Menu, or S): up to 5 lines of your zones, the ones sent least often first,
 --    newest first, so pressing it again works through the rest.
 --  * Get missed zones (Menu, or U): one short "[MT1] ask" line. Every Mesh Turf that is open on
---    the channel answers it by itself a few random seconds later, with up to 3 lines.
+--    the channel waits a few random seconds to answer it with 1 line, and drops its answer when
+--    it hears another player's map line first, so a group sends about one answer per ask.
 -- The channel lets 3 lines through at once and then 1 a minute, so 5 lines take about 3 min.
-local SHARE = { lines = 5, reply_lines = 3, ask_gap_ms = 120000, reply_gap_ms = 60000 }
+local SHARE = { lines = 5, reply_lines = 1, ask_gap_ms = 120000, reply_gap_ms = 60000 }
 local sync = { more = false }                                 -- more: suggest Get missed zones (*)
 local sent_n = {}                                             -- zone -> times we've sent it (this run)
 local reply_at, replied_ms, asked_ms = nil, -1e9, -1e9
@@ -570,6 +571,10 @@ function app.on_message(m)
   local mbody, mcode = t:match("^(%[MT1%] map .-) ~(%x+)$")
   if mbody then
     if mcode ~= sig(mbody) then add_event("Ignored a hand-typed map from " .. who, C.sub); return end
+    if reply_at then                                           -- someone answered first: skip ours
+      reply_at = nil
+      add_event(who .. " answered first: not sending yours", C.sub)
+    end
     local changed, now = 0, now_min()
     for zz, sd, nn, tt in mbody:sub(11):gmatch("(%w+) ([RBN])(%d) (%w+)") do
       zz = norm_zone(zz)

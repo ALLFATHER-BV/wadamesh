@@ -1,8 +1,12 @@
--- Calc+ — scientific calculator (T-Deck, 5x10 keypad)
+-- Calc+: scientific calculator (T-Deck, 5x10 keypad)
 -- Contributor: Hernan Moraga (ecosol.ca/meshcore)
--- VERSION: 1.1
---   * Replaced "Sound On/Off" button wiht MEMORY FUNCTION selector.
---   * Added MEMORY FUNCTIONS and user-defined variables — like in Casio fx-850p)
+-- VERSION: 1.2
+--   * The D-pad walks the keys and IN/OUT/CALC on boards without touch, Enter
+--     presses one (typing keeps working; Enter with no key picked is EXE).
+--   * CALC asks for each variable in the firmware's own text field, so it
+--     works on touch-only boards too.
+--   * Replaced "Sound On/Off" button with MEMORY FUNCTION selector.
+--   * Added MEMORY FUNCTIONS and user-defined variables (like in Casio fx-850p)
 --     - IN store an expression in MEMORY (ie, "y=sin(x)*ln((1+x)/(1-x)").
 --     - CALC: prompt for every free RHS variable and evaluates the expression.
 --     - OUT: display the stored expression in MEMORY.
@@ -1000,7 +1004,7 @@ local function draw_help_popup()
     cv:text(x + 10, ty, ln, C.text, 11)
     ty = ty + 18
   end
-  cv:text(x + 10, y + h - 18, "tap anywhere to close", C.panel, 10)
+  cv:text(x + 10, y + h - 18, "tap or press a key to close", C.panel, 10)
 end
 
 -- ---------------------------------------------------------------- CALC popup
@@ -1102,15 +1106,117 @@ local function compute_layout()
   BH = math.floor((panel_h - PAD * (ROWS - 1)) / ROWS)
 end
 
+-- ---------------------------------------------------------------- D-pad cursor
+-- Everything that can be pressed on the page now shown, with what pressing does.
+local no_touch = false
+local cur = nil              -- index into targets(), nil while the cursor is hidden
+local press, close_popup, do_calc   -- defined below
+local C_CUR = C.warn or 0xE8A33D
+local DEC_TARGET = 5         -- the Dec badge's place in targets()
+
+local function targets()
+  local t = {}
+  local function add(b, fn) t[#t + 1] = { x = b.x, y = b.y, w = b.w, h = b.h, fn = fn } end
+  if popup_dec then
+    local x, y, w = dec_popup_rect()
+    for i, opt in ipairs(DEC_OPTIONS) do
+      add({ x = x + 4, y = y + 30 + (i - 1) * 26, w = w - 8, h = 22 }, function() close_popup(opt) end)
+    end
+    return t
+  end
+  if popup_help or calc_prompt then return t end
+  add(in_zone,   function() do_in(); soft_beep() end)
+  add(out_zone,  function() do_out(); soft_beep() end)
+  add(calc_zone, function() do_calc(); soft_beep() end)
+  add(angle_lbl, function() angle_deg = not angle_deg; soft_beep() end)
+  add(dec_lbl,   function() popup_dec = true; cur = 1; soft_beep() end)   -- DEC_TARGET
+  add(prev_btn,  function() press("@prev") end)
+  add(next_btn,  function() press("@next") end)
+  for r, row in ipairs(KEYPAD) do
+    for c, cell in ipairs(row) do
+      if cell then
+        add({ x = 4 + (c - 1) * (BW + PAD), y = panel_top + (r - 1) * (BH + PAD), w = BW, h = BH },
+            function() press(cell[2], cell[3], cell[4]) end)
+      end
+    end
+  end
+  return t
+end
+
+local function cursor_move(dir)
+  local t = targets()
+  if #t == 0 then return end
+  if not t[cur or 0] then                    -- first use: start in the middle of the keys
+    local best, bd
+    for i, b in ipairs(t) do
+      local d = math.abs(b.x + b.w / 2 - W / 2) + math.abs(b.y + b.h / 2 - (panel_top + H) / 2)
+      if not bd or d < bd then best, bd = i, d end
+    end
+    cur = best
+    return
+  end
+  local c = t[cur]
+  local cx, cy = c.x + c.w / 2, c.y + c.h / 2
+  local best, bd
+  for i, b in ipairs(t) do
+    local dx, dy = b.x + b.w / 2 - cx, b.y + b.h / 2 - cy
+    local d
+    if dir == "left" and dx < -1 then d = -dx + math.abs(dy) * 6
+    elseif dir == "right" and dx > 1 then d = dx + math.abs(dy) * 6
+    elseif dir == "up" and dy < -1 then d = -dy * 3 + math.abs(dx)
+    elseif dir == "down" and dy > 1 then d = dy * 3 + math.abs(dx) end
+    if d and (dir == "up" or dir == "down" or math.abs(dy) < c.h) and (not bd or d < bd) then
+      best, bd = i, d
+    end
+  end
+  if best then cur = best end
+end
+
+local function draw_cursor()
+  local b = cur and targets()[cur]
+  if not b then return end
+  cv:rect(b.x - 1, b.y - 1, b.w + 2, b.h + 2, C_CUR, false, 3)
+  cv:rect(b.x, b.y, b.w, b.h, C_CUR, false, 3)
+end
+
 local function draw()
   cv:fill(THEME.bg)
   compute_layout()
-  if popup_dec then draw_dec_popup(); return end
+  if popup_dec then draw_dec_popup(); draw_cursor(); return end
   if popup_help then draw_help_popup(); return end
-  if calc_prompt then draw_calc_popup(); return end
+  if calc_prompt and not ui.input then draw_calc_popup(); return end
   draw_top_row()
   draw_strip()
   draw_keypad()
+  draw_cursor()
+end
+
+-- CALC: ask for each free variable in turn in the firmware's text field, which
+-- works with touch, a keyboard or a D-pad alike. Firmware without ui.input
+-- falls back to the drawn prompt below, which takes keyboard digits.
+local function ask_calc_value()
+  local cp = calc_prompt
+  if not cp then return end
+  local var = cp.vars[cp.idx]
+  ui.input("Value for '" .. var .. "'", calc_prompt_buf, function(text)
+    if calc_prompt ~= cp then return end
+    if text == nil then advance_calc_prompt(false); draw(); return end
+    local v = text:match("^%s*(.-)%s*$")
+    if tonumber(v) == nil then
+      sys.toast("Not a number", 1500)
+      ask_calc_value()
+      return
+    end
+    calc_prompt_buf = v
+    advance_calc_prompt(true)
+    if calc_prompt then ask_calc_value() end
+    draw()
+  end, 32)
+end
+
+function do_calc()
+  start_calc()
+  if calc_prompt and ui.input then ask_calc_value() end
 end
 
 -- ---------------------------------------------------------------- history nav
@@ -1170,7 +1276,7 @@ local function trig_press(base)
 end
 
 -- ---------------------------------------------------------------- actions
-local function press(insert, kind, trig_base)
+function press(insert, kind, trig_base)
   soft_beep()
   if insert == nil then return end
   if insert == "@back" then delete_at_caret(); return end
@@ -1219,8 +1325,40 @@ local function press(insert, kind, trig_base)
   insert_at_caret(insert)
 end
 
+function close_popup(opt)
+  if opt == "NA" then decimal_round = nil elseif opt then decimal_round = tonumber(opt) end
+  popup_dec = false
+  cur = DEC_TARGET                           -- back on the Dec badge
+  if opt and last_result ~= "" then evaluate_current() end
+end
+
 -- ---------------------------------------------------------------- input
+-- D-pad and arrow keys. True when the event was one of theirs.
+local function pad_input(ev)
+  local key = ev.type == "key" and ev.key or nil
+  -- Without touch "down" and "up" are only the select key, always at the middle.
+  local select_only = no_touch and (ev.type == "down" or ev.type == "up")
+  if popup_help then                         -- any key or D-pad move closes the help
+    if key or (no_touch and ev.type == "swipe") then popup_help = false; draw(); return true end
+    return select_only
+  end
+  if calc_prompt then return false end       -- the drawn prompt (old firmware) keeps its keys
+  local dir = ev.type == "swipe" and no_touch and ev.dir or nil
+  if key == "up" or key == "down" or key == "left" or key == "right" then dir = key end
+  if dir then cursor_move(dir); draw(); return true end
+  if key == "enter" and cur then
+    local t = targets()[cur]
+    if t then t.fn() end
+    draw(); return true
+  end
+  if key == "esc" and popup_dec then close_popup(nil); draw(); return true end
+  if key and not popup_dec then cur = nil end   -- typing: the cursor steps aside
+  return select_only
+end
+
 function app.on_input(ev)
+  if calc_prompt and ui.input then return end   -- the firmware's field has the input
+  if pad_input(ev) then return end
   if popup_dec then
     if ev.type == "down" and ev.x and ev.y then
       dec_popup_hit(ev.x, ev.y); draw(); return
@@ -1261,7 +1399,7 @@ function app.on_input(ev)
       end
       if hit(in_zone) then do_in(); soft_beep(); draw(); return
       elseif hit(out_zone) then do_out(); soft_beep(); draw(); return
-      elseif hit(calc_zone) then start_calc(); soft_beep(); draw(); return end
+      elseif hit(calc_zone) then do_calc(); soft_beep(); draw(); return end
     end
 
     if ev.x >= angle_lbl.x and ev.x < angle_lbl.x + angle_lbl.w and
@@ -1311,7 +1449,7 @@ function app.on_input(ev)
     elseif k == "=" then insert_at_caret("=")
     elseif k:match("^%d$") or k=="." or k=="+" or k=="-" or k=="*"
         or k=="/" or k=="(" or k==")" or k=="^" or k=="%" or k=="!" or k==","
-        or k==":" or k:match("[a-zA-Z]") then insert_at_caret(k) end
+        or k==":" or k:match("^[a-zA-Z]$") then insert_at_caret(k) end
     draw()
   end
 end
@@ -1319,6 +1457,7 @@ end
 -- ---------------------------------------------------------------- lifecycle
 function app.on_open(w, h)
   W, H = w, h
+  no_touch = sys.caps and sys.caps().touch == false
   compute_layout()
   cv = ui.canvas(W, H)
   cv:pos(0, 0)

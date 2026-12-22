@@ -13,8 +13,8 @@
 -- Estimates only: not for contraception or medical decisions.
 --
 -- Private: everything stays on this device (days.txt in the app's folder), written only when
--- you change something. It never transmits and needs no permissions. The home widget can be
--- shown, made discreet, or hidden (Menu > Widget), and Menu > Delete all data clears it all.
+-- you change something. It never transmits and needs no permissions. The home widget starts
+-- discreet and can be shown or hidden (Menu > Widget), and Menu > Delete all data clears it all.
 -- Keys: arrows move · OK open the day · , . month · T today · L menu.
 -- Install: /meshcomod/apps/period.lua (+ period.json) on the SD card.
 
@@ -80,7 +80,7 @@ local year, month = 2026, 1
 local sel = { y = 2026, m = 1, d = 1 }
 local today_n                              -- today as a day number (days since 1970)
 local period = {}                          -- day number -> true, for every marked period day
-local cfg = { cycle = 28, plen = 5, widget = "shown" }
+local cfg = { cycle = 28, plen = 5, widget = "discreet" }
 local est                                  -- worked-out estimate, see estimate()
 local dirty_draw, dirty_file, file_ms = true, false, 0
 local widget_key, pending_ok, ok_ms = "", false, -1e9
@@ -199,8 +199,8 @@ local function load_days()
     end
   end
   cfg.cycle = min(max(tonumber(store.get("cyc", 28)) or 28, 20), 45)
-  local wm = tostring(store.get("wg", "shown"))
-  cfg.widget = (wm == "discreet" or wm == "hidden") and wm or "shown"
+  local wm = tostring(store.get("wg", "discreet"))
+  cfg.widget = (wm == "shown" or wm == "hidden") and wm or "discreet"
 end
 
 local function file_text()
@@ -383,7 +383,7 @@ open_menu = function(page)
     list:add("No, keep it", function() open_menu() end)
     list:add("Yes, delete everything", function()
       period = {}
-      cfg.cycle, cfg.widget = 28, "shown"
+      cfg.cycle, cfg.widget = 28, "discreet"
       store.set("cyc", ""); store.set("wg", "")
       if fs and fs.remove then fs.remove(FILE) end
       dirty_file = false

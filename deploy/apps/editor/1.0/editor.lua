@@ -16,8 +16,10 @@
 --   * Delete and SaveAs prompts are opaque modal dialogs.
 --   * Dirty Close opens Save & Close / Don't Save / Cancel dialog.
 --   * Enter/Return in selector mode opens the selected file.
---   * Files stored as editor.d/<name>; index in editor.d/index;
---     read/write try relative and absolute SD path forms.
+--   * Files live in the app's own folder (editor.d/), addressed by bare
+--     name; the list comes from wada.fs.list.
+--   * Without a touchscreen (ThinkNode M9) the D-pad moves the selection
+--     and the caret, and Enter opens the selected file.
 
 local ui, sys, fs = wada.ui, wada.sys, wada.fs
 local C = ui.colors
@@ -27,58 +29,61 @@ local C_HIT = C_WARN or C.accent
 local app = {}
 local cv
 local W, H
-local has_pkbd = false
+local no_touch = false   -- keys-only board: "down"/"up" are only the select key
 
 -- ---------------------------------------------------------------- storage
+-- wada.fs is scoped to this app's folder and takes bare names only: no '/',
+-- no leading dot, [A-Za-z0-9._-], at most 32 characters.
 local DIR         = "editor.d/"
-local DIR_ALT     = "editor.d"
-local DIR_LIST    = "/meshcomod/apps/editor.d/"
 local PAYLOAD_MAX = 8192
-local write_fail_diag_done = false
+local NAME_MAX    = 32
 
-local function path_candidates(name)
-  return {
-    DIR .. name, DIR_ALT .. "/" .. name, DIR_LIST .. name,
-    "/meshcomod/apps/" .. DIR .. name, "./" .. DIR .. name, name,
-  }
-end
-
-local function read_raw(path)
-  local raw = fs.read(path, 0, PAYLOAD_MAX + 1)
-  if raw == nil or raw == "" then return nil end
-  return raw
-end
-
-local function write_raw(name, data)
-  for _, path in ipairs(path_candidates(name)) do
-    local ok = fs.write(path, data) and true or false
-    if not ok then
-      if sys.sleep then pcall(sys.sleep, 30) end
-      ok = fs.write(path, data) and true or false
-    end
-    if ok then return true end
-  end
-  if not write_fail_diag_done then
-    write_fail_diag_done = true
-    sys.toast("Write failed (" .. #data .. "B)", 4000)
-  else
-    sys.toast("Write failed (" .. #data .. "B)", 2000)
-  end
-  return false
-end
-
+-- The file's text, "" for an empty file, nil when it does not exist.
 local function read_any(name)
-  for _, path in ipairs(path_candidates(name)) do
-    local raw = read_raw(path)
-    if raw then return raw end
+  return fs.read(name, 0, PAYLOAD_MAX + 1)
+end
+
+-- Lowercased file contents for the file search and the size column, read once
+-- and kept until a file is written or removed. Bounded so a big folder cannot
+-- fill the app heap; past the bound files are read again each time.
+local CACHE_MAX = 96 * 1024
+local lower_cache, cache_bytes = {}, 0
+
+local function cache_clear() lower_cache, cache_bytes = {}, 0 end
+
+local function lower_text(name)
+  local c = lower_cache[name]
+  if c ~= nil then return c or nil end
+  local raw = read_any(name)
+  c = raw and raw:lower() or false
+  if cache_bytes + (c and #c or 0) <= CACHE_MAX then
+    lower_cache[name] = c
+    cache_bytes = cache_bytes + (c and #c or 0)
   end
-  return nil
+  return c or nil
+end
+
+-- true, or false and a reason. fs.write allows one write per second per app.
+local function write_raw(name, data)
+  local ok, why = fs.write(name, data)
+  cache_clear()
+  if ok then return true end
+  if why == "too fast" then why = "wait a second and try again" end
+  return false, why or "write failed"
 end
 
 local function file_size(name)
-  local raw = read_any(name)
-  if not raw then return 0 end
-  return #raw
+  local c = lower_text(name)
+  return c and #c or 0
+end
+
+-- nil when the name is usable, else what is wrong with it
+local function name_problem(name)
+  if name == "" then return "Name cannot be empty" end
+  if #name > NAME_MAX then return "Name too long (max " .. NAME_MAX .. " characters)" end
+  if name:sub(1, 1) == "." then return "Name cannot start with a dot" end
+  if not name:match("^[%w._-]+$") then return "Use only letters, digits, . _ and -" end
+  return nil
 end
 
 local function format_size(n)
@@ -331,8 +336,6 @@ local function hit_anchor()
 end
 
 -- ---------------------------------------------------------------- listing
-local LIST_CANDIDATES = { DIR_LIST, DIR, DIR_ALT, "/editor.d/", "." }
-
 local function normalize_names(raw_list)
   local out = {}
   local function add(entry)
@@ -343,7 +346,7 @@ local function normalize_names(raw_list)
     end
     if name and name ~= "" then
       local base = name:match("([^/\\]+)$") or name
-      if base ~= "" and base ~= "index" and base ~= "_probe.txt" then
+      if base ~= "" then
         out[#out + 1] = base
       end
     end
@@ -364,43 +367,11 @@ local function normalize_names(raw_list)
   return uniq
 end
 
-local function fs_list_dir()
-  local ok, fn = pcall(function() return fs.list or fs.readdir end)
-  if not (ok and type(fn) == "function") then return nil, "absent" end
-  for _, arg in ipairs(LIST_CANDIDATES) do
-    local r_ok, r = pcall(fn, arg)
-    if r_ok and type(r) == "table" and #r > 0 then
-      local names = normalize_names(r)
-      if #names > 0 then return names, "ok:" .. arg end
-    end
-  end
-  return nil, "all-empty-or-failed"
-end
-
 local function load_index()
-  local names = fs_list_dir()
-  if names then
-    local out = {}
-    for _, n in ipairs(names) do out[#out + 1] = { name = n } end
-    return out
-  end
+  cache_clear()
   local out = {}
-  local raw = read_any("index")
-  if raw then
-    for line in (raw .. "\n"):gmatch("(.-)\n") do
-      line = line:match("^%s*(.-)%s*$")
-      if line ~= "" then out[#out + 1] = { name = line } end
-    end
-  end
+  for _, n in ipairs(normalize_names(fs.list() or {})) do out[#out + 1] = { name = n } end
   return out
-end
-
-local function save_index()
-  local names = {}
-  for _, e in ipairs(entries) do names[#names + 1] = e.name end
-  local data = table.concat(names, "\n")
-  if data ~= "" then data = data .. "\n" end
-  return write_raw("index", data)
 end
 
 local function load_file(name)
@@ -415,8 +386,7 @@ end
 local function save_file(name, lines)
   local content = table.concat(lines, "\n")
   if #content > PAYLOAD_MAX then
-    toast("Too large to save (" .. #content .. "B)")
-    return false
+    return false, "too large (" .. #content .. " B, max " .. PAYLOAD_MAX .. ")"
   end
   return write_raw(name, content)
 end
@@ -749,20 +719,13 @@ function selector_search_recompute()
     return
   end
   local lower = needle:lower()
+  local pat = lower:gsub("%p", "%%%0")      -- the needle as a literal pattern
   for _, e in ipairs(entries) do
-    local raw = read_any(e.name)
-    if raw then
-      local count = 0
-      for line in (raw .. "\n"):gmatch("(.-)\n") do
-        local ll = line:lower()
-        local pos = 1
-        while true do
-          local s = ll:find(lower, pos, true)
-          if not s then break end
-          count = count + 1
-          pos = s + #lower
-        end
-      end
+    local text = lower_text(e.name)
+    -- one plain find per file, then gsub counts the hits in C: a loop per line or
+    -- per hit here ran past the 100k instruction budget on a full folder
+    if text and text:find(lower, 1, true) then
+      local _, count = text:gsub(pat, "")
       if count > 0 then
         file_hits[e.name] = count
         file_hit_list[#file_hit_list + 1] = e.name
@@ -915,7 +878,7 @@ local function draw_browse()
   local last = math.min(#list, dir_scroll + VISIBLE_ROWS)
   if #list == 0 then
     local msg = search_active and "(no files with hits)"
-                         or "(no files — press New)"
+                         or "(no files: press New)"
     cv:text(12, LIST_TOP + 6, msg, C.sub, 12)
   end
 
@@ -1229,7 +1192,7 @@ local function handle_search_key(k)
     if #search_buf > 0 then search_buf = search_buf:sub(1, -2) end
     after_change(); return
   end
-  if type(nk) == "string" then
+  if type(nk) == "string" and #nk == 1 then
     search_buf = (search_buf or "") .. nk
     after_change()
   end
@@ -1245,7 +1208,7 @@ local function handle_longview_key(k)
   end
   if nk == "backspace" then edit_backspace(); after(); return end
   if move_caret(nk, true) then after(); return end
-  if type(nk) == "string" then edit_insert_char(nk); after() end
+  if type(nk) == "string" and #nk == 1 then edit_insert_char(nk); after() end
 end
 
 local function handle_goto_key(k)
@@ -1264,7 +1227,7 @@ local function handle_goto_key(k)
     if c > 1 then apply(s:sub(1, c - 2) .. s:sub(c), c - 1); draw() end
     return
   end
-  if type(nk) == "string" then
+  if type(nk) == "string" and #nk == 1 then
     local b = nk:byte()
     if b and b >= 48 and b <= 57 then
       apply(s:sub(1, c - 1) .. nk .. s:sub(c), c + 1); draw()
@@ -1289,7 +1252,7 @@ local function handle_rename_key(k)
   if nk == "right" then rename_caret = math.min(#rename_buf + 1, rename_caret + 1); draw(); return end
   if nk == "home" then rename_caret = 1; draw(); return end
   if nk == "end" then rename_caret = #rename_buf + 1; draw(); return end
-  if type(nk) == "string" then
+  if type(nk) == "string" and #nk == 1 then
     rename_buf = rename_buf:sub(1, rename_caret - 1) .. nk ..
                  rename_buf:sub(rename_caret)
     rename_caret = rename_caret + 1; draw()
@@ -1303,7 +1266,7 @@ local function handle_edit_key(k)
   if nk == "enter" then edit_newline(); ensure_caret_visible(); draw(); return end
   if nk == "backspace" then edit_backspace(); ensure_caret_visible(); draw(); return end
   if move_caret(nk, false) then ensure_caret_visible(); draw(); return end
-  if type(nk) == "string" then
+  if type(nk) == "string" and #nk == 1 then
     edit_insert_char(nk); ensure_caret_visible(); draw()
   end
 end
@@ -1403,8 +1366,8 @@ end
 
 function commit_rename()
   local name = (rename_buf or ""):match("^%s*(.-)%s*$")
-  if name == "" then toast("Name cannot be empty"); return end
-  if name:find("[/\\]") then toast("No slashes in name"); return end
+  local bad = name_problem(name)
+  if bad then toast(bad); return end
   local purpose = rename_purpose
   if purpose == "new" then
     if name_taken(name) then toast("Name already exists"); return end
@@ -1413,19 +1376,21 @@ function commit_rename()
     edit_scroll = 0; dirty = false; mode = "edit"
   elseif purpose == "saveas" then
     if name_taken(name) then toast("Name already exists"); return end
-    if not save_file(name, file_lines) then toast("SaveAs failed"); return end
+    local ok, why = save_file(name, file_lines)
+    if not ok then toast("Not saved: " .. why); return end
     file_name = name; dirty = false
     entries = load_index()
     mode = "edit"
   else
-    if name_taken(name) then toast("Name already exists"); return end
     local old = file_name
     if old == name then mode = "edit"; draw(); return end
-    if not save_file(name, file_lines) then toast("Rename failed"); return end
-    file_name = name
-    if fs.remove then pcall(fs.remove, path_candidates(old)[1]) end
+    if name_taken(name) then toast("Name already exists"); return end
+    local ok, why = save_file(name, file_lines)
+    if not ok then toast("Not renamed: " .. why); return end
+    file_name = name; dirty = false
+    fs.remove(old)
+    if read_any(old) then toast("Saved as " .. name .. ", but " .. old .. " is still there") end
     entries = load_index()
-    save_index()
     mode = "edit"
   end
   draw()
@@ -1488,8 +1453,9 @@ end
 
 function close_confirm_save()
   if file_name then
-    if not save_file(file_name, file_lines) then
-      toast("Save failed; not closed")
+    local ok, why = save_file(file_name, file_lines)
+    if not ok then
+      toast("Not saved: " .. why .. ". Not closed")
       mode = "edit"; draw(); return
     end
     dirty = false
@@ -1505,16 +1471,13 @@ end
 -- ---------------------------------------------------------------- actions
 function do_save()
   if not file_name then return end
-  if save_file(file_name, file_lines) then
+  local ok, why = save_file(file_name, file_lines)
+  if ok then
     dirty = false
-    local found = false
-    for _, e in ipairs(entries) do
-      if e.name == file_name then found = true; break end
-    end
-    if not found then entries[#entries + 1] = { name = file_name } end
-    save_index(); toast("Saved")
+    entries = load_index()
+    toast("Saved")
   else
-    toast("Not saved")
+    toast("Not saved: " .. why)
   end
   draw()
 end
@@ -1557,25 +1520,11 @@ function do_delete_confirmed()
   mode = "browse"
   if not name then draw(); return end
 
-  local deleted = false
-  if fs.remove then
-    for _, p in ipairs(path_candidates(name)) do
-      pcall(fs.remove, p)
-      if read_any(name) == nil then deleted = true; break end
-    end
-  end
-  if not deleted and read_any(name) == nil then deleted = true end
-  if not deleted then
-    write_raw(name, "")
-    if fs.remove then
-      for _, p in ipairs(path_candidates(name)) do pcall(fs.remove, p) end
-    end
-    if read_any(name) == nil then deleted = true end
-  end
+  fs.remove(name)
+  local deleted = read_any(name) == nil
 
   selected_entry = nil
   entries = load_index()
-  save_index()
   selector_search_recompute()
   if #visible_entries > 0 then selected_entry = visible_entries[1] end
 
@@ -1592,15 +1541,37 @@ function open_edit_search_box()
   draw()
 end
 
+-- Move the browse selection by d rows (D-pad, arrow keys) and keep it on screen.
+local function browse_move(d)
+  local list = visible_entries or entries
+  if #list == 0 then return end
+  local idx = 0
+  if selected_entry then
+    for i, e in ipairs(list) do
+      if e.name == selected_entry.name then idx = i; break end
+    end
+  end
+  idx = clamp(idx + d, 1, #list)
+  selected_entry = list[idx]
+  if search_active then selector_hit_idx = idx end
+  if idx <= dir_scroll then dir_scroll = idx - 1
+  elseif idx > dir_scroll + VISIBLE_ROWS then dir_scroll = idx - VISIBLE_ROWS end
+  draw()
+end
+
 -- ---------------------------------------------------------------- input
 function app.on_input(ev)
-  -- Key routing
-  if has_pkbd and ev.type == "key" and ev.key ~= nil then
+  -- Key routing: any keyboard, built in, Bluetooth or CardKB
+  if ev.type == "key" then
+    if ev.key == nil then return end
     local nk = normalize_key(ev.key)
     if mode == "browse" and nk == "enter" then
       if selected_entry then do_open()
       else toast("Select a file first") end
       return
+    end
+    if mode == "browse" and not search_typing and (nk == "up" or nk == "down") then
+      browse_move(nk == "up" and -1 or 1); return
     end
     if mode == "rename" then handle_rename_key(ev.key); return end
     if mode == "goto"   then handle_goto_key(ev.key);   return end
@@ -1618,6 +1589,24 @@ function app.on_input(ev)
       return
     end
     return
+  end
+
+  -- Without a touchscreen "down"/"up" only stand for the select key at the middle
+  -- of the page, which also arrives as an "enter" key: ignore them, and let the
+  -- D-pad move the selection and the caret instead of scrolling pages.
+  if no_touch then
+    if ev.type ~= "swipe" then return end
+    if mode == "browse" and (ev.dir == "up" or ev.dir == "down") then
+      browse_move(ev.dir == "up" and -1 or 1); return
+    end
+    if mode == "edit" and not search_typing then
+      if move_caret(ev.dir, false) then ensure_caret_visible(); draw() end
+      return
+    end
+    if mode == "longview" then
+      if move_caret(ev.dir, true) then longview_rebuild(); draw() end
+      return
+    end
   end
 
   -- Swipes
@@ -1914,7 +1903,7 @@ end
 function app.on_open(w, h)
   W, H = w, h
   local ok, caps = pcall(sys.caps)
-  has_pkbd = ok and type(caps) == "table" and caps.keyboard == true
+  no_touch = ok and type(caps) == "table" and caps.touch == false
   recalc_layout()
   entries = load_index()
   visible_entries = entries
