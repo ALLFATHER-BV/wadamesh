@@ -787,16 +787,13 @@ void DataStore::saveContacts(DataStoreHost* host, bool (*filter)(const ContactIn
   }
 #endif
   if (_contacts_floor) {
-    // #822: the load stopped on a read error. Never write a list shorter than the file
-    // was: the records that could not be read are still in it.
-    uint32_t n = 0, idx = 0;
-    ContactInfo c;
-    while (host->getContactForSave(idx++, c)) if (!filter || filter(c)) n++;
-    if (n < _contacts_floor) {
-      Serial.printf("[CONTACTS] save held back: %u in memory, the file had %u\n", (unsigned)n, (unsigned)_contacts_floor);
-      return;
-    }
-    _contacts_floor = 0;
+    // #822: the load stopped on a read error, so the table in RAM is not the list on
+    // the card. Any save would replace the records that could not be read, even one
+    // with as many contacts (auto-add refills the table), so none is made until the
+    // next start reads the file in full.
+    Serial.printf("[CONTACTS] save held back: the list (%u contacts) could not be read in full\n",
+                  (unsigned)_contacts_floor);
+    return;
   }
 #if defined(ESP32)
   // A full/fragmenting contacts write on SPIFFS can trigger a multi-second GC

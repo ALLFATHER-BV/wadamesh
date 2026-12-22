@@ -172,6 +172,10 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
 #include "LuaAppHost.h"       // sandboxed Lua apps (LUA_APPS.md Phase 1; self-gated on CAP_LUA_APPS)
 #include "StoreFilter.h"      // Store > Apps search + sort (#863)
 #include "StoreCategories.h"  // Store > Apps categories (#1006)
+// The category filter and headings. Not on the 2 MB V4, whose picker of three built-in
+// apps has no toolbar: its translation table leaves the names out (lang_reach.py), so
+// nothing here may reference them there (the i18n oracle fails the build if it does).
+#define STORE_CAT_UI (CAP_STORE_SEARCH && !(CAP_BUILTIN_LUA_APPS && !CAP_STORE_DOWNLOADS))
 
 #include "AppPage.h"          // shared full-screen app-page chrome (both of the above use it)
 #include "ReaderContent.h"    // host-tested HTML text extraction + local/network link resolution
@@ -31849,9 +31853,11 @@ static bool contactPathParse(const char* text, uint8_t* out, size_t cap, uint8_t
 }
 static uint8_t s_path_edit_key[32];
 static bool    s_path_edit_live = false;
+static char    s_path_edit_init[200];   // the text it opened with: OK on it unchanged does nothing
 static void pathEditApply(const char* text) {
   if (!s_path_edit_live || !g_lv.task) return;
   s_path_edit_live = false;
+  if (strcmp(text ? text : "", s_path_edit_init) == 0) return;   // a direct contact stays direct
   bool blank = true;
   for (const char* q = text ? text : ""; *q; q++) if (*q != ' ' && *q != ',') { blank = false; break; }
   if (blank) {
@@ -31880,6 +31886,7 @@ static void openPathEditor(const uint8_t pub_key[32]) {
   memcpy(s_path_edit_key, c.id.pub_key, sizeof s_path_edit_key);
   char cur[200];
   contactPathText(c, cur, sizeof cur);
+  snprintf(s_path_edit_init, sizeof s_path_edit_init, "%s", cur);
   fmTextPrompt(TR("Path (hex hops, empty = flood)"), cur, pathEditApply, 191);
   s_path_edit_live = true;
   s_fm_prompt_allow_empty = true;   // clear the text and press OK: back to flood
@@ -65058,9 +65065,13 @@ static void luaStoreParseCatalog() {
       if (!luaJsonField(obj, "requires", c.requires_cap, sizeof c.requires_cap)) c.requires_cap[0] = 0;
       if (!luaJsonField(obj, "radio", c.radio, sizeof c.radio)) c.radio[0] = 0;
       if (!luaJsonField(obj, "released", c.released, sizeof c.released)) c.released[0] = 0;
+#if STORE_CAT_UI
       char cs[16];
       c.cat = storecat::catIndex(luaJsonField(obj, "cat", cs, sizeof cs) ? cs : "");
       c.sub = storecat::subIndex(c.cat, luaJsonField(obj, "sub", cs, sizeof cs) ? cs : "");
+#else
+      c.cat = c.sub = 0;
+#endif
       s_lua_cat_n++;
     }
     p = cb + 1;
@@ -65484,10 +65495,12 @@ static void luaStoreSearchChangedCb(lv_event_t* e) {
   luaStoreSearchSchedule(CAP_EPAPER ? 600 : 250);
 }
 static void luaStoreCatSetLabel() {
+#if STORE_CAT_UI
   if (!s_luastore_cat_dd) return;
   // set_text keeps the pointer: both are static strings (TR returns the loaded table's).
   lv_dropdown_set_text(s_luastore_cat_dd, s_luastore_cat == storecat::kAll
       ? TR("All") : TR(storecat::catShortName(s_luastore_cat)));
+#endif
 }
 static void luaStoreCatChangedCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
@@ -65886,8 +65899,11 @@ static void luaStoreRebuildList() {
   // and re-parse rely on that order.
   const char* q = s_luastore_query;
   // Category filter and headings (#1006): with the toolbar only, since without it
-  // the list keeps catalog order and could repeat a heading.
+  // the list keeps catalog order and could repeat a heading. Not on the 2 MB V4's
+  // picker of three built-in apps, where the category names in every language would
+  // cost ~15 KB of its flash for nothing (lang_reach.py leaves them out of its table).
   const uint8_t cf = CAP_STORE_SEARCH ? s_luastore_cat : storecat::kAll;
+  constexpr bool kCatHeads = STORE_CAT_UI;
   int* const view = s_lua_view;                // PSRAM: kLuaCatMax ints is too much for stack or DRAM
   if (!view || !s_lua_keys) return;            // allocated with the catalog (luaStoreTablesReady)
   int vn = 0, pinned = 0;
@@ -65896,7 +65912,7 @@ static void luaStoreRebuildList() {
     for (int i = 0; i < s_lua_cat_n; i++) {
       const LuaInstApp* in = luaStoreFindInstalled(s_lua_cat[i].id);
       keys[i] = { s_lua_cat[i].name, s_lua_cat[i].released, CAP_STORE_SEARCH && in && luaVerNewer(s_lua_cat[i].ver, in->ver),
-                  storecat::groupOf(s_lua_cat[i].cat, s_lua_cat[i].sub, cf) };
+                  kCatHeads ? storecat::groupOf(s_lua_cat[i].cat, s_lua_cat[i].sub, cf) : (uint16_t)0 };
       if (cf != storecat::kAll && s_lua_cat[i].cat != cf) continue;
       if (!storefilter::appMatches(s_lua_cat[i].name, s_lua_cat[i].id, s_lua_cat[i].desc, q)) continue;
       view[vn++] = i;
@@ -65908,13 +65924,15 @@ static void luaStoreRebuildList() {
   for (int k = 0; k < vn; k++) {
     const int i = view[k];   // the real catalog index, for every callback below
     if (pinned > 0 && k == 0) section(TR("Updates"));
-    if (!CAP_STORE_SEARCH) {
+    if (!kCatHeads) {
       if (pinned > 0 && pinned < vn && k == pinned) section(TR("Apps"));
     } else if (k >= pinned && s_lua_keys[i].group != last_group) {
+#if STORE_CAT_UI
       // Every category's apps with "All", one category's subcategories otherwise.
       last_group = s_lua_keys[i].group;
       section(TR(cf == storecat::kAll ? storecat::catName((uint8_t)last_group)
                                       : storecat::subName(cf, (uint8_t)last_group)));
+#endif
     }
     // Per card, because every description wraps differently. Content is the
     // title line plus the wrapped description, but never shorter than the icon
@@ -82265,8 +82283,10 @@ static LuaStreamOpen __attribute__((noinline)) luaStreamOpen(const LuaAudioComma
       } else if (location[0] == '/') {
         n = snprintf(work->next, sizeof work->next, "http://%s:%u%s", url.host, url.port, location);
       } else {
-        const char* slash = strrchr(url.path, '/');
-        const int dir = slash ? (int)(slash - url.path) + 1 : 0;
+        const char* q = strchr(url.path, '?');               // a '/' in the query is not a directory
+        const int plen = q ? (int)(q - url.path) : (int)strlen(url.path);
+        int dir = 0;
+        for (int j = 0; j < plen; ++j) if (url.path[j] == '/') dir = j + 1;
         n = snprintf(work->next, sizeof work->next, "http://%s:%u%.*s%s%s", url.host, url.port,
                      dir, url.path, dir ? "" : "/", location);
       }

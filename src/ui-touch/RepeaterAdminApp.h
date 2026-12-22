@@ -543,14 +543,15 @@ bool raClockLocal(const char* v, char* out, size_t cap) {
   int hh, mi, d, mo, y;
   if (sscanf(v, "%d:%d - %d/%d/%d", &hh, &mi, &d, &mo, &y) != 5) return false;
   if (hh < 0 || hh > 23 || mi < 0 || mi > 59 || d < 1 || d > 31 || mo < 1 || mo > 12 || y < 1970) return false;
+  if (y > (sizeof(time_t) > 4 ? 9999 : 2037)) return false;   // 32-bit time_t on the S3 boards: shown raw
   // days_from_civil (H. Hinnant): no timegm() on every target.
   const int yy = y - (mo <= 2);
   const int era = yy / 400;
   const int yoe = yy - era * 400;
   const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1;
   const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  const long days = (long)era * 146097 + doe - 719468;
-  return raFmtLocal((time_t)days * 86400 + (time_t)(hh * 3600 + mi * 60), out, cap);   // 64-bit time_t: past 2038
+  const int64_t days = (int64_t)era * 146097 + doe - 719468;
+  return raFmtLocal((time_t)(days * 86400 + hh * 3600 + mi * 60), out, cap);
 }
 
 // A field's value as the row shows it.

@@ -649,9 +649,9 @@ static bool sdReadMany(uint8_t pdrv, char* buffer, unsigned long long sector, in
     while (i < count && sdReadSector(pdrv, buffer + i * 512, sector + i)) i++;
     const bool ok = i == count;
     if (ok) card->status = status;   // a failed CMD18 may have marked the card dead
-    if (s_multi_fails[pdrv] < 3) {
-        Serial.printf("[SD] multi-read failed x%d, single %s\n", count, ok ? "ok" : "failed");
-        if (ok) s_multi_fails[pdrv]++;
+    if (ok && s_multi_fails[pdrv] < 3) {   // logged for the first rescues only
+        Serial.printf("[SD] multi-read failed x%d, single ok\n", count);
+        s_multi_fails[pdrv]++;
     }
     return ok;
 }
