@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: de
-# ver: 38
+# ver: 39
 # name: Deutsch
 # base: de
 Connect to Wi-Fi to download the emoji pack.	Verbinde dich mit WLAN, um das Emoji-Paket herunterzuladen.
@@ -2926,3 +2926,7 @@ Path set	Pfad festgelegt
 Path set failed	Pfad festlegen fehlgeschlagen
 Invalid path. Use hex hops like a1,3f,7c	Ungültiger Pfad. Hex-Hops wie a1,3f,7c verwenden
 No discovered nodes of this type.	Keine entdeckten Knoten dieses Typs.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Verkehrsanimationen
+Map pan: arrows pan, I and O zoom, Back exits	Karte verschieben: Pfeile verschieben, I und O zoomen, Zurück beendet

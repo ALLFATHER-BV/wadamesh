@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: da
-# ver: 38
+# ver: 39
 # name: Dansk
 # base: en
 # translators: chmadkk (GitHub)
@@ -2963,3 +2963,7 @@ Path set	Sti angivet
 Path set failed	Angivelse af sti fejlede
 Invalid path. Use hex hops like a1,3f,7c	Ugyldig sti. Brug hex-hop som a1,3f,7c
 No discovered nodes of this type.	Ingen opdagede noder af denne type.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Trafikanimationer
+Map pan: arrows pan, I and O zoom, Back exits	Panorér kort: pile panorerer, I og O zoomer, Tilbage afslutter

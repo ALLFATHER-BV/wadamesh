@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: sr
-# ver: 38
+# ver: 39
 # name: Српски
 # base: sr
 Connect to Wi-Fi to download the emoji pack.	Повежите се на Wi-Fi да бисте преузели пакет емоџија.
@@ -2926,3 +2926,7 @@ Path set	Путања постављена
 Path set failed	Постављање путање није успело
 Invalid path. Use hex hops like a1,3f,7c	Неисправна путања. Користите hex скокове као a1,3f,7c
 No discovered nodes of this type.	Нема откривених чворова овог типа.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Анимације саобраћаја
+Map pan: arrows pan, I and O zoom, Back exits	Померање мапе: стрелице померају, I и O зумирају, Назад излази

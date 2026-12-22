@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ro
-# ver: 38
+# ver: 39
 # name: Română
 # base: ro
 Connect to Wi-Fi to download the emoji pack.	Conectează-te la Wi-Fi pentru a descărca pachetul de emoji.
@@ -2927,3 +2927,7 @@ Path set	Cale setată
 Path set failed	Setarea căii a eşuat
 Invalid path. Use hex hops like a1,3f,7c	Cale invalidă. Foloseşte salturi hex ca a1,3f,7c
 No discovered nodes of this type.	Niciun nod descoperit de acest tip.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animaţii trafic
+Map pan: arrows pan, I and O zoom, Back exits	Mutare hartă: săgeţile mută, I şi O fac zoom, Înapoi iese

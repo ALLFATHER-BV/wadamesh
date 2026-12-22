@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ru
-# ver: 38
+# ver: 39
 # name: Русский
 # base: ru
 Connect to Wi-Fi to download the emoji pack.	Подключитесь к Wi-Fi, чтобы загрузить пакет эмодзи.
@@ -2926,3 +2926,7 @@ Path set	Маршрут задан
 Path set failed	Не удалось задать маршрут
 Invalid path. Use hex hops like a1,3f,7c	Неверный маршрут. Используйте hex-хопы, например a1,3f,7c
 No discovered nodes of this type.	Нет обнаруженных узлов этого типа.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Анимация трафика
+Map pan: arrows pan, I and O zoom, Back exits	Сдвиг карты: стрелки двигают, I и O масштаб, Назад выход

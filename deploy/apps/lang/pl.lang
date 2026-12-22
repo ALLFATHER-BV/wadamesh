@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: pl
-# ver: 38
+# ver: 39
 # name: Polski
 # base: pl
 Connect to Wi-Fi to download the emoji pack.	Połącz się z Wi-Fi, aby pobrać pakiet emoji.
@@ -2939,3 +2939,7 @@ Path set	Ścieżka ustawiona
 Path set failed	Ustawienie ścieżki nie powiodło się
 Invalid path. Use hex hops like a1,3f,7c	Nieprawidłowa ścieżka. Użyj skoków hex, np. a1,3f,7c
 No discovered nodes of this type.	Brak wykrytych węzłów tego typu.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animacje ruchu
+Map pan: arrows pan, I and O zoom, Back exits	Przesuwanie mapy: strzałki przesuwają, I i O powiększają, Wstecz kończy

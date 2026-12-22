@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: bg
-# ver: 38
+# ver: 39
 # name: Български
 # base: bg
 Connect to Wi-Fi to download the emoji pack.	Свържете се с Wi-Fi, за да изтеглите пакета с емоджита.
@@ -2926,3 +2926,7 @@ Path set	Маршрутът е зададен
 Path set failed	Задаването на маршрута неуспешно
 Invalid path. Use hex hops like a1,3f,7c	Невалиден маршрут. Използвайте хекс стъпки като a1,3f,7c
 No discovered nodes of this type.	Няма открити възли от този тип.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Анимации на трафика
+Map pan: arrows pan, I and O zoom, Back exits	Местене на картата: стрелките местят, I и O мащабират, Назад излиза

@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: es
-# ver: 38
+# ver: 39
 # name: Español
 # base: es
 Connect to Wi-Fi to download the emoji pack.	Conéctate a Wi-Fi para descargar el paquete de emojis.
@@ -2926,3 +2926,7 @@ Path set	Ruta fijada
 Path set failed	Error al fijar la ruta
 Invalid path. Use hex hops like a1,3f,7c	Ruta no válida. Usa saltos hex como a1,3f,7c
 No discovered nodes of this type.	No hay nodos descubiertos de este tipo.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animaciones de tráfico
+Map pan: arrows pan, I and O zoom, Back exits	Mover mapa: las flechas mueven, I y O hacen zoom, Atrás sale

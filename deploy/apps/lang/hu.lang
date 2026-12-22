@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: hu
-# ver: 38
+# ver: 39
 # name: Magyar
 # base: hu
 Connect to Wi-Fi to download the emoji pack.	Csatlakozz a Wi-Fi-hálózathoz az emoji-csomag letöltéséhez.
@@ -2934,3 +2934,7 @@ Path set	Útvonal megadva
 Path set failed	Az útvonal megadása sikertelen
 Invalid path. Use hex hops like a1,3f,7c	Érvénytelen útvonal. Hex ugrásokat használj, pl. a1,3f,7c
 No discovered nodes of this type.	Nincs ilyen típusú felfedezett csomópont.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Forgalmi animációk
+Map pan: arrows pan, I and O zoom, Back exits	Térkép mozgatása: nyilak mozgatnak, I és O nagyít, Vissza kilép
