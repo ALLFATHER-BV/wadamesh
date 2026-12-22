@@ -710,7 +710,8 @@
 // Sustained PCM output for media playback. This is deliberately independent
 // of storage: Lua app files may live on internal flash, SD, or SD_MMC.
 #if defined(HAS_TDECK_GT911) || defined(TLORA_PAGER) || \
-    defined(HAS_TDISPLAY_P4) || defined(HAS_TANMATSU) || defined(HAS_TDECK_MAX)
+    defined(HAS_TDISPLAY_P4) || defined(HAS_TANMATSU) || defined(HAS_TDECK_MAX) || \
+    defined(HAS_WIO_TRACKER_L2)
   #define CAP_AUDIO_STREAM 1
 #else
   #define CAP_AUDIO_STREAM 0

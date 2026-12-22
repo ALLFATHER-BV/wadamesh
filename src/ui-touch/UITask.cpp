@@ -81663,6 +81663,13 @@ static bool luaAudioSinkBegin(uint32_t source_rate, LuaAudioSinkSession* sink,
   s_max_codec.setVolumePercent((uint8_t)volume);
   s_max_codec.setMute(false);
   sink->output_rate = source_rate;
+#elif defined(HAS_WIO_TRACKER_L2)
+  // Codec + amp come up on the UI task (wioL2AudioService); this waits for them.
+  if (!wioL2AudioStreamBegin(source_rate, (uint8_t)volume)) {
+    if (error) *error = "audio unavailable";
+    return false;
+  }
+  sink->output_rate = source_rate;
 #elif defined(HAS_TDISPLAY_P4)
   if (!p4AudioStreamBegin()) {
     if (error) *error = "audio unavailable";
@@ -81697,6 +81704,8 @@ static bool luaAudioSinkWrite(LuaAudioSinkSession* sink, const int16_t* samples,
   const size_t bytes = frames * sizeof(int16_t);
   return i2s_write(kI2sPort, samples, bytes, &written, pdMS_TO_TICKS(300)) == ESP_OK &&
          written == bytes;
+#elif defined(HAS_WIO_TRACKER_L2)
+  return wioL2AudioStreamWrite(samples, frames);
 #elif defined(HAS_TDISPLAY_P4)
   return p4AudioStreamWrite(samples, frames);
 #elif defined(HAS_TANMATSU)
@@ -81722,6 +81731,8 @@ static void luaAudioSinkEnd(LuaAudioSinkSession* sink) {
 #elif defined(HAS_TDECK_MAX)
   maxAudioUninstall();
   board.setAmpEnabled(false);
+#elif defined(HAS_WIO_TRACKER_L2)
+  wioL2AudioStreamEnd();   // codec + amp switch off on the next UI loop
 #elif defined(HAS_TDISPLAY_P4)
   p4AudioStreamEnd();
 #elif defined(HAS_TANMATSU)
