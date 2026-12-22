@@ -2904,3 +2904,16 @@ Casino & Cards	Casino et cartes
 # Lock at startup (#1010)
 Lock at startup	Verrouiller au démarrage
 Starts locked after a reset or power-on.	Démarre verrouillé après une réinitialisation ou une mise sous tension.
+
+# Music: internet radio (#823)
+Internet radio	Radio Internet
+Add station	Ajouter une station
+Remove a station	Supprimer une station
+Tap a station to remove it	Touchez une station pour la supprimer
+Station name	Nom de la station
+Stream address (http://)	Adresse du flux (http://)
+Only http:// streams can play	Seuls les flux http:// peuvent être lus
+Address too long	Adresse trop longue
+Up to %d stations	Jusqu'à %d stations
+Buffering...	Mise en mémoire tampon...
+No Wi-Fi: connect in Settings	Pas de Wi-Fi : connectez-vous dans Réglages

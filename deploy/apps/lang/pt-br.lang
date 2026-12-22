@@ -2907,3 +2907,16 @@ Casino & Cards	Cassino e cartas
 # Lock at startup (#1010)
 Lock at startup	Bloquear ao iniciar
 Starts locked after a reset or power-on.	Inicia bloqueado após um reset ou ao ligar.
+
+# Music: internet radio (#823)
+Internet radio	Rádio pela internet
+Add station	Adicionar estação
+Remove a station	Remover uma estação
+Tap a station to remove it	Toque em uma estação para removê-la
+Station name	Nome da estação
+Stream address (http://)	Endereço do stream (http://)
+Only http:// streams can play	Só streams http:// podem tocar
+Address too long	Endereço longo demais
+Up to %d stations	Até %d estações
+Buffering...	Carregando buffer...
+No Wi-Fi: connect in Settings	Sem Wi-Fi: conecte em Configurações

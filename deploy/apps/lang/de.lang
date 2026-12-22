@@ -2905,3 +2905,16 @@ Casino & Cards	Casino und Karten
 # Lock at startup (#1010)
 Lock at startup	Beim Start sperren
 Starts locked after a reset or power-on.	Startet nach einem Reset oder Einschalten gesperrt.
+
+# Music: internet radio (#823)
+Internet radio	Internetradio
+Add station	Sender hinzufügen
+Remove a station	Sender entfernen
+Tap a station to remove it	Tippe auf einen Sender, um ihn zu entfernen
+Station name	Sendername
+Stream address (http://)	Stream-Adresse (http://)
+Only http:// streams can play	Nur http://-Streams können abgespielt werden
+Address too long	Adresse zu lang
+Up to %d stations	Bis zu %d Sender
+Buffering...	Puffern...
+No Wi-Fi: connect in Settings	Kein WLAN: in den Einstellungen verbinden

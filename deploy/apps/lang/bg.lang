@@ -2905,3 +2905,16 @@ Casino & Cards	Казино и карти
 # Lock at startup (#1010)
 Lock at startup	Заключване при стартиране
 Starts locked after a reset or power-on.	Стартира заключено след рестарт или включване.
+
+# Music: internet radio (#823)
+Internet radio	Интернет радио
+Add station	Добави станция
+Remove a station	Премахни станция
+Tap a station to remove it	Докоснете станция, за да я премахнете
+Station name	Име на станцията
+Stream address (http://)	Адрес на потока (http://)
+Only http:// streams can play	Може да се пускат само http:// потоци
+Address too long	Адресът е твърде дълъг
+Up to %d stations	До %d станции
+Buffering...	Буфериране...
+No Wi-Fi: connect in Settings	Няма Wi-Fi: свържете се от Настройки

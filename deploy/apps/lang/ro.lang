@@ -2906,3 +2906,16 @@ Casino & Cards	Cazino și cărți
 # Lock at startup (#1010)
 Lock at startup	Blocare la pornire
 Starts locked after a reset or power-on.	Pornește blocat după o resetare sau o pornire.
+
+# Music: internet radio (#823)
+Internet radio	Radio pe internet
+Add station	Adaugă post
+Remove a station	Elimină un post
+Tap a station to remove it	Atinge un post pentru a-l elimina
+Station name	Numele postului
+Stream address (http://)	Adresa fluxului (http://)
+Only http:// streams can play	Se pot reda doar fluxuri http://
+Address too long	Adresa este prea lungă
+Up to %d stations	Până la %d posturi
+Buffering...	Se încarcă în buffer...
+No Wi-Fi: connect in Settings	Fără Wi-Fi: conectează-te din Setări

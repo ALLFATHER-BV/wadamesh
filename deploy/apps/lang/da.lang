@@ -2942,3 +2942,16 @@ Casino & Cards	Casino og kort
 # Lock at startup (#1010)
 Lock at startup	Lås ved opstart
 Starts locked after a reset or power-on.	Starter låst efter en nulstilling eller tænding.
+
+# Music: internet radio (#823)
+Internet radio	Internetradio
+Add station	Tilføj station
+Remove a station	Fjern en station
+Tap a station to remove it	Tryk på en station for at fjerne den
+Station name	Stationens navn
+Stream address (http://)	Streamadresse (http://)
+Only http:// streams can play	Kun http://-streams kan afspilles
+Address too long	Adressen er for lang
+Up to %d stations	Op til %d stationer
+Buffering...	Buffer...
+No Wi-Fi: connect in Settings	Intet Wi-Fi: forbind i Indstillinger

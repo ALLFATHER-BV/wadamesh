@@ -2905,3 +2905,16 @@ Casino & Cards	Casino en kaarten
 # Lock at startup (#1010)
 Lock at startup	Vergrendelen bij opstarten
 Starts locked after a reset or power-on.	Start vergrendeld na een reset of het aanzetten.
+
+# Music: internet radio (#823)
+Internet radio	Internetradio
+Add station	Zender toevoegen
+Remove a station	Zender verwijderen
+Tap a station to remove it	Tik op een zender om hem te verwijderen
+Station name	Naam van de zender
+Stream address (http://)	Streamadres (http://)
+Only http:// streams can play	Alleen http://-streams kunnen spelen
+Address too long	Adres te lang
+Up to %d stations	Maximaal %d zenders
+Buffering...	Bufferen...
+No Wi-Fi: connect in Settings	Geen wifi: verbind in Instellingen

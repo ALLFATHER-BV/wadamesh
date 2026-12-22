@@ -2919,3 +2919,16 @@ Casino & Cards	Kasino a karty
 # Lock at startup (#1010)
 Lock at startup	Zamknout při spuštění
 Starts locked after a reset or power-on.	Po resetu nebo zapnutí se spustí zamčené.
+
+# Music: internet radio (#823)
+Internet radio	Internetové rádio
+Add station	Přidat stanici
+Remove a station	Odebrat stanici
+Tap a station to remove it	Klepnutím na stanici ji odeberete
+Station name	Název stanice
+Stream address (http://)	Adresa streamu (http://)
+Only http:// streams can play	Přehrát lze jen streamy http://
+Address too long	Adresa je příliš dlouhá
+Up to %d stations	Nejvýše %d stanic
+Buffering...	Načítání do vyrovnávací paměti...
+No Wi-Fi: connect in Settings	Bez Wi-Fi: připojte se v Nastavení

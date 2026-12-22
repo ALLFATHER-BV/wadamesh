@@ -2913,3 +2913,16 @@ Casino & Cards	Kaszinó és kártya
 # Lock at startup (#1010)
 Lock at startup	Zárolás indításkor
 Starts locked after a reset or power-on.	Újraindítás vagy bekapcsolás után zárolva indul.
+
+# Music: internet radio (#823)
+Internet radio	Internetes rádió
+Add station	Állomás hozzáadása
+Remove a station	Állomás eltávolítása
+Tap a station to remove it	Koppintson egy állomásra az eltávolításához
+Station name	Állomás neve
+Stream address (http://)	Adatfolyam címe (http://)
+Only http:// streams can play	Csak http:// adatfolyamok játszhatók le
+Address too long	Túl hosszú cím
+Up to %d stations	Legfeljebb %d állomás
+Buffering...	Pufferelés...
+No Wi-Fi: connect in Settings	Nincs Wi-Fi: csatlakozzon a Beállításokban

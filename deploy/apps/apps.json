@@ -167,11 +167,11 @@
     {
       "id": "music",
       "name": "Music",
-      "ver": "1.0",
+      "ver": "1.1",
       "cat": "utils",
       "sub": "media",
-      "released": "2026-10-15",
-      "desc": "MP3 and WAV from the SD card's Music folder, shuffle, repeat.",
+      "released": "2026-12-21",
+      "desc": "MP3 and WAV from the SD card, shuffle, repeat, and internet radio.",
       "icon": "music",
       "requires": "audio",
       "seed": false
