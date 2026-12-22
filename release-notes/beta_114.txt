@@ -5,7 +5,7 @@
 Test build, on top of beta_112, which is also the stable build.
 
 # --- Fixes ---
-SD cards that cannot read several sectors at once work again. On those cards every file of 1 KB or more read back empty, so a restore said the backup was corrupt, the contact list came up empty and a later save wrote it over with only the nodes heard since. Such a card is now read one sector at a time, and a contact list that could not be read in full is never saved shorter than it was. Found and fixed by PaulTimmins (#822).
+SD cards that cannot read several sectors at once work again. On those cards every file of 1 KB or more read back empty, so a restore said the backup was corrupt, the contact list came up empty and a later save wrote it over with only the nodes heard since. Such a card is now read one sector at a time, and a contact list that could not be read in full is not saved over until a restart reads it. Found and fixed by PaulTimmins (#822).
 The repeater admin's clock card shows both clocks in your own time zone, as the status bar does. They were in UTC and looked an hour or more apart while they agreed (#1002 by oumike, reported by Buko84 in #999 and by martin_hb3ydm).
 T-Deck Max: power off now also switches off the radio, GPS, speaker, e-paper and keyboard light, so a switched-off Max draws about 6 mA instead of 40 (#1016 by Ender436).
 
