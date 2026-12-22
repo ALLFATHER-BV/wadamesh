@@ -140,7 +140,7 @@
 
 <main class="wrap">
   <h1>Apps for your mesh radio</h1>
-  <p class="lede">61 small apps you install from the Store on the device itself, over Wi-Fi. Radio tools, navigation, emergency messages, music and games. They are free, run in a sandbox that keeps them away from your keys, and every one is read before it is listed.</p>
+  <p class="lede">72 small apps you install from the Store on the device itself, over Wi-Fi. Radio tools, navigation, emergency messages, music and games. They are free, run in a sandbox that keeps them away from your keys, and every one is read before it is listed.</p>
   <div class="cta">
     <a class="btn pri" href="#make"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Make your own app</a>
     <a class="btn" href="sdk.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>Lua SDK guide</a>
@@ -153,14 +153,14 @@
   </div>
 
   <nav class="chips" aria-label="Filter by category">
-<button type="button" class="chip on" data-f="all">All <span>61</span></button>
+<button type="button" class="chip on" data-f="all">All <span>72</span></button>
 <button type="button" class="chip" data-f="mesh">Mesh Networking <span>13</span></button>
 <button type="button" class="chip" data-f="diag">Network Diagnostics <span>13</span></button>
-<button type="button" class="chip" data-f="rf">Radio &amp; RF Tools <span>7</span></button>
-<button type="button" class="chip" data-f="outdoor">Outdoor &amp; Navigation <span>9</span></button>
+<button type="button" class="chip" data-f="rf">Radio &amp; RF Tools <span>10</span></button>
+<button type="button" class="chip" data-f="outdoor">Outdoor &amp; Navigation <span>10</span></button>
 <button type="button" class="chip" data-f="comms">Communication <span>3</span></button>
-<button type="button" class="chip" data-f="utils">Utilities <span>7</span></button>
-<button type="button" class="chip" data-f="games">Games <span>9</span></button>
+<button type="button" class="chip" data-f="utils">Utilities <span>11</span></button>
+<button type="button" class="chip" data-f="games">Games <span>12</span></button>
   </nav>
 
 <section class="cat" data-cat="mesh"><h2>Mesh Networking</h2>
@@ -367,6 +367,18 @@
 <details><summary>More about RF Monitor</summary><p>Live RSSI and noise as tiles and a filled chart, with the noise floor dashed underneath, and the packets heard most recently with their type, signal bars, SNR and hop count. Tap a packet for its details: who sent it, the route it took, how far its SNR sat above what your spreading factor can still decode, its size and how long it was on the air.</p>
 <ul><li>Margin above the decode limit, per packet</li><li>Packet type, route and airtime</li><li>Works with keys and trackball too</li></ul>
 </details></article>
+<article class="app" id="snrdist" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>SNR Dist <span class="ver">v1.0</span></h3><p class="tl">Plots SNR against distance for nodes heard directly, with a trend line, to spot links that do worse than others.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about SNR Dist</summary><p>Plots SNR against distance for nodes heard directly, with a trend line, to spot links that do worse than others.</p>
+</details></article>
+<article class="app" id="snrhisto" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>SNR Histo <span class="ver">v1.0</span></h3><p class="tl">How often each SNR occurs, for all frames or one repeater: a steady link, or one near its limit.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about SNR Histo</summary><p>How often each SNR occurs, for all frames or one repeater: a steady link, or one near its limit.</p>
+</details></article>
 <article class="app" id="snrtrend" data-cat="rf" style="--hue:var(--hue-radio)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>SNR Trend <span class="ver">v1.2</span></h3><p class="tl">A chart of one repeater&#x27;s SNR over the last hour, minute by minute, against the decode floor.</p></div></div>
@@ -388,6 +400,12 @@
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>Interfere <span class="ver">v1.0</span></h3><p class="tl">Share of time the channel is busy with something that is not the mesh, minute by minute over the last hour.</p></div></div>
 <p class="runs every">Every board</p>
 <details><summary>More about Interfere</summary><p>Share of time the channel is busy with something that is not the mesh, minute by minute over the last hour.</p>
+</details></article>
+<article class="app" id="rfscatter" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>RF Scatter <span class="ver">v1.0</span></h3><p class="tl">Plots SNR against RSSI for each frame heard, to tell interference from a weak signal.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about RF Scatter</summary><p>Plots SNR against RSSI for each frame heard, to tell interference from a weak signal.</p>
 </details></article>
 </div>
 <h3 class="sub">Coverage Mapping</h3><div class="grid">
@@ -449,6 +467,12 @@
 </details></article>
 </div>
 <h3 class="sub">Mapping &amp; Geocaching</h3><div class="grid">
+<article class="app" id="mhmap" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><div><h3>Maidenhead Map <span class="ver">v1.0</span></h3><p class="tl">Your Maidenhead locator, with the grid drawn over the map.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Maidenhead Map</summary><p>Your Maidenhead locator, with the grid drawn over the map.</p>
+</details></article>
 <article class="app" id="meshcache" data-cat="outdoor" style="--hue:var(--hue-device)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></div>
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><div><h3>Mesh Cache <span class="ver">v1.1</span></h3><p class="tl">Offline GPX/LOC geocaching with radar compass, offline map, field notes, LoRa Mesh-Cache sharing, dead drops, and foxhunt.</p></div></div>
@@ -504,9 +528,9 @@
 <h3 class="sub">Calculators</h3><div class="grid">
 <article class="app" id="calc" data-cat="utils" style="--hue:var(--hue-sys)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Calc+ <span class="ver">v1.1</span></h3><p class="tl">Scientific calculator with full expression entry, tap-to-position editing, Deg/Rad toggle, decimal rounding (NA/0/1/2/3), history and memory.</p></div></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Calc+ <span class="ver">v1.2</span></h3><p class="tl">Scientific calculator with expression entry, variables and stored formulas, Deg/Rad, history and memory.</p></div></div>
 <p class="runs every">Every board</p>
-<details><summary>More about Calc+</summary><p>Scientific calculator with full expression entry, tap-to-position editing, Deg/Rad toggle, decimal rounding (NA/0/1/2/3), history and memory.</p>
+<details><summary>More about Calc+</summary><p>Scientific calculator with expression entry, variables and stored formulas, Deg/Rad, history and memory.</p>
 </details></article>
 </div>
 <h3 class="sub">Text Processing</h3><div class="grid">
@@ -515,6 +539,12 @@
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Compress <span class="ver">v1.0</span></h3><p class="tl">Compress and decompress text with SMAZ, the compression MeshCore Open can use for messages. Paste a compressed message to read it, or compress your own.</p></div></div>
 <p class="runs every">Every board</p>
 <details><summary>More about Compress</summary><p>Compress and decompress text with SMAZ, the compression MeshCore Open can use for messages. Paste a compressed message to read it, or compress your own.</p>
+</details></article>
+<article class="app" id="editor" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Editor+ <span class="ver">v1.0</span></h3><p class="tl">Text editor with search and Lua colouring, for files in its own folder.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Editor+</summary><p>Text editor with search and Lua colouring, for files in its own folder.</p>
 </details></article>
 </div>
 <h3 class="sub">Reading &amp; Reference</h3><div class="grid">
@@ -529,13 +559,31 @@
 <h3 class="sub">Media Players</h3><div class="grid">
 <article class="app" id="music" data-cat="utils" style="--hue:var(--hue-sys)">
 <div class="shot tall"><img src="img/apps/music.png" alt="Music on a device" loading="lazy" width="284" height="616"></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><div><h3>Music <span class="ver">v1.0</span></h3><p class="tl">Your MP3s and WAVs from the SD card, with the screen off.</p></div></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><div><h3>Music <span class="ver">v1.1</span></h3><p class="tl">Your MP3s and WAVs from the SD card, with the screen off.</p></div></div>
 <p class="runs some">Boards with a speaker</p>
 <details><summary>More about Music</summary><p>Plays the MP3 and WAV files in a Music folder on the SD card, three folder levels deep, so Music/Artist/Album works. Previous, play and pause, next, shuffle and repeat, and it keeps going through the list with the screen off. It follows the device&#x27;s sound switch and volume, and message chimes stay quiet while a track plays.</p>
 <ul><li>Shuffle and repeat, one track or all</li><li>Keeps playing with the screen off</li><li>T-Deck, T-LoRa Pager, T-Display P4, Tanmatsu, T-Deck Max</li></ul>
 </details></article>
 </div>
 <h3 class="sub">Task Management</h3><div class="grid">
+<article class="app" id="calendar" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Calendar <span class="ver">v1.0</span></h3><p class="tl">A classic red-and-white month calendar with notes on any day.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Calendar</summary><p>A classic red-and-white month calendar with notes on any day.</p>
+</details></article>
+<article class="app" id="period" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></span><div><h3>Period tracker <span class="ver">v1.0</span></h3><p class="tl">Mark period days on a month calendar and see an estimate of the next one. Stays on your device.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Period tracker</summary><p>Mark period days on a month calendar and see an estimate of the next one. Stays on your device.</p>
+</details></article>
+<article class="app" id="sharecal" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Shared Calendar <span class="ver">v1.0</span></h3><p class="tl">The red-and-white calendar, plus sending single events to your family or team on a private channel, to add or reject.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Shared Calendar</summary><p>The red-and-white calendar, plus sending single events to your family or team on a private channel, to add or reject.</p>
+</details></article>
 <article class="app" id="todo" data-cat="utils" style="--hue:var(--hue-sys)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>ToDo+ <span class="ver">v1.1</span></h3><p class="tl">A small to-do list: tasks sorted into groups of your own, marked urgent or done, kept on the device. Contributed by hamm-spec.</p></div></div>
@@ -571,6 +619,18 @@
 <p class="by">By <a href="https://github.com/samuelcoustet" target="_blank" rel="noopener">samuelcoustet</a></p>
 <details><summary>More about Breakout</summary><p>Move the paddle with swipes or the arrow keys, launch the ball with a swipe up or Enter, and clear every brick to reach the next level.</p>
 <ul><li>Levels</li><li>Touch and keyboard controls</li></ul>
+</details></article>
+<article class="app" id="meshpet" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Mesh Pet <span class="ver">v1.4</span></h3><p class="tl">A little creature that lives on the packets your radio hears.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Mesh Pet</summary><p>A little creature that lives on the packets your radio hears.</p>
+</details></article>
+<article class="app" id="pong" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Pong <span class="ver">v1.0</span></h3><p class="tl">Pong: Player vs CPU. First to 5 wins.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Pong</summary><p>Pong: Player vs CPU. First to 5 wins.</p>
 </details></article>
 <article class="app" id="snake" data-cat="games" style="--hue:var(--hue-game)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h6a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h10"/><circle cx="19.5" cy="6" r="1.5"/></svg></div>
@@ -618,6 +678,12 @@
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Mesh Chess <span class="ver">v1.1</span></h3><p class="tl">Turn-based chess over MeshCore direct messages or local pass-and-play, with full rules and board sync.</p></div></div>
 <p class="runs every">Every board</p>
 <details><summary>More about Mesh Chess</summary><p>Turn-based chess over MeshCore direct messages or local pass-and-play, with full rules and board sync.</p>
+</details></article>
+<article class="app" id="meshturf" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></span><div><h3>Mesh Turf <span class="ver">v0.8</span></h3><p class="tl">A small-group game on your private channel: capture real-world zones for RED or BLUE by visiting surprise pins.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Mesh Turf</summary><p>A small-group game on your private channel: capture real-world zones for RED or BLUE by visiting surprise pins.</p>
 </details></article>
 </div>
 <h3 class="sub">Casino &amp; Cards</h3><div class="grid">
