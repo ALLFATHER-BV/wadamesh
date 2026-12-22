@@ -99581,6 +99581,8 @@ int wadaDeskApps(WadaDeskApp* out, int max) {
 }
 bool wadaDeskAppGridLarge() { return touchPrefsGetAppGridLarge(); }
 bool wadaDeskHomeIsDrawer() { return s_home_is_drawer; }
+size_t wadaDeskHomeLayoutGet(uint8_t* out, size_t cap) { return touchPrefsGetBlob("home_gtk", out, cap); }
+void wadaDeskHomeLayoutSet(const uint8_t* data, size_t len) { touchPrefsSetBlob("home_gtk", len ? data : nullptr, len); }
 void wadaDeskAppHide(int act) {
   const uint32_t bit = appHideBitFor(act);
   if (!bit) return;

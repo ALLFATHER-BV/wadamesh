@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wadamesh-gtk (#980): Home, drawn as UITask.cpp's Home widgets are (hwStatSet,
-// hwCardSet, hwClockUpdate, hwAdvertBuild): cards four across and three down. A
+// hwCardSet, hwClockUpdate, hwAdvertBuild) on a grid four across and three down. A
 // desktop has no battery, RAM or GPS of its own, so its cards are the ones the
-// bridge fills: the clock, contacts, unread, the radio, the position, the link
-// (with the MQTT bridge, as Links has it), the version and the two adverts. Where the
-// build has a battery (the Cardputer Zero's), its card takes the version's place.
+// bridge fills: the clock, contacts, unread, mentions, the radio, the position, the
+// link (with the MQTT bridge, as Links has it), the device (its battery where the
+// build has one, as the Cardputer Zero's does, else the version) and the two adverts.
+// They are arranged as the device's widgets are: hold or right-click a card for its
+// size, Move and Remove, tap a free cell to add one; the layout is saved ("home_gtk").
 // Tapping the Home tab again swaps them for the app drawer (renderAppDrawer), and the
 // tools the drawer opens (Signal, Discover, the Store, a Lua app) show over it.
 #include "pages.h"
@@ -24,8 +26,12 @@ namespace {
 
 constexpr int COLS = 4, ROWS = 3;
 
-// hwFitFont: the biggest face `txt` fits in, the figures' 28 px one first.
-Font fitFont(Gtk::Widget& w, const std::string& txt, int maxW, int maxH) {
+// hwFitFont: the biggest face `txt` fits in, the figures' 28 px one first (a card two
+// cells high tries bigger ones before it, as the device's Large widgets do).
+Font fitFont(Gtk::Widget& w, const std::string& txt, int maxW, int maxH, bool tall = false) {
+  if (tall)
+    for (const Font& f : {font(S.z(56), MED), font(S.z(42), MED)})
+      if (lineH(w, f) <= maxH && textW(w, txt, f) <= maxW) return f;
   const Font faces[] = {font(std::max(S.z(28), S.f16()), MED), f16(SEMI), f14(SEMI), f12()};
   for (const Font& f : faces)
     if (lineH(w, f) <= maxH && textW(w, txt, f) <= maxW) return f;
@@ -56,10 +62,69 @@ struct Face {
   }
 };
 
-class HomeCard : public Painted {
+// A place on Home's grid, sw cells across and sh down: a card, or an empty cell. As
+// wide as the device's cells, a little more: the grid stays that size and in the
+// middle of a big window, and gives up room down to the device's smallest cells.
+class HomeTile : public Painted {
+public:
+  HomeTile(int sw, int sh) : sw_(sw), sh_(sh) { set_vexpand(true); }
+
+protected:
+  int sw_, sh_;
+
+  void get_preferred_width_vfunc(int& min, int& nat) const override {
+    const int gap = S.sc(6);
+    min = S.z(76) * sw_ + gap * (sw_ - 1);
+    nat = S.z(200) * sw_ + gap * (sw_ - 1);
+  }
+  void get_preferred_height_for_width_vfunc(int width, int& min, int& nat) const override {
+    auto* self = const_cast<HomeTile*>(this);
+    const int gap = S.sc(6);
+    const int cell = (width - gap * (sw_ - 1)) / sw_;
+    const int min1 = lineH(*self, f16(SEMI)) + lineH(*self, f12()) + 2 * S.sc(6);
+    const int nat1 = std::clamp(cell * 5 / 8, min1, std::max(min1, S.z(140)));
+    min = min1 * sh_ + gap * (sh_ - 1);
+    nat = nat1 * sh_ + gap * (sh_ - 1);
+  }
+  void get_preferred_height_vfunc(int& min, int& nat) const override {
+    int wmin = 0, wnat = 0;
+    get_preferred_width_vfunc(wmin, wnat);
+    get_preferred_height_for_width_vfunc(wnat, min, nat);
+  }
+};
+
+// A free cell: a "+" under the pointer (tap it to add a widget there), and while a
+// widget is being moved, a place it can go.
+class HomeCell : public HomeTile {
+public:
+  const int col, row;
+  const bool target;
+  HomeCell(int c, int r, bool moving) : HomeTile(1, 1), col(c), row(r), target(moving) {
+    setClickable(true);
+    set_tooltip_text(moving ? tr("Pick a place") : tr("Add a widget"));
+  }
+
+protected:
+  void paint(const Cr& cr, int w, int h) override {
+    if (!target && !hovered()) return;
+    rrect(cr, 1, 1, w - 2, h - 2, S.sc(12));
+    if (target && (hovered() || pressed())) {
+      color(cr, T.glow, 0.18);
+      cr->fill_preserve();
+    }
+    color(cr, target ? T.glow : T.tertiary, target ? 0.9 : 0.7);
+    cr->set_dash(std::vector<double>{(double)S.sc(4), (double)S.sc(4)}, 0);
+    cr->set_line_width(1.5);
+    cr->stroke();
+    cr->unset_dash();
+    if (!target) icon(cr, *this, UI_ICON_PLUS, w / 2.0, h / 2.0, S.icon(), T.tertiary);
+  }
+};
+
+class HomeCard : public HomeTile {
 public:
   enum Kind { STAT, WIDE, CLOCK, TILE };
-  HomeCard(Kind k, int span, bool bigTitle = false) : kind_(k), span_(span), big_(bigTitle) { set_vexpand(true); }
+  HomeCard(Kind k, int sw, int sh, bool bigTitle = false) : HomeTile(sw, sh), kind_(k), big_(bigTitle) {}
 
   void set(const Face& f) {
     if (f == face_) return;
@@ -74,25 +139,6 @@ public:
   }
 
 protected:
-  // As wide as the device's cells, a little more: the grid stays that size and in the
-  // middle of a big window, and gives up room down to the device's smallest cells.
-  void get_preferred_width_vfunc(int& min, int& nat) const override {
-    const int gap = S.sc(6);
-    min = S.z(76) * span_ + gap * (span_ - 1);
-    nat = S.z(200) * span_ + gap * (span_ - 1);
-  }
-  void get_preferred_height_for_width_vfunc(int width, int& min, int& nat) const override {
-    auto* self = const_cast<HomeCard*>(this);
-    const int cell = (width - S.sc(6) * (span_ - 1)) / span_;
-    min = lineH(*self, f16(SEMI)) + lineH(*self, f12()) + 2 * S.sc(6);
-    nat = std::clamp(cell * 5 / 8, min, std::max(min, S.z(140)));
-  }
-  void get_preferred_height_vfunc(int& min, int& nat) const override {
-    int wmin = 0, wnat = 0;
-    get_preferred_width_vfunc(wmin, wnat);
-    get_preferred_height_for_width_vfunc(wnat, min, nat);
-  }
-
   void paint(const Cr& cr, int w, int h) override {
     const double r = S.sc(12);
     if (pressed() && tappable_) {
@@ -122,7 +168,6 @@ protected:
 
 private:
   Kind kind_;
-  int span_;
   bool big_, tappable_ = false;
   Face face_;
 
@@ -131,7 +176,7 @@ private:
     const Font cf = f12();
     const int capH = f.b.empty() ? 0 : lineH(*this, cf);
     const int ic = f.glyph ? S.icon() : 0, icW = f.glyph ? ic + S.sc(4) : 0;
-    const Font ff = fitFont(*this, f.a, pw - icW, ph - capH);
+    const Font ff = fitFont(*this, f.a, pw - icW, ph - capH, sh_ > 1);
     Layout fl = layout(*this, f.a, ff, std::max(1, pw - icW));
     const int fw = std::min(layoutW(fl), pw - icW), fh = lineH(*this, ff);
     const int y0 = std::max(0, (ph - fh - capH) / 2), x0 = std::max(0, (pw - icW - fw) / 2);
@@ -175,7 +220,7 @@ private:
     const Face& f = face_;
     const Font df = f12();
     const int capH = lineH(*this, df);
-    const Font ff = fitFont(*this, T.clock12h ? "88:88 PM" : "88:88", pw, ph - capH);
+    const Font ff = fitFont(*this, T.clock12h ? "88:88 PM" : "88:88", pw, ph - capH, sh_ > 1);
     const int th = lineH(*this, ff);
     const int y0 = std::max(0, (ph - th - capH) / 2);
     wd::draw(cr, layout(*this, f.a, ff, pw), 0, y0, f.aCol);
@@ -278,6 +323,110 @@ std::string locator(double lat, double lon) {
 std::string bwText(float bw) {   // hwFmtBw
   if (std::fabs(bw - std::round(bw)) < 0.05f) return std::to_string((int)std::lround(bw));
   return fmt("%.1f", (double)bw);
+}
+
+// ---- The layout (hwRec, hwRectFits, hwFirstFree, as the device's Home has them) ------
+// What goes where on the four by three. The desktop's own cards, not the device's
+// widgets (most of those read hardware a desktop has not got), arranged the same way:
+// hold or right-click one for its size, Move and Remove; tap a free cell to add one.
+enum HomeKind : uint8_t {   // saved in the layout blob: append only, never renumber
+  HK_NONE = 0,
+  HK_CLOCK, HK_CONTACTS, HK_UNREAD, HK_RADIO, HK_POSITION, HK_ADVERT, HK_FLOOD, HK_LINK, HK_DEVICE, HK_MENTIONS,
+  HK_COUNT
+};
+enum : uint8_t { SZ_S = 0, SZ_M = 1, SZ_L = 2 };   // one cell, two across, two by two
+constexpr int kSpanW[3] = {1, 2, 2}, kSpanH[3] = {1, 1, 2};
+const char* const kSizeName[3] = {"Small", "Medium", "Large"};
+constexpr uint8_t SZ(int s) { return (uint8_t)(1u << s); }
+
+struct KindDef {
+  const char* name;   // the English key, tr() where it shows
+  uint8_t sizes, def;
+  HomeCard::Kind face;
+  bool bigTitle;
+};
+const KindDef& kindDef(uint8_t k) {
+  static const KindDef d[HK_COUNT] = {
+      {"", 0, SZ_S, HomeCard::STAT, false},
+      {"Clock", SZ(SZ_S) | SZ(SZ_M) | SZ(SZ_L), SZ_M, HomeCard::CLOCK, false},
+      {"Contacts", SZ(SZ_S) | SZ(SZ_M) | SZ(SZ_L), SZ_S, HomeCard::STAT, false},
+      {"Unread", SZ(SZ_S) | SZ(SZ_M) | SZ(SZ_L), SZ_S, HomeCard::STAT, false},
+      {"Radio", SZ(SZ_M) | SZ(SZ_L), SZ_M, HomeCard::WIDE, true},
+      {"Position", SZ(SZ_S) | SZ(SZ_M) | SZ(SZ_L), SZ_S, HomeCard::STAT, false},
+      {"Advert", SZ(SZ_S) | SZ(SZ_M), SZ_S, HomeCard::TILE, false},
+      {"Flood advert", SZ(SZ_S) | SZ(SZ_M), SZ_S, HomeCard::TILE, false},
+      {"Links", SZ(SZ_M) | SZ(SZ_L), SZ_M, HomeCard::WIDE, false},
+      {"Device", SZ(SZ_S) | SZ(SZ_M) | SZ(SZ_L), SZ_S, HomeCard::STAT, false},
+      {"Mentions", SZ(SZ_S) | SZ(SZ_M) | SZ(SZ_L), SZ_S, HomeCard::STAT, false},
+  };
+  return d[k < HK_COUNT ? k : 0];
+}
+
+struct Slot { uint8_t kind, col, row, size; };
+using Grid = std::vector<Slot>;
+
+bool fits(const Grid& L, uint8_t skip, int col, int row, int size) {
+  const int sw = kSpanW[size], sh = kSpanH[size];
+  if (col < 0 || row < 0 || col + sw > COLS || row + sh > ROWS) return false;
+  for (const Slot& s : L) {
+    if (s.kind == skip) continue;
+    if (col < s.col + kSpanW[s.size] && s.col < col + sw && row < s.row + kSpanH[s.size] && s.row < row + sh)
+      return false;
+  }
+  return true;
+}
+bool firstFree(const Grid& L, uint8_t skip, int size, int& col, int& row) {
+  for (int y = 0; y < ROWS; ++y)
+    for (int x = 0; x < COLS; ++x)
+      if (fits(L, skip, x, y, size)) {
+        col = x;
+        row = y;
+        return true;
+      }
+  return false;
+}
+Slot* slotOf(Grid& L, uint8_t kind) {
+  for (Slot& s : L)
+    if (s.kind == kind) return &s;
+  return nullptr;
+}
+
+// The cards Home had before it could be arranged: still the one it starts with.
+Grid defaultLayout() {
+  return {{HK_CLOCK, 0, 0, SZ_M},  {HK_CONTACTS, 2, 0, SZ_S}, {HK_UNREAD, 3, 0, SZ_S},
+          {HK_RADIO, 0, 1, SZ_M},  {HK_POSITION, 2, 1, SZ_S}, {HK_ADVERT, 3, 1, SZ_S},
+          {HK_LINK, 0, 2, SZ_M},   {HK_DEVICE, 2, 2, SZ_S},   {HK_FLOOD, 3, 2, SZ_S}};
+}
+
+constexpr uint8_t kLayoutVer = 1;
+// The saved layout: a version, a count, then kind, column, row and size each. A card
+// that no longer fits (or is not known) is left out; none saved is the default.
+Grid loadLayout() {
+  uint8_t b[2 + 4 * HK_COUNT];
+  const size_t n = wadaDeskHomeLayoutGet(b, sizeof b);
+  if (n < 2 || b[0] != kLayoutVer || n != 2 + 4 * (size_t)b[1]) return defaultLayout();
+  Grid L;
+  for (int i = 0; i < b[1]; ++i) {
+    const uint8_t* r = b + 2 + 4 * i;
+    const Slot s{r[0], r[1], r[2], r[3]};
+    if (s.kind == HK_NONE || s.kind >= HK_COUNT || s.size > SZ_L || !(kindDef(s.kind).sizes & SZ(s.size))) continue;
+    if (slotOf(L, s.kind) || !fits(L, HK_NONE, s.col, s.row, s.size)) continue;
+    L.push_back(s);
+  }
+  return L;
+}
+void saveLayout(const Grid& L) {
+  uint8_t b[2 + 4 * HK_COUNT];
+  b[0] = kLayoutVer;
+  b[1] = (uint8_t)std::min<size_t>(L.size(), HK_COUNT);
+  for (int i = 0; i < b[1]; ++i) {
+    uint8_t* r = b + 2 + 4 * i;
+    r[0] = L[i].kind;
+    r[1] = L[i].col;
+    r[2] = L[i].row;
+    r[3] = L[i].size;
+  }
+  wadaDeskHomeLayoutSet(b, 2 + 4 * (size_t)b[1]);
 }
 
 // ---- The app drawer (renderAppDrawer, addAppTile) -----------------------------------
@@ -478,46 +627,21 @@ public:
     stack_ = Gtk::manage(new Gtk::Stack());
     stack_->set_transition_type(Gtk::STACK_TRANSITION_TYPE_NONE);
     auto* ov = Gtk::manage(new Gtk::Overlay());
-    auto* grid = Gtk::manage(new Gtk::Grid());
-    grid->set_row_homogeneous(true);
-    grid->set_column_homogeneous(true);
-    grid->set_row_spacing(S.sc(6));
-    grid->set_column_spacing(S.sc(6));
-    grid->set_halign(Gtk::ALIGN_CENTER);
-    grid->set_valign(Gtk::ALIGN_CENTER);
-    grid->property_margin() = S.sc(6);
-    auto put = [grid](HomeCard* c, int col, int row, int span) {
-      grid->attach(*c, col, row, span, 1);
-      return c;
-    };
-    clock_ = put(Gtk::manage(new HomeCard(HomeCard::CLOCK, 2)), 0, 0, 2);
-    contacts_ = put(Gtk::manage(new HomeCard(HomeCard::STAT, 1)), 2, 0, 1);
-    unread_ = put(Gtk::manage(new HomeCard(HomeCard::STAT, 1)), 3, 0, 1);
-    radio_ = put(Gtk::manage(new HomeCard(HomeCard::WIDE, 2, true)), 0, 1, 2);
-    pos_ = put(Gtk::manage(new HomeCard(HomeCard::STAT, 1)), 2, 1, 1);
-    advert_ = put(Gtk::manage(new HomeCard(HomeCard::TILE, 1)), 3, 1, 1);
-    link_ = put(Gtk::manage(new HomeCard(HomeCard::WIDE, 2)), 0, 2, 2);
-    about_ = put(Gtk::manage(new HomeCard(HomeCard::STAT, 1)), 2, 2, 1);
-    flood_ = put(Gtk::manage(new HomeCard(HomeCard::TILE, 1)), 3, 2, 1);
-    static_assert(COLS == 4 && ROWS == 3, "the cards above fill four by three");
-
-    clock_->tap([] { openSettings(SET_CLOCK); }, tr("Clock & time"));
-    contacts_->tap([] { if (win()) win()->showTab(TAB_CONTACTS); }, tr("Contacts"));
-    unread_->tap([] { openUnread(); }, tr("Chats"));
-    radio_->tap([] { openSettings(SET_RADIO); }, tr("Radio & Mesh"));   // hwRadioTap
-    pos_->tap(
-        [this] {
-          showPosUntil_ = shownPos() ? 0 : g_get_monotonic_time() + 15 * G_USEC_PER_SEC;
-          refreshAll();
-        },
-        tr("Show or hide your position"));
-    advert_->tap([this] { advert(false); }, tr("Send to nodes in range"));
-    link_->tap([] { openSettings(SET_DEVICE); }, tr("Device"));
-    about_->tap([] { openSettings(SET_DEVICE); }, tr("Device"));
-    flood_->tap([this] { advert(true); }, tr("Send across the mesh"));
+    grid_ = Gtk::manage(new Gtk::Grid());
+    grid_->set_row_homogeneous(true);
+    grid_->set_column_homogeneous(true);
+    grid_->set_row_spacing(S.sc(6));
+    grid_->set_column_spacing(S.sc(6));
+    grid_->set_halign(Gtk::ALIGN_CENTER);
+    grid_->set_valign(Gtk::ALIGN_CENTER);
+    grid_->property_margin() = S.sc(6);
+    if (!loaded_) {
+      lay_ = loadLayout();
+      loaded_ = true;
+    }
 
     rings_ = Gtk::manage(new Rings());
-    ov->add(*grid);
+    ov->add(*grid_);
     addPassThrough(*ov, *rings_);
     stack_->add(*ov, "widgets");
 
@@ -532,6 +656,7 @@ public:
       toolBox_->pack_start(*keep, true, true);
     }
     pack_start(*stack_, true, true);
+    place();
     show_all();
     refreshAll();
     drawer_->refresh(true);
@@ -554,6 +679,10 @@ public:
     if (mode_ == TOOL && tool_) tool_->shown();
   }
   bool back() override {
+    if (moving_ != HK_NONE) {   // Back leaves Move, as it leaves Arrange on the device
+      endMove();
+      return true;
+    }
     if (mode_ == TOOL) {
       if (tool_ && tool_->back()) return true;
       closeTool();
@@ -566,6 +695,9 @@ public:
     return false;
   }
   bool key(GdkEventKey* e) override { return mode_ == TOOL && tool_ && tool_->key(e); }
+  void left() override {
+    if (moving_ != HK_NONE) endMove();
+  }
 
   void opens(bool drawer) {
     if (mode_ != TOOL) setMode(drawer ? DRAWER : WIDGETS);
@@ -675,12 +807,206 @@ private:
     if (!items.empty()) popupMenu(t, items, (const GdkEvent*)e);
   }
 
-  HomeCard *clock_ = nullptr, *contacts_ = nullptr, *unread_ = nullptr, *radio_ = nullptr, *pos_ = nullptr,
-           *advert_ = nullptr, *link_ = nullptr, *about_ = nullptr, *flood_ = nullptr;
+  Gtk::Grid* grid_ = nullptr;
+  Grid lay_;
+  bool loaded_ = false;
+  HomeCard* card_[HK_COUNT] = {};
+  uint8_t moving_ = HK_NONE;   // the card being moved: Home shows the places it can go
   Rings* rings_ = nullptr;
   gint64 showPosUntil_ = 0;   // the position shows for a while after a tap, then hides again
 
   bool shownPos() const { return showPosUntil_ && g_get_monotonic_time() < showPosUntil_; }
+
+  // The grid again from the layout: the cards where they are, a cell in every gap.
+  void place() {
+    if (!grid_) return;
+    for (Gtk::Widget* c : grid_->get_children()) {
+      grid_->remove(*c);
+      delete c;
+    }
+    std::fill(std::begin(card_), std::end(card_), nullptr);
+    bool used[ROWS][COLS] = {};
+    for (const Slot& s : lay_) {
+      if (s.kind == moving_) continue;   // its cells are places it can go
+      const KindDef& d = kindDef(s.kind);
+      auto* c = Gtk::manage(new HomeCard(d.face, kSpanW[s.size], kSpanH[s.size], d.bigTitle));
+      grid_->attach(*c, s.col, s.row, kSpanW[s.size], kSpanH[s.size]);
+      card_[s.kind] = c;
+      hook(*c, s.kind);
+      for (int y = s.row; y < s.row + kSpanH[s.size]; ++y)
+        for (int x = s.col; x < s.col + kSpanW[s.size]; ++x) used[y][x] = true;
+    }
+    for (int y = 0; y < ROWS; ++y)
+      for (int x = 0; x < COLS; ++x) {
+        if (used[y][x]) continue;
+        auto* e = Gtk::manage(new HomeCell(x, y, moving_ != HK_NONE));
+        e->on_click = [this, e] { cellTap(*e); };
+        e->on_menu = [this, e](GdkEventButton* ev) {
+          if (moving_ == HK_NONE) addMenu(*e, e->col, e->row, (const GdkEvent*)ev);
+        };
+        grid_->attach(*e, x, y, 1, 1);
+      }
+    grid_->show_all();
+    refreshAll();
+  }
+  // From a handler of a widget the grid is about to delete: after it has returned.
+  void relayout() {
+    later([this] { place(); });
+  }
+  void changed() {
+    saveLayout(lay_);
+    relayout();
+  }
+
+  void hook(HomeCard& c, uint8_t kind) {
+    std::function<void()> fn;
+    std::string tip;
+    switch (kind) {
+      case HK_CLOCK: fn = [] { openSettings(SET_CLOCK); }; tip = tr("Clock & time"); break;
+      case HK_CONTACTS: fn = [] { if (win()) win()->showTab(TAB_CONTACTS); }; tip = tr("Contacts"); break;
+      case HK_UNREAD: fn = [] { openUnread(); }; tip = tr("Chats"); break;
+      case HK_MENTIONS: fn = [] { openUnread(); }; tip = tr("Chats"); break;
+      case HK_RADIO: fn = [] { openSettings(SET_RADIO); }; tip = tr("Radio & Mesh"); break;   // hwRadioTap
+      case HK_POSITION:
+        fn = [this] {
+          showPosUntil_ = shownPos() ? 0 : g_get_monotonic_time() + 15 * G_USEC_PER_SEC;
+          refreshAll();
+        };
+        tip = tr("Show or hide your position");
+        break;
+      case HK_ADVERT: fn = [this] { advert(false); }; tip = tr("Send to nodes in range"); break;
+      case HK_FLOOD: fn = [this] { advert(true); }; tip = tr("Send across the mesh"); break;
+      case HK_LINK:
+      case HK_DEVICE: fn = [] { openSettings(SET_DEVICE); }; tip = tr("Device"); break;
+      default: break;
+    }
+    c.tap(
+        [this, fn] {
+          if (moving_ != HK_NONE) {   // a card is no place for the one being moved
+            if (win()) win()->toast(tr("No room there"));
+            return;
+          }
+          if (fn) fn();
+        },
+        tip);
+    c.on_menu = [this, &c, kind](GdkEventButton* ev) {
+      if (moving_ == HK_NONE) cardMenu(c, kind, (const GdkEvent*)ev);
+    };
+  }
+
+  // hwOptionsOpen: its sizes, Move, Remove, and what Home as a whole offers.
+  void cardMenu(Gtk::Widget& at, uint8_t kind, const GdkEvent* ev) {
+    const Slot* s = slotOf(lay_, kind);
+    if (!s) return;
+    const KindDef& d = kindDef(kind);
+    std::vector<MenuItem> m;
+    MenuItem head{tr(d.name), nullptr};
+    head.sensitive = false;
+    m.push_back(head);
+    if (__builtin_popcount(d.sizes) > 1) {
+      MenuItem sz{tr("Size"), nullptr};
+      for (int z = SZ_S; z <= SZ_L; ++z)
+        if (d.sizes & SZ(z)) sz.sub.push_back({tr(kSizeName[z]), [this, kind, z] { resize(kind, z); }, s->size == z});
+      m.push_back(sz);
+    }
+    m.push_back({tr("Move"), [this, kind] { startMove(kind); }});
+    m.push_back({tr("Remove"), [this, kind] {
+                   lay_.erase(std::remove_if(lay_.begin(), lay_.end(), [kind](const Slot& x) { return x.kind == kind; }),
+                              lay_.end());
+                   changed();
+                 }});
+    homeItems(m, -1, -1);
+    popupMenu(at, m, ev);
+  }
+  void addMenu(Gtk::Widget& at, int col, int row, const GdkEvent* ev) {
+    std::vector<MenuItem> m;
+    homeItems(m, col, row);
+    m.erase(m.begin());   // no separator above them here
+    popupMenu(at, m, ev);
+  }
+  // hwOpenCatalog and "Start over from": the cards not on Home yet, and the default.
+  void homeItems(std::vector<MenuItem>& m, int col, int row) {
+    MenuItem sep;
+    sep.separator = true;
+    m.push_back(sep);
+    MenuItem add{tr("Add a widget"), nullptr};
+    for (uint8_t k = HK_NONE + 1; k < HK_COUNT; ++k)
+      if (!slotOf(lay_, k)) add.sub.push_back({tr(kindDef(k).name), [this, k, col, row] { addCard(k, col, row); }});
+    add.sensitive = !add.sub.empty();
+    m.push_back(add);
+    MenuItem over{tr("Start over from"), nullptr};
+    over.sub.push_back({tr("Glance"), [this] {
+                          lay_ = defaultLayout();
+                          changed();
+                        }});
+    m.push_back(over);
+  }
+
+  // At the cell it was asked for where it fits there (its own size first, then the
+  // others it has, smallest first), else the first free place; Home may be full.
+  void addCard(uint8_t kind, int col, int row) {
+    const KindDef& d = kindDef(kind);
+    int order[3] = {d.def, d.def == SZ_S ? SZ_M : SZ_S, d.def == SZ_L ? SZ_M : SZ_L};
+    for (int pass = 0; pass < 2; ++pass)
+      for (int z : order) {
+        if (!(d.sizes & SZ(z))) continue;
+        int c = col, r = row;
+        if (pass == 0 ? (col >= 0 && fits(lay_, HK_NONE, c, r, z)) : firstFree(lay_, HK_NONE, z, c, r)) {
+          lay_.push_back({kind, (uint8_t)c, (uint8_t)r, (uint8_t)z});
+          changed();
+          return;
+        }
+      }
+    if (win()) win()->toast(tr("Home is full"));
+  }
+  void resize(uint8_t kind, int z) {
+    Slot* s = slotOf(lay_, kind);
+    if (!s || s->size == z) return;
+    int c = s->col, r = s->row;
+    if (!fits(lay_, kind, c, r, z) && !firstFree(lay_, kind, z, c, r)) {
+      if (win()) win()->toast(tr("No room there"));
+      return;
+    }
+    s->col = (uint8_t)c;
+    s->row = (uint8_t)r;
+    s->size = (uint8_t)z;
+    changed();
+  }
+
+  // hwArrangeOpen's Move: the card leaves the grid, every free cell is a place for
+  // it, and the cell tapped is its top left corner. Back, or another tab, keeps it.
+  void startMove(uint8_t kind) {
+    moving_ = kind;
+    relayout();
+    char t[96];
+    snprintf(t, sizeof t, TR("Move %s"), TR(kindDef(kind).name));
+    if (win()) win()->toast(fmt("%s \xC2\xB7 %s", t, TR("Pick a place")));
+  }
+  void endMove() {
+    moving_ = HK_NONE;
+    relayout();
+  }
+  void cellTap(HomeCell& e) {
+    if (moving_ == HK_NONE) {
+      GdkEvent* ev = gtk_get_current_event();   // the tap's release: the menu opens where it was
+      addMenu(e, e.col, e.row, ev);
+      if (ev) gdk_event_free(ev);
+      return;
+    }
+    Slot* s = slotOf(lay_, moving_);
+    if (!s) return endMove();
+    if (!fits(lay_, moving_, e.col, e.row, s->size)) {
+      if (win()) win()->toast(tr("No room there"));
+      return;
+    }
+    s->col = (uint8_t)e.col;
+    s->row = (uint8_t)e.row;
+    moving_ = HK_NONE;
+    changed();
+  }
+  void put(uint8_t kind, const Face& f) {
+    if (card_[kind]) card_[kind]->set(f);
+  }
 
   // hwUnreadTap: to Chats, and straight into the one chat with news when there is one.
   static void openUnread() {
@@ -698,12 +1024,13 @@ private:
   }
 
   void advert(bool flood) {
-    if (wadaDeskAdvert(flood) && !T.muted) rings_->start(flood ? *flood_ : *advert_);
+    HomeCard* from = card_[flood ? HK_FLOOD : HK_ADVERT];
+    if (wadaDeskAdvert(flood) && !T.muted && from) rings_->start(*from);
     if (win()) win()->poke();
   }
 
   void refreshAll() {
-    if (!clock_) return;
+    if (!grid_) return;
     WadaDeskHome h{};
     wadaDeskHome(h);
     Face f;
@@ -714,7 +1041,7 @@ private:
     f.a = ok ? utf8(t) : "--:--";
     f.aCol = ok ? T.text : T.warn;
     f.b = utf8(d);
-    clock_->set(f);
+    put(HK_CLOCK, f);
 
     f = Face();
     f.glyph = UI_ICON_USERS;
@@ -722,7 +1049,7 @@ private:
     f.a = std::to_string(h.contacts);
     f.aCol = T.text;
     f.b = tr("contacts");
-    contacts_->set(f);
+    put(HK_CONTACTS, f);
 
     f = Face();
     f.glyph = UI_ICON_MAIL;
@@ -730,7 +1057,15 @@ private:
     f.a = std::to_string(h.unread);
     f.aCol = h.unread > 0 ? T.glow : T.text;
     f.b = h.mentions > 0 ? fmt("%s \xC2\xB7 %d @", TR("unread"), h.mentions) : tr("unread");
-    unread_->set(f);
+    put(HK_UNREAD, f);
+
+    f = Face();
+    f.glyph = UI_ICON_AT_SIGN;
+    f.glyphCol = h.mentions > 0 ? T.glow : T.sub;
+    f.a = std::to_string(h.mentions);
+    f.aCol = h.mentions > 0 ? T.glow : T.text;
+    f.b = tr("mentions");
+    put(HK_MENTIONS, f);
 
     f = Face();
     f.glyph = UI_ICON_ANTENNA;
@@ -744,7 +1079,7 @@ private:
     }
     f.aCol = T.text;
     f.bCol = T.sub;
-    radio_->set(f);
+    put(HK_RADIO, f);
 
     f = Face();
     f.glyph = UI_ICON_CROSSHAIR;
@@ -762,8 +1097,9 @@ private:
       f.b = tr("locator");
       f.aCol = T.text;
     }
-    pos_->set(f);
-    pos_->set_tooltip_text(h.has_pos && shownPos() ? fmt("%.5f, %.5f", h.lat, h.lon)
+    put(HK_POSITION, f);
+    if (HomeCard* pc = card_[HK_POSITION])
+      pc->set_tooltip_text(h.has_pos && shownPos() ? fmt("%.5f, %.5f", h.lat, h.lon)
                                                    : tr("Show or hide your position"));
 
     f = Face();
@@ -771,9 +1107,9 @@ private:
     f.glyphCol = T.hue[HUE_RADIO];
     f.a = tr("Advert");
     f.b = tr("nearby");
-    advert_->set(f);
+    put(HK_ADVERT, f);
     f.b = tr("flood");
-    flood_->set(f);
+    put(HK_FLOOD, f);
 
     f = Face();
     const std::string& via = g_link.via;
@@ -793,7 +1129,7 @@ private:
     }
     // hwLinksUpdate: the MQTT bridge last, while it is on.
     if (h.mqtt) f.c += fmt(" \xC2\xB7 %s", h.mqtt == 2 ? TR("MQTT on") : TR("MQTT waiting"));
-    link_->set(f);
+    put(HK_LINK, f);
 
     f = Face();
     WadaDeskBattery bat{};
@@ -807,7 +1143,7 @@ private:
       else if (bat.minutes_left >= 60) f.b = fmt(tr("%dh %02dm left").c_str(), bat.minutes_left / 60, bat.minutes_left % 60);
       else if (bat.minutes_left > 0) f.b = fmt(tr("%dm left").c_str(), bat.minutes_left);
       else f.b = fmt("%u.%02u V", bat.mv / 1000u, (bat.mv % 1000u) / 10u);
-      about_->set(f);
+      put(HK_DEVICE, f);
       return;
     }
     f.glyph = UI_ICON_INFO;
@@ -819,7 +1155,7 @@ private:
 #endif
     f.aCol = T.text;
     f.b = "WADAMESH";
-    about_->set(f);
+    put(HK_DEVICE, f);
   }
 };
 

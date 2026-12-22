@@ -886,6 +886,11 @@ struct WadaDeskApp {
 int  wadaDeskApps(WadaDeskApp* out, int max);
 bool wadaDeskAppGridLarge();      // Display > Large app grid
 bool wadaDeskHomeIsDrawer();      // Home opens on the drawer
+// The desktop Home's own layout (its cards, not the device's Home widgets): a small
+// blob the window reads and writes as it likes, kept with the device's prefs
+// ("home_gtk"). Get: its length, 0 when none was saved. Set with len 0 clears it.
+size_t wadaDeskHomeLayoutGet(uint8_t* out, size_t cap);
+void   wadaDeskHomeLayoutSet(const uint8_t* data, size_t len);
 // luaTileHideConfirmed / luaTileRemoveConfirmed, with their toasts.
 void wadaDeskAppHide(int act);
 void wadaDeskAppRemove(int act);
