@@ -824,6 +824,19 @@
       "requires": "sdk_ext",
       "icon": "list",
       "seed": false
+    },
+    {
+      "id": "meshreach",
+      "name": "MeshReach",
+      "ver": "1.2",
+      "cat": "diag",
+      "sub": "connectivity",
+      "released": "2026-12-22",
+      "radio": "own",
+      "desc": "Monitor repeater reachability while travelling, with GPS coverage logs and optional trip reports.",
+      "requires": "sdk_ext",
+      "icon": "radio",
+      "seed": false
     }
   ]
 }
