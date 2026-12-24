@@ -64259,7 +64259,7 @@ static void screenFlashEnd() {
 #endif
   s_sflash_saved_bright = -1;
   // Dark again only if nothing else woke it meanwhile (a touch, a key, the glance card).
-  if (s_sflash_lit_dark && g_lv.task && g_lv.task->isScreenOff()) {
+  if (s_sflash_lit_dark && g_lv.task && g_lv.task->isScreenOff() && !s_ssaver_on) {
     touchScreenBacklight(false);
     setCpuForScreen(false);
   }
@@ -64285,7 +64285,10 @@ static void screenFlashStart(uint8_t count) {
   lv_obj_set_style_bg_opa(o, LV_OPA_COVER, LV_PART_MAIN);
   s_sflash_obj = o;
   lv_refr_now(nullptr);   // painted before the backlight comes on
-  s_sflash_lit_dark = g_lv.task->isScreenOff();
+  // The screensaver counts as a dark screen but is lit: darkening the panel at the end
+  // of the flash would leave it running behind a sleeping panel, and its wake only
+  // clears _screen_off, so the screen stayed black (#1022).
+  s_sflash_lit_dark = g_lv.task->isScreenOff() && !s_ssaver_on;
   if (s_sflash_lit_dark) {
     setCpuForScreen(true);
     touchScreenBacklight(true);
