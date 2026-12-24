@@ -25,7 +25,7 @@ RADIO_CLASS radio(new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY
 RADIO_CLASS radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, TFT_eSPI::getSPIinstance());
 #endif
 
-WRAPPER_CLASS radio_driver(radio, board);
+TargetRadioWrapper radio_driver(radio, board);
 
 SPIClass* tloraPagerSharedSPI() {
   return &TFT_eSPI::getSPIinstance();

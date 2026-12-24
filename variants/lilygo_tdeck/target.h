@@ -16,8 +16,11 @@
 #include "helpers/sensors/EnvironmentSensorManager.h"
 #include "../../src/helpers/WadaNmeaLocationProvider.h"   // the core provider plus the baud probe
 
+#include <LightSleepRadio.h>
+
+using TargetRadioWrapper = LightSleepRadio<WRAPPER_CLASS, P_LORA_DIO_1>;
 extern TDeckBoard board;
-extern WRAPPER_CLASS radio_driver;
+extern TargetRadioWrapper radio_driver;
 extern RADIO_CLASS radio;   // raw SX1262 — driven directly by the Spectrum analyzer sweep
 extern ClockFloorRTC rtc_clock;
 extern HardwareRtcClock hw_rtc;   // an aftermarket DS3231, if one is fitted (#378)

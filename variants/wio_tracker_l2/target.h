@@ -15,9 +15,12 @@
 #include "WioTrackerL2Board.h"
 #include "WioTrackerL2Display.h"
 
+#include <LightSleepRadio.h>
+
+using TargetRadioWrapper = LightSleepRadio<WRAPPER_CLASS, P_LORA_DIO_1>;
 extern WioTrackerL2Board board;
 extern RADIO_CLASS radio;
-extern WRAPPER_CLASS radio_driver;
+extern TargetRadioWrapper radio_driver;
 extern ClockFloorRTC rtc_clock;
 extern EnvironmentSensorManager sensors;
 extern WioTrackerL2Display display;
