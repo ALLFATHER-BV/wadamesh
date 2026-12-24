@@ -24490,13 +24490,28 @@ static WifiEnableGate wifiEnableGate() {
   const bool ordered_by_main_loop = false;
 #endif
   const uint32_t internal_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-  const size_t freeh = heap_caps_get_free_size(internal_caps);
-  const size_t maxblk = heap_caps_get_largest_free_block(internal_caps);
+  size_t freeh = heap_caps_get_free_size(internal_caps);
+  size_t maxblk = heap_caps_get_largest_free_block(internal_caps);
   // Once esp_wifi is initialized, a live off/on toggle does not need its large
   // one-time allocation: the reserve applies only to a cold start.
   if (WifiColdStartGate::decide(WiFi.getMode() != WIFI_MODE_NULL, ordered_by_main_loop,
                                 freeh, maxblk) == WifiColdStartGate::Decision::Ready)
     return WifiEnableGate::Ready;
+#if defined(MULTI_TRANSPORT_COMPANION) && defined(BLE_PIN_CODE)
+  // Bluetooth switched off still leaves NimBLE resident here, holding the very
+  // reserve this needs, so the switch said "turn Bluetooth off" with it already
+  // off until a reboot (#1021). Free the idle stack and look again.
+  if (g_lv.task) {
+    auto* mt = static_cast<MultiTransportCompanionInterface*>(g_lv.task->serialInterface());
+    if (mt && mt->releaseIdleBle()) {
+      freeh = heap_caps_get_free_size(internal_caps);
+      maxblk = heap_caps_get_largest_free_block(internal_caps);
+      if (WifiColdStartGate::decide(false, ordered_by_main_loop, freeh, maxblk) ==
+          WifiColdStartGate::Decision::Ready)
+        return WifiEnableGate::Ready;
+    }
+  }
+#endif
   Serial.printf("[wifi] cold start refused: free=%u maxblk=%u (needs %u / %u)\n",
                 (unsigned)freeh, (unsigned)maxblk,
                 (unsigned)WifiColdStartGate::kMinFree, (unsigned)WifiColdStartGate::kMinBlock);
