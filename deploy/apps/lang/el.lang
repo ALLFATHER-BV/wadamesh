@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: el
-# ver: 37
+# ver: 39
 # name: Ελληνικά
 # base: el
 Connect to Wi-Fi to download the emoji pack.	Συνδεθείτε σε Wi-Fi για λήψη του πακέτου emoji.
@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Όλα
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2835,3 +2835,113 @@ s	δ
 this radio	αυτό το ραδιό
 waiting for the answer	αναμονή απάντησης
 yes	ναι
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Ένα ισχυρό σήμα κοντά μπορεί να κάνει τον δέκτη κουφό στα ασθενή. Αυτό τον βαθμονομεί ξανά κατά διαστήματα, σε λίγα χιλιοστά του δευτερολέπτου. Δοκιμάστε 4 s αν η συσκευή ακούει λιγότερο από άλλες δίπλα της.
+Auto-rotate	Αυτόματη περιστροφή
+Auto-rotate off. Restarting to apply it	Αυτόματη περιστροφή ανενεργή. Επανεκκίνηση για εφαρμογή
+Bigger letters and fewer other keys. Punctuation is under 1#.	Μεγαλύτερα γράμματα και λιγότερα άλλα πλήκτρα. Τα σημεία στίξης είναι στο 1#.
+Flip only	Μόνο αναστροφή
+Large keys	Μεγάλα πλήκτρα
+Name this setup	Όνομα για αυτή τη ρύθμιση
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Τα νέα μηνύματα μένουν μόνο στη μνήμη και χάνονται σε επανεκκίνηση. Λεπτομέρειες: Ρυθμίσεις > Σχετικά > Αποθήκη συνομιλιών.
+No room for more: remove one first	Δεν υπάρχει χώρος: αφαιρέστε πρώτα μία
+Nothing to copy: no internal profile on this device	Τίποτα για αντιγραφή: δεν υπάρχει εσωτερικό προφίλ σε αυτή τη συσκευή
+Receiver reset (AGC)	Επαναφορά δέκτη (AGC)
+Restart Now	Επανεκκίνηση τώρα
+Save current	Αποθήκευση
+Saved setups	Αποθηκευμένες ρυθμίσεις
+Turned to landscape.\nRestarting in %d s.	Γύρισε οριζόντια.\nΕπανεκκίνηση σε %d s.
+Turned to portrait.\nRestarting in %d s.	Γύρισε κάθετα.\nΕπανεκκίνηση σε %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Γυρίζει την οθόνη όπως την κρατάτε. Μόνο αναστροφή τη γυρίζει ανάποδα χωρίς επανεκκίνηση· Όλες οι πλευρές προτείνει και επανεκκίνηση μεταξύ κάθετης και οριζόντιας.
+All sides	Όλες οι πλευρές
+Use this setup	Χρήση αυτής της ρύθμισης
+
+# Store categories (#1006)
+All apps	Όλες οι εφαρμογές
+Category	Κατηγορία
+No apps in this category	Δεν υπάρχουν εφαρμογές σε αυτή την κατηγορία
+Network	Δίκτυο
+Outdoor	Ύπαιθρος
+Comms	Επικοιν.
+Utilities	Βοηθήματα
+Games	Παιχνίδια
+Mesh Networking	Δίκτυα mesh
+Routing Analysis	Ανάλυση δρομολόγησης
+Network Topology	Τοπολογία δικτύου
+Node Monitoring	Παρακολούθηση κόμβων
+Protocol Analysis	Ανάλυση πρωτοκόλλου
+Traffic Analysis	Ανάλυση κίνησης
+Network Diagnostics	Διαγνωστικά δικτύου
+Connectivity Testing	Έλεγχος συνδεσιμότητας
+Channel Monitoring	Παρακολούθηση καναλιού
+Logging	Καταγραφή
+Error Monitoring	Παρακολούθηση σφαλμάτων
+Radio & RF Tools	Εργαλεία ραδιο & RF
+Signal Monitoring	Παρακολούθηση σήματος
+RF Planning	Σχεδιασμός RF
+Interference Monitoring	Παρακολούθηση παρεμβολών
+Coverage Mapping	Χαρτογράφηση κάλυψης
+Outdoor & Navigation	Ύπαιθρος και πλοήγηση
+Trip Tracking	Καταγραφή διαδρομών
+GPS Diagnostics	Διαγνωστικά GPS
+Outdoor Instruments	Όργανα υπαίθρου
+Mapping & Geocaching	Χάρτες και geocaching
+Weather Forecasting	Πρόγνωση καιρού
+Communication	Επικοινωνία
+Emergency Messaging	Μηνύματα έκτακτης ανάγκης
+Online Communities	Διαδικτυακές κοινότητες
+Safety & Coordination	Ασφάλεια και συντονισμός
+Calculators	Αριθμομηχανές
+Text Processing	Επεξεργασία κειμένου
+Reading & Reference	Ανάγνωση και αναφορά
+Media Players	Αναπαραγωγείς πολυμέσων
+Task Management	Διαχείριση εργασιών
+Security & Maintenance	Ασφάλεια και συντήρηση
+Development Tools	Εργαλεία ανάπτυξης
+Arcade	Arcade
+Puzzle	Γρίφοι
+Strategy	Στρατηγική
+Casino & Cards	Καζίνο και τράπουλα
+
+# Lock at startup (#1010)
+Lock at startup	Κλείδωμα κατά την εκκίνηση
+Starts locked after a reset or power-on.	Ξεκινά κλειδωμένο μετά από επαναφορά ή ενεργοποίηση.
+
+# Music: internet radio (#823)
+Internet radio	Διαδικτυακό ραδιόφωνο
+Add station	Προσθήκη σταθμού
+Remove a station	Αφαίρεση σταθμού
+Tap a station to remove it	Πατήστε έναν σταθμό για να τον αφαιρέσετε
+Station name	Όνομα σταθμού
+Stream address (http://)	Διεύθυνση ροής (http://)
+Only http:// streams can play	Παίζουν μόνο ροές http://
+Address too long	Η διεύθυνση είναι πολύ μεγάλη
+Up to %d stations	Έως %d σταθμοί
+Buffering...	Φόρτωση...
+No Wi-Fi: connect in Settings	Χωρίς Wi-Fi: συνδεθείτε στις Ρυθμίσεις
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Ορισμός διαδρομής
+Path (hex hops, empty = flood)	Διαδρομή (hex άλματα, κενό = flood)
+Path set	Η διαδρομή ορίστηκε
+Path set failed	Αποτυχία ορισμού διαδρομής
+Invalid path. Use hex hops like a1,3f,7c	Μη έγκυρη διαδρομή. Χρησιμοποιήστε hex άλματα όπως a1,3f,7c
+No discovered nodes of this type.	Δεν βρέθηκαν κόμβοι αυτού του τύπου.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Κινούμενη κίνηση
+Map pan: arrows pan, I and O zoom, Back exits	Μετακίνηση χάρτη: τα βέλη μετακινούν, I και O ζουμ, Πίσω για έξοδο
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Αυτόματο
+Automatic is %s now: it adds %d dB here.	Το αυτόματο είναι %s τώρα: προσθέτει %d dB εδώ.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Βοηθά σε ήσυχα μέρη, όχι σε θορυβώδη. Το αυτόματο μετρά κάθε λίγα λεπτά ποιο από τα δύο είναι.
+Screen flash	Αναλαμπή οθόνης
+Flashes the screen when a message arrives, for a device kept silent.	Η οθόνη αναβοσβήνει όταν έρχεται μήνυμα, για συσκευή χωρίς ήχο.
+Three times	Τρεις φορές
+Flash colour	Χρώμα αναλαμπής
+Flash speed	Ταχύτητα αναλαμπής
+Slow	Αργά
+Fast	Γρήγορα
+Full brightness	Πλήρης φωτεινότητα
+Flashes at full brightness, whatever the screen is set to.	Αναβοσβήνει σε πλήρη φωτεινότητα, όποια κι αν είναι η ρύθμιση.
+Try the flash	Δοκιμή αναλαμπής

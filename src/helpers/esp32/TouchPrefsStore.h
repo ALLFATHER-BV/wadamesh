@@ -242,6 +242,8 @@ bool    touchPrefsSetScopeDirect(bool on);
  * noisy/urban areas. Only meaningful on V4.3 (board.femLnaControllable()). */
 bool    touchPrefsGetFemLna();
 bool    touchPrefsSetFemLna(bool on);
+uint8_t touchPrefsGetFemLnaMode();             // 0 off, 1 on, 2 automatic (measures where it helps)
+bool    touchPrefsSetFemLnaMode(uint8_t mode);
 
 /* New-message notify flash (T-Deck): briefly light the keyboard backlight + wake the screen when a
  * message arrives, like the Tanmatsu envelope LED. Opt-in (default off). */
@@ -652,6 +654,8 @@ bool    touchPrefsGetTrackballOn();            // T-Deck trackball in use (defau
 void    touchPrefsSetTrackballOn(bool on);
 bool    touchPrefsGetLockOnScreenOff();        // idle screen-off auto-locks (default false; forced on for Pro/Max e-paper)
 void    touchPrefsSetLockOnScreenOff(bool on);
+bool    touchPrefsGetLockOnBoot();             // start locked after a reset or power-on (default false; a PIN locks at boot anyway)
+void    touchPrefsSetLockOnBoot(bool on);
 // Optional unlock PIN: four characters, digits and letters (letters match in either
 // case). Only a salted SHA-256 of it is stored. touchPrefsPinSet(nullptr) removes it.
 static constexpr int TOUCH_PIN_LEN = 4;
@@ -722,6 +726,10 @@ bool     touchPrefsGetFaceDownQuiet();       // lying face down: screen off, no 
 void     touchPrefsSetFaceDownQuiet(bool on);
 bool     touchPrefsGetPickupWake();          // lifting it off a table lights the screen (default off)
 void     touchPrefsSetPickupWake(bool on);
+#endif
+#if defined(HAS_TDISPLAY_P4)
+uint8_t  touchPrefsGetAutoRotate();          // accelerometer auto-rotate: 0 off, 1 flip only, 2 full (default 0)
+void     touchPrefsSetAutoRotate(uint8_t mode);
 #endif
 bool    touchPrefsGetGlanceEnabled();          // master "at a glance" feature toggle (default true)
 void    touchPrefsSetGlanceEnabled(bool on);

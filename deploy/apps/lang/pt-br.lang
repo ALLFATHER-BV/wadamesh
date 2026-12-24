@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: pt-br
-# ver: 37
+# ver: 39
 # name: Português (BR)
 # base: pt-br
 Connect to Wi-Fi to download the emoji pack.	Conecte-se ao Wi-Fi para baixar o pacote de emojis.
@@ -1054,7 +1054,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Tudo
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2837,3 +2837,113 @@ s	s
 this radio	este rádio
 waiting for the answer	aguardando resposta
 yes	sim
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Um sinal forte por perto pode deixar o receptor surdo para os fracos. Isto o recalibra de tempos em tempos, em poucos milissegundos. Tente 4 s se o aparelho ouvir menos que outros ao lado.
+Auto-rotate	Rotação automática
+Auto-rotate off. Restarting to apply it	Rotação automática desligada. Reiniciando para aplicar
+Bigger letters and fewer other keys. Punctuation is under 1#.	Letras maiores e menos teclas extras. A pontuação fica em 1#.
+Flip only	Só inverter
+Large keys	Teclas grandes
+Name this setup	Nome desta configuração
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	As mensagens novas ficam só na memória e se perdem ao reiniciar. Detalhes: Configurações > Sobre > Armazenamento de conversas.
+No room for more: remove one first	Sem espaço: remova uma primeiro
+Nothing to copy: no internal profile on this device	Nada para copiar: não há perfil interno neste aparelho
+Receiver reset (AGC)	Reset do receptor (AGC)
+Restart Now	Reiniciar agora
+Save current	Salvar atual
+Saved setups	Configurações salvas
+Turned to landscape.\nRestarting in %d s.	Virado para paisagem.\nReiniciando em %d s.
+Turned to portrait.\nRestarting in %d s.	Virado para retrato.\nReiniciando em %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Gira a tela conforme você a segura. Só inverter vira de cabeça para baixo sem reiniciar; Todos os lados também oferece reiniciar entre retrato e paisagem.
+All sides	Todos os lados
+Use this setup	Usar esta configuração
+
+# Store categories (#1006)
+All apps	Todos os apps
+Category	Categoria
+No apps in this category	Nenhum app nesta categoria
+Network	Rede
+Outdoor	Ar livre
+Comms	Comunic.
+Utilities	Utilitários
+Games	Jogos
+Mesh Networking	Redes mesh
+Routing Analysis	Análise de roteamento
+Network Topology	Topologia de rede
+Node Monitoring	Monitoramento de nós
+Protocol Analysis	Análise de protocolo
+Traffic Analysis	Análise de tráfego
+Network Diagnostics	Diagnóstico de rede
+Connectivity Testing	Testes de conectividade
+Channel Monitoring	Monitoramento do canal
+Logging	Registro
+Error Monitoring	Monitoramento de erros
+Radio & RF Tools	Rádio e RF
+Signal Monitoring	Monitoramento de sinal
+RF Planning	Planejamento de RF
+Interference Monitoring	Monitoramento de interferência
+Coverage Mapping	Mapeamento de cobertura
+Outdoor & Navigation	Ar livre e navegação
+Trip Tracking	Registro de trajetos
+GPS Diagnostics	Diagnóstico de GPS
+Outdoor Instruments	Instrumentos ao ar livre
+Mapping & Geocaching	Mapas e geocaching
+Weather Forecasting	Previsão do tempo
+Communication	Comunicação
+Emergency Messaging	Mensagens de emergência
+Online Communities	Comunidades online
+Safety & Coordination	Segurança e coordenação
+Calculators	Calculadoras
+Text Processing	Processamento de texto
+Reading & Reference	Leitura e referência
+Media Players	Reprodutores de mídia
+Task Management	Gerenciamento de tarefas
+Security & Maintenance	Segurança e manutenção
+Development Tools	Ferramentas de desenvolvimento
+Arcade	Arcade
+Puzzle	Quebra-cabeças
+Strategy	Estratégia
+Casino & Cards	Cassino e cartas
+
+# Lock at startup (#1010)
+Lock at startup	Bloquear ao iniciar
+Starts locked after a reset or power-on.	Inicia bloqueado após um reset ou ao ligar.
+
+# Music: internet radio (#823)
+Internet radio	Rádio pela internet
+Add station	Adicionar estação
+Remove a station	Remover uma estação
+Tap a station to remove it	Toque em uma estação para removê-la
+Station name	Nome da estação
+Stream address (http://)	Endereço do stream (http://)
+Only http:// streams can play	Só streams http:// podem tocar
+Address too long	Endereço longo demais
+Up to %d stations	Até %d estações
+Buffering...	Carregando buffer...
+No Wi-Fi: connect in Settings	Sem Wi-Fi: conecte em Configurações
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Definir caminho
+Path (hex hops, empty = flood)	Caminho (saltos hex, vazio = inundação)
+Path set	Caminho definido
+Path set failed	Falha ao definir caminho
+Invalid path. Use hex hops like a1,3f,7c	Caminho inválido. Use saltos hex como a1,3f,7c
+No discovered nodes of this type.	Nenhum nó descoberto deste tipo.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animações de tráfego
+Map pan: arrows pan, I and O zoom, Back exits	Mover mapa: setas movem, I e O dão zoom, Voltar sai
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automático
+Automatic is %s now: it adds %d dB here.	O automático está %s agora: acrescenta %d dB aqui.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Ajuda em lugares silenciosos, não em barulhentos. O automático mede a cada poucos minutos qual é o caso.
+Screen flash	Piscar a tela
+Flashes the screen when a message arrives, for a device kept silent.	A tela pisca quando chega uma mensagem, para um aparelho sem som.
+Three times	Três vezes
+Flash colour	Cor do piscar
+Flash speed	Velocidade do piscar
+Slow	Lento
+Fast	Rápido
+Full brightness	Brilho máximo
+Flashes at full brightness, whatever the screen is set to.	Pisca com brilho máximo, seja qual for o da tela.
+Try the flash	Testar o piscar

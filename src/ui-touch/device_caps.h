@@ -273,8 +273,15 @@
   #define CAP_TOUCH        1
   #define CAP_ROTATABLE    1   // landscape (ROT_90) by default; portrait for the build without a keyboard
   #define CAP_LARGE_SCREEN 0
-  #define CAP_SD           0
-  #define CAP_FILESYSTEM   0
+  // v1.9 adds a microSD slot on the shared LoRa SPI bus (mounted in main.cpp);
+  // v1.0 has no card slot.
+  #if defined(HAS_ATTAKY_MESH_V19_SD)
+    #define CAP_SD           1
+    #define CAP_FILESYSTEM   1
+  #else
+    #define CAP_SD           0
+    #define CAP_FILESYSTEM   0
+  #endif
   #define CAP_GPS          1
   #define CAP_OTA          1
   #define CAP_LOCK_SCREEN  0
@@ -512,10 +519,9 @@
 #endif
 
 // Short pulses along the map's self-to-contact lines as messages and ACKs come and go
-// (#827). Each one repaints for about a second, so not on e-paper (see above), and not
-// on the T-LoRa Pager, whose app slot had about 800 bytes left with them.
+// (#827). Each one repaints for a few seconds, so not on e-paper (see above).
 #ifndef CAP_MAP_PULSES
-  #if CAP_EPAPER || defined(TLORA_PAGER)
+  #if CAP_EPAPER
     #define CAP_MAP_PULSES 0
   #else
     #define CAP_MAP_PULSES 1
@@ -523,33 +529,18 @@
 #endif
 
 // A fixed browser code for Remote access (#837, Settings > Remote access > Access code).
-// A convenience over the random per-session code, about 3 KB, so not on the T-LoRa
-// Pager, whose app slot is the tightest: it keeps the random code.
+// A convenience over the random per-session code.
 #ifndef CAP_WEB_FIXED_CODE
-  #if defined(TLORA_PAGER)
-    #define CAP_WEB_FIXED_CODE 0
-  #else
-    #define CAP_WEB_FIXED_CODE 1
-  #endif
+  #define CAP_WEB_FIXED_CODE 1
 #endif
 
 // Store > Apps search field and sort button (#913), and contact cards for a
-// <key:type:name> contact shared in chat (#887). Off on the T-LoRa Pager, whose app
-// slot is the tightest: there the Apps list keeps catalog order and a shared contact
-// shows as its text.
+// <key:type:name> contact shared in chat (#887).
 #ifndef CAP_STORE_SEARCH
-  #if defined(TLORA_PAGER)
-    #define CAP_STORE_SEARCH 0
-  #else
-    #define CAP_STORE_SEARCH 1
-  #endif
+  #define CAP_STORE_SEARCH 1
 #endif
 #ifndef CAP_CHAT_CONTACT_CARDS
-  #if defined(TLORA_PAGER)
-    #define CAP_CHAT_CONTACT_CARDS 0
-  #else
-    #define CAP_CHAT_CONTACT_CARDS 1
-  #endif
+  #define CAP_CHAT_CONTACT_CARDS 1
 #endif
 
 // The Constellation screensaver (Constellation.cpp) animates continuously. E-paper
@@ -693,7 +684,7 @@
 // compiler command line, so they are all genuinely visible at this point.
 #if defined(HAS_TDECK_GT911) || defined(HELTEC_V4_BUZZER_PIN) || defined(TLORA_PAGER) || \
     defined(THINKNODE_M9_BUZZER_PIN) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
-    defined(HAS_WIO_TRACKER_L2)
+    defined(HAS_WIO_TRACKER_L2) || defined(ATTAKY_MESH_SERIES_BUZZER_PIN)
   #define CAP_SOUND 1
 #else
   #define CAP_SOUND 0
@@ -719,7 +710,8 @@
 // Sustained PCM output for media playback. This is deliberately independent
 // of storage: Lua app files may live on internal flash, SD, or SD_MMC.
 #if defined(HAS_TDECK_GT911) || defined(TLORA_PAGER) || \
-    defined(HAS_TDISPLAY_P4) || defined(HAS_TANMATSU) || defined(HAS_TDECK_MAX)
+    defined(HAS_TDISPLAY_P4) || defined(HAS_TANMATSU) || defined(HAS_TDECK_MAX) || \
+    defined(HAS_WIO_TRACKER_L2)
   #define CAP_AUDIO_STREAM 1
 #else
   #define CAP_AUDIO_STREAM 0
@@ -856,6 +848,18 @@
   #endif
 #endif
 
+// wada.audio.play("http://...") (#823): an Icecast/Shoutcast MP3 stream over
+// Wi-Fi, through the same decoder and speaker path as a local .mp3.
+// Not on the Tanmatsu: the stream code is ~8 KB and its app sits ~10 KB under the
+// launcher's 3,276,800 B ceiling, past which it never starts.
+#ifndef CAP_LUA_AUDIO_STREAM
+  #if CAP_LUA_AUDIO && defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION) && !defined(HAS_TANMATSU)
+    #define CAP_LUA_AUDIO_STREAM 1
+  #else
+    #define CAP_LUA_AUDIO_STREAM 0
+  #endif
+#endif
+
 // ---- Extended Lua SDK ------------------------------------------------------
 // The BASE SDK (drawing, timers, key/value store, read-only mesh + radio stats,
 // http_get) is board-agnostic and ships everywhere CAP_LUA_APPS is on.
@@ -900,9 +904,9 @@
 
 // wada.ui.image: an app draws a PNG / JPEG / BMP from one of its own files. Needs
 // wada.fs (the extended SDK) and the firmware's image decoders, which only ESP32
-// builds carry. Not on the T-LoRa Pager: its app slot has no room left for it.
+// builds carry.
 #ifndef CAP_LUA_IMAGE
-  #if CAP_LUA_SDK_EXT && defined(ESP32) && !defined(TLORA_PAGER)
+  #if CAP_LUA_SDK_EXT && defined(ESP32)
     #define CAP_LUA_IMAGE 1
   #else
     #define CAP_LUA_IMAGE 0
@@ -1037,14 +1041,9 @@
 #endif
 
 // Settings > Display > Screensaver > Range and "Favorites only": how far the
-// Constellation reaches, and whether it shows only favourite nodes. Off the Pager
-// (app slot).
+// Constellation reaches, and whether it shows only favourite nodes.
 #ifndef CAP_SSAVER_FILTERS
-  #if CAP_SCREENSAVER && !defined(TLORA_PAGER)
-    #define CAP_SSAVER_FILTERS 1
-  #else
-    #define CAP_SSAVER_FILTERS 0
-  #endif
+  #define CAP_SSAVER_FILTERS CAP_SCREENSAVER
 #endif
 
 // Settings > Battery > "Empty at": the voltage the battery curve calls 0% (3.3 to
@@ -1064,13 +1063,9 @@
 #endif
 
 // A one-line quote above a channel or room message that answers someone with a
-// leading "@[Name] " (#641). Not the T-LoRa Pager: its app slot is full.
+// leading "@[Name] " (#641).
 #ifndef CAP_REPLY_QUOTE
-  #if defined(TLORA_PAGER)
-    #define CAP_REPLY_QUOTE 0
-  #else
-    #define CAP_REPLY_QUOTE 1
-  #endif
+  #define CAP_REPLY_QUOTE 1
 #endif
 
 // Settings > Keyboard > Emoji pack: download the SD emoji pack over Wi-Fi (#831).

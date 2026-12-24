@@ -6,7 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
-// LilyGo t_display_p4_config.h: keyboard expansion on 46/45, ES8311 on 20/21.
+// LilyGo t_display_p4_config.h: keyboard expansion on 46/45; ES8311, AW86224 and the IMU on 20/21.
 #define P4_I2C1_KB_SDA     46
 #define P4_I2C1_KB_SCL     45
 #define P4_I2C1_KB_HZ      100000UL

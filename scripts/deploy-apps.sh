@@ -65,7 +65,9 @@ bad = []
 for a in apps:
     base = os.path.join(apps_dir, a["id"], a["ver"])
     for f in (a["id"] + ".lua", a["id"] + ".json"):
-        if not os.path.isfile(os.path.join(base, f)):
+        # Exact case: macOS finds Weather/1.0/Weather.lua for id "weather", the server does not.
+        here = os.listdir(base) if os.path.isdir(base) else []
+        if f not in here or a["id"] not in os.listdir(apps_dir):
             bad.append(f'{a["id"]} v{a["ver"]}: {f}')
 if bad:
     sys.exit("ABORT: apps.json points at files that do not exist: " + ", ".join(bad))
@@ -84,6 +86,15 @@ for a in apps:
         undated.append(f'{a["id"]} v{a["ver"]}: {d!r}')
 if undated:
     sys.exit('ABORT: apps.json entries need "released": "YYYY-MM-DD": ' + ", ".join(undated))
+
+# Store categories (#1006): "cat" and "sub" must name an entry in
+# src/ui-touch/StoreCategories.h, or the app files under "Other" on device.
+sys.path.insert(0, os.path.join(root, "scripts", "build"))
+import store_categories
+taxonomy = store_categories.load()
+uncat = [p for p in (store_categories.check_app(a, taxonomy) for a in apps) if p]
+if uncat:
+    sys.exit('ABORT: apps.json entries need a known "cat" and "sub": ' + "; ".join(uncat))
 print(f"catalogs ok: {len(langs)} languages and {len(apps)} apps, every referenced file present")
 PY
 

@@ -23,6 +23,7 @@
 #include "LuaRandomRange.h"   // wada.sys.random(lo, hi), host-tested
 #include "LuaJson.h"          // wada.json, host-tested (test/test_lua_json.cpp)
 #include "helpers/esp32/WdtHeavyGuard.h"   // wada.fs writes can trigger SPIFFS GC
+#include "helpers/esp32/WebFileTransferConfig.h"   // wada.fs.export: which boards have a /transfer folder
 #include "helpers/esp32/TlsPsramAlloc.h"   // tlsAllocIsPsram: the https heap gate
 
 extern "C" {
@@ -46,6 +47,9 @@ extern void             luaHostMarkInert(lv_obj_t* obj);          // never a key
 extern bool             luaHostScreenOn();   // false = display asleep; app ticks pause
 extern void             luaHostKeepAwake(bool on);   // hold the screen + ticks for a measuring app                            // notification chime; false = no sounder / muted
 extern fs::FS*          luaHostAppFs();                           // /apps storage root FS (may be null)
+#if WADA_WEB_FILE_TRANSFER
+extern const char*      luaHostExport(const char* src, const char* leaf, char* out_leaf, size_t out_cap);   // -> /transfer
+#endif
 extern void             luaHostAppPath(char* out, size_t cap, const char* rel);   // prefixes the store root
 #if CAP_LUA_IMAGE
 extern uint8_t*         luaHostImageDecodeFit(const uint8_t* enc, size_t len, int max_w, int max_h,
@@ -63,6 +67,12 @@ extern void             luaHostAudioStatus(uint32_t owner, char* state, size_t s
                                            char* source, size_t source_cap,
                                            char* format, size_t format_cap,
                                            char* error, size_t error_cap);
+#if CAP_LUA_AUDIO_STREAM
+extern bool             luaHostAudioStream(const char* url, uint32_t owner,
+                                           char* error, size_t error_cap);   // #823 internet radio
+extern void             luaHostAudioStreamInfo(uint32_t owner, char* title, size_t title_cap,
+                                               bool* buffering);
+#endif
 #endif
 #if CAP_LUA_SD_READ
 extern fs::FS*          luaHostSdFs(bool* busy);                  // mounted physical SD, or null
@@ -224,12 +234,14 @@ void budgetHook(lua_State* L, lua_Debug*) {
 // ---------------------------------------------------------------------------
 // host state
 // ---------------------------------------------------------------------------
-constexpr size_t kHeapCap     = 256 * 1024;   // per-app PSRAM cap
+// Per-app PSRAM cap. Only what an app really uses is taken, so the boards with 8 MB or more
+// (the extended SDK's) can afford the larger one: Ebook ran out of 256 KB on a long epub.
+constexpr size_t kHeapCap     = (CAP_LUA_SDK_EXT ? 512 : 256) * 1024;
 // App source size limit. Was 64 KB, which a real app can reach: reported from a
 // 2000-contact device whose author hit it writing an ordinary Lua program, not
 // anything pathological. The source lives in PSRAM only until luaL_loadbuffer
 // has compiled it, so this is a transient allocation rather than a per-app cost,
-// and the compiled chunk still has to fit the 256 KB per-app heap below.
+// and the compiled chunk still has to fit the per-app heap above.
 constexpr size_t kMaxSrc      = 192 * 1024;   // app source size limit
 constexpr size_t kStoreMax    = 2048;         // per-app persisted KV budget (bytes, serialized)
 constexpr char   kStoreTextMark = '\x1F';     // .sav value prefix: text that reads as a number (see storeLoad)
@@ -841,6 +853,15 @@ void pressKindCb(lv_event_t* e) {
   }
   serviceDeferredClose();
 }
+// The theme outlines a key-focused button in its own blue. The focus group keeps a focused
+// button even while its cursor is hidden (an app steering with the D-pad), so that outline
+// stayed on one of them. The firmware's cursor is a style added later, which still wins.
+static void quietKeyFocus(lv_obj_t* o) {
+  static lv_style_t st;
+  static bool ready = false;
+  if (!ready) { lv_style_init(&st); lv_style_set_outline_width(&st, 0); ready = true; }
+  lv_obj_add_style(o, &st, LV_PART_MAIN | LV_STATE_FOCUS_KEY);
+}
 
 int uiButton(lua_State* L) {
   if (!s_h || !s_h->body) return luaL_error(L, "no app body");
@@ -851,6 +872,7 @@ int uiButton(lua_State* L) {
   const lv_coord_t w = (lv_coord_t)luaL_optinteger(L, 4, 90);
   const lv_coord_t h = (lv_coord_t)luaL_optinteger(L, 5, 34);
   lv_obj_t* b = lv_btn_create(s_h->body);
+  quietKeyFocus(b);
   lv_obj_set_pos(b, x, y);
   lv_obj_set_size(b, w, h);
   lv_obj_t* bl = lv_label_create(b);
@@ -1006,6 +1028,7 @@ int lsAdd(lua_State* L) {
   const char* text = luaL_checklstring(L, 2, &text_length);
   if (!u->obj || !s_h) return 0;
   lv_obj_t* row = lv_btn_create(u->obj);
+  quietKeyFocus(row);
   lv_obj_set_width(row, LV_PCT(100));
   lv_obj_set_height(row, LV_SIZE_CONTENT);
   lv_obj_set_style_radius(row, 4, LV_PART_MAIN);
@@ -1175,7 +1198,11 @@ int sysCaps(lua_State* L) {
   lua_createtable(L, 0, 20);
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "sdk_ext");
   lua_pushboolean(L, CAP_KEYBOARD);     lua_setfield(L, -2, "keyboard");
+#if defined(WADA_WEB) && defined(HAS_M9_KEYBOARD)   // the M9 flavour of the host build: keys only, as on the device
+  lua_pushboolean(L, 0);                lua_setfield(L, -2, "touch");
+#else
   lua_pushboolean(L, CAP_TOUCH);        lua_setfield(L, -2, "touch");
+#endif
   lua_pushboolean(L, CAP_SD);           lua_setfield(L, -2, "sd");
   lua_pushboolean(L, CAP_LUA_SD_READ);  lua_setfield(L, -2, "sd_list");
   lua_pushboolean(L, CAP_LUA_SD_LIST);  lua_setfield(L, -2, "sd_clean");   // wada.sd.check/remove + list paging
@@ -1184,6 +1211,8 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, CAP_LUA_AUDIO);    lua_setfield(L, -2, "audio_mp3");
   lua_pushboolean(L, CAP_LUA_AUDIO && CAP_LUA_SD_READ);
   lua_setfield(L, -2, "audio_sd");
+  lua_pushboolean(L, CAP_LUA_AUDIO_STREAM);
+  lua_setfield(L, -2, "audio_stream");   // wada.audio.play("http://...") (#823)
   // Feature flags for the calls added after the first extended SDK shipped, so
   // an app can degrade instead of erroring on firmware that predates them.
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "discover");   // wada.mesh.discover
@@ -1209,6 +1238,9 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "request");    // wada.net.request + wada.json
   lua_pushboolean(L, CAP_LUA_HTTPS);    lua_setfield(L, -2, "https");      // request() to an https:// url
   lua_pushboolean(L, CAP_LUA_IMAGE);    lua_setfield(L, -2, "image");      // wada.ui.image (needs wada.fs)
+  lua_pushboolean(L, CAP_LUA_SDK_EXT && WADA_WEB_FILE_TRANSFER);
+  lua_setfield(L, -2, "export");                                           // wada.fs.export
+  lua_pushboolean(L, 1);                lua_setfield(L, -2, "tap");        // app.on_tap
 #if defined(HAS_TDECK_PRO)
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "epaper");     // T-Deck Pro / Max: redraw sparingly
 #else
@@ -2224,6 +2256,32 @@ int fsRemove(lua_State* L) {
   lua_pushboolean(L, fs->remove(path));
   return 1;
 }
+// wada.fs.export(name) -> the file's name in the transfer folder | false, reason
+//
+// The way out of the sandbox for a file the user wants to keep (a GPX track, a log): a
+// copy in /transfer, named <app id>-<name>. One direction only, an app still cannot read
+// or list that folder, and nothing there is ever replaced.
+int fsExport(lua_State* L) {
+  const char* name = luaL_checkstring(L, 1);
+  char path[128];
+  if (!fsPath(path, sizeof path, name)) { lua_pushboolean(L, 0); lua_pushstring(L, "bad name"); return 2; }
+#if WADA_WEB_FILE_TRANSFER
+  const uint32_t now = millis();
+  if (s_h->fs_last_write_ms && (uint32_t)(now - s_h->fs_last_write_ms) < kFsMinGapMs) {
+    lua_pushboolean(L, 0); lua_pushstring(L, "too fast"); return 2;
+  }
+  char leaf[64], out[72];
+  snprintf(leaf, sizeof leaf, "%s-%s", s_h->id, name);
+  const char* why = luaHostExport(path, leaf, out, sizeof out);
+  s_h->fs_last_write_ms = millis();
+  if (!why) { lua_pushstring(L, out); return 1; }
+#else
+  const char* why = "no transfer folder";
+#endif
+  lua_pushboolean(L, 0);
+  lua_pushstring(L, why);
+  return 2;
+}
 int fsList(lua_State* L) {
   lua_newtable(L);
   fs::FS* fs = luaHostAppFs();
@@ -2581,10 +2639,22 @@ static int audioError(lua_State* L, const char* error) {
 
 // wada.audio.play(name) resolves inside /apps/<id>.d on the board's active
 // storage backend. An explicit sd:/... path is available only with sd_list.
+// An http:// URL plays an Icecast/Shoutcast MP3 stream (caps.audio_stream).
 int audioPlay(lua_State* L) {
   if (!s_h) return audioError(L, "closed");
   size_t requested_len = 0;
   const char* requested = luaL_checklstring(L, 1, &requested_len);
+  if (!strncasecmp(requested, "http://", 7) || !strncasecmp(requested, "https://", 8)) {
+#if CAP_LUA_AUDIO_STREAM
+    char error[40] = "";
+    if (!luaHostAudioStream(requested, s_h->generation, error, sizeof error))
+      return audioError(L, error[0] ? error : "playback failed");
+    lua_pushboolean(L, 1);
+    return 1;
+#else
+    return audioError(L, "streaming not supported");
+#endif
+  }
   fs::FS* fs = nullptr;
   char path[224] = "";
   const char* source = "app";
@@ -2644,6 +2714,16 @@ int audioStatus(lua_State* L) {
   lua_pushstring(L, source); lua_setfield(L, -2, "source");
   lua_pushstring(L, format); lua_setfield(L, -2, "format");
   if (error[0]) { lua_pushstring(L, error); lua_setfield(L, -2, "error"); }
+#if CAP_LUA_AUDIO_STREAM
+  if (!strcmp(source, "net")) {
+    char title[96];
+    bool buffering = false;
+    luaHostAudioStreamInfo(s_h ? s_h->generation : 0, title, sizeof title, &buffering);
+    if (title[0]) { lua_pushstring(L, title); lua_setfield(L, -2, "title"); }
+    lua_pushboolean(L, buffering && !strcmp(state, "playing"));
+    lua_setfield(L, -2, "buffering");
+  }
+#endif
   return 1;
 }
 #endif
@@ -2923,6 +3003,42 @@ void gestureCb(lv_event_t* e) {
                   : (d == LV_DIR_LEFT) ? "left" : (d == LV_DIR_RIGHT) ? "right" : nullptr;
   if (dir) sendInput("swipe", dir, 0, 0);
   (void)e;
+}
+
+// app.on_tap{type="tap"|"long", x, y}: the press worked out for the app, so it need not
+// pair "down" with "up" and rule out swipes itself. A callback of its own, not new types in
+// on_input: apps that test only for the types they knew would take them for something else.
+// "long" comes while the finger is still down, and the release after it is not a tap.
+void sendTap(const char* type, int x, int y) {
+  if (!s_h || !s_h->L || !pushCallback(s_h, "on_tap")) return;
+  lua_State* L = s_h->L;
+  lua_createtable(L, 0, 3);
+  lua_pushstring(L, type); lua_setfield(L, -2, "type");
+  lua_pushinteger(L, x);   lua_setfield(L, -2, "x");
+  lua_pushinteger(L, y);   lua_setfield(L, -2, "y");
+  guardedCall(s_h, 1);
+  serviceDeferredClose();
+}
+constexpr int kTapSlopPx = 10;        // a finger rolls a little during a plain tap
+static lv_point_t s_tap_from{0, 0};
+static bool       s_tap_armed = false;
+
+void tapCb(lv_event_t* e) {
+  lv_indev_t* indev = lv_indev_get_act();
+  if (!s_h || !indev || lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER) return;
+  lv_point_t p;
+  lv_indev_get_point(indev, &p);
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_PRESSED) { s_tap_from = p; s_tap_armed = true; return; }
+  if (LV_ABS(p.x - s_tap_from.x) > kTapSlopPx || LV_ABS(p.y - s_tap_from.y) > kTapSlopPx) s_tap_armed = false;
+  if (code == LV_EVENT_PRESSING || !s_tap_armed) return;
+  if (code == LV_EVENT_PRESS_LOST) { s_tap_armed = false; return; }   // it became a scroll
+  s_tap_armed = false;
+  lv_area_t a;
+  lv_obj_get_coords(s_h->body, &a);
+  sendTap(code == LV_EVENT_LONG_PRESSED ? "long" : "tap",
+          p.x - a.x1 + lv_obj_get_scroll_x(s_h->body),
+          p.y - a.y1 + lv_obj_get_scroll_y(s_h->body));
 }
 
 void pressCb(lv_event_t* e) {
@@ -3707,6 +3823,7 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, fsAppend); lua_setfield(L, -2, "append");
   lua_pushcfunction(L, fsList);   lua_setfield(L, -2, "list");
   lua_pushcfunction(L, fsRemove); lua_setfield(L, -2, "remove");
+  lua_pushcfunction(L, fsExport); lua_setfield(L, -2, "export");
   lua_setfield(L, -2, "fs");
 #endif
 
@@ -4180,6 +4297,9 @@ bool luaAppLaunch(const char* id, const char* title, const char* src, size_t len
   lv_obj_add_event_cb(h->body, gestureCb, LV_EVENT_GESTURE, nullptr);
   lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_PRESSED, nullptr);
   lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_RELEASED, nullptr);
+  for (lv_event_code_t c : { LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_PRESS_LOST,
+                             LV_EVENT_LONG_PRESSED, LV_EVENT_RELEASED })
+    lv_obj_add_event_cb(h->body, tapCb, c, nullptr);
 
   s_h = h;
   h->title_timer = lv_timer_create(titleTimerCb, kAppTitleMs, nullptr);

@@ -84,7 +84,7 @@ static uint32_t _atoi(const char* sp) {
     #include <SD_MMC.h>
     #include <WioTrackerL2Io.h>
   #endif
-  #if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_CROWPANEL_35)
+  #if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_CROWPANEL_35) || defined(HAS_ATTAKY_MESH_V19_SD)
     #if defined(HAS_CROWPANEL_35)
     #include <CrowPanel35SD.h>
     #else
@@ -305,7 +305,7 @@ extern volatile uint8_t g_wifi_last_disc_reason;
 #include "helpers/esp32/WdtHeavyGuard.h"
 #include "helpers/esp32/TlsPsramAlloc.h"
 
-#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_CROWPANEL_35)
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_CROWPANEL_35) || defined(HAS_ATTAKY_MESH_V19_SD)
 // ---- SPIFFS -> SD migration (fixes the beta_36 "lost my profile" upgrades) ----
 // Users who flipped "Store data on SD" before beta_36 ran with the toggle IGNORED
 // (the flag never survived a reboot), so their identity/prefs/contacts kept living
@@ -1149,7 +1149,7 @@ void setup() {
     Serial.println("[BOOT] wio-l2 SD_MMC unavailable; using SPIFFS");
   }
 #endif
-#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_CROWPANEL_35)
+#if defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_CROWPANEL_35) || defined(HAS_ATTAKY_MESH_V19_SD)
   {
    #if !defined(HAS_CROWPANEL_35)
    #if defined(TLORA_PAGER)
@@ -1158,6 +1158,8 @@ void setup() {
     extern SPIClass* heltecV4R8SharedSPI();   // FSPI, shared with the TFT (CS=3)
    #elif defined(HAS_THINKNODE_M9)
     extern SPIClass* m9SharedSPI();           // radio/display/SD shared bus
+   #elif defined(HAS_ATTAKY_MESH_V19_SD)
+    extern SPIClass* attakyMeshSeriesSharedSPI();   // LoRa SPI bus (microSD, CS=39)
    #else
     extern SPIClass* tdeckSharedSPI();        // LoRa SPI bus
    #endif
@@ -1191,6 +1193,8 @@ void setup() {
     SPIClass* _spi = heltecV4R8SharedSPI();
    #elif defined(HAS_THINKNODE_M9)
     SPIClass* _spi = m9SharedSPI();
+   #elif defined(HAS_ATTAKY_MESH_V19_SD)
+    SPIClass* _spi = attakyMeshSeriesSharedSPI();
    #else
     SPIClass* _spi = tdeckSharedSPI();
    #endif
@@ -1525,7 +1529,7 @@ void setup() {
   #if defined(HAS_WIO_TRACKER_L2)
     SdNvsPrefs::useFile(sd_storage ? (fs::FS*)&SD_MMC : (fs::FS*)&SPIFFS,
                         sd_storage ? "/meshcomod" : "/prefs");
-  #elif defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_CROWPANEL_35)
+  #elif defined(HAS_TDECK_GT911) || defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_CROWPANEL_35) || defined(HAS_ATTAKY_MESH_V19_SD)
     SdNvsPrefs::useFile(sd_storage ? (fs::FS*)&SD : (fs::FS*)&SPIFFS,
                         sd_storage ? "/meshcomod" : "/prefs");
   #else
@@ -1877,7 +1881,15 @@ void setup() {
 static void wifiRoamPick(int8_t& slot, char* ssid, size_t ssid_cap, char* pwd, size_t pwd_cap) {
   char active[WIFI_CONFIG_SSID_MAX];
   wifiConfigGetSsid(active, sizeof active);
-  static TouchWifiNet nets[TOUCH_WIFI_NET_COUNT];   // static: ~800 B, off the loop stack
+  const size_t nets_sz = sizeof(TouchWifiNet) * TOUCH_WIFI_NET_COUNT;
+  TouchWifiNet* nets = (TouchWifiNet*)heap_caps_malloc(nets_sz, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!nets) nets = (TouchWifiNet*)malloc(nets_sz);
+  if (!nets) {
+    slot = -1;
+    strlcpy(ssid, active, ssid_cap);
+    wifiConfigGetPwd(pwd, pwd_cap);
+    return;
+  }
   WifiRoam::Net view[TOUCH_WIFI_NET_COUNT];
   for (int i = 0; i < TOUCH_WIFI_NET_COUNT; ++i) {
     touchPrefsGetWifiNet(i, nets[i]);
@@ -1891,6 +1903,7 @@ static void wifiRoamPick(int8_t& slot, char* ssid, size_t ssid_cap, char* pwd, s
     strlcpy(ssid, active, ssid_cap);
     wifiConfigGetPwd(pwd, pwd_cap);
   }
+  free(nets);
 }
 // A saved network the rejoin tried has joined: it becomes the active network, so the next
 // boot and every later rejoin start from it. Once per change of network, from the loop task.

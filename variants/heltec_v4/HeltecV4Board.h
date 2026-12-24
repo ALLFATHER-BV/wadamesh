@@ -40,6 +40,11 @@ public:
   // V4.3 (KCT8103L FEM) high-gain receiver LNA (~17 dB). It is BYPASSED by default; this turns it
   // on/off and re-drives the FEM into RX so the change applies to the live receive immediately.
   // femLnaControllable() is true only on boards where the LNA is switchable (V4.3); a no-op elsewhere.
-  void setFemLnaEnable(bool en) { loRaFEMControl.setLNAEnable(en); loRaFEMControl.setRxModeEnable(); }
+  // CTX is also the FEM's transmit/receive switch: driven for the LNA during a transmission it
+  // would put the receive path in front of the PA. So the pins move only between transmissions,
+  // and onAfterTransmit() applies a change made during one (the automatic LNA switches it often).
+  void setFemLnaEnable(bool en) { loRaFEMControl.setLNAEnable(en); if (!_fem_tx) loRaFEMControl.setRxModeEnable(); }
   bool femLnaControllable() { return loRaFEMControl.isLnaCanControl(); }
+protected:
+  bool _fem_tx = false;   // between onBeforeTransmit() and onAfterTransmit()
 };

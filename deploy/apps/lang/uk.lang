@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: uk
-# ver: 37
+# ver: 39
 # name: Українська
 # base: uk
 Connect to Wi-Fi to download the emoji pack.	Під’єднайтеся до Wi-Fi, щоб завантажити пакет емодзі.
@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Усі
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2835,3 +2835,113 @@ s	с
 this radio	це радіо
 waiting for the answer	очікування відповіді
 yes	так
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Сильний сигнал поруч може зробити приймач глухим до слабких. Це час від часу калібрує його заново за кілька мілісекунд. Спробуйте 4 с, якщо пристрій чує менше, ніж інші поруч.
+Auto-rotate	Автоповорот
+Auto-rotate off. Restarting to apply it	Автоповорот вимкнено. Перезапуск для застосування
+Bigger letters and fewer other keys. Punctuation is under 1#.	Більші літери та менше інших клавіш. Розділові знаки під 1#.
+Flip only	Лише перевертання
+Large keys	Великі клавіші
+Name this setup	Назва цього набору
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Нові повідомлення лишаються тільки в пам'яті й зникнуть після перезапуску. Докладніше: Налаштування > Про систему > Сховище чатів.
+No room for more: remove one first	Немає місця: спершу видаліть один
+Nothing to copy: no internal profile on this device	Нічого копіювати: на пристрої немає внутрішнього профілю
+Receiver reset (AGC)	Скидання приймача (AGC)
+Restart Now	Перезапустити
+Save current	Зберегти
+Saved setups	Збережені набори
+Turned to landscape.\nRestarting in %d s.	Повернуто горизонтально.\nПерезапуск через %d с.
+Turned to portrait.\nRestarting in %d s.	Повернуто вертикально.\nПерезапуск через %d с.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Повертає екран так, як ви його тримаєте. Лише перевертання перевертає його без перезапуску; Усі сторони також пропонує перезапуск між вертикальним і горизонтальним.
+All sides	Усі сторони
+Use this setup	Використати цей набір
+
+# Store categories (#1006)
+All apps	Усі застосунки
+Category	Категорія
+No apps in this category	У цій категорії немає застосунків
+Network	Мережа
+Outdoor	Природа
+Comms	Зв'язок
+Utilities	Утиліти
+Games	Ігри
+Mesh Networking	Mesh-мережі
+Routing Analysis	Аналіз маршрутизації
+Network Topology	Топологія мережі
+Node Monitoring	Моніторинг вузлів
+Protocol Analysis	Аналіз протоколу
+Traffic Analysis	Аналіз трафіку
+Network Diagnostics	Діагностика мережі
+Connectivity Testing	Перевірка зв'язку
+Channel Monitoring	Моніторинг каналу
+Logging	Журналювання
+Error Monitoring	Моніторинг помилок
+Radio & RF Tools	Радіо та РЧ
+Signal Monitoring	Моніторинг сигналу
+RF Planning	Планування РЧ
+Interference Monitoring	Моніторинг завад
+Coverage Mapping	Карта покриття
+Outdoor & Navigation	Природа й навігація
+Trip Tracking	Запис маршрутів
+GPS Diagnostics	Діагностика GPS
+Outdoor Instruments	Польові прилади
+Mapping & Geocaching	Мапи й геокешинг
+Weather Forecasting	Прогноз погоди
+Communication	Зв'язок
+Emergency Messaging	Екстрені повідомлення
+Online Communities	Онлайн-спільноти
+Safety & Coordination	Безпека й координація
+Calculators	Калькулятори
+Text Processing	Обробка тексту
+Reading & Reference	Читання й довідка
+Media Players	Медіаплеєри
+Task Management	Керування завданнями
+Security & Maintenance	Безпека й обслуговування
+Development Tools	Інструменти розробника
+Arcade	Аркади
+Puzzle	Головоломки
+Strategy	Стратегії
+Casino & Cards	Казино й карти
+
+# Lock at startup (#1010)
+Lock at startup	Блокувати під час запуску
+Starts locked after a reset or power-on.	Запускається заблокованим після скидання або увімкнення.
+
+# Music: internet radio (#823)
+Internet radio	Інтернет-радіо
+Add station	Додати станцію
+Remove a station	Видалити станцію
+Tap a station to remove it	Торкніться станції, щоб видалити її
+Station name	Назва станції
+Stream address (http://)	Адреса потоку (http://)
+Only http:// streams can play	Відтворюються лише потоки http://
+Address too long	Задовга адреса
+Up to %d stations	До %d станцій
+Buffering...	Буферизація...
+No Wi-Fi: connect in Settings	Немає Wi-Fi: підключіться в Налаштуваннях
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Задати маршрут
+Path (hex hops, empty = flood)	Маршрут (hex-стрибки, порожньо = флуд)
+Path set	Маршрут задано
+Path set failed	Не вдалося задати маршрут
+Invalid path. Use hex hops like a1,3f,7c	Неправильний маршрут. Використовуйте hex-стрибки, наприклад a1,3f,7c
+No discovered nodes of this type.	Немає виявлених вузлів цього типу.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Анімації трафіку
+Map pan: arrows pan, I and O zoom, Back exits	Зсув мапи: стрілки зсувають, I та O масштаб, Назад вихід
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Автоматично
+Automatic is %s now: it adds %d dB here.	Автоматика зараз %s: дає тут %d дБ.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Допомагає в тихих місцях, а не в галасливих. Автоматика що кілька хвилин вимірює, яке це місце.
+Screen flash	Спалах екрана
+Flashes the screen when a message arrives, for a device kept silent.	Екран спалахує, коли надходить повідомлення, для пристрою без звуку.
+Three times	Тричі
+Flash colour	Колір спалаху
+Flash speed	Швидкість спалаху
+Slow	Повільно
+Fast	Швидко
+Full brightness	Повна яскравість
+Flashes at full brightness, whatever the screen is set to.	Спалахує на повній яскравості, незалежно від налаштування екрана.
+Try the flash	Спробувати спалах

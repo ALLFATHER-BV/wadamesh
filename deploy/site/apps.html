@@ -64,6 +64,7 @@
   .chip.on{border-color:var(--teal); background:var(--accent-soft); color:var(--teal-ink); font-weight:600}
 
   .cat h2{font-size:1.15rem; margin:30px 0 12px; text-shadow:var(--glow-text)}
+  .cat h3.sub{font-size:.8rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--mut); margin:18px 0 10px}
   .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:16px; align-items:start}
   .app{border-radius:16px; background:var(--surface); border:1px solid var(--line); padding:16px; box-shadow:var(--shadow); scroll-margin-top:150px}
   .app .shot{margin:-4px -4px 14px; border-radius:11px; background:#05080A; border:1px solid var(--frame-edge); display:grid; place-items:center; padding:10px; height:200px}
@@ -139,7 +140,7 @@
 
 <main class="wrap">
   <h1>Apps for your mesh radio</h1>
-  <p class="lede">49 small apps you install from the Store on the device itself, over Wi-Fi. Radio tools, navigation, emergency messages, music and games. They are free, run in a sandbox that keeps them away from your keys, and every one is read before it is listed.</p>
+  <p class="lede">72 small apps you install from the Store on the device itself, over Wi-Fi. Radio tools, navigation, emergency messages, music and games. They are free, run in a sandbox that keeps them away from your keys, and every one is read before it is listed.</p>
   <div class="cta">
     <a class="btn pri" href="#make"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Make your own app</a>
     <a class="btn" href="sdk.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>Lua SDK guide</a>
@@ -152,72 +153,121 @@
   </div>
 
   <nav class="chips" aria-label="Filter by category">
-<button type="button" class="chip on" data-f="all">All <span>49</span></button>
-<button type="button" class="chip" data-f="radio">Radio tools <span>3</span></button>
-<button type="button" class="chip" data-f="outdoors">Navigation and outdoors <span>4</span></button>
-<button type="button" class="chip" data-f="messaging">Messaging and safety <span>2</span></button>
-<button type="button" class="chip" data-f="media">Media <span>2</span></button>
-<button type="button" class="chip" data-f="games">Games <span>6</span></button>
-<button type="button" class="chip" data-f="tools">Tools <span>32</span></button>
+<button type="button" class="chip on" data-f="all">All <span>72</span></button>
+<button type="button" class="chip" data-f="mesh">Mesh Networking <span>13</span></button>
+<button type="button" class="chip" data-f="diag">Network Diagnostics <span>13</span></button>
+<button type="button" class="chip" data-f="rf">Radio &amp; RF Tools <span>10</span></button>
+<button type="button" class="chip" data-f="outdoor">Outdoor &amp; Navigation <span>10</span></button>
+<button type="button" class="chip" data-f="comms">Communication <span>3</span></button>
+<button type="button" class="chip" data-f="utils">Utilities <span>11</span></button>
+<button type="button" class="chip" data-f="games">Games <span>12</span></button>
   </nav>
 
-<section class="cat" data-cat="radio"><h2>Radio tools</h2><div class="grid">
-<article class="app" id="monitor" data-cat="radio" style="--hue:var(--hue-radio)">
-<div class="shot"><img src="img/apps/monitor.png" alt="RF Monitor on a device" loading="lazy" width="320" height="240"></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>RF Monitor <span class="ver">v1.4</span></h3><p class="tl">Your channel at a glance, and every packet you hear.</p></div></div>
+<section class="cat" data-cat="mesh"><h2>Mesh Networking</h2>
+<h3 class="sub">Routing Analysis</h3><div class="grid">
+<article class="app" id="advpaths" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Adv Paths <span class="ver">v1.2</span></h3><p class="tl">The routes each node&#x27;s adverts arrive by: repeaters in order, with counts and when last used.</p></div></div>
 <p class="runs every">Every board</p>
-<details><summary>More about RF Monitor</summary><p>Live RSSI and noise as tiles and a filled chart, with the noise floor dashed underneath, and the packets heard most recently with their type, signal bars, SNR and hop count. Tap a packet for its details: who sent it, the route it took, how far its SNR sat above what your spreading factor can still decode, its size and how long it was on the air.</p>
-<ul><li>Margin above the decode limit, per packet</li><li>Packet type, route and airtime</li><li>Works with keys and trackball too</li></ul>
+<details><summary>More about Adv Paths</summary><p>The routes each node&#x27;s adverts arrive by: repeaters in order, with counts and when last used.</p>
 </details></article>
-<article class="app" id="airtime" data-cat="radio" style="--hue:var(--hue-radio)">
-<div class="shot"><img src="img/apps/airtime.png" alt="Airtime on a device" loading="lazy" width="320" height="240"></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Airtime <span class="ver">v1.6</span></h3><p class="tl">How busy the channel really is.</p></div></div>
+<article class="app" id="homereps" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Home Reps <span class="ver">v1.2</span></h3><p class="tl">Which repeater each sender&#x27;s channel messages enter the mesh by, with counts. No message text is kept.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Home Reps</summary><p>Which repeater each sender&#x27;s channel messages enter the mesh by, with counts. No message text is kept.</p>
+</details></article>
+<article class="app" id="hopcounts" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Hop Counts <span class="ver">v1.1</span></h3><p class="tl">How many repeaters flooded frames came through, as bars over the last 5, 15 or 60 minutes, with the average.</p></div></div>
 <p class="runs every">Every board</p>
-<details><summary>More about Airtime</summary><p>The live channel load as a big figure, the average and peak over the session, and your own time on the air. A filled chart shows the load against your region&#x27;s duty-cycle limit, and a bar splits the airtime into what you received and what you sent. While it runs it keeps a Home widget with the load up to date.</p>
-<ul><li>Duty-cycle limit on the chart</li><li>Receive and transmit split</li><li>Home widget while it runs (not on the 2 MB Heltec V4)</li></ul>
+<details><summary>More about Hop Counts</summary><p>How many repeaters flooded frames came through, as bars over the last 5, 15 or 60 minutes, with the average.</p>
 </details></article>
-<article class="app" id="wardrive" data-cat="radio" style="--hue:var(--hue-radio)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><div><h3>Wardrive <span class="ver">v1.3</span></h3><p class="tl">Survey your coverage while you drive or walk.</p></div></div>
+<article class="app" id="msgpaths" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></span><div><h3>Msg Paths <span class="ver">v1.2</span></h3><p class="tl">The repeater routes channel messages take to reach you, per sender, with counts. No message text is kept.</p></div></div>
 <p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about Wardrive</summary><p>Every 20 seconds it sends a discovery probe that every node in earshot answers, and logs each reply with your GPS position, altitude and both directions of the link: how well you heard them and how well they heard you. The run goes to a CSV you can take off the device, and it plots back on the map so you can check coverage before you drive it again.</p>
-<ul><li>Both link directions per node</li><li>CSV log with position and altitude</li><li>Run plotted on the map</li></ul>
+<details><summary>More about Msg Paths</summary><p>The repeater routes channel messages take to reach you, per sender, with counts. No message text is kept.</p>
 </details></article>
-</div></section>
-<section class="cat" data-cat="outdoors"><h2>Navigation and outdoors</h2><div class="grid">
-<article class="app" id="protreck" data-cat="outdoors" style="--hue:var(--hue-place)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg></span><div><h3>ProTreck <span class="ver">v1.3</span></h3><p class="tl">An outdoor watch: sun, moon, stopwatch, timer and altitude.</p></div></div>
-<p class="runs most">Every board but the 2 MB Heltec V4</p>
-<p class="by">By <a href="https://github.com/samuelcoustet" target="_blank" rel="noopener">samuelcoustet</a></p>
-<details><summary>More about ProTreck</summary><p>Four tools you swipe between. Astro shows sunrise, sunset and the moon phase for where you are. Chrono is a stopwatch with laps, Timer a countdown with an alarm, and Alti your GPS altitude with its minimum, maximum and a trend graph.</p>
-<ul><li>Sunrise, sunset and moon phase</li><li>Stopwatch with laps and a countdown timer</li><li>Altitude trend graph</li></ul>
-</details></article>
-<article class="app" id="nearby" data-cat="outdoors" style="--hue:var(--hue-place)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></span><div><h3>Nearby <span class="ver">v1.0</span></h3><p class="tl">Your contacts on a real map, nearest first.</p></div></div>
-<p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about Nearby</summary><p>Shows the contacts that share a position on the firmware&#x27;s own map tiles, sorted by distance, with the bearing to each one and a live count of the packets you hear. It is also the reference app for the SDK&#x27;s map, list, geo and packet calls, so it is a good place to start reading code.</p>
-<ul><li>Real map tiles inside the app</li><li>Distance and bearing to each contact</li><li>Reference app for wada.map and wada.geo</li></ul>
-</details></article>
-<article class="app" id="gpscompass" data-cat="outdoors" style="--hue:var(--hue-place)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></span><div><h3>GPS Compass <span class="ver">v1.1</span></h3><p class="tl">A compass dial, the live GPS fix, and the way to a contact.</p></div></div>
+<article class="app" id="routeflap" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Route Flap <span class="ver">v1.2</span></h3><p class="tl">Nodes whose adverts keep arriving by a different route, with the number of changes. Select one for its routes.</p></div></div>
 <p class="runs every">Every board</p>
-<details><summary>More about GPS Compass</summary><p>A heading dial with the live GPS fix underneath. On the ThinkNode M9 the heading comes from its magnetometer, with a calibration you run once by turning the device around; on other boards it uses your GPS course while you move. Pick a contact with a known position and it appears on the dial with its bearing and range.</p>
-<ul><li>Magnetometer heading on the M9</li><li>GPS course on every other board</li><li>Bearing and range to a contact</li></ul>
+<details><summary>More about Route Flap</summary><p>Nodes whose adverts keep arriving by a different route, with the number of changes. Select one for its routes.</p>
 </details></article>
-<article class="app" id="tripodometer" data-cat="outdoors" style="--hue:var(--hue-place)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div><h3>Trip Odometer <span class="ver">v1.1</span></h3><p class="tl">A trip computer for your walk or ride.</p></div></div>
+</div>
+<h3 class="sub">Network Topology</h3><div class="grid">
+<article class="app" id="backbone" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Backbone <span class="ver">v1.2</span></h3><p class="tl">Repeaters ranked by how many flood paths they are on, over the last 5, 15 or 60 minutes.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Backbone</summary><p>Repeaters ranked by how many flood paths they are on, over the last 5, 15 or 60 minutes.</p>
+</details></article>
+<article class="app" id="meshdepth" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Mesh Depth <span class="ver">v1.1</span></h3><p class="tl">How many hops away each advertising node is: fewest and most hops per node, and nodes per distance as bars.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Mesh Depth</summary><p>How many hops away each advertising node is: fewest and most hops per node, and nodes per distance as bars.</p>
+</details></article>
+<article class="app" id="meshlinks" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Mesh Links <span class="ver">v1.2</span></h3><p class="tl">Which repeaters relay for which, from the paths of flooded packets. Select a repeater for its neighbours.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Mesh Links</summary><p>Which repeaters relay for which, from the paths of flooded packets. Select a repeater for its neighbours.</p>
+</details></article>
+</div>
+<h3 class="sub">Node Monitoring</h3><div class="grid">
+<article class="app" id="advertlog" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span><div><h3>Advert Log <span class="ver">v1.2</span></h3><p class="tl">Nodes heard advertising, with signal, hops and distance; marks those not in your contacts. Select one for details.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Advert Log</summary><p>Nodes heard advertising, with signal, hops and distance; marks those not in your contacts. Select one for details.</p>
+</details></article>
+<article class="app" id="repsheard" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Reps Heard <span class="ver">v1.2</span></h3><p class="tl">The repeaters your radio hears: signal, packet count and last heard. Also lists repeaters seen only in packet paths. Select one for details.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Reps Heard</summary><p>The repeaters your radio hears: signal, packet count and last heard. Also lists repeaters seen only in packet paths. Select one for details.</p>
+</details></article>
+</div>
+<h3 class="sub">Protocol Analysis</h3><div class="grid">
+<article class="app" id="hashclash" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span><div><h3>Hash Clash <span class="ver">v1.2</span></h3><p class="tl">Repeaters in your contacts whose keys start with the same byte, so packet paths cannot tell them apart.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Hash Clash</summary><p>Repeaters in your contacts whose keys start with the same byte, so packet paths cannot tell them apart.</p>
+</details></article>
+<article class="app" id="hashsizes" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Hash Sizes <span class="ver">v1.0</span></h3><p class="tl">Share of relayed floods using 1, 2, 3 or 4-byte repeater hashes over the last 5, 15 or 60 minutes.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Hash Sizes</summary><p>Share of relayed floods using 1, 2, 3 or 4-byte repeater hashes over the last 5, 15 or 60 minutes.</p>
+</details></article>
+</div>
+<h3 class="sub">Traffic Analysis</h3><div class="grid">
+<article class="app" id="nodepairs" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Node Pairs <span class="ver">v1.2</span></h3><p class="tl">Which pairs of nodes exchange addressed frames: packets and share over the last 5, 15 or 60 minutes.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Node Pairs</summary><p>Which pairs of nodes exchange addressed frames: packets and share over the last 5, 15 or 60 minutes.</p>
+</details></article>
+</div>
+</section>
+<section class="cat" data-cat="diag"><h2>Network Diagnostics</h2>
+<h3 class="sub">Connectivity Testing</h3><div class="grid">
+<article class="app" id="echotest" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Echo Test <span class="ver">v1.1</span></h3><p class="tl">Posts one test message to a channel on Send and lists the repeaters heard repeating it, with signal.</p></div></div>
 <p class="runs most">Every board but the 2 MB Heltec V4</p>
-<p class="by">By <a href="https://github.com/samuelcoustet" target="_blank" rel="noopener">samuelcoustet</a></p>
-<details><summary>More about Trip Odometer</summary><p>Tracks the distance, time, speed and altitude of a trip from the GPS. Start and stop it as you go, reset it for the next trip, and it keeps your trip across app restarts.</p>
-<ul><li>Distance, time, speed and altitude</li><li>Survives app restarts</li><li>Needs a GPS</li></ul>
+<details><summary>More about Echo Test</summary><p>Posts one test message to a channel on Send and lists the repeaters heard repeating it, with signal.</p>
 </details></article>
-</div></section>
-<section class="cat" data-cat="messaging"><h2>Messaging and safety</h2><div class="grid">
-<article class="app" id="ping" data-cat="messaging" style="--hue:var(--hue-msg)">
+<article class="app" id="linktest" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>Link Test <span class="ver">v1.2</span></h3><p class="tl">Traces one repeater repeatedly on Start and charts the signal both ways and losses. Transmits one trace per interval.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Link Test</summary><p>Traces one repeater repeatedly on Start and charts the signal both ways and losses. Transmits one trace per interval.</p>
+</details></article>
+<article class="app" id="ping" data-cat="diag" style="--hue:var(--hue-msg)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></div>
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></span><div><h3>Ping <span class="ver">v1.0</span></h3><p class="tl">Round-trip time to any contact, with distance and bearing.</p></div></div>
 <p class="runs most">Every board but the 2 MB Heltec V4</p>
@@ -225,56 +275,344 @@
 <details><summary>More about Ping</summary><p>Sends a ping as a direct message and measures how long the answer takes. Both devices swap their GPS position, so the result shows the round-trip time, the distance and the bearing when both have a fix. It also answers pings from other people running Ping.</p>
 <ul><li>Round-trip time over the mesh</li><li>Distance and bearing when both have GPS</li><li>Answers other people&#x27;s pings</li></ul>
 </details></article>
-<article class="app" id="mecp" data-cat="messaging" style="--hue:var(--hue-msg)">
+<article class="app" id="repcheck" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Rep Check <span class="ver">v1.2</span></h3><p class="tl">Traces a set of repeaters one by one on Start: round trip, signal both ways, hops. Transmits one trace each.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Rep Check</summary><p>Traces a set of repeaters one by one on Start: round trip, signal both ways, hops. Transmits one trace each.</p>
+</details></article>
+</div>
+<h3 class="sub">Traffic Analysis</h3><div class="grid">
+<article class="app" id="chanstats" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></span><div><h3>Chan Stats <span class="ver">v1.2</span></h3><p class="tl">Messages per channel over the last 5, 15 or 60 minutes, and who sent them. Counts only; no message text is kept.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Chan Stats</summary><p>Messages per channel over the last 5, 15 or 60 minutes, and who sent them. Counts only; no message text is kept.</p>
+</details></article>
+<article class="app" id="flooders" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Flooders <span class="ver">v1.1</span></h3><p class="tl">Which nodes send the most: packets, airtime and share per origin, with a mark on those over a rate you set.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Flooders</summary><p>Which nodes send the most: packets, airtime and share per origin, with a mark on those over a rate you set.</p>
+</details></article>
+<article class="app" id="pktsizes" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Pkt Sizes <span class="ver">v1.0</span></h3><p class="tl">Average frame length and airtime share per frame type, and frames per size range, over 5, 15 or 60 minutes.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Pkt Sizes</summary><p>Average frame length and airtime share per frame type, and frames per size range, over 5, 15 or 60 minutes.</p>
+</details></article>
+<article class="app" id="talkers" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Talkers <span class="ver">v1.1</span></h3><p class="tl">Which repeaters take up the channel: packets, estimated airtime and share over the last 5, 15 or 60 minutes.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Talkers</summary><p>Which repeaters take up the channel: packets, estimated airtime and share over the last 5, 15 or 60 minutes.</p>
+</details></article>
+<article class="app" id="trafficmix" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>TrafficMix <span class="ver">v1.0</span></h3><p class="tl">Share of each frame type heard over the last 5, 15 or 60 minutes, as bars, with flooded versus direct.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about TrafficMix</summary><p>Share of each frame type heard over the last 5, 15 or 60 minutes, as bars, with flooded versus direct.</p>
+</details></article>
+</div>
+<h3 class="sub">Channel Monitoring</h3><div class="grid">
+<article class="app" id="airtime" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot"><img src="img/apps/airtime.png" alt="Airtime on a device" loading="lazy" width="320" height="240"></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Airtime <span class="ver">v1.6</span></h3><p class="tl">How busy the channel really is.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Airtime</summary><p>The live channel load as a big figure, the average and peak over the session, and your own time on the air. A filled chart shows the load against your region&#x27;s duty-cycle limit, and a bar splits the airtime into what you received and what you sent. While it runs it keeps a Home widget with the load up to date.</p>
+<ul><li>Duty-cycle limit on the chart</li><li>Receive and transmit split</li><li>Home widget while it runs (not on the 2 MB Heltec V4)</li></ul>
+</details></article>
+</div>
+<h3 class="sub">Logging</h3><div class="grid">
+<article class="app" id="netlog" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></span><div><h3>Net Log <span class="ver">v1.0</span></h3><p class="tl">Messages from every channel in one live list. Filter by channel, find by sender or text; nothing is saved.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Net Log</summary><p>Messages from every channel in one live list. Filter by channel, find by sender or text; nothing is saved.</p>
+</details></article>
+<article class="app" id="packetlog" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Packet Log <span class="ver">v1.2</span></h3><p class="tl">Each received frame: type, signal, hops and age. Filter by type, find by name or repeater; select a frame for its route, path and airtime.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Packet Log</summary><p>Each received frame: type, signal, hops and age. Filter by type, find by name or repeater; select a frame for its route, path and airtime.</p>
+</details></article>
+</div>
+<h3 class="sub">Error Monitoring</h3><div class="grid">
+<article class="app" id="rxerrors" data-cat="diag" style="--hue:var(--hue-msg)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>RX Errors <span class="ver">v1.0</span></h3><p class="tl">Share of receptions that failed, minute by minute over the last hour, charted with the noise floor.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about RX Errors</summary><p>Share of receptions that failed, minute by minute over the last hour, charted with the noise floor.</p>
+</details></article>
+</div>
+</section>
+<section class="cat" data-cat="rf"><h2>Radio &amp; RF Tools</h2>
+<h3 class="sub">Signal Monitoring</h3><div class="grid">
+<article class="app" id="dxlog" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>DX Log <span class="ver">v1.0</span></h3><p class="tl">The farthest nodes heard directly, with no repeater between: distance, bearing, signal and when.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about DX Log</summary><p>The farthest nodes heard directly, with no repeater between: distance, bearing, signal and when.</p>
+</details></article>
+<article class="app" id="linkmeter" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>Link Meter <span class="ver">v1.2</span></h3><p class="tl">Live signal from one contact: RSSI, SNR, a peak-hold bar and a history trace for aiming an antenna or fox-hunting. Can ignore relayed packets and chime on a new peak.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Link Meter</summary><p>Live signal from one contact: RSSI, SNR, a peak-hold bar and a history trace for aiming an antenna or fox-hunting. Can ignore relayed packets and chime on a new peak.</p>
+</details></article>
+<article class="app" id="monitor" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot"><img src="img/apps/monitor.png" alt="RF Monitor on a device" loading="lazy" width="320" height="240"></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>RF Monitor <span class="ver">v1.4</span></h3><p class="tl">Your channel at a glance, and every packet you hear.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about RF Monitor</summary><p>Live RSSI and noise as tiles and a filled chart, with the noise floor dashed underneath, and the packets heard most recently with their type, signal bars, SNR and hop count. Tap a packet for its details: who sent it, the route it took, how far its SNR sat above what your spreading factor can still decode, its size and how long it was on the air.</p>
+<ul><li>Margin above the decode limit, per packet</li><li>Packet type, route and airtime</li><li>Works with keys and trackball too</li></ul>
+</details></article>
+<article class="app" id="snrdist" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>SNR Dist <span class="ver">v1.0</span></h3><p class="tl">Plots SNR against distance for nodes heard directly, with a trend line, to spot links that do worse than others.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about SNR Dist</summary><p>Plots SNR against distance for nodes heard directly, with a trend line, to spot links that do worse than others.</p>
+</details></article>
+<article class="app" id="snrhisto" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>SNR Histo <span class="ver">v1.0</span></h3><p class="tl">How often each SNR occurs, for all frames or one repeater: a steady link, or one near its limit.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about SNR Histo</summary><p>How often each SNR occurs, for all frames or one repeater: a steady link, or one near its limit.</p>
+</details></article>
+<article class="app" id="snrtrend" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>SNR Trend <span class="ver">v1.2</span></h3><p class="tl">A chart of one repeater&#x27;s SNR over the last hour, minute by minute, against the decode floor.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about SNR Trend</summary><p>A chart of one repeater&#x27;s SNR over the last hour, minute by minute, against the decode floor.</p>
+</details></article>
+</div>
+<h3 class="sub">RF Planning</h3><div class="grid">
+<article class="app" id="linkcalc" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>Link Calc <span class="ver">v1.1</span></h3><p class="tl">Offline repeater siting, Fresnel profile, LoRa link budget, antenna cuts and solar battery calculator.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Link Calc</summary><p>Offline repeater siting, Fresnel profile, LoRa link budget, antenna cuts and solar battery calculator.</p>
+</details></article>
+</div>
+<h3 class="sub">Interference Monitoring</h3><div class="grid">
+<article class="app" id="interfere" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>Interfere <span class="ver">v1.0</span></h3><p class="tl">Share of time the channel is busy with something that is not the mesh, minute by minute over the last hour.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Interfere</summary><p>Share of time the channel is busy with something that is not the mesh, minute by minute over the last hour.</p>
+</details></article>
+<article class="app" id="rfscatter" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>RF Scatter <span class="ver">v1.0</span></h3><p class="tl">Plots SNR against RSSI for each frame heard, to tell interference from a weak signal.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about RF Scatter</summary><p>Plots SNR against RSSI for each frame heard, to tell interference from a weak signal.</p>
+</details></article>
+</div>
+<h3 class="sub">Coverage Mapping</h3><div class="grid">
+<article class="app" id="wardrive" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><div><h3>Wardrive <span class="ver">v1.3</span></h3><p class="tl">Survey your coverage while you drive or walk.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Wardrive</summary><p>Every 20 seconds it sends a discovery probe that every node in earshot answers, and logs each reply with your GPS position, altitude and both directions of the link: how well you heard them and how well they heard you. The run goes to a CSV you can take off the device, and it plots back on the map so you can check coverage before you drive it again.</p>
+<ul><li>Both link directions per node</li><li>CSV log with position and altitude</li><li>Run plotted on the map</li></ul>
+</details></article>
+</div>
+</section>
+<section class="cat" data-cat="outdoor"><h2>Outdoor &amp; Navigation</h2>
+<h3 class="sub">Trip Tracking</h3><div class="grid">
+<article class="app" id="gps_tracker" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div><h3>GPS Tracker <span class="ver">v1.0</span></h3><p class="tl">Local GPS logger with a live map, speed display, track recording and GPX export.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about GPS Tracker</summary><p>Local GPS logger with a live map, speed display, track recording and GPX export.</p>
+</details></article>
+<article class="app" id="tripodometer" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div><h3>Trip Odometer <span class="ver">v1.2</span></h3><p class="tl">A trip computer for your walk or ride.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<p class="by">By <a href="https://github.com/samuelcoustet" target="_blank" rel="noopener">samuelcoustet</a></p>
+<details><summary>More about Trip Odometer</summary><p>Tracks the distance, time, speed and altitude of a trip from the GPS. Start and stop it as you go, reset it for the next trip, and it keeps your trip across app restarts.</p>
+<ul><li>Distance, time, speed and altitude</li><li>Survives app restarts</li><li>Needs a GPS</li></ul>
+</details></article>
+</div>
+<h3 class="sub">GPS Diagnostics</h3><div class="grid">
+<article class="app" id="fixscatter" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div><h3>Fix Scatter <span class="ver">v1.0</span></h3><p class="tl">How far the GPS position wanders while the device is still: each fix as a dot, with the 50% and 95% radius.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Fix Scatter</summary><p>How far the GPS position wanders while the device is still: each fix as a dot, with the 50% and 95% radius.</p>
+</details></article>
+<article class="app" id="gpsstatus" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div><h3>GPS Status <span class="ver">v1.1</span></h3><p class="tl">GPS satellites: signal bars, sky plot, fix details and raw NMEA lines. Turn the GPS saver and Battery saver off.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about GPS Status</summary><p>GPS satellites: signal bars, sky plot, fix details and raw NMEA lines. Turn the GPS saver and Battery saver off.</p>
+</details></article>
+</div>
+<h3 class="sub">Outdoor Instruments</h3><div class="grid">
+<article class="app" id="gpscompass" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></span><div><h3>GPS Compass <span class="ver">v1.1</span></h3><p class="tl">A compass dial, the live GPS fix, and the way to a contact.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about GPS Compass</summary><p>A heading dial with the live GPS fix underneath. On the ThinkNode M9 the heading comes from its magnetometer, with a calibration you run once by turning the device around; on other boards it uses your GPS course while you move. Pick a contact with a known position and it appears on the dial with its bearing and range.</p>
+<ul><li>Magnetometer heading on the M9</li><li>GPS course on every other board</li><li>Bearing and range to a contact</li></ul>
+</details></article>
+<article class="app" id="protreck" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/></svg></span><div><h3>ProTreck <span class="ver">v1.3</span></h3><p class="tl">An outdoor watch: sun, moon, stopwatch, timer and altitude.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<p class="by">By <a href="https://github.com/samuelcoustet" target="_blank" rel="noopener">samuelcoustet</a></p>
+<details><summary>More about ProTreck</summary><p>Four tools you swipe between. Astro shows sunrise, sunset and the moon phase for where you are. Chrono is a stopwatch with laps, Timer a countdown with an alarm, and Alti your GPS altitude with its minimum, maximum and a trend graph.</p>
+<ul><li>Sunrise, sunset and moon phase</li><li>Stopwatch with laps and a countdown timer</li><li>Altitude trend graph</li></ul>
+</details></article>
+</div>
+<h3 class="sub">Mapping &amp; Geocaching</h3><div class="grid">
+<article class="app" id="mhmap" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><div><h3>Maidenhead Map <span class="ver">v1.0</span></h3><p class="tl">Your Maidenhead locator, with the grid drawn over the map.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Maidenhead Map</summary><p>Your Maidenhead locator, with the grid drawn over the map.</p>
+</details></article>
+<article class="app" id="meshcache" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span><div><h3>Mesh Cache <span class="ver">v1.1</span></h3><p class="tl">Offline GPX/LOC geocaching with radar compass, offline map, field notes, LoRa Mesh-Cache sharing, dead drops, and foxhunt.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Mesh Cache</summary><p>Offline GPX/LOC geocaching with radar compass, offline map, field notes, LoRa Mesh-Cache sharing, dead drops, and foxhunt.</p>
+</details></article>
+<article class="app" id="nearby" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></span><div><h3>Nearby <span class="ver">v1.0</span></h3><p class="tl">Your contacts on a real map, nearest first.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Nearby</summary><p>Shows the contacts that share a position on the firmware&#x27;s own map tiles, sorted by distance, with the bearing to each one and a live count of the packets you hear. It is also the reference app for the SDK&#x27;s map, list, geo and packet calls, so it is a good place to start reading code.</p>
+<ul><li>Real map tiles inside the app</li><li>Distance and bearing to each contact</li><li>Reference app for wada.map and wada.geo</li></ul>
+</details></article>
+</div>
+<h3 class="sub">Weather Forecasting</h3><div class="grid">
+<article class="app" id="weather" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div><h3>Weather <span class="ver">v1.1</span></h3><p class="tl">Hourly, tomorrow and 7-day forecast for your GPS position, with a Home widget.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Weather</summary><p>Hourly, tomorrow and 7-day forecast for your GPS position, with a Home widget.</p>
+</details></article>
+</div>
+</section>
+<section class="cat" data-cat="comms"><h2>Communication</h2>
+<h3 class="sub">Emergency Messaging</h3><div class="grid">
+<article class="app" id="mecp" data-cat="comms" style="--hue:var(--hue-bad)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span><div><h3>MECP <span class="ver">v1.1</span></h3><p class="tl">Emergency messages everyone can read in their own language.</p></div></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span><div><h3>MECP <span class="ver">v1.2</span></h3><p class="tl">Emergency messages everyone can read in their own language.</p></div></div>
 <p class="runs most">Every board but the 2 MB Heltec V4</p>
 <p class="by">Code table: MECP by <a href="https://github.com/xiang-dev-1" target="_blank" rel="noopener">xiang-dev-1</a>, CC BY 4.0</p>
 <details><summary>More about MECP</summary><p>Writes and reads messages in the Mesh Emergency Communication Protocol. Pick a severity and the codes (injury, flooding, need water and many more), add the number of people and your position, and post it to the channel you choose. MECP lines heard on your channels while the app is open are shown decoded in plain words.</p>
 <ul><li>Severity, codes, head count and position</li><li>Decodes MECP messages you receive</li><li>Plain text, so it crosses any channel</li></ul>
 </details></article>
-</div></section>
-<section class="cat" data-cat="media"><h2>Media</h2><div class="grid">
-<article class="app" id="music" data-cat="media" style="--hue:var(--hue-device)">
-<div class="shot tall"><img src="img/apps/music.png" alt="Music on a device" loading="lazy" width="284" height="616"></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><div><h3>Music <span class="ver">v1.0</span></h3><p class="tl">Your MP3s and WAVs from the SD card, with the screen off.</p></div></div>
-<p class="runs some">Boards with a speaker</p>
-<details><summary>More about Music</summary><p>Plays the MP3 and WAV files in a Music folder on the SD card, three folder levels deep, so Music/Artist/Album works. Previous, play and pause, next, shuffle and repeat, and it keeps going through the list with the screen off. It follows the device&#x27;s sound switch and volume, and message chimes stay quiet while a track plays.</p>
-<ul><li>Shuffle and repeat, one track or all</li><li>Keeps playing with the screen off</li><li>T-Deck, T-LoRa Pager, T-Display P4, Tanmatsu, T-Deck Max</li></ul>
+</div>
+<h3 class="sub">Online Communities</h3><div class="grid">
+<article class="app" id="cyberspace" data-cat="comms" style="--hue:var(--hue-bad)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></span><div><h3>Cyberspace <span class="ver">v1.1.1</span></h3><p class="tl">A client for cyberspace.online: cIRC rooms, C-Mail and the Feed. Scroll, read and reply, over https with your own account. Needs beta_103 or later.</p></div></div>
+<p class="runs some">Check the SDK guide</p>
+<details><summary>More about Cyberspace</summary><p>A client for cyberspace.online: cIRC rooms, C-Mail and the Feed. Scroll, read and reply, over https with your own account. Needs beta_103 or later.</p>
 </details></article>
-<article class="app" id="ebook" data-cat="media" style="--hue:var(--hue-device)">
+</div>
+<h3 class="sub">Safety &amp; Coordination</h3><div class="grid">
+<article class="app" id="homebase" data-cat="comms" style="--hue:var(--hue-bad)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>HomeBase <span class="ver">v1.2</span></h3><p class="tl">Family check-in, reach-home test, and storm board for MeshCore. Big I&#x27;m OK / Heading Home / NEED HELP buttons with GPS, ping your home repeater, and a simple offline-first community bulletin.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about HomeBase</summary><p>Family check-in, reach-home test, and storm board for MeshCore. Big I&#x27;m OK / Heading Home / NEED HELP buttons with GPS, ping your home repeater, and a simple offline-first community bulletin.</p>
+</details></article>
+</div>
+</section>
+<section class="cat" data-cat="utils"><h2>Utilities</h2>
+<h3 class="sub">Calculators</h3><div class="grid">
+<article class="app" id="calc" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Calc+ <span class="ver">v1.2</span></h3><p class="tl">Scientific calculator with expression entry, variables and stored formulas, Deg/Rad, history and memory.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Calc+</summary><p>Scientific calculator with expression entry, variables and stored formulas, Deg/Rad, history and memory.</p>
+</details></article>
+</div>
+<h3 class="sub">Text Processing</h3><div class="grid">
+<article class="app" id="compress" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Compress <span class="ver">v1.0</span></h3><p class="tl">Compress and decompress text with SMAZ, the compression MeshCore Open can use for messages. Paste a compressed message to read it, or compress your own.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Compress</summary><p>Compress and decompress text with SMAZ, the compression MeshCore Open can use for messages. Paste a compressed message to read it, or compress your own.</p>
+</details></article>
+<article class="app" id="editor" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Editor+ <span class="ver">v1.0</span></h3><p class="tl">Text editor with search and Lua colouring, for files in its own folder.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Editor+</summary><p>Text editor with search and Lua colouring, for files in its own folder.</p>
+</details></article>
+</div>
+<h3 class="sub">Reading &amp; Reference</h3><div class="grid">
+<article class="app" id="ebook" data-cat="utils" style="--hue:var(--hue-sys)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span><div><h3>Ebook <span class="ver">v2.0.1</span></h3><p class="tl">Read .epub and .txt books off the card or the device.</p></div></div>
 <p class="runs most">Every board but the 2 MB Heltec V4</p>
 <details><summary>More about Ebook</summary><p>Open an .epub or a plain .txt file from the app&#x27;s own folder and read it a page at a time, with a chapter list, three text sizes, and your place kept for the last ten books. With a firmware that has wada.ui.image, a tap on a picture&#x27;s placeholder line (or the i key) shows the picture fitted to the screen, and the Images menu row can show pictures on their own pages or not at all; otherwise a picture shows as an &lt;image: description&gt; line. Turn pages with a tap on either side of the screen, a swipe, a trackball or D-pad, the arrow keys, or the on-screen buttons that a jog wheel steps through. An .epub must be stored uncompressed inside, because the app has no way to unpack it; scripts/ebook-prep.py in the repository converts any .epub and shortens its name to what the app folder accepts. An empty folder opens a README that says where to put books.</p>
 <ul><li>Chapters, three text sizes, remembered place</li><li>Touch, trackball, jog wheel and keyboard</li><li>Needs an uncompressed .epub (a short script makes one)</li></ul>
 </details></article>
-</div></section>
-<section class="cat" data-cat="games"><h2>Games</h2><div class="grid">
-<article class="app" id="snake" data-cat="games" style="--hue:var(--hue-bad)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h6a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h10"/><circle cx="19.5" cy="6" r="1.5"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h6a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h10"/><circle cx="19.5" cy="6" r="1.5"/></svg></span><div><h3>Snake <span class="ver">v1.0</span></h3><p class="tl">The classic. Swipe to steer.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Snake</summary><p>Eat the food, grow longer, do not bite yourself. Steer with swipes, the trackball or the arrow keys, and tap after a game over to play again. Small enough to read in one sitting, which makes it the SDK&#x27;s first reference app.</p>
-<ul><li>Swipe, trackball or keys</li><li>Runs on every board, the Heltec V4 included</li><li>Reference app for wada.ui and wada.input</li></ul>
+</div>
+<h3 class="sub">Media Players</h3><div class="grid">
+<article class="app" id="music" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot tall"><img src="img/apps/music.png" alt="Music on a device" loading="lazy" width="284" height="616"></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><div><h3>Music <span class="ver">v1.1</span></h3><p class="tl">Your MP3s and WAVs from the SD card, with the screen off.</p></div></div>
+<p class="runs some">Boards with a speaker</p>
+<details><summary>More about Music</summary><p>Plays the MP3 and WAV files in a Music folder on the SD card, three folder levels deep, so Music/Artist/Album works. Previous, play and pause, next, shuffle and repeat, and it keeps going through the list with the screen off. It follows the device&#x27;s sound switch and volume, and message chimes stay quiet while a track plays.</p>
+<ul><li>Shuffle and repeat, one track or all</li><li>Keeps playing with the screen off</li><li>T-Deck, T-LoRa Pager, T-Display P4, Tanmatsu, T-Deck Max</li></ul>
 </details></article>
-<article class="app" id="tetris" data-cat="games" style="--hue:var(--hue-bad)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h5v5H4zM9 14h5v5H9zM9 9h5v5H9zM15 4h5v5h-5z"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h5v5H4zM9 14h5v5H9zM9 9h5v5H9zM15 4h5v5h-5z"/></svg></span><div><h3>Tetris <span class="ver">v1.0</span></h3><p class="tl">The falling-block puzzle.</p></div></div>
-<p class="runs every">Every board</p>
-<p class="by">By <a href="https://github.com/samuelcoustet" target="_blank" rel="noopener">samuelcoustet</a></p>
-<details><summary>More about Tetris</summary><p>Swipe left and right to move, up to rotate and down to drop. On a keyboard the arrows move and rotate, and Enter or Space drops.</p>
-<ul><li>Touch and keyboard controls</li></ul>
+</div>
+<h3 class="sub">Task Management</h3><div class="grid">
+<article class="app" id="calendar" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Calendar <span class="ver">v1.0</span></h3><p class="tl">A classic red-and-white month calendar with notes on any day.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Calendar</summary><p>A classic red-and-white month calendar with notes on any day.</p>
 </details></article>
-<article class="app" id="2048" data-cat="games" style="--hue:var(--hue-bad)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></span><div><h3>2048 <span class="ver">v1.2</span></h3><p class="tl">The sliding-tile puzzle, with your best score kept.</p></div></div>
-<p class="runs every">Every board</p>
-<p class="by">By <a href="https://github.com/pisti87" target="_blank" rel="noopener">pisti87</a></p>
-<details><summary>More about 2048</summary><p>Slide the tiles, merge equal numbers and reach 2048. Swipe or use the trackball to move, tap to start again, and your best score is kept between games.</p>
-<ul><li>Best score kept</li><li>Swipe or trackball</li></ul>
+<article class="app" id="period" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg></span><div><h3>Period tracker <span class="ver">v1.0</span></h3><p class="tl">Mark period days on a month calendar and see an estimate of the next one. Stays on your device.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Period tracker</summary><p>Mark period days on a month calendar and see an estimate of the next one. Stays on your device.</p>
 </details></article>
-<article class="app" id="breakout" data-cat="games" style="--hue:var(--hue-bad)">
+<article class="app" id="sharecal" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Shared Calendar <span class="ver">v1.0</span></h3><p class="tl">The red-and-white calendar, plus sending single events to your family or team on a private channel, to add or reject.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Shared Calendar</summary><p>The red-and-white calendar, plus sending single events to your family or team on a private channel, to add or reject.</p>
+</details></article>
+<article class="app" id="todo" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>ToDo+ <span class="ver">v1.1</span></h3><p class="tl">A small to-do list: tasks sorted into groups of your own, marked urgent or done, kept on the device. Contributed by hamm-spec.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about ToDo+</summary><p>A small to-do list: tasks sorted into groups of your own, marked urgent or done, kept on the device. Contributed by hamm-spec.</p>
+</details></article>
+</div>
+<h3 class="sub">Security &amp; Maintenance</h3><div class="grid">
+<article class="app" id="sdscan" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span><div><h3>SD Scan <span class="ver">v1.1</span></h3><p class="tl">Finds and removes Windows malware on the SD card.</p></div></div>
+<p class="runs most">Boards with an SD card</p>
+<details><summary>More about SD Scan</summary><p>Written for the SD-card worm some ThinkNode M9 cards shipped with: a hidden autorun file and Windows programs disguised as shortcuts. They cannot run on a radio, but they run on the first Windows PC the card goes into. The firmware decides what counts as a threat, so the app can remove those files and nothing else: never map tiles, backups or chat history.</p>
+<ul><li>Firmware decides what is a threat</li><li>Cannot delete your own files</li><li>Asks before removing anything</li></ul>
+</details></article>
+</div>
+<h3 class="sub">Development Tools</h3><div class="grid">
+<article class="app" id="sdktest" data-cat="utils" style="--hue:var(--hue-sys)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg></span><div><h3>SDK Test <span class="ver">v1.7</span></h3><p class="tl">For app makers: checks the extended SDK on your board.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about SDK Test</summary><p>Runs through the extended Lua SDK on the board in your hand and shows the results on screen: capabilities, clock, battery, GPS, private files, audio, SD listing, crypto against published test vectors and channel discovery. A few buttons transmit test messages, so it is a bench tool rather than something to leave running.</p>
+<ul><li>Crypto checked against RFC test vectors</li><li>Every capability flag on one screen</li><li>Some buttons transmit</li></ul>
+</details></article>
+</div>
+</section>
+<section class="cat" data-cat="games"><h2>Games</h2>
+<h3 class="sub">Arcade</h3><div class="grid">
+<article class="app" id="breakout" data-cat="games" style="--hue:var(--hue-game)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h8v4H3zM13 4h8v4h-8zM7 10h10v4H7z"/><path d="M8 20h8"/><circle cx="12" cy="17" r="1.2"/></svg></div>
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h8v4H3zM13 4h8v4h-8zM7 10h10v4H7z"/><path d="M8 20h8"/><circle cx="12" cy="17" r="1.2"/></svg></span><div><h3>Breakout <span class="ver">v1.0</span></h3><p class="tl">Brick-breaker, level after level.</p></div></div>
 <p class="runs every">Every board</p>
@@ -282,15 +620,26 @@
 <details><summary>More about Breakout</summary><p>Move the paddle with swipes or the arrow keys, launch the ball with a swipe up or Enter, and clear every brick to reach the next level.</p>
 <ul><li>Levels</li><li>Touch and keyboard controls</li></ul>
 </details></article>
-<article class="app" id="blackjack" data-cat="games" style="--hue:var(--hue-bad)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="11" height="15" rx="2"/><path d="m10 6 .6-2.1a2 2 0 0 1 2.4-1.4l6.6 1.8a2 2 0 0 1 1.4 2.4l-3 11.3"/><path d="M8.5 11v5M6 13.5h5"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="11" height="15" rx="2"/><path d="m10 6 .6-2.1a2 2 0 0 1 2.4-1.4l6.6 1.8a2 2 0 0 1 1.4 2.4l-3 11.3"/><path d="M8.5 11v5M6 13.5h5"/></svg></span><div><h3>Blackjack <span class="ver">v1.2.2</span></h3><p class="tl">Casino Blackjack, with your bankroll kept between sessions.</p></div></div>
-<p class="runs every">Every board</p>
-<p class="by">By <a href="https://github.com/halflive-743" target="_blank" rel="noopener">halflive-743</a></p>
-<details><summary>More about Blackjack</summary><p>Twenty-one against the dealer from a six-deck shoe. Hit, stand, double down and split, set your bet before each hand, and your bankroll is still there the next time you open the app. Play it by touch, on the keyboard (H, S, D, P) or with the trackball, and the table scales to the screen, the T-Display P4 included.</p>
-<ul><li>Split and double down</li><li>Bankroll kept between sessions</li><li>Touch, keyboard or trackball</li></ul>
+<article class="app" id="meshpet" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Mesh Pet <span class="ver">v1.4</span></h3><p class="tl">A little creature that lives on the packets your radio hears.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Mesh Pet</summary><p>A little creature that lives on the packets your radio hears.</p>
 </details></article>
-<article class="app" id="spaceinvaders" data-cat="games" style="--hue:var(--hue-bad)">
+<article class="app" id="pong" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Pong <span class="ver">v1.0</span></h3><p class="tl">Pong: Player vs CPU. First to 5 wins.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Pong</summary><p>Pong: Player vs CPU. First to 5 wins.</p>
+</details></article>
+<article class="app" id="snake" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h6a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h10"/><circle cx="19.5" cy="6" r="1.5"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h6a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h10"/><circle cx="19.5" cy="6" r="1.5"/></svg></span><div><h3>Snake <span class="ver">v1.0</span></h3><p class="tl">The classic. Swipe to steer.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Snake</summary><p>Eat the food, grow longer, do not bite yourself. Steer with swipes, the trackball or the arrow keys, and tap after a game over to play again. Small enough to read in one sitting, which makes it the SDK&#x27;s first reference app.</p>
+<ul><li>Swipe, trackball or keys</li><li>Runs on every board, the Heltec V4 included</li><li>Reference app for wada.ui and wada.input</li></ul>
+</details></article>
+<article class="app" id="spaceinvaders" data-cat="games" style="--hue:var(--hue-game)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Space Invaders <span class="ver">v1.1</span></h3><p class="tl">The classic alien shooter, with your high score kept.</p></div></div>
 <p class="runs every">Every board</p>
@@ -298,203 +647,62 @@
 <details><summary>More about Space Invaders</summary><p>Shoot the descending rows before they land, hide behind the shields and hit the bonus UFO for extra points. Each cleared wave comes back faster. Move with swipes or the arrow keys and fire with a swipe up, a tap in the middle or the up key; your high score is kept between games.</p>
 <ul><li>Shields and a bonus UFO</li><li>High score kept</li><li>Touch and keyboard controls</li></ul>
 </details></article>
-</div></section>
-<section class="cat" data-cat="tools"><h2>Tools</h2><div class="grid">
-<article class="app" id="sdktest" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg></span><div><h3>SDK Test <span class="ver">v1.7</span></h3><p class="tl">For app makers: checks the extended SDK on your board.</p></div></div>
+</div>
+<h3 class="sub">Puzzle</h3><div class="grid">
+<article class="app" id="2048" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg></span><div><h3>2048 <span class="ver">v1.2</span></h3><p class="tl">The sliding-tile puzzle, with your best score kept.</p></div></div>
+<p class="runs every">Every board</p>
+<p class="by">By <a href="https://github.com/pisti87" target="_blank" rel="noopener">pisti87</a></p>
+<details><summary>More about 2048</summary><p>Slide the tiles, merge equal numbers and reach 2048. Swipe or use the trackball to move, tap to start again, and your best score is kept between games.</p>
+<ul><li>Best score kept</li><li>Swipe or trackball</li></ul>
+</details></article>
+<article class="app" id="tetris" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h5v5H4zM9 14h5v5H9zM9 9h5v5H9zM15 4h5v5h-5z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h5v5H4zM9 14h5v5H9zM9 9h5v5H9zM15 4h5v5h-5z"/></svg></span><div><h3>Tetris <span class="ver">v1.0</span></h3><p class="tl">The falling-block puzzle.</p></div></div>
+<p class="runs every">Every board</p>
+<p class="by">By <a href="https://github.com/samuelcoustet" target="_blank" rel="noopener">samuelcoustet</a></p>
+<details><summary>More about Tetris</summary><p>Swipe left and right to move, up to rotate and down to drop. On a keyboard the arrows move and rotate, and Enter or Space drops.</p>
+<ul><li>Touch and keyboard controls</li></ul>
+</details></article>
+</div>
+<h3 class="sub">Strategy</h3><div class="grid">
+<article class="app" id="battleship" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Battleship <span class="ver">v1.1</span></h3><p class="tl">Turn-based naval combat over MeshCore DMs with SHA-256 fair-play checks, plus AI and pass-and-play.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Battleship</summary><p>Turn-based naval combat over MeshCore DMs with SHA-256 fair-play checks, plus AI and pass-and-play.</p>
+</details></article>
+<article class="app" id="meshchess" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Mesh Chess <span class="ver">v1.1</span></h3><p class="tl">Turn-based chess over MeshCore direct messages or local pass-and-play, with full rules and board sync.</p></div></div>
+<p class="runs every">Every board</p>
+<details><summary>More about Mesh Chess</summary><p>Turn-based chess over MeshCore direct messages or local pass-and-play, with full rules and board sync.</p>
+</details></article>
+<article class="app" id="meshturf" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></svg></span><div><h3>Mesh Turf <span class="ver">v0.8</span></h3><p class="tl">A small-group game on your private channel: capture real-world zones for RED or BLUE by visiting surprise pins.</p></div></div>
 <p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about SDK Test</summary><p>Runs through the extended Lua SDK on the board in your hand and shows the results on screen: capabilities, clock, battery, GPS, private files, audio, SD listing, crypto against published test vectors and channel discovery. A few buttons transmit test messages, so it is a bench tool rather than something to leave running.</p>
-<ul><li>Crypto checked against RFC test vectors</li><li>Every capability flag on one screen</li><li>Some buttons transmit</li></ul>
+<details><summary>More about Mesh Turf</summary><p>A small-group game on your private channel: capture real-world zones for RED or BLUE by visiting surprise pins.</p>
 </details></article>
-<article class="app" id="sdscan" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span><div><h3>SD Scan <span class="ver">v1.1</span></h3><p class="tl">Finds and removes Windows malware on the SD card.</p></div></div>
-<p class="runs most">Boards with an SD card</p>
-<details><summary>More about SD Scan</summary><p>Written for the SD-card worm some ThinkNode M9 cards shipped with: a hidden autorun file and Windows programs disguised as shortcuts. They cannot run on a radio, but they run on the first Windows PC the card goes into. The firmware decides what counts as a threat, so the app can remove those files and nothing else: never map tiles, backups or chat history.</p>
-<ul><li>Firmware decides what is a threat</li><li>Cannot delete your own files</li><li>Asks before removing anything</li></ul>
+</div>
+<h3 class="sub">Casino &amp; Cards</h3><div class="grid">
+<article class="app" id="blackjack" data-cat="games" style="--hue:var(--hue-game)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="11" height="15" rx="2"/><path d="m10 6 .6-2.1a2 2 0 0 1 2.4-1.4l6.6 1.8a2 2 0 0 1 1.4 2.4l-3 11.3"/><path d="M8.5 11v5M6 13.5h5"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="11" height="15" rx="2"/><path d="m10 6 .6-2.1a2 2 0 0 1 2.4-1.4l6.6 1.8a2 2 0 0 1 1.4 2.4l-3 11.3"/><path d="M8.5 11v5M6 13.5h5"/></svg></span><div><h3>Blackjack <span class="ver">v1.2.2</span></h3><p class="tl">Casino Blackjack, with your bankroll kept between sessions.</p></div></div>
+<p class="runs every">Every board</p>
+<p class="by">By <a href="https://github.com/halflive-743" target="_blank" rel="noopener">halflive-743</a></p>
+<details><summary>More about Blackjack</summary><p>Twenty-one against the dealer from a six-deck shoe. Hit, stand, double down and split, set your bet before each hand, and your bankroll is still there the next time you open the app. Play it by touch, on the keyboard (H, S, D, P) or with the trackball, and the table scales to the screen, the T-Display P4 included.</p>
+<ul><li>Split and double down</li><li>Bankroll kept between sessions</li><li>Touch, keyboard or trackball</li></ul>
 </details></article>
-<article class="app" id="cyberspace" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></span><div><h3>Cyberspace <span class="ver">v1.1.1</span></h3><p class="tl">A client for cyberspace.online: cIRC rooms, C-Mail and the Feed. Scroll, read and reply, over https with your own account. Needs beta_103 or later.</p></div></div>
-<p class="runs some">Check the SDK guide</p>
-<details><summary>More about Cyberspace</summary><p>A client for cyberspace.online: cIRC rooms, C-Mail and the Feed. Scroll, read and reply, over https with your own account. Needs beta_103 or later.</p>
-</details></article>
-<article class="app" id="holdem" data-cat="tools" style="--hue:var(--hue-sys)">
+<article class="app" id="holdem" data-cat="games" style="--hue:var(--hue-game)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Texas Hold&#x27;em <span class="ver">v1.3</span></h3><p class="tl">Play no-limit Texas Hold&#x27;em against three AI opponents, with side pots and a bankroll that carries over between sessions.</p></div></div>
 <p class="runs every">Every board</p>
 <details><summary>More about Texas Hold&#x27;em</summary><p>Play no-limit Texas Hold&#x27;em against three AI opponents, with side pots and a bankroll that carries over between sessions.</p>
 </details></article>
-<article class="app" id="todo" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>To-Do <span class="ver">v1.0</span></h3><p class="tl">A small to-do list: tasks sorted into short groups, marked urgent or done, kept on the device. Contributed by hamm-spec.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about To-Do</summary><p>A small to-do list: tasks sorted into short groups, marked urgent or done, kept on the device. Contributed by hamm-spec.</p>
-</details></article>
-<article class="app" id="homebase" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>HomeBase <span class="ver">v1.1</span></h3><p class="tl">Family check-in, reach-home test, and storm board for MeshCore. Big I&#x27;m OK / Heading Home / NEED HELP buttons with GPS, ping your home repeater, and a simple offline-first community bulletin.</p></div></div>
-<p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about HomeBase</summary><p>Family check-in, reach-home test, and storm board for MeshCore. Big I&#x27;m OK / Heading Home / NEED HELP buttons with GPS, ping your home repeater, and a simple offline-first community bulletin.</p>
-</details></article>
-<article class="app" id="compress" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Compress <span class="ver">v1.0</span></h3><p class="tl">Compress and decompress text with SMAZ, the compression MeshCore Open can use for messages. Paste a compressed message to read it, or compress your own.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Compress</summary><p>Compress and decompress text with SMAZ, the compression MeshCore Open can use for messages. Paste a compressed message to read it, or compress your own.</p>
-</details></article>
-<article class="app" id="repsheard" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Reps Heard <span class="ver">v1.0</span></h3><p class="tl">The repeaters your radio hears: signal, packet count and last heard. Also lists repeaters seen only in packet paths. Select one for details.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Reps Heard</summary><p>The repeaters your radio hears: signal, packet count and last heard. Also lists repeaters seen only in packet paths. Select one for details.</p>
-</details></article>
-<article class="app" id="linkmeter" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>Link Meter <span class="ver">v1.0</span></h3><p class="tl">Live signal from one contact: RSSI, SNR, a peak-hold bar and a history trace for aiming an antenna or fox-hunting. Can ignore relayed packets.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Link Meter</summary><p>Live signal from one contact: RSSI, SNR, a peak-hold bar and a history trace for aiming an antenna or fox-hunting. Can ignore relayed packets.</p>
-</details></article>
-<article class="app" id="advertlog" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span><div><h3>Advert Log <span class="ver">v1.0</span></h3><p class="tl">Nodes heard advertising, with signal and hops; marks those not in your contacts. Select one for details.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Advert Log</summary><p>Nodes heard advertising, with signal and hops; marks those not in your contacts. Select one for details.</p>
-</details></article>
-<article class="app" id="advpaths" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Adv Paths <span class="ver">v1.0</span></h3><p class="tl">The routes each node&#x27;s adverts arrive by: repeaters in order, with counts and when last used.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Adv Paths</summary><p>The routes each node&#x27;s adverts arrive by: repeaters in order, with counts and when last used.</p>
-</details></article>
-<article class="app" id="packetlog" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Packet Log <span class="ver">v1.0</span></h3><p class="tl">Each received frame: type, signal, hops and age. Filter by type; select a frame for its route and path.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Packet Log</summary><p>Each received frame: type, signal, hops and age. Filter by type; select a frame for its route and path.</p>
-</details></article>
-<article class="app" id="trafficmix" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>TrafficMix <span class="ver">v1.0</span></h3><p class="tl">Share of each frame type heard over the last 5, 15 or 60 minutes, as bars, with flooded versus direct.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about TrafficMix</summary><p>Share of each frame type heard over the last 5, 15 or 60 minutes, as bars, with flooded versus direct.</p>
-</details></article>
-<article class="app" id="hopcounts" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Hop Counts <span class="ver">v1.0</span></h3><p class="tl">How many repeaters flooded frames came through, as bars over the last 5, 15 or 60 minutes, with the average.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Hop Counts</summary><p>How many repeaters flooded frames came through, as bars over the last 5, 15 or 60 minutes, with the average.</p>
-</details></article>
-<article class="app" id="hashsizes" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Hash Sizes <span class="ver">v1.0</span></h3><p class="tl">Share of relayed floods using 1, 2, 3 or 4-byte repeater hashes over the last 5, 15 or 60 minutes.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Hash Sizes</summary><p>Share of relayed floods using 1, 2, 3 or 4-byte repeater hashes over the last 5, 15 or 60 minutes.</p>
-</details></article>
-<article class="app" id="hashclash" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span><div><h3>Hash Clash <span class="ver">v1.0</span></h3><p class="tl">Repeaters in your contacts whose keys start with the same byte, so packet paths cannot tell them apart.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Hash Clash</summary><p>Repeaters in your contacts whose keys start with the same byte, so packet paths cannot tell them apart.</p>
-</details></article>
-<article class="app" id="meshlinks" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Mesh Links <span class="ver">v1.0</span></h3><p class="tl">Which repeaters relay for which, from the paths of flooded packets. Select a repeater for its neighbours.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Mesh Links</summary><p>Which repeaters relay for which, from the paths of flooded packets. Select a repeater for its neighbours.</p>
-</details></article>
-<article class="app" id="snrtrend" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>SNR Trend <span class="ver">v1.0</span></h3><p class="tl">A chart of one repeater&#x27;s SNR over the last hour, minute by minute, against the decode floor.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about SNR Trend</summary><p>A chart of one repeater&#x27;s SNR over the last hour, minute by minute, against the decode floor.</p>
-</details></article>
-<article class="app" id="talkers" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Talkers <span class="ver">v1.0</span></h3><p class="tl">Which repeaters take up the channel: packets, estimated airtime and share over the last 5, 15 or 60 minutes.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Talkers</summary><p>Which repeaters take up the channel: packets, estimated airtime and share over the last 5, 15 or 60 minutes.</p>
-</details></article>
-<article class="app" id="nodepairs" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Node Pairs <span class="ver">v1.0</span></h3><p class="tl">Which pairs of nodes exchange addressed frames: packets and share over the last 5, 15 or 60 minutes.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Node Pairs</summary><p>Which pairs of nodes exchange addressed frames: packets and share over the last 5, 15 or 60 minutes.</p>
-</details></article>
-<article class="app" id="rxerrors" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>RX Errors <span class="ver">v1.0</span></h3><p class="tl">Share of receptions that failed, minute by minute over the last hour, charted with the noise floor.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about RX Errors</summary><p>Share of receptions that failed, minute by minute over the last hour, charted with the noise floor.</p>
-</details></article>
-<article class="app" id="chanstats" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></span><div><h3>Chan Stats <span class="ver">v1.0</span></h3><p class="tl">Messages per channel over the last 5, 15 or 60 minutes, and who sent them. Counts only; no message text is kept.</p></div></div>
-<p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about Chan Stats</summary><p>Messages per channel over the last 5, 15 or 60 minutes, and who sent them. Counts only; no message text is kept.</p>
-</details></article>
-<article class="app" id="msgpaths" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></span><div><h3>Msg Paths <span class="ver">v1.0</span></h3><p class="tl">The repeater routes channel messages take to reach you, per sender, with counts. No message text is kept.</p></div></div>
-<p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about Msg Paths</summary><p>The repeater routes channel messages take to reach you, per sender, with counts. No message text is kept.</p>
-</details></article>
-<article class="app" id="homereps" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Home Reps <span class="ver">v1.0</span></h3><p class="tl">Which repeater each sender&#x27;s channel messages enter the mesh by, with counts. No message text is kept.</p></div></div>
-<p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about Home Reps</summary><p>Which repeater each sender&#x27;s channel messages enter the mesh by, with counts. No message text is kept.</p>
-</details></article>
-<article class="app" id="repcheck" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Rep Check <span class="ver">v1.0</span></h3><p class="tl">Traces a set of repeaters one by one on Start: round trip, signal both ways, hops. Transmits one trace each.</p></div></div>
-<p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about Rep Check</summary><p>Traces a set of repeaters one by one on Start: round trip, signal both ways, hops. Transmits one trace each.</p>
-</details></article>
-<article class="app" id="linktest" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>Link Test <span class="ver">v1.0</span></h3><p class="tl">Traces one repeater repeatedly on Start and charts the signal both ways and losses. Transmits one trace per interval.</p></div></div>
-<p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about Link Test</summary><p>Traces one repeater repeatedly on Start and charts the signal both ways and losses. Transmits one trace per interval.</p>
-</details></article>
-<article class="app" id="meshdepth" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Mesh Depth <span class="ver">v1.0</span></h3><p class="tl">How many hops away each advertising node is: fewest and most hops per node, and nodes per distance as bars.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Mesh Depth</summary><p>How many hops away each advertising node is: fewest and most hops per node, and nodes per distance as bars.</p>
-</details></article>
-<article class="app" id="backbone" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Backbone <span class="ver">v1.0</span></h3><p class="tl">Repeaters ranked by how many flood paths they are on, over the last 5, 15 or 60 minutes.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Backbone</summary><p>Repeaters ranked by how many flood paths they are on, over the last 5, 15 or 60 minutes.</p>
-</details></article>
-<article class="app" id="routeflap" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Route Flap <span class="ver">v1.0</span></h3><p class="tl">Nodes whose adverts keep arriving by a different route, with the number of changes. Select one for its routes.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Route Flap</summary><p>Nodes whose adverts keep arriving by a different route, with the number of changes. Select one for its routes.</p>
-</details></article>
-<article class="app" id="pktsizes" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span><div><h3>Pkt Sizes <span class="ver">v1.0</span></h3><p class="tl">Average frame length and airtime share per frame type, and frames per size range, over 5, 15 or 60 minutes.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about Pkt Sizes</summary><p>Average frame length and airtime share per frame type, and frames per size range, over 5, 15 or 60 minutes.</p>
-</details></article>
-<article class="app" id="echotest" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Echo Test <span class="ver">v1.0</span></h3><p class="tl">Posts one test message to a channel on Send and lists the repeaters heard repeating it, with signal.</p></div></div>
-<p class="runs most">Every board but the 2 MB Heltec V4</p>
-<details><summary>More about Echo Test</summary><p>Posts one test message to a channel on Send and lists the repeaters heard repeating it, with signal.</p>
-</details></article>
-<article class="app" id="gpsstatus" data-cat="tools" style="--hue:var(--hue-sys)">
-<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
-<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div><h3>GPS Status <span class="ver">v1.0</span></h3><p class="tl">GPS satellites: signal bars, sky plot, fix details and raw NMEA lines.</p></div></div>
-<p class="runs every">Every board</p>
-<details><summary>More about GPS Status</summary><p>GPS satellites: signal bars, sky plot, fix details and raw NMEA lines.</p>
-</details></article>
-</div></section>
+</div>
+</section>
 
   <section class="make" id="make">
     <h2>Make your own app</h2>
@@ -502,7 +710,7 @@
     <div class="mk">
       <div><h3>1. Read the SDK guide</h3><p>The <a href="sdk.html">SDK guide</a> starts with <a href="sdk.html#hello">your first app</a> in ten lines and documents every call. Snake, RF Monitor and Nearby are small enough to read in one sitting.</p></div>
       <div><h3>2. Try it on your own device</h3><p>Copy your <code>.lua</code> file to <code>/meshcomod/apps/</code> on the SD card (or <code>/apps/</code> on boards that store internally) and it appears in the app drawer, no manifest needed. <a href="sdk.html#install">How side-loading works</a>.</p></div>
-      <div><h3>3. Send it in</h3><p>Fork <a href="https://github.com/ALLFATHER-BV/wadamesh" target="_blank" rel="noopener">ALLFATHER-BV/wadamesh</a>, add <code>deploy/apps/&lt;id&gt;/&lt;ver&gt;/</code> with your <code>.lua</code> and manifest, add your app to <code>deploy/apps/apps.json</code>, and open a pull request saying what it does and which boards you tried. A published version is never edited: a change ships as the next version. No git? <a href="https://github.com/ALLFATHER-BV/wadamesh/issues/new" target="_blank" rel="noopener">Open an issue</a> with the file attached. <a href="https://github.com/ALLFATHER-BV/wadamesh/blob/main/deploy/apps/README.md" target="_blank" rel="noopener">The full guide</a>.</p></div>
+      <div><h3>3. Send it in</h3><p>Fork <a href="https://github.com/ALLFATHER-BV/wadamesh" target="_blank" rel="noopener">ALLFATHER-BV/wadamesh</a>, add <code>deploy/apps/&lt;id&gt;/&lt;ver&gt;/</code> with your <code>.lua</code> and manifest, add your app to <code>deploy/apps/apps.json</code> with its category, and open a pull request saying what it does and which boards you tried. A published version is never edited: a change ships as the next version. No git? <a href="https://github.com/ALLFATHER-BV/wadamesh/issues/new" target="_blank" rel="noopener">Open an issue</a> with the file attached. <a href="https://github.com/ALLFATHER-BV/wadamesh/blob/main/deploy/apps/README.md" target="_blank" rel="noopener">The full guide</a>.</p></div>
       <div><h3>4. What review looks for</h3><ul>
         <li>Never reads, sends or stores keys, identities or channel secrets</li>
         <li>No flash writes in a loop or on every packet</li>

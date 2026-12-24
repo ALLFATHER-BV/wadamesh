@@ -699,7 +699,7 @@ bool MyMesh::handleMeshcomodCommand(const char* text, int text_len) {
     // itself (#383). A frozen clock and a live one print the same digits, so the
     // digits alone were never a diagnosis.
     n += snprintf(r + n, sizeof r - n, "\nsource: %s", rtc_clock.sourceName());
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(LILYGO_TDECK)
     snprintf(r + n, sizeof r - n, "\nrtc: %s %s%s", hw_rtc.chipName(),
              HardwareRtcClock::statusName(hw_rtc.status()),
              hw_rtc.writeConfirmed() ? " (write verified)" : "");
@@ -1681,6 +1681,31 @@ void MyMesh::advanceHistoryClientsAfterV3Broadcast(uint32_t seq) {
       history_clients[i].last_delivered_seq = seq;
       markSyncCursorsDirty();
     }
+  }
+}
+
+// A received message, channel post or channel datagram, as it arrives. Stock companion
+// firmware only queues it and sends the PUSH_CODE_MSG_WAITING tickle; the frame itself
+// reaches the app as the reply to CMD_SYNC_NEXT_MESSAGE, and stock apps read every
+// 0x10/0x11/0x1B as "one item taken, ask for the next". Writing it live to those apps as
+// well left it in their queue, so they got it a second time on the sync the tickle starts
+// (#975, KiekR). So only apps that asked for live pushes (mccli / meshcomod clients) get it
+// now, and their history cursor moves past it; every other app takes it from the queue.
+void MyMesh::pushLiveToLiveClients(const uint8_t frame[], int len, uint32_t hist_seq) {
+  MultiTransportCompanionInterface* mt = MultiTransportCompanionInterface::instance();
+  if (mt && (const void*)mt == (const void*)_serial) {
+    auto wants_live = [](const char* client_id, void* ctx) {
+      return static_cast<const MyMesh*>(ctx)->shouldAdvanceClientAfterV3Broadcast(client_id);
+    };
+    if (mt->writeFrameToClients(frame, len, wants_live, this) && hist_seq != 0 &&
+        _serial->companionUnsolicitedPushesBroadcastToAll()) {
+      advanceHistoryClientsAfterV3Broadcast(hist_seq);
+    }
+    return;
+  }
+  if (_serial->writeFrameToAll(frame, len) == (size_t)len && hist_seq != 0 &&
+      _serial->companionUnsolicitedPushesBroadcastToAll()) {
+    advanceHistoryClientsAfterV3Broadcast(hist_seq);
   }
 }
 
@@ -3325,10 +3350,7 @@ void MyMesh::queueMessage(const ContactInfo &from, uint8_t txt_type, mesh::Packe
   uint32_t hist_seq = addToHistoryRing(out_frame, i);
 
   if (_serial->isConnected()) {
-    if (_serial->writeFrameToAll(out_frame, i) == (size_t)i && hist_seq != 0 &&
-        _serial->companionUnsolicitedPushesBroadcastToAll()) {
-      advanceHistoryClientsAfterV3Broadcast(hist_seq);
-    }
+    pushLiveToLiveClients(out_frame, i, hist_seq);
     uint8_t frame[1];
     frame[0] = PUSH_CODE_MSG_WAITING; // send push 'tickle'
     _serial->writeFrameToAll(frame, 1);
@@ -3566,10 +3588,7 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
   i += tlen;
   uint32_t hist_seq = addToHistoryRing(out_frame, i);
   if (_serial->isConnected()) {
-    if (_serial->writeFrameToAll(out_frame, i) == (size_t)i && hist_seq != 0 &&
-        _serial->companionUnsolicitedPushesBroadcastToAll()) {
-      advanceHistoryClientsAfterV3Broadcast(hist_seq);
-    }
+    pushLiveToLiveClients(out_frame, i, hist_seq);
     uint8_t frame[1];
     frame[0] = PUSH_CODE_MSG_WAITING; // send push 'tickle'
     _serial->writeFrameToAll(frame, 1);
@@ -3643,10 +3662,7 @@ void MyMesh::onChannelDataRecv(const mesh::GroupChannel &channel, mesh::Packet *
   // queued there would never reach any client.
   uint32_t hist_seq = addToHistoryRing(out_frame, i);
   if (_serial->isConnected()) {
-    if (_serial->writeFrameToAll(out_frame, i) == (size_t)i && hist_seq != 0 &&
-        _serial->companionUnsolicitedPushesBroadcastToAll()) {
-      advanceHistoryClientsAfterV3Broadcast(hist_seq);
-    }
+    pushLiveToLiveClients(out_frame, i, hist_seq);
     uint8_t frame[1];
     frame[0] = PUSH_CODE_MSG_WAITING; // send push 'tickle'
     _serial->writeFrameToAll(frame, 1);
@@ -5652,6 +5668,10 @@ void MyMesh::handleCmdFrame(size_t len) {
       out_frame[i++] = RESP_CODE_STATS;
       out_frame[i++] = STATS_TYPE_RADIO;
       int16_t noise_floor = (int16_t)_radio->getNoiseFloor();
+      // 0 while it is being measured again after a receiver reset: send the last one.
+      static int16_t last_noise_floor = 0;
+      if (noise_floor != 0) last_noise_floor = noise_floor;
+      else                  noise_floor = last_noise_floor;
       int8_t last_rssi = (int8_t)radio_driver.getLastRSSI();
       int8_t last_snr = (int8_t)(radio_driver.getLastSNR() * 4); // scaled by 4 for 0.25 dB precision
       uint32_t tx_air_secs = getTotalAirTime() / 1000;
@@ -6108,9 +6128,29 @@ bool MyMesh::handleRadioCommand(const char* command, char* reply) {
     return true;
   }
 
+#if !defined(HAS_TANMATSU)   // its radio sits behind the C6, which has no receiver reset
+  if (strcmp(command, "get agc.reset.interval") == 0) {
+    sprintf(reply, "> %d", (int)agcResetSecs());
+    return true;
+  }
+  if (memcmp(command, "set agc.reset.interval ", 23) == 0) {
+    const int secs = atoi(&command[23]);
+    if (secs < 0 || secs > AGC_RESET_MAX_SECS) {
+      sprintf(reply, "Error, must be 0-%d", (int)AGC_RESET_MAX_SECS);
+    } else {
+      setAgcResetSecs((uint16_t)secs);
+      sprintf(reply, "OK - interval rounded to %d", (int)agcResetSecs());
+    }
+    return true;
+  }
+#endif
+
   // No field in meshcomod's prefs (CAD and interference threshold are fixed off in the companion).
   static const char* const unsupported[] = {
-    "cad", "int.thresh", "agc.reset.interval", "txdelay", "direct.txdelay"
+    "cad", "int.thresh", "txdelay", "direct.txdelay",
+#if defined(HAS_TANMATSU)
+    "agc.reset.interval",
+#endif
   };
   for (const char* name : unsupported) {
     size_t n = strlen(name);
@@ -6121,6 +6161,22 @@ bool MyMesh::handleRadioCommand(const char* command, char* reply) {
     }
   }
   return false;
+}
+
+// Steps of 4 s, as MeshCore's repeaters have it.
+uint16_t MyMesh::agcResetSecs() const {
+  if (_agc_reset_secs < 0) {
+    uint8_t v = 0;
+    if (touchPrefsGetBlob("agc_int", &v, 1) != 1) v = 0;
+    _agc_reset_secs = (int32_t)v * 4;
+  }
+  return (uint16_t)_agc_reset_secs;
+}
+void MyMesh::setAgcResetSecs(uint16_t secs) {
+  if (secs > AGC_RESET_MAX_SECS) secs = AGC_RESET_MAX_SECS;
+  const uint8_t v = (uint8_t)(secs / 4);
+  _agc_reset_secs = (int32_t)v * 4;
+  touchPrefsSetBlob("agc_int", &v, 1);
 }
 
 // Serial CLI fall-through to the companion CLI (handleCommand), so the commands app v1.50

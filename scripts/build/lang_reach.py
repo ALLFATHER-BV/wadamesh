@@ -316,6 +316,11 @@ V4_ENGLISH_ONLY = {
     "hopcounts", "hashsizes", "hashclash", "meshlinks", "snrtrend", "talkers",
     "nodepairs", "rxerrors", "meshdepth", "backbone", "routeflap", "pktsizes",
     "gpsstatus",
+    # The rest of the same diagnostic set, added since (2026-12-22): without them the
+    # Polish file was 498 B over the 128 KB download buffer even in this fallback.
+    "chanstats", "msgpaths", "homereps", "repcheck", "linktest", "echotest",
+    "interfere", "flooders", "fixscatter", "dxlog", "netlog", "snrdist", "rfscatter",
+    "snrhisto",
 }
 
 
@@ -343,6 +348,11 @@ def reachable_keys(root, allkeys, v4_table=True, skip_ids=frozenset()):
     macros_raw = {}
     scan_file(file_tokens(lvsym), macros_raw)
     files = src_files(root)
+    if v4_table:
+        # The Store's category names (#1006) are not compiled into the 2 MB V4, whose
+        # picker shows no headings: ~15 KB of translations it cannot use. The oracle
+        # (oracle_missing) fails the build if that ever stops being true.
+        files = [f for f in files if os.path.basename(f) != 'StoreCategories.h']
     if not any(f.endswith(os.path.join('ui-touch', 'UITask.cpp')) for f in files):
         raise RuntimeError('UITask.cpp was not scanned')
     groups = [g for f in files for g in scan_file(file_tokens(f), macros_raw)]

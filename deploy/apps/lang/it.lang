@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: it
-# ver: 37
+# ver: 39
 # name: Italiano
 # base: it
 Connect to Wi-Fi to download the emoji pack.	Connettiti al Wi-Fi per scaricare il pacchetto emoji.
@@ -1054,7 +1054,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Tutto
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2836,3 +2836,113 @@ s	s
 this radio	questa radio
 waiting for the answer	in attesa di risposta
 yes	sì
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Un segnale forte vicino può rendere il ricevitore sordo a quelli deboli. Questo lo ricalibra ogni tanto, in pochi millisecondi. Prova 4 s se il dispositivo sente meno di altri accanto.
+Auto-rotate	Rotazione automatica
+Auto-rotate off. Restarting to apply it	Rotazione automatica disattivata. Riavvio per applicarla
+Bigger letters and fewer other keys. Punctuation is under 1#.	Lettere più grandi e meno altri tasti. La punteggiatura è sotto 1#.
+Flip only	Solo capovolgi
+Large keys	Tasti grandi
+Name this setup	Dai un nome a questa configurazione
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	I nuovi messaggi restano solo in memoria e si perdono al riavvio. Dettagli: Impostazioni > Informazioni > Archivio chat.
+No room for more: remove one first	Non c'è più spazio: rimuovine prima una
+Nothing to copy: no internal profile on this device	Niente da copiare: nessun profilo interno su questo dispositivo
+Receiver reset (AGC)	Reset del ricevitore (AGC)
+Restart Now	Riavvia ora
+Save current	Salva attuali
+Saved setups	Configurazioni salvate
+Turned to landscape.\nRestarting in %d s.	Girato in orizzontale.\nRiavvio tra %d s.
+Turned to portrait.\nRestarting in %d s.	Girato in verticale.\nRiavvio tra %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Ruota lo schermo in base a come lo tieni. Solo capovolgi lo gira sottosopra senza riavvio; Tutti i lati propone anche un riavvio tra verticale e orizzontale.
+All sides	Tutti i lati
+Use this setup	Usa questa configurazione
+
+# Store categories (#1006)
+All apps	Tutte le app
+Category	Categoria
+No apps in this category	Nessuna app in questa categoria
+Network	Rete
+Outdoor	Outdoor
+Comms	Comunic.
+Utilities	Utilità
+Games	Giochi
+Mesh Networking	Reti mesh
+Routing Analysis	Analisi del routing
+Network Topology	Topologia di rete
+Node Monitoring	Monitoraggio dei nodi
+Protocol Analysis	Analisi del protocollo
+Traffic Analysis	Analisi del traffico
+Network Diagnostics	Diagnostica di rete
+Connectivity Testing	Test di connettività
+Channel Monitoring	Monitoraggio del canale
+Logging	Registrazione
+Error Monitoring	Monitoraggio degli errori
+Radio & RF Tools	Strumenti radio e RF
+Signal Monitoring	Monitoraggio del segnale
+RF Planning	Pianificazione RF
+Interference Monitoring	Monitoraggio delle interferenze
+Coverage Mapping	Mappatura della copertura
+Outdoor & Navigation	Outdoor e navigazione
+Trip Tracking	Tracciamento percorsi
+GPS Diagnostics	Diagnostica GPS
+Outdoor Instruments	Strumenti outdoor
+Mapping & Geocaching	Mappe e geocaching
+Weather Forecasting	Previsioni meteo
+Communication	Comunicazione
+Emergency Messaging	Messaggi di emergenza
+Online Communities	Comunità online
+Safety & Coordination	Sicurezza e coordinamento
+Calculators	Calcolatrici
+Text Processing	Elaborazione testi
+Reading & Reference	Lettura e consultazione
+Media Players	Lettori multimediali
+Task Management	Gestione attività
+Security & Maintenance	Sicurezza e manutenzione
+Development Tools	Strumenti di sviluppo
+Arcade	Arcade
+Puzzle	Rompicapo
+Strategy	Strategia
+Casino & Cards	Casinò e carte
+
+# Lock at startup (#1010)
+Lock at startup	Blocca all'avvio
+Starts locked after a reset or power-on.	Si avvia bloccato dopo un reset o l'accensione.
+
+# Music: internet radio (#823)
+Internet radio	Radio Internet
+Add station	Aggiungi stazione
+Remove a station	Rimuovi una stazione
+Tap a station to remove it	Tocca una stazione per rimuoverla
+Station name	Nome della stazione
+Stream address (http://)	Indirizzo dello stream (http://)
+Only http:// streams can play	Si possono riprodurre solo stream http://
+Address too long	Indirizzo troppo lungo
+Up to %d stations	Fino a %d stazioni
+Buffering...	Buffering...
+No Wi-Fi: connect in Settings	Nessun Wi-Fi: connettiti in Impostazioni
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Imposta percorso
+Path (hex hops, empty = flood)	Percorso (salti hex, vuoto = flood)
+Path set	Percorso impostato
+Path set failed	Impostazione percorso non riuscita
+Invalid path. Use hex hops like a1,3f,7c	Percorso non valido. Usa salti hex come a1,3f,7c
+No discovered nodes of this type.	Nessun nodo scoperto di questo tipo.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animazioni del traffico
+Map pan: arrows pan, I and O zoom, Back exits	Sposta mappa: le frecce spostano, I e O zoomano, Indietro esce
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automatico
+Automatic is %s now: it adds %d dB here.	L'automatico è %s ora: aggiunge %d dB qui.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Aiuta nei posti silenziosi, non in quelli rumorosi. L'automatico misura ogni pochi minuti quale dei due è.
+Screen flash	Lampeggio dello schermo
+Flashes the screen when a message arrives, for a device kept silent.	Lo schermo lampeggia quando arriva un messaggio, per un dispositivo silenzioso.
+Three times	Tre volte
+Flash colour	Colore del lampeggio
+Flash speed	Velocità del lampeggio
+Slow	Lento
+Fast	Veloce
+Full brightness	Luminosità massima
+Flashes at full brightness, whatever the screen is set to.	Lampeggia alla massima luminosità, qualunque sia quella dello schermo.
+Try the flash	Prova il lampeggio
