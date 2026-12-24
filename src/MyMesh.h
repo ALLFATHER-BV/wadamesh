@@ -694,7 +694,7 @@ public:
   uint8_t  _echo_hop_n[UI_ECHO_SLOTS]  = {0};                 // count, 0..ECHO_MAX_HOPS
   uint8_t  _echo_idx = 0;
   uint32_t _last_sent_fp = 0;
-  uint8_t  _last_rx_path[32] = {0};
+  uint8_t  _last_rx_path[MAX_PATH_SIZE] = {0};
   uint8_t  _last_rx_path_n  = 0;
   uint16_t _last_rx_scope     = 0;     // transport_codes[0] of the last RX flood ("scope")
   bool     _last_rx_scope_home = false; // that code verified against OUR region key (#259)
@@ -1243,6 +1243,21 @@ public:
     return true;
   }
 
+  /** Set a contact's outgoing path by hand. `path_len` is the packed byte
+   *  (low 6 bits hops, top 2 bits hash size - 1); `path` holds hops * size bytes.
+   *  False when the contact is gone or the path does not fit. */
+  bool uiSetContactPath(const uint8_t pub_key[32], const uint8_t* path, uint8_t path_len) {
+    ContactInfo* slot = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
+    if (!slot) return false;
+    const size_t bytes = (size_t)(path_len & 0x3F) * (size_t)(((path_len >> 6) & 0x03) + 1);
+    if (bytes > sizeof(slot->out_path) || (bytes && !path)) return false;
+    memset(slot->out_path, 0, sizeof(slot->out_path));
+    if (bytes) memcpy(slot->out_path, path, bytes);
+    slot->out_path_len = path_len;
+    saveContacts();
+    return true;
+  }
+
   /** Re-broadcast a contact's advert as a zero-hop packet so nodes in direct
    *  range can add it. Mirrors the CMD_SHARE_CONTACT serial handler. Zero-hop
    *  deliberately: flooding a third party's advert spends the whole mesh's
@@ -1446,6 +1461,15 @@ public:
    *  Live-settable; OFF stops NEW retry trains, an in-flight train finishes its schedule. */
   void setCompanionRetryEnabled(bool on) { _companion_retry_enabled = on; }
 
+  /** Receiver (AGC) reset interval in seconds, 0 = off (#996): a strong signal nearby can
+   *  leave the SX126x's gain stuck low, deaf to weak ones, until it is recalibrated. Kept in
+   *  the touch prefs; the UI setting and `set agc.reset.interval` both come here. */
+  static constexpr uint16_t AGC_RESET_MAX_SECS = 1020;   // what MeshCore's own setting can hold
+  uint16_t agcResetSecs() const;
+  void setAgcResetSecs(uint16_t secs);
+  int getAGCResetInterval() const override { return (int)agcResetSecs() * 1000; }
+  mutable int32_t _agc_reset_secs = -1;   // -1 = not read yet
+
   // Number of companion clients currently connected on any transport.
   // Used by the idle light-sleep gate (TouchSleep) to confirm no one is
   // actively talking to us before the node parks in light sleep.
@@ -1498,6 +1522,8 @@ private:
   /** After a successful V3 live broadcast, bump sync watermarks for clients that understand V3 on the wire (target_ver >= 3 or unknown 0xFF).
    *  Legacy apps (CMD_DEVICE_QUERY second byte < 3) are skipped so CMD_SYNC_NEXT_MESSAGE can still deliver adapted 7/8 they never got from live 16/17. */
   void advanceHistoryClientsAfterV3Broadcast(uint32_t seq);
+  /** Live push of a received message frame to the clients that want live pushes (#975). */
+  void pushLiveToLiveClients(const uint8_t frame[], int len, uint32_t hist_seq);
   void setClientTargetVer(const char* client_id, uint8_t target_ver);
   uint8_t getClientTargetVer(const char* client_id) const;
   void setClientAppName(const char* client_id, const char* app_name);

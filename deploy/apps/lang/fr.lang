@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: fr
-# ver: 37
+# ver: 39
 # name: Français
 # base: fr
 Connect to Wi-Fi to download the emoji pack.	Connectez-vous au Wi-Fi pour télécharger le pack d’emojis.
@@ -1054,7 +1054,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Tout
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2834,3 +2834,113 @@ s	s
 this radio	cette radio
 waiting for the answer	attente de la réponse
 yes	oui
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Un signal fort à proximité peut rendre le récepteur sourd aux signaux faibles. Ceci le recalibre de temps en temps, en quelques millisecondes. Essayez 4 s si l'appareil entend moins que d'autres à côté.
+Auto-rotate	Rotation automatique
+Auto-rotate off. Restarting to apply it	Rotation automatique désactivée. Redémarrage pour l'appliquer
+Bigger letters and fewer other keys. Punctuation is under 1#.	Lettres plus grandes et moins d'autres touches. La ponctuation est sous 1#.
+Flip only	Retourner seulement
+Large keys	Grandes touches
+Name this setup	Nommez ce réglage
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Les nouveaux messages restent seulement en mémoire et sont perdus au redémarrage. Détails : Réglages > À propos > Stockage des chats.
+No room for more: remove one first	Plus de place : supprimez-en un d'abord
+Nothing to copy: no internal profile on this device	Rien à copier : aucun profil interne sur cet appareil
+Receiver reset (AGC)	Réinitialisation du récepteur (AGC)
+Restart Now	Redémarrer
+Save current	Enregistrer
+Saved setups	Réglages enregistrés
+Turned to landscape.\nRestarting in %d s.	Passé en paysage.\nRedémarrage dans %d s.
+Turned to portrait.\nRestarting in %d s.	Passé en portrait.\nRedémarrage dans %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Tourne l'écran selon la façon dont vous le tenez. Retourner seulement l'inverse sans redémarrage ; Tous les sens propose aussi un redémarrage entre portrait et paysage.
+All sides	Tous les sens
+Use this setup	Utiliser ce réglage
+
+# Store categories (#1006)
+All apps	Toutes les apps
+Category	Catégorie
+No apps in this category	Aucune app dans cette catégorie
+Network	Réseau
+Outdoor	Plein air
+Comms	Comm.
+Utilities	Utilitaires
+Games	Jeux
+Mesh Networking	Réseau mesh
+Routing Analysis	Analyse du routage
+Network Topology	Topologie du réseau
+Node Monitoring	Surveillance des nœuds
+Protocol Analysis	Analyse du protocole
+Traffic Analysis	Analyse du trafic
+Network Diagnostics	Diagnostic réseau
+Connectivity Testing	Tests de connectivité
+Channel Monitoring	Surveillance du canal
+Logging	Journalisation
+Error Monitoring	Surveillance des erreurs
+Radio & RF Tools	Radio et RF
+Signal Monitoring	Surveillance du signal
+RF Planning	Planification RF
+Interference Monitoring	Surveillance des interférences
+Coverage Mapping	Cartographie de couverture
+Outdoor & Navigation	Plein air et navigation
+Trip Tracking	Suivi de parcours
+GPS Diagnostics	Diagnostic GPS
+Outdoor Instruments	Instruments de plein air
+Mapping & Geocaching	Cartes et géocaching
+Weather Forecasting	Prévisions météo
+Communication	Communication
+Emergency Messaging	Messages d'urgence
+Online Communities	Communautés en ligne
+Safety & Coordination	Sécurité et coordination
+Calculators	Calculatrices
+Text Processing	Traitement de texte
+Reading & Reference	Lecture et référence
+Media Players	Lecteurs multimédia
+Task Management	Gestion des tâches
+Security & Maintenance	Sécurité et maintenance
+Development Tools	Outils de développement
+Arcade	Arcade
+Puzzle	Réflexion
+Strategy	Stratégie
+Casino & Cards	Casino et cartes
+
+# Lock at startup (#1010)
+Lock at startup	Verrouiller au démarrage
+Starts locked after a reset or power-on.	Démarre verrouillé après une réinitialisation ou une mise sous tension.
+
+# Music: internet radio (#823)
+Internet radio	Radio Internet
+Add station	Ajouter une station
+Remove a station	Supprimer une station
+Tap a station to remove it	Touchez une station pour la supprimer
+Station name	Nom de la station
+Stream address (http://)	Adresse du flux (http://)
+Only http:// streams can play	Seuls les flux http:// peuvent être lus
+Address too long	Adresse trop longue
+Up to %d stations	Jusqu'à %d stations
+Buffering...	Mise en mémoire tampon...
+No Wi-Fi: connect in Settings	Pas de Wi-Fi : connectez-vous dans Réglages
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Définir le chemin
+Path (hex hops, empty = flood)	Chemin (sauts hex, vide = inondation)
+Path set	Chemin défini
+Path set failed	Échec de la définition du chemin
+Invalid path. Use hex hops like a1,3f,7c	Chemin invalide. Utilisez des sauts hex comme a1,3f,7c
+No discovered nodes of this type.	Aucun nœud découvert de ce type.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animations du trafic
+Map pan: arrows pan, I and O zoom, Back exits	Déplacer la carte : flèches pour déplacer, I et O pour zoomer, Retour pour quitter
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automatique
+Automatic is %s now: it adds %d dB here.	Automatique est %s : il apporte %d dB ici.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Utile dans les endroits calmes, pas dans les bruyants. Automatique mesure toutes les quelques minutes lequel c'est.
+Screen flash	Flash de l'écran
+Flashes the screen when a message arrives, for a device kept silent.	L'écran clignote à l'arrivée d'un message, pour un appareil silencieux.
+Three times	Trois fois
+Flash colour	Couleur du flash
+Flash speed	Vitesse du flash
+Slow	Lent
+Fast	Rapide
+Full brightness	Luminosité maximale
+Flashes at full brightness, whatever the screen is set to.	Clignote à pleine luminosité, quel que soit le réglage de l'écran.
+Try the flash	Essayer le flash

@@ -39,6 +39,12 @@ const char* keyboardLayoutName(KeyboardLayoutId id);
  */
 void keyboardLayoutsApply(lv_obj_t* keyboard, KeyboardLayoutId id);
 
+/** Large keys (Heltec V4 and V4-R8, Settings > Keyboard): letters only, with the
+ *  punctuation on the symbol pages and a short bottom row. Takes effect at the next
+ *  keyboardLayoutsApply(). Persistence is the caller's job. */
+void keyboardLayoutsSetLargeKeys(bool on);
+bool keyboardLayoutsLargeKeys();
+
 /** Currently active layout (cached in RAM). */
 KeyboardLayoutId keyboardLayoutsGetCurrent();
 

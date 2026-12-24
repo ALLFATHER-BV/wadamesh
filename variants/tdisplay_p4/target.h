@@ -27,6 +27,21 @@ extern "C" void set_boot_phase(int phase);
 #include "Xl9535.h"
 #include <esp_system.h>
 
+// RadioLib HAL for the P4 radio (#965). RadioLib waits for BUSY low by calling yield(), and the
+// Arduino yield() is vPortYield(), which never lets a lower-priority task run. The lora_rx task
+// (priority 10, core 0) therefore spun for the whole 1 s SPI timeout on every command while BUSY
+// was stuck high, starving IDLE0 into the task watchdog and freezing the UI. This yield() spins
+// only for the first 2 ms of a wait, then sleeps a tick at a time, and it times every wait so a
+// radio that keeps BUSY high can be reset (tdisplayP4RadioBusyStuckMs / radio_reinit).
+class TDisplayP4RadioHal : public ArduinoHal {
+public:
+  explicit TDisplayP4RadioHal(SPIClass& spi) : ArduinoHal(spi) {}
+  uint32_t digitalRead(uint32_t pin) override;
+  void yield() override;
+};
+// How long the radio's BUSY line has been continuously high in a RadioLib wait (0 = not stuck).
+uint32_t tdisplayP4RadioBusyStuckMs();
+
 #if defined(USE_LR2021)
 class TDisplayP4LR2021Wrapper : public CustomLR2021Wrapper {
 public:
@@ -69,6 +84,9 @@ public:
   void onAfterTransmit(void)  override { xl9535.rfSwitchTx(false); }
   uint16_t getBattMilliVolts() override;   // BQ27220 gauge on I2C_1 — TODO(device)
   int      getBattStateOfCharge();         // BQ27220 StateOfCharge(), %; -1 = unavailable (#273)
+  // From the BQ27220's BatteryStatus/Current (#990): 1 = yes, 0 = no, -1 = gauge never answered.
+  int      externalPowerPresent();
+  int      isCharging();
   const char* getManufacturerName() const override { return "LilyGo T-Display P4"; }
 };
 
@@ -80,4 +98,7 @@ extern EnvironmentSensorManager sensors;
 extern DISPLAY_CLASS   display;   // RM69A10 MIPI-DSI, LVGL flush target
 
 bool radio_init();
+// Reset the radio through the XL9535 and re-run its init at runtime. The caller holds the radio
+// (radioAcquire) and must re-apply the mesh params afterwards.
+bool radio_reinit();
 mesh::LocalIdentity radio_new_identity();

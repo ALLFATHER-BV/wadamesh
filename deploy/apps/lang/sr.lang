@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: sr
-# ver: 37
+# ver: 39
 # name: Српски
 # base: sr
 Connect to Wi-Fi to download the emoji pack.	Повежите се на Wi-Fi да бисте преузели пакет емоџија.
@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Све
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2835,3 +2835,113 @@ s	с
 this radio	овај радио
 waiting for the answer	чекање одговора
 yes	да
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Јак сигнал у близини може да учини пријемник глувим за слабе. Ово га повремено поново калибрише за неколико милисекунди. Пробајте 4 s ако уређај чује мање од других поред њега.
+Auto-rotate	Аутоматско окретање
+Auto-rotate off. Restarting to apply it	Аутоматско окретање искључено. Поновно покретање ради примене
+Bigger letters and fewer other keys. Punctuation is under 1#.	Већа слова и мање других тастера. Интерпункција је под 1#.
+Flip only	Само обртање
+Large keys	Велики тастери
+Name this setup	Назив овог подешавања
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Нове поруке остају само у меморији и губе се при поновном покретању. Детаљи: Подешавања > О уређају > Складиште ћаскања.
+No room for more: remove one first	Нема места: прво уклоните једно
+Nothing to copy: no internal profile on this device	Нема шта да се копира: нема интерног профила на овом уређају
+Receiver reset (AGC)	Ресет пријемника (AGC)
+Restart Now	Покрени поново
+Save current	Сачувај тренутна
+Saved setups	Сачувана подешавања
+Turned to landscape.\nRestarting in %d s.	Окренуто водоравно.\nПоновно покретање за %d s.
+Turned to portrait.\nRestarting in %d s.	Окренуто усправно.\nПоновно покретање за %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Окреће екран према томе како га држите. Само обртање га преврће без поновног покретања; Све стране нуди и поновно покретање између усправног и водоравног.
+All sides	Све стране
+Use this setup	Користи ово подешавање
+
+# Store categories (#1006)
+All apps	Све апликације
+Category	Категорија
+No apps in this category	Нема апликација у овој категорији
+Network	Мрежа
+Outdoor	Природа
+Comms	Веза
+Utilities	Алатке
+Games	Игре
+Mesh Networking	Mesh мреже
+Routing Analysis	Анализа рутирања
+Network Topology	Топологија мреже
+Node Monitoring	Праћење чворова
+Protocol Analysis	Анализа протокола
+Traffic Analysis	Анализа саобраћаја
+Network Diagnostics	Дијагностика мреже
+Connectivity Testing	Тестирање везе
+Channel Monitoring	Праћење канала
+Logging	Бележење
+Error Monitoring	Праћење грешака
+Radio & RF Tools	Радио и RF алатке
+Signal Monitoring	Праћење сигнала
+RF Planning	RF планирање
+Interference Monitoring	Праћење сметњи
+Coverage Mapping	Мапирање покривености
+Outdoor & Navigation	Природа и навигација
+Trip Tracking	Праћење рута
+GPS Diagnostics	GPS дијагностика
+Outdoor Instruments	Теренски инструменти
+Mapping & Geocaching	Мапе и геокешинг
+Weather Forecasting	Временска прогноза
+Communication	Комуникација
+Emergency Messaging	Хитне поруке
+Online Communities	Онлајн заједнице
+Safety & Coordination	Безбедност и координација
+Calculators	Калкулатори
+Text Processing	Обрада текста
+Reading & Reference	Читање и референце
+Media Players	Медија плејери
+Task Management	Управљање задацима
+Security & Maintenance	Безбедност и одржавање
+Development Tools	Развојне алатке
+Arcade	Аркадне
+Puzzle	Загонетке
+Strategy	Стратегија
+Casino & Cards	Казино и карте
+
+# Lock at startup (#1010)
+Lock at startup	Закључај при покретању
+Starts locked after a reset or power-on.	Покреће се закључано након ресетовања или укључивања.
+
+# Music: internet radio (#823)
+Internet radio	Интернет радио
+Add station	Додај станицу
+Remove a station	Уклони станицу
+Tap a station to remove it	Додирните станицу да бисте је уклонили
+Station name	Назив станице
+Stream address (http://)	Адреса стрима (http://)
+Only http:// streams can play	Могу да се пусте само http:// стримови
+Address too long	Адреса је предугачка
+Up to %d stations	До %d станица
+Buffering...	Баферовање...
+No Wi-Fi: connect in Settings	Нема Wi-Fi мреже: повежите се у Подешавањима
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Постави путању
+Path (hex hops, empty = flood)	Путања (hex скокови, празно = flood)
+Path set	Путања постављена
+Path set failed	Постављање путање није успело
+Invalid path. Use hex hops like a1,3f,7c	Неисправна путања. Користите hex скокове као a1,3f,7c
+No discovered nodes of this type.	Нема откривених чворова овог типа.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Анимације саобраћаја
+Map pan: arrows pan, I and O zoom, Back exits	Померање мапе: стрелице померају, I и O зумирају, Назад излази
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Аутоматски
+Automatic is %s now: it adds %d dB here.	Аутоматски је сада %s: овде додаје %d dB.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Помаже на тихим местима, не на бучним. Аутоматски мери на сваких неколико минута које је.
+Screen flash	Бљесак екрана
+Flashes the screen when a message arrives, for a device kept silent.	Екран бљесне када стигне порука, за уређај без звука.
+Three times	Трипут
+Flash colour	Боја бљеска
+Flash speed	Брзина бљеска
+Slow	Споро
+Fast	Брзо
+Full brightness	Пуна осветљеност
+Flashes at full brightness, whatever the screen is set to.	Бљешти пуном осветљеношћу, ма како да је екран подешен.
+Try the flash	Испробај бљесак

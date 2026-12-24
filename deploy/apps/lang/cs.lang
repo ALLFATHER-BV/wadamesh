@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: cs
-# ver: 37
+# ver: 39
 # name: Čeština
 # base: cs
 Connect to Wi-Fi to download the emoji pack.	Připojte se k Wi-Fi a stáhněte balíček emoji.
@@ -2849,3 +2849,113 @@ s	s
 this radio	toto rádio
 waiting for the answer	čekám na odpověď
 yes	ano
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Silný signál poblízku může přijímač ohlušit pro slabé. Toto ho občas znovu zkalibruje, trvá to pár milisekund. Zkuste 4 s, pokud zařízení slyší méně než jiná vedle něj.
+Auto-rotate	Automatické otáčení
+Auto-rotate off. Restarting to apply it	Automatické otáčení vypnuto. Restartuje se, aby se použilo
+Bigger letters and fewer other keys. Punctuation is under 1#.	Větší písmena a méně ostatních kláves. Interpunkce je pod 1#.
+Flip only	Jen převrátit
+Large keys	Velké klávesy
+Name this setup	Pojmenujte toto nastavení
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Nové zprávy zůstávají jen v paměti a po restartu se ztratí. Podrobnosti: Nastavení > O zařízení > Úložiště chatů.
+No room for more: remove one first	Není místo: nejdřív jedno odeberte
+Nothing to copy: no internal profile on this device	Není co kopírovat: na tomto zařízení není interní profil
+Receiver reset (AGC)	Reset přijímače (AGC)
+Restart Now	Restartovat
+Save current	Uložit aktuální
+Saved setups	Uložená nastavení
+Turned to landscape.\nRestarting in %d s.	Otočeno na šířku.\nRestart za %d s.
+Turned to portrait.\nRestarting in %d s.	Otočeno na výšku.\nRestart za %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Otáčí obrazovku podle toho, jak ji držíte. Jen převrátit ji otočí vzhůru nohama bez restartu; Všechny strany nabídne i restart mezi výškou a šířkou.
+All sides	Všechny strany
+Use this setup	Použít toto nastavení
+
+# Store categories (#1006)
+All apps	Všechny aplikace
+Category	Kategorie
+No apps in this category	V této kategorii nejsou žádné aplikace
+Network	Síť
+Outdoor	Venku
+Comms	Komunikace
+Utilities	Nástroje
+Games	Hry
+Mesh Networking	Mesh sítě
+Routing Analysis	Analýza směrování
+Network Topology	Topologie sítě
+Node Monitoring	Sledování uzlů
+Protocol Analysis	Analýza protokolu
+Traffic Analysis	Analýza provozu
+Network Diagnostics	Diagnostika sítě
+Connectivity Testing	Testování připojení
+Channel Monitoring	Sledování kanálu
+Logging	Záznam
+Error Monitoring	Sledování chyb
+Radio & RF Tools	Rádio a RF nástroje
+Signal Monitoring	Sledování signálu
+RF Planning	Plánování RF
+Interference Monitoring	Sledování rušení
+Coverage Mapping	Mapování pokrytí
+Outdoor & Navigation	Venku a navigace
+Trip Tracking	Záznam tras
+GPS Diagnostics	Diagnostika GPS
+Outdoor Instruments	Venkovní přístroje
+Mapping & Geocaching	Mapy a geocaching
+Weather Forecasting	Předpověď počasí
+Communication	Komunikace
+Emergency Messaging	Nouzové zprávy
+Online Communities	Online komunity
+Safety & Coordination	Bezpečnost a koordinace
+Calculators	Kalkulačky
+Text Processing	Zpracování textu
+Reading & Reference	Čtení a reference
+Media Players	Přehrávače médií
+Task Management	Správa úkolů
+Security & Maintenance	Zabezpečení a údržba
+Development Tools	Vývojářské nástroje
+Arcade	Arkády
+Puzzle	Hlavolamy
+Strategy	Strategie
+Casino & Cards	Kasino a karty
+
+# Lock at startup (#1010)
+Lock at startup	Zamknout při spuštění
+Starts locked after a reset or power-on.	Po resetu nebo zapnutí se spustí zamčené.
+
+# Music: internet radio (#823)
+Internet radio	Internetové rádio
+Add station	Přidat stanici
+Remove a station	Odebrat stanici
+Tap a station to remove it	Klepnutím na stanici ji odeberete
+Station name	Název stanice
+Stream address (http://)	Adresa streamu (http://)
+Only http:// streams can play	Přehrát lze jen streamy http://
+Address too long	Adresa je příliš dlouhá
+Up to %d stations	Nejvýše %d stanic
+Buffering...	Načítání do vyrovnávací paměti...
+No Wi-Fi: connect in Settings	Bez Wi-Fi: připojte se v Nastavení
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Nastavit cestu
+Path (hex hops, empty = flood)	Cesta (hex skoky, prázdné = flood)
+Path set	Cesta nastavena
+Path set failed	Nastavení cesty selhalo
+Invalid path. Use hex hops like a1,3f,7c	Neplatná cesta. Použijte hex skoky jako a1,3f,7c
+No discovered nodes of this type.	Žádné objevené uzly tohoto typu.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animace provozu
+Map pan: arrows pan, I and O zoom, Back exits	Posun mapy: šipky posouvají, I a O zoom, Zpět ukončí
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automaticky
+Automatic is %s now: it adds %d dB here.	Automatika je teď %s: přidává tu %d dB.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Pomáhá na tichých místech, ne v rušných. Automatika každých pár minut změří, o které jde.
+Screen flash	Bliknutí obrazovky
+Flashes the screen when a message arrives, for a device kept silent.	Obrazovka blikne, když přijde zpráva, pro zařízení bez zvuku.
+Three times	Třikrát
+Flash colour	Barva bliknutí
+Flash speed	Rychlost bliknutí
+Slow	Pomalu
+Fast	Rychle
+Full brightness	Plný jas
+Flashes at full brightness, whatever the screen is set to.	Bliká plným jasem bez ohledu na nastavení obrazovky.
+Try the flash	Vyzkoušet bliknutí

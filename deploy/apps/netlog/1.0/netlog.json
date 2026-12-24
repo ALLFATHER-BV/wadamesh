@@ -1,0 +1,1 @@
+{"id":"netlog","name":"Net Log","ver":"1.0","desc":"Messages from every channel in one live list. Filter by channel, find by sender or text; nothing is saved.","icon":"message","requires":"sdk_ext"}

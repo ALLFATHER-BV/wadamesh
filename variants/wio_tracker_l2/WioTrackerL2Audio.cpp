@@ -33,10 +33,17 @@ constexpr uint8_t kCodecAddr = 0x18;
 constexpr uint32_t kAmpSettleMs = 250;  // Seeed's AUDIO_AMP_SETTLE_MS for this amp
 constexpr uint8_t kMaxNotes = 4;
 
-enum class State : uint8_t { Idle, Playing, Done };
+// Stream* states belong to wioL2AudioStream*(): Requested is set by the audio worker,
+// Starting/Streaming by wioL2AudioService() on the UI task, Done again by the worker.
+enum class State : uint8_t { Idle, Playing, Done, StreamRequested, StreamStarting, Streaming };
+
+constexpr uint32_t kStreamWaitMs = 2000;   // worker's wait for the UI task's bring-up
 
 Es8311Codec s_codec;
 volatile State s_state = State::Idle;
+portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
+uint32_t s_stream_rate = 0;
+uint8_t s_stream_vol = 0;
 bool s_i2s_installed = false;
 uint32_t s_amp_on_ms = 0;
 uint16_t s_freq[kMaxNotes];
@@ -45,7 +52,7 @@ uint8_t s_notes = 0;
 
 // Installed per chime and freed after, like the T-Deck and Max paths: holding the
 // driver resident would keep its DMA buffers in scarce internal RAM for good.
-bool i2sInstall() {
+bool i2sInstall(int rate) {
   // i2s_driver_install aborts the firmware on NO_MEM, so skip the chime instead.
   if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) < 16 * 1024) {
     Serial.println("[wio-l2] audio: no internal heap");
@@ -53,9 +60,9 @@ bool i2sInstall() {
   }
   i2s_config_t cfg = {};
   cfg.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX);
-  cfg.sample_rate = kRate;
+  cfg.sample_rate = rate;
   cfg.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT;
-  cfg.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;   // mono tone buffer
+  cfg.channel_format = I2S_CHANNEL_FMT_ONLY_LEFT;   // mono tone or PCM buffer
   cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
   cfg.intr_alloc_flags = 0;
   cfg.dma_buf_count = 4;
@@ -93,6 +100,39 @@ void teardown() {
     s_i2s_installed = false;
   }
   (void)WioTrackerL2Io::setAudioPaPower(false);
+}
+
+// UI task only (I2C). On failure everything is switched off again.
+bool bringUp(int rate, uint8_t volPct) {
+  // Amp first: if the expander isn't answering there's nothing to drive.
+  if (!WioTrackerL2Io::setAudioPaPower(true)) return false;
+  s_amp_on_ms = millis();
+  // The codec's PLL locks to MCLK, so I2S has to be clocking before start(). begin()
+  // runs every time rather than once: if the codec's supply follows PA_PWR_EN, its
+  // registers are gone after each session.
+  if (!i2sInstall(rate)) { teardown(); return false; }
+  if (!s_codec.begin(Wire, kCodecAddr)) {
+    Serial.println("[wio-l2] audio: ES8311 not answering at 0x18");
+    teardown();
+    return false;
+  }
+  if (!s_codec.start((uint32_t)rate)) {
+    Serial.printf("[wio-l2] audio: ES8311 start failed at %d Hz\n", rate);
+    teardown();
+    return false;
+  }
+  s_codec.setVolumePercent(volPct);
+  s_codec.setMute(false);
+  return true;
+}
+
+// Atomically move s_state from `from` to `to`; false if it wasn't `from`.
+bool transition(State from, State to) {
+  portENTER_CRITICAL(&s_mux);
+  const bool ok = s_state == from;
+  if (ok) s_state = to;
+  portEXIT_CRITICAL(&s_mux);
+  return ok;
 }
 
 // 16-bit sine with a short fade in and out so it doesn't click. Loudness is the
@@ -137,27 +177,10 @@ bool wioL2AudioPlay(const uint16_t* freqs, const uint16_t* durationsMs, uint8_t 
   for (uint8_t i = 0; i < count; ++i) { s_freq[i] = freqs[i]; s_dur[i] = durationsMs[i]; }
   s_notes = count;
 
-  // Amp first: if the expander isn't answering there's nothing to drive.
-  if (!WioTrackerL2Io::setAudioPaPower(true)) return false;
-  s_amp_on_ms = millis();
-  // The codec's PLL locks to MCLK, so I2S has to be clocking before start(). begin()
-  // runs every time rather than once: if the codec's supply follows PA_PWR_EN, its
-  // registers are gone after each chime.
-  if (!i2sInstall()) { teardown(); return false; }
-  if (!s_codec.begin(Wire, kCodecAddr)) {
-    Serial.println("[wio-l2] audio: ES8311 not answering at 0x18");
-    teardown();
-    return false;
-  }
-  if (!s_codec.start((uint32_t)kRate)) {
-    Serial.println("[wio-l2] audio: ES8311 start failed");
-    teardown();
-    return false;
-  }
-  s_codec.setVolumePercent(volPct);
-  s_codec.setMute(false);
+  // Claim the path first so a stream request can't slip in during the bring-up.
+  if (!transition(State::Idle, State::Playing)) return false;
+  if (!bringUp(kRate, volPct)) { s_state = State::Idle; return false; }
 
-  s_state = State::Playing;
   if (xTaskCreate(chimeTask, "l2chime", 4096, nullptr, 3, nullptr) != pdPASS) {
     s_state = State::Idle;
     teardown();
@@ -167,11 +190,60 @@ bool wioL2AudioPlay(const uint16_t* freqs, const uint16_t* durationsMs, uint8_t 
 }
 
 void wioL2AudioService() {
-  if (s_state != State::Done) return;
-  teardown();
-  s_state = State::Idle;
+  if (s_state == State::Done) {
+    teardown();
+    s_state = State::Idle;
+  }
+  if (transition(State::StreamRequested, State::StreamStarting))
+    s_state = bringUp((int)s_stream_rate, s_stream_vol) ? State::Streaming : State::Idle;
 }
 
 bool wioL2AudioBusy() { return s_state != State::Idle; }
+
+bool wioL2AudioStreamBegin(uint32_t rate, uint8_t volPct) {
+  if (rate == 0 || volPct == 0) return false;
+  const uint32_t start = millis();
+  // Wait out a chime or the previous session's teardown, then post the request.
+  for (;;) {
+    portENTER_CRITICAL(&s_mux);
+    const bool posted = s_state == State::Idle;
+    if (posted) {
+      s_stream_rate = rate;
+      s_stream_vol = volPct;
+      s_state = State::StreamRequested;
+    }
+    portEXIT_CRITICAL(&s_mux);
+    if (posted) break;
+    if (millis() - start >= kStreamWaitMs) return false;
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+  for (;;) {
+    const State st = s_state;
+    if (st == State::Streaming) break;
+    if (st != State::StreamRequested && st != State::StreamStarting) return false;  // bring-up failed
+    // Withdraw a request the UI task never picked up. Once it's Starting, the I2C
+    // work is short and bounded, so keep waiting for its outcome.
+    if (millis() - start >= kStreamWaitMs && transition(State::StreamRequested, State::Idle))
+      return false;
+    vTaskDelay(pdMS_TO_TICKS(5));
+  }
+  const uint32_t since = millis() - s_amp_on_ms;
+  if (since < kAmpSettleMs) vTaskDelay(pdMS_TO_TICKS(kAmpSettleMs - since));
+  return true;
+}
+
+bool wioL2AudioStreamWrite(const int16_t* samples, size_t frames) {
+  if (s_state != State::Streaming || !samples || !frames) return false;
+  size_t written = 0;
+  const size_t bytes = frames * sizeof(int16_t);
+  return i2s_write(kPort, samples, bytes, &written, pdMS_TO_TICKS(300)) == ESP_OK &&
+         written == bytes;
+}
+
+void wioL2AudioStreamEnd() {
+  if (s_state != State::Streaming) return;
+  i2s_zero_dma_buffer(kPort);
+  s_state = State::Done;
+}
 
 #endif  // HAS_WIO_TRACKER_L2

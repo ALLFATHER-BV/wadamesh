@@ -11,7 +11,37 @@ Xl9535 xl9535;                        // board-global expander (declared extern 
 // DIO1 == NC RadioLib polls for RX/TX-done instead of taking a hardware IRQ.
 // TODO(device): if polling RX is unreliable, route DIO1 through the XL9535 INT (GPIO5).
 static SPIClass spi(FSPI);
-RADIO_CLASS   radio = new Module(P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY, spi);
+static TDisplayP4RadioHal radio_hal(spi);
+RADIO_CLASS   radio = new Module(&radio_hal, P_LORA_NSS, P_LORA_DIO_1, P_LORA_RESET, P_LORA_BUSY);
+
+// Start of the current BUSY-high wait (millis, 0 = none). A wait begins at its first yield()
+// and ends when RadioLib reads BUSY low. A wait that hits RadioLib's timeout never reads low,
+// so the next command's wait carries on from the same start: a stuck chip keeps counting up.
+static volatile uint32_t s_busy_since_ms = 0;
+static volatile uint32_t s_busy_since_us = 0;
+
+uint32_t TDisplayP4RadioHal::digitalRead(uint32_t pin) {
+  const uint32_t v = ArduinoHal::digitalRead(pin);
+  if (pin == (uint32_t)P_LORA_BUSY && v == LOW) s_busy_since_ms = 0;
+  return v;
+}
+
+void TDisplayP4RadioHal::yield() {
+  if (s_busy_since_ms == 0) {
+    s_busy_since_ms = ::millis() | 1;   // never 0 while a wait is open
+    s_busy_since_us = ::micros();
+  }
+  if (::micros() - s_busy_since_us < 2000) {
+    ::yield();                          // normal BUSY pulses are tens of µs: keep them fast
+  } else {
+    vTaskDelay(1);                      // a long wait sleeps, so IDLE and the UI keep running
+  }
+}
+
+uint32_t tdisplayP4RadioBusyStuckMs() {
+  const uint32_t since = s_busy_since_ms;
+  return since ? ::millis() - since : 0;
+}
 WRAPPER_CLASS radio_driver(radio, board);
 
 #if defined(USE_LR2021)
@@ -105,6 +135,36 @@ int TDisplayP4Board::getBattStateOfCharge() {
   return last_pct;
 }
 
+// Charger state, from the gauge rather than the voltage (#990). The UI used to call "charging"
+// whenever the reading sat 50 mV above the 100% point, but this gauge reports the CELL voltage, and
+// a pack just taken off the charger rests up there for a long time, so the bolt stayed after
+// unplugging. BatteryStatus (0x0A) bit 0 DSG is set while the pack is supplying the board, and
+// Current (0x0C, signed mA) is positive while it is being filled. Same reading as the Zero port's
+// BQ27220 (web/zero/zero_battery.cpp). Cached for 2 s; a lost transaction keeps the last good state.
+static int8_t s_chg_ext = -1, s_chg_filling = -1;
+static void bq27220ReadChargeState() {
+  static uint32_t last_ms = 0;
+  const uint32_t now = millis();
+  if (last_ms != 0 && now - last_ms < 2000) return;
+  last_ms = now ? now : 1;
+  uint16_t status = 0, cur = 0;
+  if (!bq27220ReadU16(0x0A, status) || !bq27220ReadU16(0x0C, cur)) return;
+  const int ma = (int16_t)cur;
+  const bool dsg = (status & 0x0001) != 0;
+  s_chg_filling = (!dsg && ma > 5) ? 1 : 0;
+  s_chg_ext     = (!dsg || ma > 5) ? 1 : 0;
+}
+
+int TDisplayP4Board::externalPowerPresent() {
+  bq27220ReadChargeState();
+  return s_chg_ext;
+}
+
+int TDisplayP4Board::isCharging() {
+  bq27220ReadChargeState();
+  return s_chg_filling;
+}
+
 uint16_t TDisplayP4Board::getBattMilliVolts() {
   static uint32_t last_ms = 0;
   static uint16_t last_mv = 3800;      // pre-first-read placeholder
@@ -144,6 +204,16 @@ bool radio_init() {
   xl9535.radioReset();
   spi.begin(P_LORA_SCLK, P_LORA_MISO, P_LORA_MOSI, P_LORA_NSS);
   if (!radio.std_init(&spi)) return false;
+#if defined(USE_LR2021)
+  radio.setRfSwitchTable(s_lr2021_rf_switch_dios, s_lr2021_rf_switch_table);
+#endif
+  return true;
+}
+
+bool radio_reinit() {
+  xl9535.radioReset();
+  s_busy_since_ms = 0;
+  if (!radio.std_init(nullptr)) return false;   // SPI is already up from radio_init()
 #if defined(USE_LR2021)
   radio.setRfSwitchTable(s_lr2021_rf_switch_dios, s_lr2021_rf_switch_table);
 #endif

@@ -13,6 +13,7 @@
 #include <Preferences.h>
 #include <SPIFFS.h>
 #include "esp_system.h"   // esp_random()
+#include "esp_heap_caps.h"
 #include "mbedtls/md.h"   // SHA-256 for the unlock PIN
 #include <stddef.h>   // offsetof
 #include <string.h>   // memcpy
@@ -1323,6 +1324,17 @@ bool touchPrefsSetFemLna(bool on) {
   s_cfg.fem_lna = on ? 1 : 0;
   return cfgFlush();
 }
+// fem_lna holds the mode: 0 off, 1 on, 2 automatic. Firmware before the automatic mode reads
+// any non-zero value as on, which is what auto starts as.
+uint8_t touchPrefsGetFemLnaMode() {
+  if (!s_begun) touchPrefsBegin();
+  return s_cfg.fem_lna > 2 ? 1 : s_cfg.fem_lna;
+}
+bool touchPrefsSetFemLnaMode(uint8_t mode) {
+  if (!s_begun) touchPrefsBegin();
+  s_cfg.fem_lna = mode > 2 ? 1 : mode;
+  return cfgFlush();
+}
 
 bool touchPrefsGetMsgFlash() {
   if (!s_begun) touchPrefsBegin();
@@ -2248,19 +2260,22 @@ int touchPrefsCopyNicknames(uint8_t* out_buf) {
 
 bool touchPrefsSetNickname(const uint8_t* pub_key6, const char* nick) {
   if (!pub_key6) return false;
-  static uint8_t buf[TOUCH_NICK_MAX * TOUCH_NICK_REC_BYTES];   // 1.8 KB: too much for the UI stack
+  const size_t buf_sz = (size_t)TOUCH_NICK_MAX * TOUCH_NICK_REC_BYTES;
+  uint8_t* buf = (uint8_t*)heap_caps_malloc(buf_sz, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!buf) buf = (uint8_t*)malloc(buf_sz);
+  if (!buf) return false;
   int n = touchPrefsCopyNicknames(buf);
   int at = -1;
   for (int i = 0; i < n; ++i)
     if (memcmp(&buf[i * TOUCH_NICK_REC_BYTES], pub_key6, TOUCH_FAVORITE_KEY_BYTES) == 0) { at = i; break; }
   if (!nick || !nick[0]) {
-    if (at < 0) return true;   // nothing to clear
+    if (at < 0) { free(buf); return true; }   // nothing to clear
     memmove(&buf[at * TOUCH_NICK_REC_BYTES], &buf[(at + 1) * TOUCH_NICK_REC_BYTES],
             (size_t)(n - at - 1) * TOUCH_NICK_REC_BYTES);
     --n;
   } else {
     if (at < 0) {
-      if (n >= TOUCH_NICK_MAX) return false;
+      if (n >= TOUCH_NICK_MAX) { free(buf); return false; }
       at = n++;
     }
     uint8_t* r = &buf[at * TOUCH_NICK_REC_BYTES];
@@ -2274,7 +2289,7 @@ bool touchPrefsSetNickname(const uint8_t* pub_key6, const char* nick) {
     memcpy(r + TOUCH_FAVORITE_KEY_BYTES, nick, len);
   }
   s_prefs.end();
-  if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); return false; }
+  if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); free(buf); return false; }
   bool ok;
   if (n <= 0) {
     s_prefs.remove(KEY_NICK);
@@ -2284,6 +2299,7 @@ bool touchPrefsSetNickname(const uint8_t* pub_key6, const char* nick) {
   }
   s_prefs.end();
   s_begun = s_prefs.begin(TOUCH_NS, true);
+  free(buf);
   return ok;
 }
 
@@ -2540,6 +2556,8 @@ bool touchPrefsGetTrackballOn()     { if (!s_begun) touchPrefsBegin(); return s_
 void touchPrefsSetTrackballOn(bool on)     { if (!s_begun) touchPrefsBegin(); prefsPutUChar("tb_on", on ? 1 : 0); }
 bool touchPrefsGetLockOnScreenOff() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lock_off", 0) != 0; }
 void touchPrefsSetLockOnScreenOff(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lock_off", on ? 1 : 0); }
+bool touchPrefsGetLockOnBoot() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lock_boot", 0) != 0; }
+void touchPrefsSetLockOnBoot(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lock_boot", on ? 1 : 0); }
 bool touchPrefsGetScreensaver() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ssaver", 1) != 0; }
 void touchPrefsSetScreensaver(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ssaver", on ? 1 : 0); }
 // ---- Unlock PIN ----------------------------------------------------------------
@@ -2689,6 +2707,14 @@ bool touchPrefsGetFaceDownQuiet()       { if (!s_begun) touchPrefsBegin(); retur
 void touchPrefsSetFaceDownQuiet(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("face_down", on ? 1 : 0); }
 bool touchPrefsGetPickupWake()         { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("pick_wake", 0) != 0; }
 void touchPrefsSetPickupWake(bool on)  { if (!s_begun) touchPrefsBegin(); prefsPutUChar("pick_wake", on ? 1 : 0); }
+#endif
+#if defined(HAS_TDISPLAY_P4)
+uint8_t touchPrefsGetAutoRotate() {
+  if (!s_begun) touchPrefsBegin();
+  const uint8_t v = s_prefs.getUChar("auto_rot", 0);
+  return v <= 2 ? v : 0;
+}
+void touchPrefsSetAutoRotate(uint8_t mode) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("auto_rot", mode <= 2 ? mode : 0); }
 #endif
 bool touchPrefsGetGlanceEnabled()   { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("glance_en", 1) != 0; }
 void touchPrefsSetGlanceEnabled(bool on)    { if (!s_begun) touchPrefsBegin(); prefsPutUChar("glance_en", on ? 1 : 0); }
@@ -3242,7 +3268,7 @@ static int backupKeys(BkKey* out, int cap) {
   add(KEY_CFG, 'b');
   static const char* const k_u8[] = {
     "snd_msg", "snd_men", "snd_dm", "snd_vol", "vibrate", "vib_pat", "ign_tiny", "hide_tak", "dsc_evict", "dsc_hops",
-    "ent_send", "clk_12h", "nav_mbk", "tb_rev", "tb_edgesc", "lock_off", "glance_lck",
+    "ent_send", "clk_12h", "nav_mbk", "tb_rev", "tb_edgesc", "lock_off", "lock_boot", "glance_lck",
     "glance_en", "msg_led", "dnd_en", "dnd_ss", "dnd_es", "kbd_bl",
 #if defined(TLORA_PAGER)
     "vib_in", "vib_str", "vib_pm", "vib_pd", "vib_pn",   // the Pager's vibration settings ("vibrate" is above)
@@ -3250,6 +3276,9 @@ static int backupKeys(BkKey* out, int cap) {
 #endif
 #if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_M9_IMU)
     "low_batt", "face_down", "pick_wake",                // low-battery warning and IMU motion quiet/wake modes
+#endif
+#if defined(HAS_TDISPLAY_P4)
+    "auto_rot",                                          // accelerometer auto-rotate mode
 #endif
     "nav_fixed", "chat_icons", "col_more", "col_style", "col_rb", "bg_kind", "gps_save", "gps_every",
     "glass", "bg_dim", "lock_dim", "sig_mv",   // NOT "ant_ext": a restore must never point a unit at an empty antenna socket
@@ -3265,6 +3294,9 @@ static int backupKeys(BkKey* out, int cap) {
   add(KEY_FAV, 'b'); add(KEY_IGN, 'b'); add(KEY_IGN_NAMES, 'b');
   add(KEY_CHM, 'b'); add(KEY_CHE, 'b'); add(KEY_RPW, 'b');
   add("radio_preset", 'b');   // Radio & mesh: the community preset last picked (UITask)
+  add("radio_saved", 'b');    // ...and the setups saved there
+  add("agc_int", 'b');        // ...and the receiver reset interval
+  add("kb_large", 'b');       // Keyboard: large keys (Heltec V4s)
   for (int i = 0; i < TOUCH_WIFI_NET_COUNT; ++i) {
     wifiNetKey(i, 's', k); add(k, 't');
     wifiNetKey(i, 'p', k); add(k, 't');

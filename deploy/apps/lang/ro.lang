@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ro
-# ver: 37
+# ver: 39
 # name: Română
 # base: ro
 Connect to Wi-Fi to download the emoji pack.	Conectează-te la Wi-Fi pentru a descărca pachetul de emoji.
@@ -1056,7 +1056,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Toate
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2836,3 +2836,113 @@ s	s
 this radio	acest radio
 waiting for the answer	se așteaptă răspunsul
 yes	da
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Un semnal puternic în apropiere poate face receptorul surd la cele slabe. Aceasta îl recalibrează din când în când, în câteva milisecunde. Încearcă 4 s dacă dispozitivul aude mai puțin decât altele de lângă el.
+Auto-rotate	Rotire automată
+Auto-rotate off. Restarting to apply it	Rotire automată oprită. Repornire pentru aplicare
+Bigger letters and fewer other keys. Punctuation is under 1#.	Litere mai mari și mai puține alte taste. Punctuația este sub 1#.
+Flip only	Doar răsturnare
+Large keys	Taste mari
+Name this setup	Denumește această configurare
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Mesajele noi rămân doar în memorie și se pierd la repornire. Detalii: Setări > Despre > Stocare chat.
+No room for more: remove one first	Nu mai este loc: elimină întâi una
+Nothing to copy: no internal profile on this device	Nimic de copiat: niciun profil intern pe acest dispozitiv
+Receiver reset (AGC)	Resetare receptor (AGC)
+Restart Now	Repornește acum
+Save current	Salvează acum
+Saved setups	Configurări salvate
+Turned to landscape.\nRestarting in %d s.	Rotit pe orizontală.\nRepornire în %d s.
+Turned to portrait.\nRestarting in %d s.	Rotit pe verticală.\nRepornire în %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Rotește ecranul după cum îl ții. Doar răsturnare îl întoarce invers fără repornire; Toate părțile oferă și repornirea între vertical și orizontal.
+All sides	Toate părțile
+Use this setup	Folosește această configurare
+
+# Store categories (#1006)
+All apps	Toate aplicațiile
+Category	Categorie
+No apps in this category	Nicio aplicație în această categorie
+Network	Rețea
+Outdoor	Exterior
+Comms	Comunic.
+Utilities	Utilitare
+Games	Jocuri
+Mesh Networking	Rețele mesh
+Routing Analysis	Analiza rutării
+Network Topology	Topologia rețelei
+Node Monitoring	Monitorizarea nodurilor
+Protocol Analysis	Analiza protocolului
+Traffic Analysis	Analiza traficului
+Network Diagnostics	Diagnosticarea rețelei
+Connectivity Testing	Testarea conectivității
+Channel Monitoring	Monitorizarea canalului
+Logging	Jurnalizare
+Error Monitoring	Monitorizarea erorilor
+Radio & RF Tools	Radio și RF
+Signal Monitoring	Monitorizarea semnalului
+RF Planning	Planificare RF
+Interference Monitoring	Monitorizarea interferențelor
+Coverage Mapping	Cartografierea acoperirii
+Outdoor & Navigation	Exterior și navigație
+Trip Tracking	Urmărirea traseelor
+GPS Diagnostics	Diagnosticare GPS
+Outdoor Instruments	Instrumente de exterior
+Mapping & Geocaching	Hărți și geocaching
+Weather Forecasting	Prognoza meteo
+Communication	Comunicare
+Emergency Messaging	Mesaje de urgență
+Online Communities	Comunități online
+Safety & Coordination	Siguranță și coordonare
+Calculators	Calculatoare
+Text Processing	Procesare text
+Reading & Reference	Lectură și referințe
+Media Players	Playere media
+Task Management	Gestionarea sarcinilor
+Security & Maintenance	Securitate și întreținere
+Development Tools	Instrumente de dezvoltare
+Arcade	Arcade
+Puzzle	Puzzle
+Strategy	Strategie
+Casino & Cards	Cazino și cărți
+
+# Lock at startup (#1010)
+Lock at startup	Blocare la pornire
+Starts locked after a reset or power-on.	Pornește blocat după o resetare sau o pornire.
+
+# Music: internet radio (#823)
+Internet radio	Radio pe internet
+Add station	Adaugă post
+Remove a station	Elimină un post
+Tap a station to remove it	Atinge un post pentru a-l elimina
+Station name	Numele postului
+Stream address (http://)	Adresa fluxului (http://)
+Only http:// streams can play	Se pot reda doar fluxuri http://
+Address too long	Adresa este prea lungă
+Up to %d stations	Până la %d posturi
+Buffering...	Se încarcă în buffer...
+No Wi-Fi: connect in Settings	Fără Wi-Fi: conectează-te din Setări
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Setează calea
+Path (hex hops, empty = flood)	Cale (salturi hex, gol = flood)
+Path set	Cale setată
+Path set failed	Setarea căii a eşuat
+Invalid path. Use hex hops like a1,3f,7c	Cale invalidă. Foloseşte salturi hex ca a1,3f,7c
+No discovered nodes of this type.	Niciun nod descoperit de acest tip.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animaţii trafic
+Map pan: arrows pan, I and O zoom, Back exits	Mutare hartă: săgeţile mută, I şi O fac zoom, Înapoi iese
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automat
+Automatic is %s now: it adds %d dB here.	Automat este %s acum: adaugă %d dB aici.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Ajută în locuri liniştite, nu în cele zgomotoase. Automat măsoară la câteva minute care e cazul.
+Screen flash	Clipire ecran
+Flashes the screen when a message arrives, for a device kept silent.	Ecranul clipeşte când vine un mesaj, pentru un dispozitiv fără sunet.
+Three times	De trei ori
+Flash colour	Culoarea clipirii
+Flash speed	Viteza clipirii
+Slow	Lent
+Fast	Rapid
+Full brightness	Luminozitate maximă
+Flashes at full brightness, whatever the screen is set to.	Clipeşte la luminozitate maximă, oricare ar fi setarea ecranului.
+Try the flash	Încearcă clipirea

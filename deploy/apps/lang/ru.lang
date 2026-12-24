@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ru
-# ver: 37
+# ver: 39
 # name: Русский
 # base: ru
 Connect to Wi-Fi to download the emoji pack.	Подключитесь к Wi-Fi, чтобы загрузить пакет эмодзи.
@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Все
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2835,3 +2835,113 @@ s	с
 this radio	это радио
 waiting for the answer	ожидание ответа
 yes	да
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Сильный сигнал рядом может сделать приёмник глухим к слабым. Это время от времени калибрует его заново за несколько миллисекунд. Попробуйте 4 с, если устройство слышит меньше соседних.
+Auto-rotate	Автоповорот
+Auto-rotate off. Restarting to apply it	Автоповорот выключен. Перезапуск для применения
+Bigger letters and fewer other keys. Punctuation is under 1#.	Буквы крупнее, других клавиш меньше. Знаки препинания под 1#.
+Flip only	Только переворот
+Large keys	Крупные клавиши
+Name this setup	Название этого набора
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Новые сообщения хранятся только в памяти и пропадут при перезапуске. Подробнее: Настройки > О системе > Хранилище чатов.
+No room for more: remove one first	Нет места: сначала удалите один
+Nothing to copy: no internal profile on this device	Нечего копировать: на устройстве нет внутреннего профиля
+Receiver reset (AGC)	Сброс приёмника (AGC)
+Restart Now	Перезапустить
+Save current	Сохранить
+Saved setups	Сохранённые наборы
+Turned to landscape.\nRestarting in %d s.	Повёрнут горизонтально.\nПерезапуск через %d с.
+Turned to portrait.\nRestarting in %d s.	Повёрнут вертикально.\nПерезапуск через %d с.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Поворачивает экран так, как вы его держите. Только переворот переворачивает его без перезапуска; Все стороны также предлагает перезапуск между вертикальным и горизонтальным.
+All sides	Все стороны
+Use this setup	Использовать этот набор
+
+# Store categories (#1006)
+All apps	Все приложения
+Category	Категория
+No apps in this category	В этой категории нет приложений
+Network	Сеть
+Outdoor	Природа
+Comms	Связь
+Utilities	Утилиты
+Games	Игры
+Mesh Networking	Mesh-сети
+Routing Analysis	Анализ маршрутизации
+Network Topology	Топология сети
+Node Monitoring	Мониторинг узлов
+Protocol Analysis	Анализ протокола
+Traffic Analysis	Анализ трафика
+Network Diagnostics	Диагностика сети
+Connectivity Testing	Проверка связи
+Channel Monitoring	Мониторинг канала
+Logging	Журналирование
+Error Monitoring	Мониторинг ошибок
+Radio & RF Tools	Радио и РЧ
+Signal Monitoring	Мониторинг сигнала
+RF Planning	Планирование РЧ
+Interference Monitoring	Мониторинг помех
+Coverage Mapping	Карта покрытия
+Outdoor & Navigation	Природа и навигация
+Trip Tracking	Запись маршрутов
+GPS Diagnostics	Диагностика GPS
+Outdoor Instruments	Полевые приборы
+Mapping & Geocaching	Карты и геокэшинг
+Weather Forecasting	Прогноз погоды
+Communication	Связь
+Emergency Messaging	Экстренные сообщения
+Online Communities	Онлайн-сообщества
+Safety & Coordination	Безопасность и координация
+Calculators	Калькуляторы
+Text Processing	Обработка текста
+Reading & Reference	Чтение и справка
+Media Players	Медиаплееры
+Task Management	Управление задачами
+Security & Maintenance	Безопасность и обслуживание
+Development Tools	Инструменты разработчика
+Arcade	Аркады
+Puzzle	Головоломки
+Strategy	Стратегии
+Casino & Cards	Казино и карты
+
+# Lock at startup (#1010)
+Lock at startup	Блокировать при запуске
+Starts locked after a reset or power-on.	Запускается заблокированным после сброса или включения.
+
+# Music: internet radio (#823)
+Internet radio	Интернет-радио
+Add station	Добавить станцию
+Remove a station	Удалить станцию
+Tap a station to remove it	Коснитесь станции, чтобы удалить её
+Station name	Название станции
+Stream address (http://)	Адрес потока (http://)
+Only http:// streams can play	Воспроизводятся только потоки http://
+Address too long	Слишком длинный адрес
+Up to %d stations	До %d станций
+Buffering...	Буферизация...
+No Wi-Fi: connect in Settings	Нет Wi-Fi: подключитесь в Настройках
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Задать маршрут
+Path (hex hops, empty = flood)	Маршрут (hex-хопы, пусто = флуд)
+Path set	Маршрут задан
+Path set failed	Не удалось задать маршрут
+Invalid path. Use hex hops like a1,3f,7c	Неверный маршрут. Используйте hex-хопы, например a1,3f,7c
+No discovered nodes of this type.	Нет обнаруженных узлов этого типа.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Анимация трафика
+Map pan: arrows pan, I and O zoom, Back exits	Сдвиг карты: стрелки двигают, I и O масштаб, Назад выход
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Автоматически
+Automatic is %s now: it adds %d dB here.	Автоматика сейчас %s: даёт здесь %d дБ.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Помогает в тихих местах, а не в шумных. Автоматика каждые несколько минут измеряет, какое это место.
+Screen flash	Вспышка экрана
+Flashes the screen when a message arrives, for a device kept silent.	Экран вспыхивает при новом сообщении, для устройства без звука.
+Three times	Трижды
+Flash colour	Цвет вспышки
+Flash speed	Скорость вспышки
+Slow	Медленно
+Fast	Быстро
+Full brightness	Полная яркость
+Flashes at full brightness, whatever the screen is set to.	Вспыхивает на полной яркости, независимо от настройки экрана.
+Try the flash	Проверить вспышку

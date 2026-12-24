@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: pl
-# ver: 37
+# ver: 39
 # name: Polski
 # base: pl
 Connect to Wi-Fi to download the emoji pack.	Połącz się z Wi-Fi, aby pobrać pakiet emoji.
@@ -2848,3 +2848,113 @@ s	s
 this radio	to radio
 waiting for the answer	czekam na odpowiedź
 yes	tak
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Silny sygnał w pobliżu może ogłuszyć odbiornik na słabe. To co jakiś czas kalibruje go ponownie, w kilka milisekund. Spróbuj 4 s, jeśli urządzenie słyszy mniej niż inne obok.
+Auto-rotate	Autoobrót
+Auto-rotate off. Restarting to apply it	Autoobrót wyłączony. Restart, aby zastosować
+Bigger letters and fewer other keys. Punctuation is under 1#.	Większe litery i mniej innych klawiszy. Interpunkcja jest pod 1#.
+Flip only	Tylko odwracanie
+Large keys	Duże klawisze
+Name this setup	Nazwij to ustawienie
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Nowe wiadomości są tylko w pamięci i przepadną po restarcie. Szczegóły: Ustawienia > Informacje > Magazyn czatów.
+No room for more: remove one first	Brak miejsca: najpierw usuń jedno
+Nothing to copy: no internal profile on this device	Nie ma czego kopiować: brak profilu wewnętrznego na tym urządzeniu
+Receiver reset (AGC)	Reset odbiornika (AGC)
+Restart Now	Uruchom ponownie
+Save current	Zapisz bieżące
+Saved setups	Zapisane ustawienia
+Turned to landscape.\nRestarting in %d s.	Obrócono poziomo.\nRestart za %d s.
+Turned to portrait.\nRestarting in %d s.	Obrócono pionowo.\nRestart za %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Obraca ekran zgodnie z tym, jak go trzymasz. Tylko odwracanie obraca go do góry nogami bez restartu; Wszystkie strony proponuje też restart między pionem a poziomem.
+All sides	Wszystkie strony
+Use this setup	Użyj tego ustawienia
+
+# Store categories (#1006)
+All apps	Wszystkie aplikacje
+Category	Kategoria
+No apps in this category	Brak aplikacji w tej kategorii
+Network	Sieć
+Outdoor	Teren
+Comms	Łączność
+Utilities	Narzędzia
+Games	Gry
+Mesh Networking	Sieci mesh
+Routing Analysis	Analiza routingu
+Network Topology	Topologia sieci
+Node Monitoring	Monitorowanie węzłów
+Protocol Analysis	Analiza protokołu
+Traffic Analysis	Analiza ruchu
+Network Diagnostics	Diagnostyka sieci
+Connectivity Testing	Testy łączności
+Channel Monitoring	Monitorowanie kanału
+Logging	Rejestrowanie
+Error Monitoring	Monitorowanie błędów
+Radio & RF Tools	Radio i RF
+Signal Monitoring	Monitorowanie sygnału
+RF Planning	Planowanie RF
+Interference Monitoring	Monitorowanie zakłóceń
+Coverage Mapping	Mapowanie zasięgu
+Outdoor & Navigation	Teren i nawigacja
+Trip Tracking	Śledzenie tras
+GPS Diagnostics	Diagnostyka GPS
+Outdoor Instruments	Przyrządy terenowe
+Mapping & Geocaching	Mapy i geocaching
+Weather Forecasting	Prognoza pogody
+Communication	Komunikacja
+Emergency Messaging	Wiadomości alarmowe
+Online Communities	Społeczności online
+Safety & Coordination	Bezpieczeństwo i koordynacja
+Calculators	Kalkulatory
+Text Processing	Przetwarzanie tekstu
+Reading & Reference	Czytanie i informacje
+Media Players	Odtwarzacze
+Task Management	Zarządzanie zadaniami
+Security & Maintenance	Bezpieczeństwo i konserwacja
+Development Tools	Narzędzia deweloperskie
+Arcade	Zręcznościowe
+Puzzle	Łamigłówki
+Strategy	Strategia
+Casino & Cards	Kasyno i karty
+
+# Lock at startup (#1010)
+Lock at startup	Blokuj przy starcie
+Starts locked after a reset or power-on.	Uruchamia się zablokowany po resecie lub włączeniu.
+
+# Music: internet radio (#823)
+Internet radio	Radio internetowe
+Add station	Dodaj stację
+Remove a station	Usuń stację
+Tap a station to remove it	Dotknij stacji, aby ją usunąć
+Station name	Nazwa stacji
+Stream address (http://)	Adres strumienia (http://)
+Only http:// streams can play	Można odtwarzać tylko strumienie http://
+Address too long	Adres jest za długi
+Up to %d stations	Do %d stacji
+Buffering...	Buforowanie...
+No Wi-Fi: connect in Settings	Brak Wi-Fi: połącz w Ustawieniach
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Ustaw ścieżkę
+Path (hex hops, empty = flood)	Ścieżka (skoki hex, puste = flood)
+Path set	Ścieżka ustawiona
+Path set failed	Ustawienie ścieżki nie powiodło się
+Invalid path. Use hex hops like a1,3f,7c	Nieprawidłowa ścieżka. Użyj skoków hex, np. a1,3f,7c
+No discovered nodes of this type.	Brak wykrytych węzłów tego typu.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animacje ruchu
+Map pan: arrows pan, I and O zoom, Back exits	Przesuwanie mapy: strzałki przesuwają, I i O powiększają, Wstecz kończy
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automatycznie
+Automatic is %s now: it adds %d dB here.	Automat jest teraz %s: daje tu %d dB.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Pomaga w cichych miejscach, nie w hałaśliwych. Automat co kilka minut mierzy, które to.
+Screen flash	Mignięcie ekranu
+Flashes the screen when a message arrives, for a device kept silent.	Ekran miga, gdy przychodzi wiadomość, dla urządzenia bez dźwięku.
+Three times	Trzy razy
+Flash colour	Kolor mignięcia
+Flash speed	Szybkość mignięcia
+Slow	Wolno
+Fast	Szybko
+Full brightness	Pełna jasność
+Flashes at full brightness, whatever the screen is set to.	Miga z pełną jasnością, niezależnie od ustawienia ekranu.
+Try the flash	Wypróbuj mignięcie

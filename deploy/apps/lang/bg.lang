@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: bg
-# ver: 37
+# ver: 39
 # name: Български
 # base: bg
 Connect to Wi-Fi to download the emoji pack.	Свържете се с Wi-Fi, за да изтеглите пакета с емоджита.
@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Всички
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2835,3 +2835,113 @@ s	s
 this radio	това радио
 waiting for the answer	чакам отговора
 yes	да
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Силен сигнал наблизо може да направи приемника глух за слабите. Това го калибрира отново от време на време за няколко милисекунди. Опитайте 4 s, ако устройството чува по-малко от другите до него.
+Auto-rotate	Автоматично завъртане
+Auto-rotate off. Restarting to apply it	Автоматичното завъртане е изключено. Рестартиране за прилагане
+Bigger letters and fewer other keys. Punctuation is under 1#.	По-големи букви и по-малко други клавиши. Пунктуацията е под 1#.
+Flip only	Само обръщане
+Large keys	Големи клавиши
+Name this setup	Име на тази настройка
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Новите съобщения остават само в паметта и се губят при рестарт. Подробности: Настройки > Относно > Хранилище за чатове.
+No room for more: remove one first	Няма място: първо премахнете една
+Nothing to copy: no internal profile on this device	Няма какво да се копира: няма вътрешен профил на това устройство
+Receiver reset (AGC)	Нулиране на приемника (AGC)
+Restart Now	Рестартирай сега
+Save current	Запази текущите
+Saved setups	Запазени настройки
+Turned to landscape.\nRestarting in %d s.	Завъртян хоризонтално.\nРестарт след %d s.
+Turned to portrait.\nRestarting in %d s.	Завъртян вертикално.\nРестарт след %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Завърта екрана според това как го държите. Само обръщане го обръща наопаки без рестарт; Всички страни предлага и рестарт между вертикално и хоризонтално.
+All sides	Всички страни
+Use this setup	Използвай тази настройка
+
+# Store categories (#1006)
+All apps	Всички приложения
+Category	Категория
+No apps in this category	Няма приложения в тази категория
+Network	Мрежа
+Outdoor	Навън
+Comms	Връзка
+Utilities	Инструменти
+Games	Игри
+Mesh Networking	Mesh мрежи
+Routing Analysis	Анализ на маршрутизацията
+Network Topology	Топология на мрежата
+Node Monitoring	Наблюдение на възли
+Protocol Analysis	Анализ на протокола
+Traffic Analysis	Анализ на трафика
+Network Diagnostics	Мрежова диагностика
+Connectivity Testing	Тест на свързаността
+Channel Monitoring	Наблюдение на канала
+Logging	Записване
+Error Monitoring	Наблюдение на грешки
+Radio & RF Tools	Радио и RF инструменти
+Signal Monitoring	Наблюдение на сигнала
+RF Planning	RF планиране
+Interference Monitoring	Наблюдение на смущения
+Coverage Mapping	Карта на покритието
+Outdoor & Navigation	Навън и навигация
+Trip Tracking	Проследяване на пътувания
+GPS Diagnostics	GPS диагностика
+Outdoor Instruments	Инструменти за навън
+Mapping & Geocaching	Карти и геокешинг
+Weather Forecasting	Прогноза за времето
+Communication	Комуникация
+Emergency Messaging	Спешни съобщения
+Online Communities	Онлайн общности
+Safety & Coordination	Безопасност и координация
+Calculators	Калкулатори
+Text Processing	Обработка на текст
+Reading & Reference	Четене и справки
+Media Players	Медийни плейъри
+Task Management	Управление на задачи
+Security & Maintenance	Сигурност и поддръжка
+Development Tools	Инструменти за разработка
+Arcade	Аркадни
+Puzzle	Пъзели
+Strategy	Стратегия
+Casino & Cards	Казино и карти
+
+# Lock at startup (#1010)
+Lock at startup	Заключване при стартиране
+Starts locked after a reset or power-on.	Стартира заключено след рестарт или включване.
+
+# Music: internet radio (#823)
+Internet radio	Интернет радио
+Add station	Добави станция
+Remove a station	Премахни станция
+Tap a station to remove it	Докоснете станция, за да я премахнете
+Station name	Име на станцията
+Stream address (http://)	Адрес на потока (http://)
+Only http:// streams can play	Може да се пускат само http:// потоци
+Address too long	Адресът е твърде дълъг
+Up to %d stations	До %d станции
+Buffering...	Буфериране...
+No Wi-Fi: connect in Settings	Няма Wi-Fi: свържете се от Настройки
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Задай маршрут
+Path (hex hops, empty = flood)	Маршрут (хекс стъпки, празно = наводнение)
+Path set	Маршрутът е зададен
+Path set failed	Задаването на маршрута неуспешно
+Invalid path. Use hex hops like a1,3f,7c	Невалиден маршрут. Използвайте хекс стъпки като a1,3f,7c
+No discovered nodes of this type.	Няма открити възли от този тип.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Анимации на трафика
+Map pan: arrows pan, I and O zoom, Back exits	Местене на картата: стрелките местят, I и O мащабират, Назад излиза
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Автоматично
+Automatic is %s now: it adds %d dB here.	Автоматично е %s сега: добавя %d dB тук.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Помага на тихи места, не на шумни. Автоматично измерва на всеки няколко минути кое е това.
+Screen flash	Мигане на екрана
+Flashes the screen when a message arrives, for a device kept silent.	Екранът примигва при ново съобщение, за устройство без звук.
+Three times	Три пъти
+Flash colour	Цвят на мигането
+Flash speed	Скорост на мигането
+Slow	Бавно
+Fast	Бързо
+Full brightness	Пълна яркост
+Flashes at full brightness, whatever the screen is set to.	Мига на пълна яркост, каквато и да е яркостта на екрана.
+Try the flash	Опитай мигането

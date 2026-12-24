@@ -1,0 +1,26 @@
+# beta_112 - companion apps get each message once, a channel crash fixed, Launcher installs match their download again, 8 new Store apps and 21 updated. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# Order: what this build is, fixes, new, apps.
+
+Test build, on top of beta_111. The stable build is beta_109.
+
+# --- Fixes ---
+Companion apps such as KiekR get each received message once. Every message, channel post and channel datagram was sent to the app as it arrived and then again when the app synced, so stock-style apps synced on every message and saw it twice. Now only apps that ask for live delivery get it live; every other app gets the usual "message waiting" signal and takes the message once, as on stock MeshCore (#975 by marcelverdult, confirmed by ge0rg).
+Opening a channel after another one no longer crashes the T-Deck: three chat scroll corrections answered each other until the stack ran out (#966 by feraudet, #958 reported by J14111).
+Removing a channel, or deleting a chat, from inside that chat closes it and goes back to the list, instead of leaving an emptied chat on screen (reported by ge0rg).
+On a board installed through the Launcher with a single update slot, "Install update" no longer crashes at 0%: the update would have written over the firmware that was running. Those boards now update through the Launcher or the SD card (reported by syadasti).
+Launcher installs of the T-Deck and Heltec V4 work at the first try again: a leftover build job replaced those two downloads on GitHub minutes after each release, so their size no longer matched what the Launcher expected ("Download incomplete") (reported by syadasti).
+T-Deck: a DS3231 clock module is looked for again once the I2C bus is up, so a module the first check missed is found, and About > Clock says what it found. Sunday is now written to the module as the module expects (#378 by jrote1, traced by robots, reported by zomgugoff).
+Control panel: on screens where the tiles did not fit, such as the T-Display P4 in landscape, the tiles wrap onto more rows, get a little smaller, or the panel scrolls, so every tile can be reached (#964 by caffeine-1).
+T-Display P4: the symbols page of the on-screen keyboard has - _ : ~ | ^ and the backtick, so a Wi-Fi password with a hyphen can be typed (#972 by oumike, #961 reported by wb6zsu, also fixed in #967 by feraudet).
+T-Display P4 with the LR2021 radio: a radio that holds its BUSY line no longer trips the watchdog, Spectrum works with it, and a radio stuck for 3 seconds is reset (#969 by oumike, #965 reported by Banan353).
+High Contrast: the route list in a message's Info is plain text instead of each repeater's colour, and the accent surfaces, borders and glow are grey, black and white (#963 by oumike, #962 reported by wb6zsu).
+
+# --- New ---
+T-Display P4: Settings > Layout > Auto-rotate turns the screen to how the board is held, from its accelerometer: Off, Flip only or Full. Off by default (#970 by oumike, #968).
+
+# --- Apps ---
+Weather: hourly, tomorrow and 7-day forecast for your position from Open-Meteo, with a Home widget (#974 by JackCortines).
+Calc+: a scientific calculator (#976 by hamm-spec).
+Link Calc, Mesh Chess, Battleship and Mesh Cache: repeater siting and link budgets, chess and battleship over DMs, and offline geocaching (#973 by maughanorama).
+Interfere and Flooders are new, GPS Status 1.1 has a view per screen, vertical signal bars and a sky plot, and 20 of the radio diagnostic apps reach 1.1 for large meshes: search, paging and double tap to open a row (#957 by thepacket).

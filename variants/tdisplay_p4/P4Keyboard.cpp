@@ -325,7 +325,12 @@ void p4KeyboardPoll() {
         s_next_probe_ms = now + (s_misses >= kMissesBeforeBackoff ? kHotplugIdleMs
                                                                   : kHotplugMs);
         uint8_t cfg = 0;
-        const bool there = regRead(w, P4KB_EXP_ADDR, XL_CFG0, cfg);
+        // Ping before the register read: a zero-length write is i2c_master_probe,
+        // which logs only at verbose level, so an absent expansion no longer prints
+        // the i2cWriteReadNonStop [259] pair the register read does (#965).
+        w->beginTransmission(P4KB_EXP_ADDR);
+        const bool acked = w->endTransmission() == 0;
+        const bool there = acked && regRead(w, P4KB_EXP_ADDR, XL_CFG0, cfg);
         if (there) s_misses = 0;
         else if (s_misses < kMissesBeforeBackoff) ++s_misses;
         // One-shot bus scan on the first probe. "It does not work" on this

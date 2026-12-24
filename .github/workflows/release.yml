@@ -1,8 +1,11 @@
 name: release
 
-# Slice a version by pushing a tag:
-#     git tag beta_13 && git push origin beta_13
-# or run it manually from the Actions tab (provide the tag as input).
+# MANUAL ONLY. Releases are cut with scripts/release.sh (all boards), which uploads the
+# GitHub assets itself. This workflow used to run on every beta_* tag push and replaced
+# the T-Deck and V4 TFT assets with its own build a few minutes after each release; the
+# size no longer matched what LauncherHub had recorded, so Launcher installs failed with
+# "Download incomplete" (beta_110, beta_111). Run it from the Actions tab only to rebuild
+# those two boards on purpose.
 #
 # What it does:
 #   1. builds both touch boards in the cloud, with the tag embedded
@@ -19,8 +22,6 @@ name: release
 # Until those exist, step 3 is skipped and you publish with scripts/release.sh.
 
 on:
-  push:
-    tags: ['beta_*']
   workflow_dispatch:
     inputs:
       tag:

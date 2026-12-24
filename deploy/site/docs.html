@@ -254,7 +254,7 @@
           <h3>On each row</h3>
           <ul>
             <li><b>Tap</b> to open the conversation.</li>
-            <li><b>Hold</b> for everything else about that chat: mark as read, region &amp; scope, mute messages, mute mentions, share the channel's secret, blocked users, a chat icon (any emoji you like; a contact's chat without one uses the first emoji in its name, and the contact shows the same icon in Contacts), delete history, and remove the channel or delete the chat. A room adds Log in again; a direct chat adds Reset path.</li>
+            <li><b>Hold</b> for everything else about that chat: mark as read, region &amp; scope, mute messages, mute mentions, share the channel's secret, blocked users, a chat icon (any emoji you like; a contact's chat without one uses the first emoji in its name, and the contact shows the same icon in Contacts), delete history, and remove the channel or delete the chat. A room adds Log in again; a direct chat adds Reset path and Set path.</li>
           </ul>
           <p>Muting messages silences a channel's chatter while an @-mention of you still gets through; mute mentions too and the channel is quiet altogether.</p>
         </div>
@@ -283,7 +283,8 @@
           <p>Everyone your node knows: name, type, how recently you heard them, and how far away they are when both of you have a position. Tap a contact to message it or open its details: signal history, a route trace, telemetry, and share and favourite options.</p>
           <p><b>Nicknames.</b> Contact options &rarr; <b>Nickname</b> gives a contact a name of your own. It shows wherever that contact appears: Contacts, Chats, the chat header, sender names in channels and rooms, the lock screen, notifications, Home widgets and the map. Contact options keeps the name it advertises under the nickname, and searching Contacts finds either one. A nickname never leaves your device: the mesh, the phone app and Lua apps keep the real name. To go back, clear the text and press OK.</p>
           <p>Along the top: a filter (everything, or one type of node), the <b>Discovered</b> list behind the radar icon (nodes heard but not yet added), search, sort, and a menu with Add contact, Select to delete, Auto-add settings and Blocked users.</p>
-          <p>The Discovered list is passive, built from what the device overhears; to go looking for nodes actively, see <a href="#discover">Discover</a>. Auto-add can pull new nodes in from their adverts, or you can add them by hand.</p>
+          <p>The Discovered list is passive, built from what the device overhears; to go looking for nodes actively, see <a href="#discover">Discover</a>. Auto-add can pull new nodes in from their adverts, or you can add them by hand. A filter at its top shows only repeaters, rooms, peers or sensors.</p>
+          <p><b>Routes.</b> Contact options &rarr; <b>Set path</b> sends a contact's direct messages through the repeaters you choose, written as their hashes in order, such as <code>a1,3f,7c</code>. All hops have the same width (1, 2 or 3 bytes). An empty path, or <b>Reset path</b>, goes back to flooding. When the contact answers along a new route, that one replaces yours, as it does with the phone app.</p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/contacts.png?v=92" alt="Contacts list"></div><div class="cap">Contacts</div></div>
       </div>
@@ -297,6 +298,7 @@
       <div class="row">
         <div class="prose">
           <p>An OpenStreetMap or OpenTopoMap view with your position and your contacts plotted as markers, plus link lines from you to each node. Tiles are fetched over Wi-Fi through the wadamesh proxy and cached to flash (or microSD), so areas you have viewed work offline. The map's options can leave only your favourite contacts on it (<b>Favorites only</b>) or only the ones heard directly. From zoom 15 in, each contact's dot carries its name (or the nickname you gave it); <b>Names at zoom 15+</b> in the map's options turns that off. Coloured dots along a route you have walked or driven come from <a href="#discover">wardriving</a>.</p>
+          <p>While the map is open, traffic shows as it happens: each packet is a comet that runs the way it came, with a shockwave at every repeater it passed and a burst where it ends. What you send is cyan, what reaches you green and an acknowledgement gold. Traffic you only overhear has a colour per route, and a channel post spreads out in rings. Only stops whose position is known can be drawn. Map options &rarr; <b>Traffic animations</b> turns them off.</p>
           <p>It also has a line-of-sight analyzer: pick a contact and it uses SRTM elevation to show whether terrain blocks the path.</p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/map.png?v=92" alt="Map"></div><div class="cap">Map</div></div>
@@ -346,7 +348,7 @@
         <div class="prose">
           <p>The lock screen keeps the device from reacting to a pocket or a stray tap. It shows the wadamesh mark, a large clock and the date, a line of the mesh activity over the last 24 hours with how many packets were heard, up to two unread conversations, and along the bottom how to unlock and the battery. A wallpaper you chose shows dimmed behind it. The whole view moves a few pixels every minute so nothing burns into the screen.</p>
           <p>How you unlock depends on the board, and the bottom line says it: on the T-Deck you hold the trackball.</p>
-          <p><b>Settings &rarr; Lock screen</b> has the wallpaper (with <b>Default wallpaper</b> to go back from a picture of your own) and the clock colour, <b>Lock when screen off</b>, <b>Message text on lock screen</b> (turn it off and the unread cards show who wrote, not what), and the PIN.</p>
+          <p><b>Settings &rarr; Lock screen</b> has the wallpaper (with <b>Default wallpaper</b> to go back from a picture of your own) and the clock colour, <b>Lock when screen off</b>, <b>Lock at startup</b> (it starts locked after a reset or power-on, so a reset pressed in a pocket does not leave it open), <b>Message text on lock screen</b> (turn it off and the unread cards show who wrote, not what), and the PIN.</p>
           <h3>PIN lock</h3>
           <p>Turn on <b>PIN lock</b> and the device asks for a 4 character PIN to unlock: numbers, letters or a mix, and letters are not case sensitive. It locks at boot and every time the screen goes off.</p>
           <p>Before you choose one, it shows a warning that you have to accept: <b>a forgotten PIN cannot be recovered</b>. The only way back in is to reset the device, which erases everything on it: contacts, channels, messages and settings. Nobody can unlock it for you.</p>
@@ -395,6 +397,7 @@
             <li>More messages in quick succession update the card, and a count shows how many came in.</li>
           </ul>
           <p><b>Settings &rarr; Display &rarr; At a glance</b> turns it on or off; it is on unless you change it. <b>At a glance while locked</b> lets it show on a locked device too. That one is off unless you turn it on, because it makes your messages readable to whoever is holding the device. Do Not Disturb and muted channels keep it quiet.</p>
+          <p><b>Screen flash</b>, in the same place, flashes the whole screen once, twice or three times when a message arrives, for a device you keep silent. Pick the colour and the speed, and whether it flashes at full brightness; <b>Try the flash</b> shows it. It also lights a dark or locked screen for the flash, which is dark and locked again afterwards. Do Not Disturb and muted channels skip it.</p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/glance_dark.png?v=92" alt="A new message on a dark screen"></div><div class="cap">On a dark screen</div></div>
       </div>
@@ -760,8 +763,11 @@
           <div class="lede">Every LoRa and mesh parameter, in Radio, Mesh and Signal sections.</div>
           <ul>
             <li><b>Radio</b>: preset, frequency, bandwidth, spreading factor, coding rate, TX power, with a live duty-cycle and airtime-per-packet readout</li>
+            <li><b>Saved setups</b>: <b>Save current</b> keeps the radio settings of the moment under a name of your own, up to 8 of them, and tap one to switch to it or remove it</li>
             <li><b>Mesh</b>: answer telemetry, path-hash size, region scope, scope direct messages</li>
             <li><b>Signal</b>: high-gain receiver (Heltec V4.3), signal probe, and a shortcut to the Advertise app</li>
+            <li><b>Receiver reset (AGC)</b>: recalibrates the receiver every 4 s, 32 s, 2 min or 10 min. A strong transmitter nearby can leave it deaf to weak signals; try 4 s if the device hears less than others beside it. Off by default, and <code>set agc.reset.interval</code> sets it in seconds from the Terminal</li>
+            <li><b>High-gain receiver (FEM LNA)</b>, Heltec V4.3 and V4-R8: Off, On or Automatic. The amplifier helps in quiet places and not where noise from outside is what you hear. Automatic reads the noise floor with it on and off every few minutes and keeps it on only where it adds gain to signals; the row shows what it last measured</li>
             <li><b>Experimental</b>: multi-ACKs, client repeat, RX boost, duty meter</li>
           </ul>
         </div>
@@ -845,6 +851,7 @@
             <li><b>Screensaver</b>, how long it shows <b>on battery</b>, and <b>always on when connected to power</b>, with a preview (<a href="#screensaver">Screensaver</a>)</li>
             <li><b>Launcher layout</b>, <b>UI size</b> and <b>Condense Nav</b> (a navigation rail in landscape)</li>
             <li><b>Orientation</b>, portrait or landscape, on boards that can turn. On the Heltec V4-R8 the first start in a new landscape asks <b>Keep this orientation?</b> with one button in the corner. Leave it and it goes back to portrait by itself after 15 seconds, so a screen whose touch does not line up can never leave you stuck.</li>
+            <li><b>Auto-rotate</b>, on the T-Display P4: <b>Flip only</b> turns the picture upside down as you turn the board, without a restart; <b>All sides</b> also offers to restart between portrait and landscape</li>
             <li><b>At a glance</b> and <b>at a glance while locked</b> (<a href="#glance">New messages</a>)</li>
             <li><b>Hide device name</b>, <b>distance in miles</b> and <b>temperature in Fahrenheit</b></li>
           </ul>
@@ -891,6 +898,7 @@
             <li><b>Secondary layouts</b>: Cyrillic, Greek, Arabic, French, German and more</li>
             <li><b>Arabic on a built-in keyboard</b>: the letters follow the Arabic 101 layout. The seven that sit on punctuation keys there are on the digits: ج د ذ ز ط ظ و on 1 to 7 and ك on 8 (Alt+Q to Alt+I on the T-LoRa Pager). Shift gives أ (H), إ (Y), آ (N), لأ لإ لآ (G, T, B), ، (K), ؛ (P), the tashkeel (Q W E R A S X, shadda on Z) and ؟ on the question mark</li>
             <li><b>Accent popups</b>: long-press for accented letters</li>
+            <li><b>Large keys</b>, on the Heltec V4 and V4-R8: bigger letters and fewer other keys, with punctuation under <b>1#</b>. On by default</li>
             <li><b>Enter sends</b> the message, and a <b>flash</b> of the screen and keys on a new message</li>
             <li><b>Keyboard navigation</b>, and on the T-Deck the <b>Trackball</b> mode: Scroll, Cursor or Navigate</li>
           </ul>
@@ -898,7 +906,7 @@
         <div class="scard">
           <div class="thumb"><img src="docs-img/set_language.png?v=92" alt="Language settings"></div>
           <h3>Language</h3>
-          <div class="lede">Fifteen UI languages.</div>
+          <div class="lede">English and sixteen other languages.</div>
           <ul>
             <li>Tap a language; the device restarts to apply it</li>
           </ul>
@@ -982,7 +990,7 @@
         <h3>Cyberspace</h3>
         <p><b>Cyberspace</b>, from the Store, is a client for <a href="https://cyberspace.online">cyberspace.online</a>: its cIRC rooms, C-Mail and the Feed, to read, page through and write. Sign in with your own cyberspace.online email and password. The password goes out once, over https, and is not stored; the app keeps only a sign-in token so the next open goes straight in, and <b>Stay signed in</b> on its home screen turns that off. It needs Wi-Fi and a board with 8&nbsp;MB of PSRAM that can open https connections, so not the Heltec V4 and not the ESP32-P4 boards. By oumike (#788).</p>
         <h3>Writing your own</h3>
-        <p>The Apps drawer is open. Snake, RF Monitor and Airtime are ordinary Lua apps downloaded from the Store over Wi-Fi, and anyone can submit one; they get no privileges yours would not have. The Heltec V4 cannot use the Store's app list, so those three come built into its firmware instead. An app that transmits needs your permission first and shares one sending budget with every other app, so no app can flood the mesh (the numbers are in the <a href="sdk.html">SDK guide</a>).</p>
+        <p>The Apps drawer is open. Snake, RF Monitor and Airtime are ordinary Lua apps downloaded from the Store over Wi-Fi, and anyone can submit one; they get no privileges yours would not have. The Heltec V4 cannot use the Store's app list, so those three come built into its firmware instead. An app that transmits needs your permission first and shares one sending budget with every other app, so no app can flood the mesh (the numbers are in the <a href="sdk.html">SDK guide</a>). In the Store, apps are grouped by category (Mesh, Network, Radio, Outdoor, Comms, Utilities and Games); the button next to the search field shows one category at a time, sorted by subject.</p>
         <p>An app is a single Lua file plus a one-line manifest, talking to the firmware through the <code>wada.*</code> API. Submit it as a pull request to <a href="https://github.com/ALLFATHER-BV/wadamesh">the repository</a>, or open an issue with the file attached if you would rather not use git. The full procedure (file layout, versioning, and what the review looks for) is in <a href="https://github.com/ALLFATHER-BV/wadamesh/blob/main/deploy/apps/README.md">deploy/apps/README.md</a>.</p>
         <p><b>Every submission is reviewed and safety-checked before it is added.</b> An app runs on other people's radios, so each one is read for anything touching the node identity, keys or channel secrets, for flash-write patterns that can stall the device, and for anything that would block the interface or the mesh. If something needs changing we say what and why, and we would rather help you land it than turn it away.</p>
       </div>

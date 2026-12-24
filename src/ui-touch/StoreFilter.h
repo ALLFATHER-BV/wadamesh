@@ -75,12 +75,15 @@ struct SortKey {
   const char* name;
   const char* released;   // may be empty or malformed: sorts last under Newest
   bool        update;     // installed and the catalog ver is newer: pinned on top
+  uint16_t    group;      // category or subcategory heading (#1006); lower first
 };
 
 // Strict weak ordering for one mode. Updates come first in every mode, and the
-// pinned group follows the active sort inside itself.
+// pinned group follows the active sort inside itself. Below them, apps stay under
+// their category heading and the mode orders each heading's apps.
 inline bool before(const SortKey& a, const SortKey& b, uint8_t mode) {
   if (a.update != b.update) return a.update;
+  if (!a.update && a.group != b.group) return a.group < b.group;
   if (mode == SORT_NEWEST) {
     const bool da = validDate(a.released), db = validDate(b.released);
     if (da != db) return da;

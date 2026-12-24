@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: da
-# ver: 37
+# ver: 39
 # name: Dansk
 # base: en
 # translators: chmadkk (GitHub)
@@ -2873,3 +2873,112 @@ s	s
 this radio	denne radio
 waiting for the answer	venter på svaret
 yes	ja
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Et stærkt signal i nærheden kan gøre modtageren døv for svage. Dette kalibrerer den igen med mellemrum, hvilket tager få millisekunder. Prøv 4 s, hvis enheden hører mindre end andre ved siden af.
+Auto-rotate	Roter automatisk
+Auto-rotate off. Restarting to apply it	Automatisk rotation fra. Genstarter for at anvende det
+Bigger letters and fewer other keys. Punctuation is under 1#.	Større bogstaver og færre andre taster. Tegnsætning er under 1#.
+Flip only	Kun vend
+Large keys	Store taster
+Name this setup	Navngiv denne opsætning
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Nye beskeder er kun i hukommelsen og går tabt ved genstart. Detaljer: Indstillinger > Om > Chatlager.
+No room for more: remove one first	Ikke mere plads: fjern en først
+Nothing to copy: no internal profile on this device	Intet at kopiere: ingen intern profil på denne enhed
+Receiver reset (AGC)	Nulstil modtager (AGC)
+Restart Now	Genstart nu
+Save current	Gem nuværende
+Saved setups	Gemte opsætninger
+Turned to landscape.\nRestarting in %d s.	Drejet til liggende.\nGenstarter om %d s.
+Turned to portrait.\nRestarting in %d s.	Drejet til stående.\nGenstarter om %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Drejer skærmen efter, hvordan du holder den. Kun vend vender den på hovedet uden genstart; Alle sider tilbyder også genstart mellem stående og liggende.
+All sides	Alle sider
+Use this setup	Brug denne opsætning
+
+# Store categories (#1006)
+All apps	Alle apps
+Category	Kategori
+No apps in this category	Ingen apps i denne kategori
+Outdoor	Udendørs
+Comms	Komm.
+Utilities	Værktøjer
+Games	Spil
+Mesh Networking	Mesh-netværk
+Routing Analysis	Routinganalyse
+Network Topology	Netværkstopologi
+Node Monitoring	Overvågning af noder
+Protocol Analysis	Protokolanalyse
+Traffic Analysis	Trafikanalyse
+Network Diagnostics	Netværksdiagnose
+Connectivity Testing	Forbindelsestest
+Channel Monitoring	Kanalovervågning
+Logging	Logning
+Error Monitoring	Fejlovervågning
+Radio & RF Tools	Radio- og RF-værktøjer
+Signal Monitoring	Signalovervågning
+RF Planning	RF-planlægning
+Interference Monitoring	Interferensovervågning
+Coverage Mapping	Dækningskortlægning
+Outdoor & Navigation	Udendørs og navigation
+Trip Tracking	Turregistrering
+GPS Diagnostics	GPS-diagnose
+Outdoor Instruments	Udendørsinstrumenter
+Mapping & Geocaching	Kort og geocaching
+Weather Forecasting	Vejrudsigt
+Communication	Kommunikation
+Emergency Messaging	Nødbeskeder
+Online Communities	Onlinefællesskaber
+Safety & Coordination	Sikkerhed og koordinering
+Calculators	Lommeregnere
+Text Processing	Tekstbehandling
+Reading & Reference	Læsning og opslag
+Media Players	Medieafspillere
+Task Management	Opgavestyring
+Security & Maintenance	Sikkerhed og vedligehold
+Development Tools	Udviklerværktøjer
+Arcade	Arkade
+Puzzle	Puslespil
+Strategy	Strategi
+Casino & Cards	Casino og kort
+
+# Lock at startup (#1010)
+Lock at startup	Lås ved opstart
+Starts locked after a reset or power-on.	Starter låst efter en nulstilling eller tænding.
+
+# Music: internet radio (#823)
+Internet radio	Internetradio
+Add station	Tilføj station
+Remove a station	Fjern en station
+Tap a station to remove it	Tryk på en station for at fjerne den
+Station name	Stationens navn
+Stream address (http://)	Streamadresse (http://)
+Only http:// streams can play	Kun http://-streams kan afspilles
+Address too long	Adressen er for lang
+Up to %d stations	Op til %d stationer
+Buffering...	Buffer...
+No Wi-Fi: connect in Settings	Intet Wi-Fi: forbind i Indstillinger
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Angiv sti
+Path (hex hops, empty = flood)	Sti (hex-hop, tom = flood)
+Path set	Sti angivet
+Path set failed	Angivelse af sti fejlede
+Invalid path. Use hex hops like a1,3f,7c	Ugyldig sti. Brug hex-hop som a1,3f,7c
+No discovered nodes of this type.	Ingen opdagede noder af denne type.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Trafikanimationer
+Map pan: arrows pan, I and O zoom, Back exits	Panorér kort: pile panorerer, I og O zoomer, Tilbage afslutter
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automatisk
+Automatic is %s now: it adds %d dB here.	Automatisk er %s nu: den giver %d dB her.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Hjælper på stille steder, ikke på støjende. Automatisk måler med få minutters mellemrum, hvilket det er.
+Screen flash	Skærmblink
+Flashes the screen when a message arrives, for a device kept silent.	Skærmen blinker, når en besked kommer, til en enhed uden lyd.
+Three times	Tre gange
+Flash colour	Blinkfarve
+Flash speed	Blinkhastighed
+Slow	Langsom
+Fast	Hurtig
+Full brightness	Fuld lysstyrke
+Flashes at full brightness, whatever the screen is set to.	Blinker med fuld lysstyrke, uanset skærmens indstilling.
+Try the flash	Prøv blinket

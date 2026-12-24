@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: es
-# ver: 37
+# ver: 39
 # name: Español
 # base: es
 Connect to Wi-Fi to download the emoji pack.	Conéctate a Wi-Fi para descargar el paquete de emojis.
@@ -1055,7 +1055,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Todo
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2835,3 +2835,113 @@ s	s
 this radio	esta radio
 waiting for the answer	esperando la respuesta
 yes	sí
+A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Una señal fuerte cercana puede dejar el receptor sordo a las débiles. Esto lo recalibra cada cierto tiempo, en unos milisegundos. Prueba 4 s si el dispositivo oye menos que otros a su lado.
+Auto-rotate	Rotación automática
+Auto-rotate off. Restarting to apply it	Rotación automática desactivada. Reiniciando para aplicarlo
+Bigger letters and fewer other keys. Punctuation is under 1#.	Letras más grandes y menos teclas extra. La puntuación está en 1#.
+Flip only	Solo invertir
+Large keys	Teclas grandes
+Name this setup	Nombre de esta configuración
+New messages stay in memory only and are lost on a reboot. Details: Settings > About > Chat store.	Los mensajes nuevos solo quedan en memoria y se pierden al reiniciar. Detalles: Ajustes > Acerca de > Almacén de chats.
+No room for more: remove one first	No hay sitio: elimina una primero
+Nothing to copy: no internal profile on this device	Nada que copiar: no hay perfil interno en este dispositivo
+Receiver reset (AGC)	Reinicio del receptor (AGC)
+Restart Now	Reiniciar ahora
+Save current	Guardar actual
+Saved setups	Configuraciones guardadas
+Turned to landscape.\nRestarting in %d s.	Girado a horizontal.\nReinicio en %d s.
+Turned to portrait.\nRestarting in %d s.	Girado a vertical.\nReinicio en %d s.
+Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Gira la pantalla según cómo la sostengas. Solo invertir la pone del revés sin reiniciar; Todos los lados también ofrece reiniciar entre vertical y horizontal.
+All sides	Todos los lados
+Use this setup	Usar esta configuración
+
+# Store categories (#1006)
+All apps	Todas las apps
+Category	Categoría
+No apps in this category	No hay apps en esta categoría
+Network	Red
+Outdoor	Exterior
+Comms	Comunic.
+Utilities	Utilidades
+Games	Juegos
+Mesh Networking	Redes mesh
+Routing Analysis	Análisis de rutas
+Network Topology	Topología de red
+Node Monitoring	Monitoreo de nodos
+Protocol Analysis	Análisis de protocolo
+Traffic Analysis	Análisis de tráfico
+Network Diagnostics	Diagnóstico de red
+Connectivity Testing	Pruebas de conectividad
+Channel Monitoring	Monitoreo del canal
+Logging	Registro
+Error Monitoring	Monitoreo de errores
+Radio & RF Tools	Radio y RF
+Signal Monitoring	Monitoreo de señal
+RF Planning	Planificación RF
+Interference Monitoring	Monitoreo de interferencias
+Coverage Mapping	Mapeo de cobertura
+Outdoor & Navigation	Exterior y navegación
+Trip Tracking	Seguimiento de rutas
+GPS Diagnostics	Diagnóstico GPS
+Outdoor Instruments	Instrumentos de exterior
+Mapping & Geocaching	Mapas y geocaching
+Weather Forecasting	Pronóstico del tiempo
+Communication	Comunicación
+Emergency Messaging	Mensajes de emergencia
+Online Communities	Comunidades en línea
+Safety & Coordination	Seguridad y coordinación
+Calculators	Calculadoras
+Text Processing	Procesamiento de texto
+Reading & Reference	Lectura y referencia
+Media Players	Reproductores
+Task Management	Gestión de tareas
+Security & Maintenance	Seguridad y mantenimiento
+Development Tools	Herramientas de desarrollo
+Arcade	Arcade
+Puzzle	Puzles
+Strategy	Estrategia
+Casino & Cards	Casino y cartas
+
+# Lock at startup (#1010)
+Lock at startup	Bloquear al iniciar
+Starts locked after a reset or power-on.	Arranca bloqueado tras un reinicio o al encenderlo.
+
+# Music: internet radio (#823)
+Internet radio	Radio por internet
+Add station	Añadir emisora
+Remove a station	Quitar una emisora
+Tap a station to remove it	Toca una emisora para quitarla
+Station name	Nombre de la emisora
+Stream address (http://)	Dirección del stream (http://)
+Only http:// streams can play	Solo se pueden reproducir streams http://
+Address too long	La dirección es demasiado larga
+Up to %d stations	Hasta %d emisoras
+Buffering...	Cargando búfer...
+No Wi-Fi: connect in Settings	Sin Wi-Fi: conéctate en Ajustes
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Fijar ruta
+Path (hex hops, empty = flood)	Ruta (saltos hex, vacía = inundación)
+Path set	Ruta fijada
+Path set failed	Error al fijar la ruta
+Invalid path. Use hex hops like a1,3f,7c	Ruta no válida. Usa saltos hex como a1,3f,7c
+No discovered nodes of this type.	No hay nodos descubiertos de este tipo.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animaciones de tráfico
+Map pan: arrows pan, I and O zoom, Back exits	Mover mapa: las flechas mueven, I y O hacen zoom, Atrás sale
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automático
+Automatic is %s now: it adds %d dB here.	El automático está %s ahora: aporta %d dB aquí.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Ayuda en lugares tranquilos, no en ruidosos. El automático mide cada pocos minutos cuál es.
+Screen flash	Destello de pantalla
+Flashes the screen when a message arrives, for a device kept silent.	La pantalla destella cuando llega un mensaje, para un equipo sin sonido.
+Three times	Tres veces
+Flash colour	Color del destello
+Flash speed	Velocidad del destello
+Slow	Lento
+Fast	Rápido
+Full brightness	Brillo máximo
+Flashes at full brightness, whatever the screen is set to.	Destella con el brillo máximo, sea cual sea el de la pantalla.
+Try the flash	Probar el destello

@@ -93,6 +93,36 @@ bool radio_init() {
 #endif
 }
 
+// Second chance for a DS3231 the radio_init() probe missed (#378). That probe
+// runs only a few hundred ms after TDeckBoard::begin() switched on the
+// peripheral rail that feeds the keyboard, the touch controller and the bus
+// pull-ups, and before anything has talked on the bus. The touch driver later
+// re-asserts the rail, lets it settle, recovers the lines and finds its own
+// devices, so once it is up the bus is known to work. The UI calls this right
+// after that succeeds, from the main loop and before the touch poll task starts.
+// One address probe on a T-Deck without the module, then nothing.
+void tdeckRtcLateProbe() {
+  static bool s_done = false;
+  if (s_done) return;
+  s_done = true;
+  // Found at boot (adopted or not), or 0x68 is some other chip: nothing to retry.
+  if (hw_rtc.present() || hw_rtc.status() != HardwareRtcClock::Status::Absent) return;
+
+  // A time that is already current this boot must not be replaced by the
+  // chip's reading; the chip is then only probed, and written from it below.
+  const bool current = rtc_clock.timeIsCurrent();
+  Serial.println("[rtc] DS3231 not found at boot; probing again now that the I2C bus is up");
+  hw_rtc.begin(Wire, HardwareRtcClock::Chip::DS3231, !current);
+  if (!hw_rtc.present()) return;
+  rtc_clock.noteHardwareClock(true);
+  if (!current) {
+    if (hw_rtc.adopted()) rtc_clock.noteHardwareTime();
+  } else if (rtc_clock.source() == ClockFloorRTC::ClockSource::ExternalSync) {
+    // Same contract as any external sync: write it through to the chip.
+    hw_rtc.setCurrentTime(rtc_clock.getCurrentTime());
+  }
+}
+
 mesh::LocalIdentity radio_new_identity() {
   RadioNoiseListener rng(radio);
   return mesh::LocalIdentity(&rng); // create new random identity

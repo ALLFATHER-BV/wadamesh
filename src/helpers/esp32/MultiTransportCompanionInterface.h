@@ -99,6 +99,15 @@ public:
   bool isWriteBusy() const override;
   size_t writeFrame(const uint8_t src[], size_t len) override;
   size_t writeFrameToAll(const uint8_t src[], size_t len) override;
+  /** Write a frame to each connected client whose id passes want(), skipping the rest
+   *  (#975: a received message goes live only to apps that asked for live pushes; stock
+   *  apps take it from the queue instead). Follows writeFrameToAll's rules otherwise:
+   *  without broadcast only the current reply target is a candidate, and the RX log
+   *  never uses this. True when every chosen client took the whole frame. */
+  bool writeFrameToClients(const uint8_t src[], size_t len,
+                           bool (*want)(const char* client_id, void* ctx), void* ctx);
+  /** The one instance on this firmware, so MyMesh can reach the per-client write. */
+  static MultiTransportCompanionInterface* instance() { return s_instance; }
   /** One-shot: let the NEXT RX-log frame (PUSH_CODE_LOG_RX_DATA) through to BLE.
    *  RX logs are normally kept OFF BLE (#46/#54 congestion), but the app's
    *  "Repeats heard" is computed from them — MyMesh::logRxRaw calls this right
@@ -125,10 +134,12 @@ public:
 private:
   static bool s_ble_rxlog_once;   // one-shot BLE pass for the next RX-log frame (#94)
   static bool s_ble_rxlog_all;    // app opted into the whole RX log over BLE (#256); session-scoped
+  static MultiTransportCompanionInterface* s_instance;
 public:
 
 private:
   int _clientIdSlot() const;
+  void _clientIdForSlot(int slot, char* dest, size_t max_len) const;
   static const size_t _max_client_id_len = 32;
 
   ArduinoSerialInterface _usb;
