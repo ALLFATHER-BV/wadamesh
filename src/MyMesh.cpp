@@ -4268,6 +4268,10 @@ bool MyMesh::pushChannelScope(const char* region_name) {
   memcpy(&_chan_scope_saved, &send_scope, sizeof(send_scope));
   _chan_scope_saved_unscoped = send_unscoped;
   _chan_scope_pushed = true;
+  if (strcmp(tag, "#*") == 0) {   // "*": this channel is unscoped even with a default region (#1020)
+    send_unscoped = true;
+    return true;
+  }
   SHA256 sha;
   sha.update(tag, strlen(tag));
   sha.finalize(send_scope.key, sizeof(send_scope.key));

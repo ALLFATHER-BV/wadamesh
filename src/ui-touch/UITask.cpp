@@ -78378,21 +78378,32 @@ static void chanScopeMuteCb(lv_event_t* e) {
   f = on ? (uint8_t)(f | TOUCH_CHMUTE_MSG) : (uint8_t)(f & ~TOUCH_CHMUTE_MSG);
   touchPrefsSetChannelMute(s_chanscope_name, f);
 }
+// "*" in the channel's scope field: send this channel unscoped even when a default
+// region is set (#1020). Blank still means "use the default".
+static bool chanScopeTextIsUnscoped(const char* t) {
+  if (!t) return false;
+  while (*t == ' ' || *t == '\t') ++t;
+  if (*t != '*') return false;
+  ++t;
+  while (*t == ' ' || *t == '\t' || *t == '\r' || *t == '\n') ++t;
+  return *t == '\0';
+}
 static void chanScopeSaveCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   if (s_chanscope_slot >= 0 && s_chanscope_ta) {
     const char* t = lv_textarea_get_text(s_chanscope_ta);
 #if defined(ESP32)
-    if (!RegionDiscoveryResults::validPublicScope(t ? t : "")) {
+    const bool unscoped = chanScopeTextIsUnscoped(t);
+    if (!unscoped && !RegionDiscoveryResults::validPublicScope(t ? t : "")) {
       if (g_lv.task) g_lv.task->showAlert(TR("Enter a region name"), 1400);
       return;
     }
-    touchPrefsSetChannelScope(s_chanscope_slot, t ? t : "");
+    touchPrefsSetChannelScope(s_chanscope_slot, unscoped ? "*" : (t ? t : ""));
     // #271: register it now rather than at next boot, so messages arriving in
     // this region are named from the next packet on. Idempotent; the old region
     // keeps its slot, since a slot outlives the config that introduced it (old
     // messages must keep resolving to the region they actually arrived under).
-    if (t && t[0]) the_mesh.regionRegistry().ensureRegion(t);
+    if (!unscoped && t && t[0]) the_mesh.regionRegistry().ensureRegion(t);
 #endif
   }
   chanScopeClose();
@@ -78401,10 +78412,15 @@ static void chanScopeSaveCb(lv_event_t* e) {
 static void chanScopeRegionPickCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED || !s_chanscope_ta) return;
   lv_obj_t* dropdown = lv_event_get_target(e);
-  if (lv_dropdown_get_selected(dropdown) == 0) return;
-  char selected[TOUCH_REGION_SCOPE_MAXLEN] = {0};
-  lv_dropdown_get_selected_str(dropdown, selected, sizeof selected);
-  lv_textarea_set_text(s_chanscope_ta, selected);
+  const uint16_t sel = lv_dropdown_get_selected(dropdown);
+  if (sel == 0) return;
+  if (sel == 1) {   // "Unscoped"
+    lv_textarea_set_text(s_chanscope_ta, "*");
+  } else {
+    char selected[TOUCH_REGION_SCOPE_MAXLEN] = {0};
+    lv_dropdown_get_selected_str(dropdown, selected, sizeof selected);
+    lv_textarea_set_text(s_chanscope_ta, selected);
+  }
   lv_dropdown_set_selected(dropdown, 0);
 }
 // ---- Blocked-users (ignore-list) manager ----------------------------------
@@ -78994,7 +79010,7 @@ static void openChannelScopeModal(int slot, const char* name) {
   // printing over the input.
   lv_label_set_long_mode(hint, LV_LABEL_LONG_DOT);
   lv_obj_set_width(hint, sw - SC(16));
-  lv_label_set_text(hint, TR("Region scope (#tag), blank = default."));
+  lv_label_set_text(hint, TR("Region (#tag). Blank = default, * = unscoped."));
   lv_obj_set_style_text_color(hint, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
   lv_obj_set_style_text_font(hint, &g_font_12, LV_PART_MAIN);
   lv_obj_set_pos(hint, SC(8), SC(54));
@@ -79023,7 +79039,7 @@ static void openChannelScopeModal(int slot, const char* name) {
   lv_obj_set_size(region_picker, picker_w, SC(34));
   lv_obj_set_pos(region_picker, sw - SC(8) - picker_w, SC(72));
   char options[512];
-  size_t used = (size_t)snprintf(options, sizeof options, "%s", TR("Known regions"));
+  size_t used = (size_t)snprintf(options, sizeof options, "%s\n%s", TR("Known regions"), TR("Unscoped"));
   RegionRegistry& registry = the_mesh.regionRegistry();
   for (uint8_t region_slot = 1; region_slot <= REGION_SLOT_MAX && used < sizeof options; ++region_slot) {
     if (!registry.isActive(region_slot)) continue;
@@ -79037,7 +79053,6 @@ static void openChannelScopeModal(int slot, const char* name) {
   styleDropdown(region_picker);
   lv_obj_set_user_data(region_picker, (void*)"Known regions");   // picker page title on the T-Deck Pro
   lv_obj_add_event_cb(region_picker, chanScopeRegionPickCb, LV_EVENT_VALUE_CHANGED, nullptr);
-  if (registry.count() == 0) lv_obj_add_state(region_picker, LV_STATE_DISABLED);
 #endif
 
   // ---- Mute notification sound for THIS channel (per-channel; public stays audible) ----
@@ -86678,7 +86693,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 #ifdef MAX_GROUP_CHANNELS
   for (int i = 0; i < MAX_GROUP_CHANNELS; ++i) {
     char rgn[TOUCH_REGION_SCOPE_MAXLEN] = {0};
-    if (touchPrefsGetChannelScope(i, rgn, sizeof rgn) > 0 && rgn[0])
+    if (touchPrefsGetChannelScope(i, rgn, sizeof rgn) > 0 && rgn[0] && strcmp(rgn, "*") != 0)
       the_mesh.regionRegistry().ensureRegion(rgn);
   }
 #endif

@@ -1194,7 +1194,8 @@ public:
   // Per-channel flood-scope override. pushChannelScope() derives a transient scope
   // from "#region" (SHA256) for the NEXT channel send and returns true (the caller
   // must popChannelScope() right after that send to restore); a blank/NULL name is
-  // a no-op returning false. Lets a channel override the default flood scope.
+  // a no-op returning false, and "*" sends unscoped. Lets a channel override the
+  // default flood scope.
   bool pushChannelScope(const char* region_name);
   void popChannelScope();
 
