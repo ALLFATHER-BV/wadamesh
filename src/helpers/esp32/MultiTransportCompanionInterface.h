@@ -54,6 +54,11 @@ public:
 #endif
   bool isBleEnabled() const override { return _ble_enabled; }
   bool isBleStackBegun() const { return _ble_begun; }
+  // Bluetooth is switched off but NimBLE is still resident (every board but the
+  // Pager keeps it after disableBle()): free it so a Wi-Fi cold start has its
+  // reserve (#1021). A later enableBle() cold-starts it again. Returns true if
+  // the stack was released.
+  bool releaseIdleBle();
   // Keyboard mode: Bluetooth stays on for an external keyboard, but the phone-app
   // link is dropped and no longer advertised. The saved on/off preference is not
   // touched, so switching back resumes the phone link as it was.
