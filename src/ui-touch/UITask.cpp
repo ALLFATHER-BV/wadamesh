@@ -12844,8 +12844,8 @@ static void accentBoxMaybeShow() {
 }
 
 // ---- @-mention contact picker (issue #42) --------------------------------
-// Typing "@name" in a chat composer pops a list of matching recently-heard
-// chat identities. It is modeled on the accent box: a passive overlay
+// Typing "@name" in a chat composer pops a list of matching names: in a channel,
+// the people who posted there first, then recently-heard chat identities. It is modeled on the accent box: a passive overlay
 // (NAV_SKIP_FLAG) that never steals keyboard-nav focus. Touch or the board's
 // hardware selector replaces the active token with the chosen full name.
 static lv_obj_t* s_mentionbox    = nullptr;
@@ -12899,25 +12899,48 @@ static void mentionNavConfirm() {
 static uint32_t taCpToByte(const char* txt, uint32_t cp_target);
 static uint32_t taByteToCp(const char* txt, uint32_t byte_target);
 
-static int collectRecentMentionNames(char out[][32], int max_num) {
+static bool mentionNameListed(char out[][32], int count, const char* name) {
+  for (int j = 0; j < count; ++j)
+    if (strcasecmp(out[j], name) == 0) return true;
+  return false;
+}
+
+static int collectRecentMentionNames(char out[][32], int max_num, int count = 0) {
   if (!out || max_num <= 0) return 0;
   RecentlyHeardName heard[k_mention_source_max];
   const int heard_n = the_mesh.getRecentlyHeard(heard, k_mention_source_max);
   const uint8_t* self = the_mesh.getSelfPubKey();
-  int count = 0;
   for (int i = 0; i < heard_n && count < max_num; ++i) {
     if (heard[i].type != ADV_TYPE_CHAT || !heard[i].name[0]) continue;
     if (self && memcmp(heard[i].pubkey_prefix, self, sizeof(heard[i].pubkey_prefix)) == 0) continue;
     if (the_mesh.uiIsMeshcomodRecipient(heard[i].pubkey_prefix)) continue;
     if (touchPrefsIsIgnored(heard[i].pubkey_prefix)) continue;
-    bool duplicate = false;
-    for (int j = 0; j < count; ++j) {
-      if (strcasecmp(out[j], heard[i].name) == 0) { duplicate = true; break; }
-    }
-    if (duplicate) continue;
+    if (mentionNameListed(out, count, heard[i].name)) continue;
     strlcpy(out[count++], heard[i].name, 32);
   }
   return count;
+}
+
+// In a channel the people worth mentioning are the ones posting there, who are
+// rarely the latest adverts (#1028): list the channel's recent senders, newest
+// first, then fill up with recently heard names.
+static int collectMentionNamesForChat(char out[][32], int max_num) {
+  if (!out || max_num <= 0) return 0;
+  int count = 0;
+  const int thread = g_lv.task ? g_lv.task->activeThreadIdx() : -1;
+  bool channel = false; uint16_t unread = 0; uint32_t ts = 0; char tname[UITask::MAX_THREAD_NAME + 1];
+  if (thread >= 0 && g_lv.task->getThreadInfo(thread, channel, unread, ts, tname, sizeof tname) && channel) {
+    static int idx[128];
+    const int n = g_lv.task->getThreadMessageIndexes(thread, idx, 128, true);
+    for (int i = 0; i < n && count < max_num; ++i) {
+      const UITask::UIMessage* m = g_lv.task->messageAt(idx[i]);
+      if (!m || m->outgoing || !m->sender[0]) continue;
+      if (touchPrefsIsNameIgnored(m->sender)) continue;
+      if (mentionNameListed(out, count, m->sender)) continue;
+      strlcpy(out[count++], m->sender, 32);
+    }
+  }
+  return collectRecentMentionNames(out, max_num, count);
 }
 
 static bool mentionWhitespace(unsigned char c) {
@@ -13018,7 +13041,7 @@ static bool mentionBoxMaybeShow(lv_obj_t* ta) {
   const char* partial = text + token.at + 1;
   const size_t plen = token.caret - token.at - 1;
   char recent[k_mention_source_max][32];
-  const int recent_n = collectRecentMentionNames(recent, k_mention_source_max);
+  const int recent_n = collectMentionNamesForChat(recent, k_mention_source_max);
   int n = 0;
   for (int i = 0; i < recent_n && n < k_mention_max; ++i) {
     if (plen > 0 && strncasecmp(recent[i], partial, plen) != 0) continue;
