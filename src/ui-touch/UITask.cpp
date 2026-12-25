@@ -199,6 +199,7 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
 #include "Constellation.h"    // the Constellation screensaver (drawing only; the mesh side is in this file)
 #if CAP_CITY_LOCATOR
 #include "../helpers/CityLocator.h"   // host-tested: which city limits the GPS fix is inside
+#include "../helpers/TimeZones.h"     // the Custom zone id the offset stepper switches to (#1019)
 // The city the last confirmed GPS fix is inside ("" = outside every place, or
 // no fix / no cities.bin yet). Written by cityLocatorTick(), shown on Home in
 // place of the node name when s_city_on_home (GPS settings, off by default).
@@ -21232,14 +21233,24 @@ static void timeOffsetLabelRefresh() {
   else          snprintf(b, sizeof b, "%+d h", off);
   lv_label_set_text(s_time_offset_lbl, b);
 }
+static void tzBtnLabelRefresh();
 static void timeOffsetStep(int delta) {
   int off = touchPrefsGetTimeOffsetHours() + delta;
   if (off < -23) off = -23;
   if (off >  23) off =  23;
   touchPrefsSetTimeOffsetHours(off);
+  // The offset only counts in the Custom zone. Stepping it under any other zone used to
+  // change nothing on screen, so people fixed the clock by hand instead and the next
+  // Wi-Fi sync put it back an hour (#1019). Stepping it now means "use this offset".
+  const bool switched = touchPrefsGetTimezone() != TimeZones::CUSTOM;
+  if (switched) touchPrefsSetTimezone((uint8_t)TimeZones::CUSTOM);
   applyTimeOffsetNow();
   timeOffsetLabelRefresh();
-  if (g_lv.task) {
+  if (switched) tzBtnLabelRefresh();
+  if (g_lv.task && switched) {
+    char m[64]; snprintf(m, sizeof m, TR("Time zone set to Custom: UTC%+d h, no summer time"), off);
+    g_lv.task->showAlert(m, 2600);
+  } else if (g_lv.task) {
     char m[28]; snprintf(m, sizeof m, TR("Time offset: %+d h"), off);
     g_lv.task->showAlert(m, 900);
   }
@@ -22378,7 +22389,7 @@ static void buildClockPage() {
     lv_obj_t* c = setCard("Time zone");
     lv_obj_t* r = setActionRow(c, UI_ICON_GLOBE, "Time zone", touchPrefsTimezoneLabel(touchPrefsGetTimezone()), openTimezoneCb);
     s_tz_btn_lbl = (lv_obj_t*)lv_obj_get_user_data(r);
-    s_time_offset_lbl = setStepperRow(c, "Custom UTC offset", "Used only when the time zone is Custom (UTC offset).",
+    s_time_offset_lbl = setStepperRow(c, "Custom UTC offset", "Changing it switches the time zone to Custom (UTC offset), which has no summer time.",
                                       "-1 h", "+1 h", timeOffsetMinusCb, timeOffsetPlusCb, nullptr, nullptr);
     timeOffsetLabelRefresh();
 #if defined(ESP32)
