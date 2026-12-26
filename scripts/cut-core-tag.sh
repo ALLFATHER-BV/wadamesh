@@ -12,7 +12,7 @@
 #
 # Usage:
 #   scripts/cut-core-tag.sh core-v1.16.2 [/path/to/meshcomod]
-# then bump lib_deps in platformio.ini to '...meshcomod.git#core-v1.16.2' + rebuild.
+# then bump core_tag in platformio.ini to core-v1.16.2 and rebuild.
 set -euo pipefail
 
 TAG="${1:?usage: cut-core-tag.sh <tag>  e.g. core-v1.16.2  [monorepo-path]}"
@@ -41,4 +41,4 @@ main keeps them for the flasher/OTA; this commit is reachable only via the tag."
 git tag -a "$TAG" -m "MeshCore core lib — lean source-only snapshot for wadamesh"
 git push origin "$TAG"
 echo "pushed lean tag $TAG -> $(git rev-parse --short HEAD)"
-echo "next: set lib_deps in wadamesh/platformio.ini to '...meshcomod.git#$TAG' and rebuild."
+echo "next: set core_tag in platformio.ini to $TAG and rebuild."
