@@ -103,7 +103,7 @@ if [ "$MODE" = "beta" ]; then
   # hand-maintained: the tag, the core version actually pinned in platformio.ini,
   # and today's build date. Every staged binary is verified to carry them below —
   # beta_60 shipped with a stale in-tree default and About read "v1.16.0-touch".
-  CORE_VER="$(grep -oE 'meshcomod\.git#core-v[0-9.]+' platformio.ini | head -1 | sed 's/.*#core-//')"
+  CORE_VER="$(sed -nE 's/^core_tag[[:space:]]*=[[:space:]]*core-(v[0-9.]+)[[:space:]]*$/\1/p' platformio.ini)"
   [ -n "$CORE_VER" ] || { echo "ERROR: no core-v* pin found in platformio.ini"; exit 1; }
   # The meshcomod release that core IS (core-v1.19.0 = meshcomod v1.19.0): its own
   # companion version string, from the pinned core the last build pulled. About shows
