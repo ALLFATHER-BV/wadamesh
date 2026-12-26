@@ -3395,7 +3395,7 @@ scenarios.mecp_encode = function()
     print(string.format("  %-24s %s", what, got))
     assert(got == want, what .. ": want " .. want .. ", got " .. got)
   end
-  local canonical = APP_PATH:find("/mecp/1.2/", 1, true)
+  local canonical = APP_PATH:find("/mecp/1%.[23]/")
   local values = canonical and "48.652,20.1305 2pax" or "2pax 48.6520,20.1305"
   check("added with a fix", { "M01" }, 2, true, true, "MECP/3/M01 P05 " .. values)
   check("picked, kept in place", { "P05", "M01" }, 2, true, true, "MECP/3/P05 M01 " .. values)
@@ -3466,10 +3466,10 @@ scenarios.mecp_codes = function()
   assert(guarded(BUDGET, app.on_message, { channel = "Public", sender = "Bob", text = "MECP/0/M01" }))
 end
 
--- https://github.com/mecp-org/MECP/blob/3095e1f6179b09769a2180b14780f9469e3f551c/freetext/tests.json
+-- https://github.com/mecp-org/MECP/blob/v1.6.0/freetext/tests.json
 scenarios.mecp_conformance = function()
   local decode = upvalue(open_mecp_with_pack().on_message, "decode")
-  local parse, replace_value = upvalue(decode, "parse"), upvalue(decode, "replace_value")
+  local parse, claim_values = upvalue(decode, "parse"), upvalue(upvalue(decode, "with_words"), "claim_values")
   local here = debug.getinfo(1, "S").source:match("^@(.*/)")
   local cases, bad = read_json(here .. "mecp-tests.json"), 0
 
@@ -3484,10 +3484,8 @@ scenarios.mecp_conformance = function()
 
     local sev, codes, freetext = parse(case.input)
     local pax, time, lat, lon
-    for _, convention in ipairs(freetext and upvalue(decode, "CONVENTIONS") or {}) do
-      local words
-      freetext, words = replace_value(freetext, convention)
-      words = words or ""
+    for _, value in ipairs(freetext and claim_values(freetext, codes) or {}) do
+      local words = value.words
       pax = pax or tonumber(words:match("^(%d+) people$"))
       time = time or words:match("^at (%d%d:%d%d)$")
       if words:find(",") then
@@ -3506,6 +3504,7 @@ scenarios.mecp_conformance = function()
 end
 
 -- What the app shows, and cases mecp-tests.json does not have.
+local MECP_V1_6 = APP_PATH:find("/mecp/1.3/", 1, true)
 local MECP_SHOWN = {
   { "M01 P05 2pax 48.6520,20.1305 trapped", 'Injury, At GPS coordinates "2 people at 48.6520,20.1305 trapped"' },
   { "M01 2pax P05", 'Injury "2 people P05"' },
@@ -3513,13 +3512,18 @@ local MECP_SHOWN = {
   { "W07 Z99", "Tornado, Z99" },
   { "S01 (4 Pax), please", 'Need water "(4 people), please"' },
   { "S01 4pax\u{3001}x", 'Need water "4 people\u{3001}x"' },
-  { "S01 @1430,4pax", 'Need water "at 14:30,4pax"' },  -- 30,4 could be a decimal
+  -- Before MECP v1.6.0, 30,4 could be a decimal.
+  { "S01 @1430,4pax", MECP_V1_6 and 'Need water "at 14:30,4 people"' or 'Need water "at 14:30,4pax"' },
   { "S01 @2400 @1260 @630", 'Need water "@2400 @1260 at 06:30"' },
   { "P05 @6:30.5,8.5", 'At GPS coordinates "@6:at 30.5,8.5"' },  -- the position comes first, so not 06:30
   { "T05 T05x", 'Landslide "T05x"' },
-  { "M01 T05  x", 'Injury "T05  x"' },
+  { "M01 T05  x", MECP_V1_6 and 'Injury, Landslide "x"' or 'Injury "T05  x"' },
   { "P05 95.0,20.0,8.5", 'At GPS coordinates "95.0,20.0,8.5"' },  -- not 20.0,8.5
   { "P05 90.000001,0.0", 'At GPS coordinates "90.000001,0.0"' },  -- 90.0 as a 32-bit float
+  { "U04 rem2,4pax", MECP_V1_6 and 'U04 "rem2,4 people"' or 'U04 "rem2,4pax"' },
+  { "S01 rem2,4pax", 'Need water "rem2,4pax"' },  -- without a U code, rem2 is not an app designator
+  { "L04 @es-419,4pax", MECP_V1_6 and 'Summit reached "@es-419,4 people"' or 'Summit reached "@es-419,4pax"' },
+  { "C08 #hut2,4pax", MECP_V1_6 and 'Rendezvous at "#hut2,4 people"' or 'Rendezvous at "#hut2,4pax"' },
 }
 
 scenarios.mecp_shown = function()
@@ -3588,7 +3592,10 @@ local order = APP_PATH:find("/sdscan/", 1, true)
   and { "ping_tdeck", "ping_v4", "ping_no_contacts", "ping_round_trip", "ping_auto_reply", "ping_cost" }
   or APP_PATH:find("/inputlen.lua", 1, true)
   and { "inputlen_random", "inputlen_input" }
+  -- mecp-tests.json is MECP v1.6.0, which 1.2 predates, so 1.2 skips mecp_conformance.
   or APP_PATH:find("/mecp/1.2/", 1, true)
+  and { "mecp_encode", "mecp_codes", "mecp_shown", "mecp_on_message" }
+  or APP_PATH:find("/mecp/1.3/", 1, true)
   and { "mecp_encode", "mecp_codes", "mecp_conformance", "mecp_shown", "mecp_on_message" }
   or APP_PATH:find("/mecp/", 1, true)
   and { "mecp_encode" }
