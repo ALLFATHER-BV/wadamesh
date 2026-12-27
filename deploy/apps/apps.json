@@ -199,6 +199,105 @@
       "seed": false
     },
     {
+      "id": "g3d_dots",
+      "name": "Dot Chase 3D",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "arcade",
+      "released": "2026-12-27",
+      "desc": "Eat every dot in a 3D maze before the ghosts get you.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "g3d_maze",
+      "name": "Maze 3D",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "puzzle",
+      "released": "2026-12-27",
+      "desc": "Find the keys, then the way out, in a maze seen from inside.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "g3d_crypt",
+      "name": "Crypt 3D",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "strategy",
+      "released": "2026-12-27",
+      "desc": "Go down through the crypt, fight monsters and bring back the crown.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "g3d_race",
+      "name": "Road Race 3D",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "arcade",
+      "released": "2026-12-27",
+      "desc": "Overtake everyone before the finish line on a winding road.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "g3d_stars",
+      "name": "Star Patrol 3D",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "arcade",
+      "released": "2026-12-27",
+      "desc": "Fly through space, shoot what comes at you and beat the big ship.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "g3d_blocks",
+      "name": "Block Drop 3D",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "puzzle",
+      "released": "2026-12-27",
+      "desc": "Turn and drop solid blocks into a deep well and clear the rows.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "g3d_slots",
+      "name": "Lucky Reels 3D",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "cards",
+      "released": "2026-12-27",
+      "desc": "A slot machine with round reels, nudges and pretend coins.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "g3d_penny",
+      "name": "Penny Pusher 3D",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "arcade",
+      "released": "2026-12-27",
+      "desc": "Drop coins so the pusher tips prizes over the edge.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "g3d_smack",
+      "name": "Smack a Node 3D",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "arcade",
+      "released": "2026-12-27",
+      "desc": "Nodes pop up out of their holes: smack them before they get away.",
+      "icon": "game",
+      "seed": false
+    },
+    {
       "id": "ebook",
       "name": "Ebook",
       "ver": "2.0.1",
