@@ -63071,7 +63071,9 @@ static void kbPadDelete() {
 static bool s_mpx2_tabbar = false;
 static lv_obj_t* mpx2TabBar() { return g_lv.tabview ? lv_tabview_get_tab_btns(g_lv.tabview) : nullptr; }
 static bool mpx2TabBarAllowed() {
-  return mpx2TabBar() && !anyPopupOpen() && !navOpenChatPanel() && !s_apppage_close &&
+  // popupRegistryAnyOver, not anyPopupOpen: the app drawer is part of Home (PF_BASE),
+  // and the bar must be reachable from it too.
+  return mpx2TabBar() && !popupRegistryAnyOver() && !navOpenChatPanel() && !s_apppage_close &&
          !s_setup_root && !s_power_menu && !s_cc_root && !s_kbpad_on && !kbPadVisible();
 }
 static void mpx2TabBarShow(bool on) {
@@ -63109,7 +63111,20 @@ static void mpx2TabBarKey(int ev) {
       mpx2TabBarShow(false);
       if (getActiveTab() != HOME_TAB_INDEX) navGoToMainTab(HOME_TAB_INDEX);
       break;
-    case MPX2_EV_DOWN:   // already at the bottom
+    case MPX2_EV_LEFT_LONG:    // a held arrow on the bar switches tabs too
+    case MPX2_EV_RIGHT_LONG:
+      mpx2TabBarKey(ev == MPX2_EV_LEFT_LONG ? MPX2_EV_LEFT : MPX2_EV_RIGHT);
+      break;
+    case MPX2_EV_UP_LONG:      // the control panel, from the page it opens over
+      mpx2TabBarShow(false);
+      openControlCenter();
+      break;
+    case MPX2_EV_DOWN:         // already at the bottom
+    case MPX2_EV_DOWN_LONG:
+      break;
+    case MPX2_EV_CONFIRM:      // OK = a tap on the tab: on Home that flips Home and the app drawer
+      mpx2TabBarShow(false);
+      if (getActiveTab() == HOME_TAB_INDEX) setHomeDrawer(!s_home_drawer_mode);
       break;
     default:   // Up, OK, Back: into the page
       mpx2TabBarShow(false);
@@ -63142,6 +63157,10 @@ static void mpx2NavPump() {
   }
   // The keys up and a field being edited means typing, however it got there.
   if (!s_kbpad_on && s_nav_ta_editing && kbPadVisible()) kbPadStart();
+
+  // Navigating, a held arrow has an action of its own (below), so the arrows fire on
+  // release. Typing and apps that read the keys (games) want them on press, repeating.
+  mpx2KeysSetArrowHold(!s_kbpad_on && !(luaAppIsOpen() && luaAppHasOnInput()));
 
   for (int i = 0; i < 8; ++i) {
     const int ev = mpx2KeyRead();
@@ -63280,6 +63299,21 @@ static void mpx2NavPump() {
         if (LvChatPanel* cp = navOpenChatPanel()) closeChatPanel(cp);
         while (anyPopupOpen() && hwKeyDismissTopPopup()) {}
         if (getActiveTab() != HOME_TAB_INDEX) navGoToMainTab(HOME_TAB_INDEX);
+        break;
+      // Held arrows, as the touch boards' gestures: Down = the tab bar, Up = the control
+      // panel, Left / Right = a swipe that way (a swipe right goes back out of a chat or
+      // a settings page, and between tabs a swipe left is the next tab).
+      case MPX2_EV_DOWN_LONG:
+        if (mpx2TabBarAllowed()) { mpx2TabBarShow(true); continue; }
+        break;
+      case MPX2_EV_UP_LONG:
+        if (s_setup_root) break;
+        if (s_cc_root) closeControlCenter(); else openControlCenter();
+        break;
+      case MPX2_EV_LEFT_LONG:
+      case MPX2_EV_RIGHT_LONG:
+        if (s_setup_root) break;
+        applySwipeGesture(ev == MPX2_EV_LEFT_LONG ? -1 : 1, 0);
         break;
       default: break;
     }

@@ -71,6 +71,8 @@ int debounce(KeyState& k, bool raw, uint32_t now) {
 }
 
 // Confirm and Return: a tap on release, a hold once while still held.
+volatile bool s_arrow_hold = true;
+
 void tapOrHold(KeyState& k, int edge, uint32_t now, uint8_t tap_ev, uint8_t hold_ev) {
   if (k.down && !k.long_fired && now - k.down_at >= kLongPressMs) {
     k.long_fired = true;
@@ -102,6 +104,12 @@ void keysTick() {
           tapOrHold(k, edge, now, MPX2_EV_CONFIRM, MPX2_EV_CONFIRM_LONG);
         } else if (key == MPX2_NAV_RETURN) {
           tapOrHold(k, edge, now, MPX2_EV_BACK, MPX2_EV_BACK_LONG);   // Back / Home
+        } else if (s_arrow_hold) {
+          uint8_t hold = MPX2_EV_UP_LONG;
+          if (key == MPX2_NAV_DOWN) hold = MPX2_EV_DOWN_LONG;
+          else if (key == MPX2_NAV_LEFT) hold = MPX2_EV_LEFT_LONG;
+          else if (key == MPX2_NAV_RIGHT) hold = MPX2_EV_RIGHT_LONG;
+          tapOrHold(k, edge, now, key, hold);
         } else if (edge > 0) {
           push(key);
         } else if (k.down && (int32_t)(now - k.next_repeat) >= 0) {
@@ -156,6 +164,8 @@ void mpx2KeysPoll() {
     keysTick();
   }
 }
+
+void mpx2KeysSetArrowHold(bool on) { s_arrow_hold = on; }
 
 int mpx2KeyRead() {
   uint8_t ev = MPX2_EV_NONE;

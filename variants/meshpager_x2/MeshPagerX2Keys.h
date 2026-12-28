@@ -26,6 +26,10 @@ enum MeshPagerX2KeyEvent : uint8_t {
   MPX2_EV_CONFIRM_LONG = 0x10,              // held past it (fires once, while held)
   MPX2_EV_BACK,                             // Return, short
   MPX2_EV_BACK_LONG,                        // Return held: Home
+  MPX2_EV_UP_LONG,                          // an arrow held (only in hold mode, see below)
+  MPX2_EV_DOWN_LONG,
+  MPX2_EV_LEFT_LONG,
+  MPX2_EV_RIGHT_LONG,
 };
 
 enum MeshPagerX2PowerEvent : uint8_t {
@@ -42,6 +46,11 @@ int mpx2KeyRead();
 
 /** Drop every queued key event (screen-off wake, remote mode). */
 void mpx2KeysDiscard();
+
+/** How the arrows behave. Hold mode (navigating): an arrow fires on release, or its
+ *  _LONG event once when held past the long-press time. Off (typing): an arrow fires on
+ *  press and repeats while held. */
+void mpx2KeysSetArrowHold(bool on);
 
 /** Power key event, consumed by the call. */
 int mpx2PowerKeyRead();
