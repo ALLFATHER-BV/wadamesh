@@ -40627,8 +40627,9 @@ struct LuaCatApp  { char id[20]; char name[28]; char ver[12]; char desc[72]; cha
 struct LuaInstApp { char id[20]; char name[28]; char ver[12]; char icon[12]; };
 // The catalog reached 16 apps in beta_95, and the parse loop stops at the cap,
 // so a 17th row (or install) was silently never listed. It passed 40 with the
-// diagnostic apps (#936), so there is room for twice that now. PSRAM only.
-static const int kLuaCatMax = 96, kLuaInstMax = 64;
+// diagnostic apps (#936) and 88 with the 2026-12-28 games batch: room for 160 now, so
+// a few more batches stay listed on this build. PSRAM only.
+static const int kLuaCatMax = 160, kLuaInstMax = 64;
 static const int kLangCatMax = LANG_COUNT + 2, kLangInstMax = LANG_COUNT;
 static LuaCatApp* s_lua_cat = nullptr;      // PSRAM, allocated on first store use
 static int        s_lua_cat_n = 0;          // -1 = last fetch failed
@@ -40637,7 +40638,7 @@ static int        s_lua_inst_n = 0;
 static int*       s_lua_view = nullptr;     // the Store list's filtered, sorted view (PSRAM)
 static storefilter::SortKey* s_lua_keys = nullptr;   // its sort keys, one per catalog row (PSRAM)
 static char*      s_luacat_buf = nullptr;   // catalog JSON (PSRAM, worker-filled)
-static const size_t kLuaCatBufMax = 49152;   // ~300 B per catalog row, kLuaCatMax rows with room; PSRAM
+static const size_t kLuaCatBufMax = 81920;   // ~345 B per catalog row today (30 KB for 88), kLuaCatMax rows with room; PSRAM
 static volatile bool s_luacat_request = false, s_luacat_done = false;
 static volatile bool s_luainst_request = false, s_luainst_done = false;
 static bool  s_luainst_ok = false;
