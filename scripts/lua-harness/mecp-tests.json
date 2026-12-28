@@ -14,6 +14,20 @@
     "canonical": "MECP/3/L06 @9999"
   },
   {
+    "title": "Timestamp: an hour above 23 is not decoded",
+    "input": "MECP/3/L06 @2400",
+    "expect": { "timestamp": null },
+    "message": { "severity": 3, "codes": ["L06"], "freetext": "@2400" },
+    "canonical": "MECP/3/L06 @2400"
+  },
+  {
+    "title": "Timestamp: a minute above 59 is not decoded",
+    "input": "MECP/3/L06 @1260",
+    "expect": { "timestamp": null },
+    "message": { "severity": 3, "codes": ["L06"], "freetext": "@1260" },
+    "canonical": "MECP/3/L06 @1260"
+  },
+  {
     "title": "Timestamp: a three-digit value implies a leading zero hour",
     "input": "MECP/3/L01 @123",
     "expect": { "timestamp": "01:23" },
@@ -266,11 +280,67 @@
     "canonical": "MECP/2/T05 @0630 #base-camp 3pax Rockfall near , turned back ."
   },
   {
+    "title": "Claim order: a position after a person count decodes, and comes first in canonical form",
+    "input": "MECP/0/M01 2pax 48.652,20.1305 trapped",
+    "expect": { "gps": { "lat": 48.652, "lon": 20.1305 }, "pax": 2 },
+    "message": { "severity": 0, "codes": ["M01"], "freetext": "trapped" },
+    "canonical": "MECP/0/M01 48.652,20.1305 2pax trapped"
+  },
+  {
     "title": "Claim order: GPS longitude digits are not a person count",
     "input": "MECP/0/M01 47.3769,8.5417 pax",
     "expect": { "gps": { "lat": 47.3769, "lon": 8.5417 }, "pax": null },
     "message": { "severity": 0, "codes": ["M01"], "freetext": "pax" },
     "canonical": "MECP/0/M01 47.3769,8.5417 pax"
+  },
+  {
+    "title": "Claim order: a comma after a claimed timestamp is not a decimal comma",
+    "input": "MECP/1/S01 @1430,4pax",
+    "expect": { "timestamp": "14:30", "pax": 4 },
+    "message": { "severity": 1, "codes": ["S01"], "freetext": "," },
+    "canonical": "MECP/1/S01 @1430 4pax ,"
+  },
+  {
+    "title": "Claim order: the minutes of a claimed timestamp are not the hour of a clock",
+    "input": "MECP/1/S01 @6:12:12pax",
+    "expect": { "timestamp": "06:12", "pax": 12 },
+    "message": { "severity": 1, "codes": ["S01"], "freetext": ":" },
+    "canonical": "MECP/1/S01 @0612 12pax :"
+  },
+  {
+    "title": "Claim order: a comma after a claimed timestamp does not hide a duration",
+    "input": "MECP/2/R03 @1430,45min",
+    "expect": { "timestamp": "14:30", "duration": 45 },
+    "message": { "severity": 2, "codes": ["R03"], "freetext": "," },
+    "canonical": "MECP/2/R03 @1430 45min ,"
+  },
+  {
+    "title": "Claim order: the minutes of a claimed timestamp do not hide a duration",
+    "input": "MECP/2/R03 @6:12:45min",
+    "expect": { "timestamp": "06:12", "duration": 45 },
+    "message": { "severity": 2, "codes": ["R03"], "freetext": ":" },
+    "canonical": "MECP/2/R03 @0612 45min :"
+  },
+  {
+    "title": "Claim order: a comma after a claimed colon timestamp is not a decimal comma",
+    "input": "MECP/1/S01 @14:30,4pax",
+    "expect": { "timestamp": "14:30", "pax": 4 },
+    "message": { "severity": 1, "codes": ["S01"], "freetext": "," },
+    "canonical": "MECP/1/S01 @1430 4pax ,"
+  },
+  {
+    "title": "Claim order: the digits of a claimed callsign are not the hour of a clock",
+    "input": "MECP/3/L20 ~12:30pax",
+    "expect": { "callsign": "12", "pax": 30 },
+    "message": { "severity": 3, "codes": ["L20"], "freetext": ":" },
+    "canonical": "MECP/3/L20 ~12 30pax :"
+  },
+  {
+    "title": "Claim order: a comma after a claimed position is not a decimal comma",
+    "input": "MECP/0/M01 47.3769,8.5417,4pax",
+    "expect": { "gps": { "lat": 47.3769, "lon": 8.5417 }, "pax": 4 },
+    "message": { "severity": 0, "codes": ["M01"], "freetext": "," },
+    "canonical": "MECP/0/M01 47.3769,8.5417 4pax ,"
   },
   {
     "title": "Pax: a decimal fraction is not a person count",
@@ -406,6 +476,13 @@
     "canonical": "MECP/3/L06 47.3,8.5 95.0,200.0"
   },
   {
+    "title": "GPS: a position is not read from inside an out-of-range one",
+    "input": "MECP/3/L06 95.0,20.0,8.5",
+    "expect": { "gps": null },
+    "message": { "severity": 3, "codes": ["L06"], "freetext": "95.0,20.0,8.5" },
+    "canonical": "MECP/3/L06 95.0,20.0,8.5"
+  },
+  {
     "title": "GPS: integers with a decimal comma are not a position",
     "input": "MECP/3/L02 2,5 km",
     "expect": { "gps": null },
@@ -469,6 +546,13 @@
     "canonical": "MECP/0/M04 48.856612,1.0"
   },
   {
+    "title": "GPS: canonical form removes trailing zeros but keeps one fractional digit",
+    "input": "MECP/0/M04 48.6520,-10.0000",
+    "expect": { "gps": { "lat": 48.652, "lon": -10.0 } },
+    "message": { "severity": 0, "codes": ["M04"], "freetext": "" },
+    "canonical": "MECP/0/M04 48.652,-10.0"
+  },
+  {
     "title": "Callsign: a prefix separated by a slash is kept",
     "input": "MECP/3/L20 ~DL/OK1ABC",
     "expect": { "callsign": "DL/OK1ABC" },
@@ -523,6 +607,41 @@
     "expect": { "language": "zh-cn" },
     "message": { "severity": 3, "codes": ["L04"], "freetext": "" },
     "canonical": "MECP/3/L04 @zh-cn"
+  },
+  {
+    "title": "Language: a hyphenated region tag is normalised to lowercase",
+    "input": "MECP/3/L04 @zh-TW",
+    "expect": { "language": "zh-tw" },
+    "message": { "severity": 3, "codes": ["L04"], "freetext": "" },
+    "canonical": "MECP/3/L04 @zh-tw"
+  },
+  {
+    "title": "Language: a script and region tag with mixed separators is normalised to lowercase with hyphens",
+    "input": "MECP/3/L04 @zh_Hant-TW",
+    "expect": { "language": "zh-hant-tw" },
+    "message": { "severity": 3, "codes": ["L04"], "freetext": "" },
+    "canonical": "MECP/3/L04 @zh-hant-tw"
+  },
+  {
+    "title": "Language: a tag with several subtags is normalised to lowercase",
+    "input": "MECP/3/L04 @sr-Latn-RS",
+    "expect": { "language": "sr-latn-rs" },
+    "message": { "severity": 3, "codes": ["L04"], "freetext": "" },
+    "canonical": "MECP/3/L04 @sr-latn-rs"
+  },
+  {
+    "title": "Language: a numeric region subtag (es-419, Latin American Spanish) is kept",
+    "input": "MECP/3/L04 @es-419",
+    "expect": { "language": "es-419" },
+    "message": { "severity": 3, "codes": ["L04"], "freetext": "" },
+    "canonical": "MECP/3/L04 @es-419"
+  },
+  {
+    "title": "Language: a three-letter primary subtag (yue, Cantonese) is decoded",
+    "input": "MECP/3/L04 @yue",
+    "expect": { "language": "yue" },
+    "message": { "severity": 3, "codes": ["L04"], "freetext": "" },
+    "canonical": "MECP/3/L04 @yue"
   },
   {
     "title": "Language: an uppercase tag is normalised to lowercase",
@@ -749,11 +868,11 @@
     "canonical": "MECP/2/R03 2h hut."
   },
   {
-    "title": "Message: a trailing space is invalid",
+    "title": "Message: a trailing space is trimmed on decode",
     "input": "MECP/1/T05 ",
-    "expect": null,
-    "message": null,
-    "canonical": null
+    "expect": {},
+    "message": { "severity": 1, "codes": ["T05"], "freetext": "" },
+    "canonical": "MECP/1/T05"
   },
   {
     "title": "Message: a lowercase first code is not a code, so the message has no codes and is invalid",
@@ -793,6 +912,13 @@
   {
     "title": "Message: a missing code section is invalid",
     "input": "MECP/0",
+    "expect": null,
+    "message": null,
+    "canonical": null
+  },
+  {
+    "title": "Message: text before the prefix is invalid",
+    "input": "see MECP/0/M01",
     "expect": null,
     "message": null,
     "canonical": null
@@ -908,5 +1034,103 @@
     "expect": { "appDesignator": null, "duration": 4 },
     "message": { "severity": 0, "codes": ["R03", "U02"], "freetext": "" },
     "canonical": "MECP/0/R03 U02 4min"
+  },
+  {
+    "title": "Message: two spaces after a code still take the next code",
+    "input": "MECP/1/M01 T05  x",
+    "expect": {},
+    "message": { "severity": 1, "codes": ["M01", "T05"], "freetext": "x" },
+    "canonical": "MECP/1/M01 T05 x"
+  },
+  {
+    "title": "Message: a tab after a code is a separator",
+    "input": "MECP/1/M01 T05\tx",
+    "expect": {},
+    "message": { "severity": 1, "codes": ["M01", "T05"], "freetext": "x" },
+    "canonical": "MECP/1/M01 T05 x"
+  },
+  {
+    "title": "Message: a no-break space after a code is a separator",
+    "input": "MECP/1/M01 T05\u00A0x",
+    "expect": {},
+    "message": { "severity": 1, "codes": ["M01", "T05"], "freetext": "x" },
+    "canonical": "MECP/1/M01 T05 x"
+  },
+  {
+    "title": "Message: a space and a no-break space before a code-shaped token still take that code",
+    "input": "MECP/1/M01 \u00A0T05 x",
+    "expect": {},
+    "message": { "severity": 1, "codes": ["M01", "T05"], "freetext": "x" },
+    "canonical": "MECP/1/M01 T05 x"
+  },
+  {
+    "title": "Message: two spaces after B01 still decode a MAYDAY",
+    "input": "MECP/0/B01  help",
+    "expect": {},
+    "message": { "severity": 0, "codes": ["B01"], "freetext": "help" },
+    "canonical": "MECP/0/B01 help"
+  },
+  {
+    "title": "Message: a trailing space after a MAYDAY freetext is trimmed on decode",
+    "input": "MECP/0/B01 help ",
+    "expect": {},
+    "message": { "severity": 0, "codes": ["B01"], "freetext": "help" },
+    "canonical": "MECP/0/B01 help"
+  },
+  {
+    "title": "Message: a no-break space after B01 still decodes a MAYDAY",
+    "input": "MECP/0/B01\u00A0help",
+    "expect": {},
+    "message": { "severity": 0, "codes": ["B01"], "freetext": "help" },
+    "canonical": "MECP/0/B01 help"
+  },
+  {
+    "title": "Message: two spaces before a later code still take that code",
+    "input": "MECP/0/M01 B01  need help",
+    "expect": {},
+    "message": { "severity": 0, "codes": ["M01", "B01"], "freetext": "need help" },
+    "canonical": "MECP/0/B01 M01 need help"
+  },
+  {
+    "title": "Message: a tab after B01 still decodes a MAYDAY",
+    "input": "MECP/0/B01\thelp",
+    "expect": {},
+    "message": { "severity": 0, "codes": ["B01"], "freetext": "help" },
+    "canonical": "MECP/0/B01 help"
+  },
+  {
+    "title": "Message: a trailing tab after freetext is trimmed on decode",
+    "input": "MECP/1/T05 damaged\t",
+    "expect": {},
+    "message": { "severity": 1, "codes": ["T05"], "freetext": "damaged" },
+    "canonical": "MECP/1/T05 damaged"
+  },
+  {
+    "title": "Message: a trailing space after freetext is trimmed on decode",
+    "input": "MECP/1/T05 damaged ",
+    "expect": {},
+    "message": { "severity": 1, "codes": ["T05"], "freetext": "damaged" },
+    "canonical": "MECP/1/T05 damaged"
+  },
+  {
+    "title": "Duration: two spaces after R03 still decode a bare number",
+    "input": "MECP/2/R03  45",
+    "expect": { "duration": 45 },
+    "message": { "severity": 2, "codes": ["R03"], "freetext": "" },
+    "canonical": "MECP/2/R03 45min"
+  },
+  {
+    "title": "Duration: two spaces before R03 still enable the duration",
+    "input": "MECP/2/L01 R03  45",
+    "expect": { "duration": 45 },
+    "message": { "severity": 2, "codes": ["L01", "R03"], "freetext": "" },
+    "canonical": "MECP/2/L01 R03 45min"
+  },
+  {
+    "title": "Message: U+FEFF is not a code separator",
+    "input": "MECP/0/B01\uFEFFhelp",
+    "expect": null,
+    "message": null,
+    "canonical": null
   }
 ]
