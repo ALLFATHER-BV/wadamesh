@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <Arduino.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
 #include "MeshPagerX2Keys.h"
 #include "MeshPagerX2Board.h"
 
@@ -15,25 +18,26 @@ struct NavMap { uint8_t pin; uint8_t key; };
 constexpr NavMap kNavMap[] = MPX2_NAV_KEY_TABLE;
 constexpr int kNavCount = sizeof(kNavMap) / sizeof(kNavMap[0]);
 
+// The keys are read on a task of their own every kTaskTickMs, not once per UI pass: a
+// pass that redraws the keyboard takes 30-50 ms, and a quick tap fell between two reads.
+constexpr uint32_t kTaskTickMs     = 5;
 constexpr uint32_t kSafetyPollMs   = 120;   // read the expander even with /INT idle
-constexpr uint32_t kMinPollMs      = 10;    // never faster than this
-constexpr uint32_t kDebounceMs     = 25;
+constexpr uint32_t kDebounceMs     = 25;    // a change counts at once; changes within this after it are bounce
 constexpr uint32_t kRepeatDelayMs  = 450;
 constexpr uint32_t kRepeatEveryMs  = 130;
 constexpr uint32_t kLongPressMs    = 700;
 constexpr uint32_t kPowerLongMs    = 1200;
 
-constexpr int kQueueLen = 16;
-uint8_t  s_q[kQueueLen];
-uint8_t  s_q_head = 0, s_q_tail = 0;
+constexpr int kQueueLen = 32;
+QueueHandle_t s_queue = nullptr;    // events, key task -> UI task
+TaskHandle_t  s_task = nullptr;
 
-uint32_t s_last_poll = 0;
 uint32_t s_last_read = 0;
 
 struct KeyState {
-  bool     down = false;       // debounced
+  volatile bool down = false;  // debounced (read by the UI task through mpx2AnyKeyDown)
   bool     raw = false;
-  uint32_t raw_since = 0;
+  uint32_t edge_at = 0;        // when the last change was accepted
   uint32_t down_at = 0;
   uint32_t next_repeat = 0;
   bool     long_fired = false;
@@ -42,20 +46,21 @@ KeyState s_nav[kNavCount];
 KeyState s_pwr;
 KeyState s_ret;                 // Return on GPIO0 (V1.0 boards)
 bool     s_pwr_armed = false;   // the power-on press has been seen released
-uint8_t  s_pwr_event = MPX2_PWR_NONE;
+volatile uint8_t s_pwr_event = MPX2_PWR_NONE;
 
 void push(uint8_t ev) {
-  const uint8_t next = (uint8_t)((s_q_head + 1) % kQueueLen);
-  if (next == s_q_tail) return;   // full: drop the newest, never block the UI
-  s_q[s_q_head] = ev;
-  s_q_head = next;
+  if (s_queue) xQueueSend(s_queue, &ev, 0);   // full: drop it, never block
 }
 
-// Debounce one key; returns +1 on a press edge, -1 on a release edge, 0 otherwise.
+// Debounce one key, leading edge: a change counts on the first reading that shows it,
+// unless it comes within kDebounceMs of the last accepted change (contact bounce). A
+// change hidden in that window is taken as soon as it is over, so a tap shorter than
+// the window still gives its press and its release. +1 = pressed, -1 = released.
 int debounce(KeyState& k, bool raw, uint32_t now) {
-  if (raw != k.raw) { k.raw = raw; k.raw_since = now; return 0; }
-  if (raw == k.down || now - k.raw_since < kDebounceMs) return 0;
+  k.raw = raw;
+  if (raw == k.down || now - k.edge_at < kDebounceMs) return 0;
   k.down = raw;
+  k.edge_at = now;
   if (raw) {
     k.down_at = now;
     k.next_repeat = now + kRepeatDelayMs;
@@ -75,18 +80,14 @@ void tapOrHold(KeyState& k, int edge, uint32_t now, uint8_t tap_ev, uint8_t hold
   }
 }
 
-}  // namespace
-
-void mpx2KeysPoll() {
+void keysTick() {
   const uint32_t now = millis();
-  if (now - s_last_poll < kMinPollMs) return;
-  s_last_poll = now;
 
   // Expander keys: read when /INT says an input changed, while a key is held
   // (repeat and long press need fresh state), and every so often anyway (a
   // missed edge must not leave a key stuck).
   bool any_nav_down = false;
-  for (int i = 0; i < kNavCount; ++i) any_nav_down |= s_nav[i].raw;
+  for (int i = 0; i < kNavCount; ++i) any_nav_down |= s_nav[i].raw || s_nav[i].down;
   const bool int_low = digitalRead(MPX2_XP_INT_PIN) == LOW;
   if (int_low || any_nav_down || now - s_last_read >= kSafetyPollMs) {
     uint32_t bits = 0;
@@ -134,14 +135,35 @@ void mpx2KeysPoll() {
   }
 }
 
+void keysTask(void*) {
+  for (;;) {
+    keysTick();
+    vTaskDelay(pdMS_TO_TICKS(kTaskTickMs));
+  }
+}
+
+}  // namespace
+
+// Called once per UI pass: starts the key task the first time (the expander is up by
+// then: board.begin() ran in setup()). The task does the reading from then on.
+void mpx2KeysPoll() {
+  if (s_task) return;
+  if (!s_queue) s_queue = xQueueCreate(kQueueLen, sizeof(uint8_t));
+  if (!s_queue) { keysTick(); return; }   // no memory for the queue: read here, as before
+  // Same core as the UI and a step above its priority: short reads, never starved by a frame.
+  if (xTaskCreatePinnedToCore(keysTask, "x2keys", 3072, nullptr, 2, &s_task, 1) != pdPASS) {
+    s_task = nullptr;
+    keysTick();
+  }
+}
+
 int mpx2KeyRead() {
-  if (s_q_tail == s_q_head) return MPX2_EV_NONE;
-  const uint8_t ev = s_q[s_q_tail];
-  s_q_tail = (uint8_t)((s_q_tail + 1) % kQueueLen);
+  uint8_t ev = MPX2_EV_NONE;
+  if (!s_queue || xQueueReceive(s_queue, &ev, 0) != pdTRUE) return MPX2_EV_NONE;
   return ev;
 }
 
-void mpx2KeysDiscard() { s_q_tail = s_q_head; }
+void mpx2KeysDiscard() { if (s_queue) xQueueReset(s_queue); }
 
 int mpx2PowerKeyRead() {
   const int ev = s_pwr_event;

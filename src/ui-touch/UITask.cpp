@@ -62954,10 +62954,11 @@ static uint16_t kbPadSel() {
 }
 static void kbPadSelect(uint16_t sel, bool keep_col) {
   if (sel == LV_BTNMATRIX_BTN_NONE) return;
+  // set_selected_btn redraws the old and the new key itself: no whole-keyboard redraw
+  // per move (that made every press of a fast D-pad wait for a full frame).
   lv_btnmatrix_set_selected_btn(g_lv.keyboard, sel);
   kbPadKeyCentre((const lv_btnmatrix_t*)g_lv.keyboard, sel, &s_kbpad_x, &s_kbpad_y);
   if (!keep_col || s_kbpad_col < 0) s_kbpad_col = s_kbpad_x;
-  lv_obj_invalidate(g_lv.keyboard);
 }
 static void kbPadStart() {
   if (!kbPadVisible()) return;
@@ -62970,6 +62971,7 @@ static void kbPadStart() {
   lv_obj_set_style_text_color(g_lv.keyboard, lv_color_hex(0x000000), sel);
   lv_obj_add_state(g_lv.keyboard, LV_STATE_FOCUSED | LV_STATE_FOCUS_KEY);
   kbPadSelect(kbPadSel(), false);
+  lv_obj_invalidate(g_lv.keyboard);   // once, for the state change
 }
 static void kbPadEnd() {
   if (!s_kbpad_on) return;
