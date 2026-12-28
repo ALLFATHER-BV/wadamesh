@@ -29,7 +29,7 @@
     "openocd_target": "esp32s3.cfg"
   },
   "frameworks": ["arduino", "espidf"],
-  "name": "meshpager_x2 (ESP32-S3R8, 8 MB octal PSRAM, 32 MB flash used as 16 MB)",
+  "name": "Seeed MeshPager X2 (ESP32-S3R8, 8 MB octal PSRAM, 32 MB flash used as 16 MB)",
   "upload": {
     "flash_size": "16MB",
     "maximum_ram_size": 327680,
@@ -37,6 +37,6 @@
     "require_upload_port": true,
     "speed": 921600
   },
-  "url": "",
+  "url": "https://wiki.seeedstudio.com/meshpager_x2_intro/",
   "vendor": "wadamesh"
 }
