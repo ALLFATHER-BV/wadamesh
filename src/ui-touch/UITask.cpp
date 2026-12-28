@@ -87974,6 +87974,12 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
     // (800x480 landscape, or portrait on a phone), already upright; no remote mode.
     g_lv.disp_drv.hor_res  = WADA_WEB_W;
     g_lv.disp_drv.ver_res  = WADA_WEB_H;
+#elif defined(HAS_MESHPAGER_X2)
+    // Fixed landscape: the panel is turned to 320x240 by its base rotation (MeshPagerX2Config.h)
+    // and the UI rotation stays at none, so the generic branch below would have handed LVGL a
+    // portrait 240x320 screen: only 240 columns were drawn, the rest wrapped into the top.
+    g_lv.disp_drv.hor_res  = s_remote_mode ? (s_remote_landscape ? 400 : 240) : 320;
+    g_lv.disp_drv.ver_res  = s_remote_mode ? (s_remote_landscape ? 240 : 400) : 240;
 #elif defined(HAS_TWATCH_S3)
     // Square 240x240 ST7789 watch panel — fixed portrait, no landscape toggle.
     g_lv.disp_drv.hor_res  = 240;
