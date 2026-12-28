@@ -3740,7 +3740,14 @@ static inline lv_coord_t chatHeadFootY() {
 #endif
 }
 static inline lv_coord_t chatScreenH()   { return lv_disp_get_ver_res(nullptr) - chatContentTop(); }
+#if defined(HAS_MESHPAGER_X2) || defined(MPX2_KEYS)
+// The X2's panel is landscape by nature, but its keyboard is not rotated: it keeps the
+// portrait height (kbApplyLayoutForRotation), 10 px more than half the screen, so with
+// half the screen assumed here the composer sat partly under the keys.
+static inline lv_coord_t chatKbH()       { return kbPortraitH(); }
+#else
 static inline lv_coord_t chatKbH()       { return chatLandscape() ? (lv_disp_get_ver_res(nullptr) / 2) : kbPortraitH(); }
+#endif
 // The message list spans the FULL height under the header down to the screen bottom
 // (or the keyboard top) — the composer FLOATS over its lower edge with a transparent
 // row, and p.msgs carries a bottom inset == s_comp_h so the newest bubble rests just
@@ -12007,9 +12014,28 @@ static void chatComposerAutoGrow(LvChatPanel* p) {
   const bool slim = chatComposerSlim();
   const lv_coord_t base_ta = slim ? chatComposerOneLineTaH() : chatComposerBaseH() - chatComposerChromeH();
   if (lines < chatComposerMinLines()) lines = chatComposerMinLines();
+  // With the keys up, the box grows only as far as the header: past that the text box
+  // scrolls inside itself and LVGL keeps the cursor's line in view. On a short screen (the
+  // X2's 240 px) four lines reached above the header while the line being typed sat under
+  // the keys. Never triggers where there is room for every line.
+  const bool kb_up = g_lv.keyboard && !lv_obj_has_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN);
+  const lv_coord_t row_max = chatScreenH() - chatKbH() - KB_BOTTOM_LIFT - CHAT_HDR_H;
+  auto rowFor = [&](int n) -> lv_coord_t {
+    const lv_coord_t t = base_ta + (lv_coord_t)(n - chatComposerMinLines()) * lh;
+    return slim ? chatComposerSlimRowH(t) : t + chatComposerChromeH();
+  };
+  const int lines_full = lines;
+  while (kb_up && lines > chatComposerMinLines() && rowFor(lines) > row_max) --lines;
   const lv_coord_t ta_h = base_ta + (lv_coord_t)(lines - chatComposerMinLines()) * lh;
   const lv_coord_t want = slim ? chatComposerSlimRowH(ta_h) : ta_h + chatComposerChromeH();
-  if (want == s_comp_h && ta_h == s_comp_ta_h) return;   // unchanged → nothing to relayout
+  // Held short and typing at the end: show the last line whole. LVGL scrolls only as far as
+  // the cursor needs, which left the line being typed half under the box's bottom edge.
+  const bool held_short = lines < lines_full;
+  auto showEnd = [&]() {
+    if (held_short && lv_textarea_get_cursor_pos(p->composer_ta) >= (uint32_t)strlen(txt ? txt : ""))
+      lv_obj_scroll_to_y(p->composer_ta, LV_COORD_MAX, LV_ANIM_OFF);
+  };
+  if (want == s_comp_h && ta_h == s_comp_ta_h) { showEnd(); return; }   // unchanged → nothing to relayout
   // Read before the bottom inset changes below: if the newest message was in
   // view, keep it in view. Growing the inset alone left the scroll where it was,
   // so the taller composer covered the last messages (#617; an @-mention wraps
@@ -12038,6 +12064,7 @@ static void chatComposerAutoGrow(LvChatPanel* p) {
   // Grow the bottom inset with the composer so the newest bubble keeps clearing it.
   lv_obj_set_style_pad_bottom(p->msgs, s_comp_h + 6, LV_PART_MAIN);
   if (stick_bottom) chatVirtQueueScroll(p, LV_COORD_MAX);
+  if (held_short) { lv_obj_update_layout(p->composer_ta); showEnd(); }
 #if CHAT_COMP_SPLIT
   chatComposerPlaceButtons(p);   // keep the buttons centred on the grown text box
 #elif CAP_LARGE_SCREEN
