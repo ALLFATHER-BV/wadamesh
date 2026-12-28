@@ -63062,6 +63062,61 @@ static void kbPadDelete() {
   else lv_textarea_del_char(ta);
 }
 
+// ---- The bottom tab bar from the D-pad ---------------------------------------------
+// The other keypad boards switch tabs with keys of their own (the M9's function row,
+// the Tanmatsu's F-keys) and leave the bar out of the focus group on purpose; the X2 has
+// only the D-pad. Down at the end of a page (nothing below, nothing left to scroll)
+// steps into the bar: the current tab shows in amber, Left and Right switch tabs, and
+// Up, OK or Back go back into the page.
+static bool s_mpx2_tabbar = false;
+static lv_obj_t* mpx2TabBar() { return g_lv.tabview ? lv_tabview_get_tab_btns(g_lv.tabview) : nullptr; }
+static bool mpx2TabBarAllowed() {
+  return mpx2TabBar() && !anyPopupOpen() && !navOpenChatPanel() && !s_apppage_close &&
+         !s_setup_root && !s_power_menu && !s_cc_root && !s_kbpad_on && !kbPadVisible();
+}
+static void mpx2TabBarShow(bool on) {
+  lv_obj_t* bar = mpx2TabBar();
+  s_mpx2_tabbar = on && bar;
+  if (!bar) return;
+  if (s_mpx2_tabbar) {
+    const lv_style_selector_t sel = LV_PART_ITEMS | LV_STATE_FOCUS_KEY;
+    lv_obj_set_style_bg_color(bar, lv_color_hex(focusRingColor()), sel);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, sel);
+    lv_obj_set_style_text_color(bar, lv_color_hex(0x000000), sel);
+    lv_obj_set_style_outline_width(bar, 0, LV_PART_MAIN | LV_STATE_FOCUS_KEY);   // the key shows it, not a frame
+    lv_btnmatrix_set_selected_btn(bar, (uint16_t)getActiveTab());
+    lv_obj_add_state(bar, LV_STATE_FOCUS_KEY);
+    navHideFocus();   // one highlight on screen: the tab, not also the page item
+  } else {
+    lv_obj_clear_state(bar, LV_STATE_FOCUS_KEY);
+    s_nav_show = true;   // back in the page: its focused item lights up again
+    if (s_nav_group) navFocusCb(s_nav_group);
+  }
+  lv_obj_invalidate(bar);
+}
+static void mpx2TabBarKey(int ev) {
+  lv_obj_t* tvc = g_lv.tabview ? lv_tabview_get_content(g_lv.tabview) : nullptr;
+  const int n = tvc ? (int)lv_obj_get_child_cnt(tvc) : 0;
+  switch (ev) {
+    case MPX2_EV_LEFT:
+    case MPX2_EV_RIGHT:
+      if (n > 0) {
+        goToTab(((getActiveTab() + (ev == MPX2_EV_LEFT ? -1 : 1)) % n + n) % n);
+        if (lv_obj_t* bar = mpx2TabBar()) lv_btnmatrix_set_selected_btn(bar, (uint16_t)getActiveTab());
+      }
+      break;
+    case MPX2_EV_BACK_LONG:
+      mpx2TabBarShow(false);
+      if (getActiveTab() != HOME_TAB_INDEX) navGoToMainTab(HOME_TAB_INDEX);
+      break;
+    case MPX2_EV_DOWN:   // already at the bottom
+      break;
+    default:   // Up, OK, Back: into the page
+      mpx2TabBarShow(false);
+      break;
+  }
+}
+
 static void mpx2NavPump() {
   // The field bound to the on-screen keyboard, and whether the keys are editing
   // it: focus has to be really ON it (Confirm sets s_nav_ta_editing), so arrows
@@ -63069,6 +63124,11 @@ static void mpx2NavPump() {
   lv_obj_t* const ta_focused = g_lv.keyboard ? lv_keyboard_get_textarea(g_lv.keyboard) : nullptr;
   lv_obj_t* const ta = (ta_focused && s_nav_ta_editing) ? ta_focused : nullptr;
   if (s_kbpad_on && (!ta || !kbPadVisible())) kbPadEnd();   // the keyboard went away
+  // On the tab bar the page's own ring stays off, also after a tab switch rebuilt it.
+  if (s_mpx2_tabbar) {
+    if (!mpx2TabBarAllowed()) mpx2TabBarShow(false);
+    else if (s_nav_styled || s_nav_show) navHideFocus();
+  }
   // OK on a field: its tap brings the keys up, now or a moment later (a chat), and
   // binds them to it or to the mirror strip in front of it. Once they are up, typing
   // starts: one OK, never a second one or a hold.
@@ -63086,6 +63146,16 @@ static void mpx2NavPump() {
   for (int i = 0; i < 8; ++i) {
     const int ev = mpx2KeyRead();
     if (ev == MPX2_EV_NONE) break;
+
+    // The tab bar has the keys while it is selected.
+    if (s_mpx2_tabbar) {
+      if (!mpx2TabBarAllowed()) mpx2TabBarShow(false);
+      else {
+        mpx2TabBarKey(ev);
+        if (g_lv.task) g_lv.task->noteUserInput();
+        continue;
+      }
+    }
 
     // Typing: the keys belong to the on-screen keyboard.
     if (s_kbpad_on && kbPadVisible() && !s_confirm_modal) {
@@ -63131,7 +63201,19 @@ static void mpx2NavPump() {
         lv_obj_t* const was = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
         const bool took = navMoveDir(up ? NAV_UP : NAV_DOWN);
         if (!took && s_nav_group && lv_group_get_focused(s_nav_group) == was) {
-          if (!(luaAppIsOpen() && luaAppScroll(up))) navScrollFocused(up);
+          if (!(luaAppIsOpen() && luaAppScroll(up))) {
+            // Down with nothing below and nothing left to scroll: the tab bar.
+            // On a main tab, Down at the end of the focused item's own scroll container
+            // goes to the tab bar. The generic fallback would scroll whatever is largest,
+            // which can be a list on another, off-screen tab.
+            bool own_room = false;
+            if (!up && mpx2TabBarAllowed()) {
+              for (lv_obj_t* p = was; p; p = lv_obj_get_parent(p))
+                if (lv_obj_has_flag(p, LV_OBJ_FLAG_SCROLLABLE) && lv_obj_get_scroll_bottom(p) > 0) { own_room = true; break; }
+            }
+            if (!up && mpx2TabBarAllowed() && !own_room) mpx2TabBarShow(true);
+            else navScrollFocused(up);
+          }
         }
         break;
       }
