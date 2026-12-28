@@ -258,8 +258,10 @@ def _elf_sections(d):
     so = hdrs[shstrndx][4]
     for h in hdrs:
         name = d[so + h[0]:d.index(b'\0', so + h[0])].decode('latin-1')
+        # .eh_frame / .gcc_except_table are binary unwind tables: their bytes split on NUL
+        # can read as a short key ("To" was an 0x6f54 offset in UITask's .eh_frame).
         if h[1] == 1 and not name.startswith(('.debug', '.xt', '.comment', '.text', '.literal',
-                                               '.iram', '.xtensa')):
+                                               '.iram', '.xtensa', '.eh_frame', '.gcc_except_table')):
             yield name, d[h[4]:h[4] + h[5]]
 
 def obj_data_sections(d):
