@@ -11816,9 +11816,19 @@ static void kbMirrorBind(lv_obj_t* real_ta) {
   // lv_layer_top and gets move_foreground'd above the modal — so any tap
   // in the mirror's area was being consumed by the mirror's textarea
   // instead of reaching the Close button just behind it.
-  const lv_coord_t mirror_y = settingsModalIsOpen()
+  lv_coord_t mirror_y = settingsModalIsOpen()
       ? (STATUSBAR_H + 46 + 2)   // below the 46-px modal header
       : (STATUSBAR_H + 2);       // top of screen for chat / non-modal contexts
+  // Never under the keys: on a short landscape panel (the X2's 320x240) the strip below a
+  // modal header reached into the keyboard, which is drawn above it, and hid the very text
+  // being typed. Seeing it beats keeping the header clear while typing.
+  {
+    const lv_coord_t scr_h = lv_disp_get_ver_res(nullptr);
+    const uint8_t rot = effectiveKbRotation();
+    const lv_coord_t kb_h = (rot == LV_DISP_ROT_90 || rot == LV_DISP_ROT_270) ? (scr_h / 2) : kbPortraitH();
+    const lv_coord_t y_max = scr_h - kb_h - KB_MIRROR_STRIP_H - 2;
+    if (mirror_y > y_max) mirror_y = y_max > 0 ? y_max : 0;
+  }
   lv_obj_align(s_kb_mirror_root, LV_ALIGN_TOP_MID, 0, mirror_y);
   lv_obj_clear_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(g_lv.keyboard);
@@ -63091,9 +63101,17 @@ static void kbPadStart() {
   lv_obj_add_state(g_lv.keyboard, LV_STATE_FOCUSED | LV_STATE_FOCUS_KEY);
   kbPadSelect(kbPadSel(), false);
   lv_obj_invalidate(g_lv.keyboard);   // once, for the state change
-  static bool s_kbpad_hinted = false;   // the first time only
+  // The first time on this device only: the hint sits at the top, over the strip that
+  // shows the field being typed in, so once per boot was once too often (Kaj on the unit).
+  static bool s_kbpad_hinted = false;
+  if (!s_kbpad_hinted) {
+    uint8_t seen = 0;
+    if (touchPrefsGetBlob("kbpadtip", &seen, 1) == 1 && seen) s_kbpad_hinted = true;
+  }
   if (!s_kbpad_hinted && g_lv.task) {
     s_kbpad_hinted = true;
+    const uint8_t one = 1;
+    touchPrefsSetBlob("kbpadtip", &one, 1);
     g_lv.task->showAlert(TR("Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish."), 3500);
   }
 }
