@@ -62982,6 +62982,11 @@ static void kbPadStart() {
   lv_obj_add_state(g_lv.keyboard, LV_STATE_FOCUSED | LV_STATE_FOCUS_KEY);
   kbPadSelect(kbPadSel(), false);
   lv_obj_invalidate(g_lv.keyboard);   // once, for the state change
+  static bool s_kbpad_hinted = false;   // the first time only
+  if (!s_kbpad_hinted && g_lv.task) {
+    s_kbpad_hinted = true;
+    g_lv.task->showAlert(TR("Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish."), 3500);
+  }
 }
 static void kbPadEnd() {
   if (!s_kbpad_on) return;
@@ -63064,17 +63069,19 @@ static void mpx2NavPump() {
   lv_obj_t* const ta_focused = g_lv.keyboard ? lv_keyboard_get_textarea(g_lv.keyboard) : nullptr;
   lv_obj_t* const ta = (ta_focused && s_nav_ta_editing) ? ta_focused : nullptr;
   if (s_kbpad_on && (!ta || !kbPadVisible())) kbPadEnd();   // the keyboard went away
-  // OK on a field whose keys were down: a chat brings them up a moment later.
+  // OK on a field: its tap brings the keys up, now or a moment later (a chat), and
+  // binds them to it or to the mirror strip in front of it. Once they are up, typing
+  // starts: one OK, never a second one or a hold.
   if (s_kbpad_wait_field) {
-    lv_obj_t* const foc = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
-    if (foc != s_kbpad_wait_field || (int32_t)(millis() - s_kbpad_wait_until) >= 0) {
+    if ((int32_t)(millis() - s_kbpad_wait_until) >= 0) {
       s_kbpad_wait_field = nullptr;
     } else if (kbPadVisible()) {
       s_kbpad_wait_field = nullptr;
       s_nav_ta_editing = true;
-      kbPadStart();
     }
   }
+  // The keys up and a field being edited means typing, however it got there.
+  if (!s_kbpad_on && s_nav_ta_editing && kbPadVisible()) kbPadStart();
 
   for (int i = 0; i < 8; ++i) {
     const int ev = mpx2KeyRead();
@@ -63164,11 +63171,6 @@ static void mpx2NavPump() {
              (s_kb_bind_ta && lv_group_get_focused(s_nav_group) == s_kb_bind_ta))) {
           s_nav_ta_editing = true;
           kbPadStart();   // the D-pad walks the on-screen keyboard now
-          static bool s_kbpad_hinted = false;
-          if (!s_kbpad_hinted && s_kbpad_on && g_lv.task) {
-            s_kbpad_hinted = true;
-            g_lv.task->showAlert(TR("Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish."), 3500);
-          }
           break;
         }
         if (!navEnterBubble()) {   // a chat bubble's action menu, else activate the focus
