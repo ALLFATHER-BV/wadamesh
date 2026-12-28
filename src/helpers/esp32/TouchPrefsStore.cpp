@@ -59,7 +59,7 @@ static const uint8_t  DEFAULT_KB_BL            = 2;          // auto
 static const uint8_t  DEFAULT_KB_LAYOUT        = 0;          // English
 static const uint8_t  DEFAULT_KB_SECONDARY     = 0;          // None
 static const uint32_t DEFAULT_LOCK_COLOR       = 0xE6F2FFu;  // soft white
-static const uint32_t DEFAULT_ACCENT           = 0x15B6A6u;  // brand teal
+static const uint32_t DEFAULT_ACCENT           = TOUCH_DEFAULT_ACCENT;  // brand teal (per board: TouchPrefsStore.h)
 static const bool     DEFAULT_DC_SHOW          = true;
 static const uint8_t  DEFAULT_SIG_PROBE_EN     = 1;          // signal discover probe ON
 // 15, was 5: the reading is mostly the signal icon, passive RX from any direct neighbour keeps

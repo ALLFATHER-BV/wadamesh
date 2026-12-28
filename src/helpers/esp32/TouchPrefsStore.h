@@ -1,5 +1,14 @@
 #pragma once
 
+// The theme colour a fresh install starts with (Settings > Theme > Reset goes back to it).
+// Brand teal, except where the device's own colour reads better: the MeshPager X2 is an
+// orange unit, so it starts on the picker's orange.
+#if defined(HAS_MESHPAGER_X2)
+  #define TOUCH_DEFAULT_ACCENT 0xE0823Cu
+#else
+  #define TOUCH_DEFAULT_ACCENT 0x15B6A6u
+#endif
+
 /* NVS-backed touch-UI prefs (screen timeout etc). Kept separate from
  * NodePrefs (which is file-persisted and shared across firmware variants)
  * so we don't risk breaking on-disk layout. */

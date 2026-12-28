@@ -802,7 +802,10 @@ static uint32_t COLOR_PANEL         = kNightPalette.panel;
 // Runtime-themeable accent (Settings -> Accent colour). NOT constexpr: the picker
 // rewrites these live and they're reloaded from the saved pref at boot. Every
 // accent site reads them through lv_color_hex(), so one write re-themes the UI.
-uint32_t COLOR_ACCENT       = 0x15B6A6;  // WADAMESH brand teal (default; the logo dots)
+#ifndef TOUCH_DEFAULT_ACCENT   // a build without TouchPrefsStore.h (the web host's own prefs)
+  #define TOUCH_DEFAULT_ACCENT 0x15B6A6u
+#endif
+uint32_t COLOR_ACCENT       = TOUCH_DEFAULT_ACCENT;  // WADAMESH brand teal (default; the logo dots), per board
 uint32_t COLOR_ACCENT_PRESS = 0x0D766B;  // darker brand teal (default)
 static uint32_t COLOR_ON_ACCENT = kNightPalette.text;
 static uint32_t COLOR_ON_STATUS_OK = kNightPalette.text;
@@ -77465,7 +77468,7 @@ static void themeMiniUpdate();    // the Apply bar under the title, shown once t
 static lv_obj_t* s_accent_picker  = nullptr;
 static lv_obj_t* s_accent_hex_ta  = nullptr;
 static lv_obj_t* s_accent_preview = nullptr;
-static uint32_t  s_accent_sel     = 0x15B6A6u;   // currently-selected colour (default: brand teal)
+static uint32_t  s_accent_sel     = TOUCH_DEFAULT_ACCENT;   // currently-selected colour (default: the board's)
 static bool      s_accent_syncing = false;
 
 static bool s_picker_for_bg = false;   // the colour picker is choosing the Theme's background
@@ -77540,7 +77543,7 @@ static void accentSaveCb(lv_event_t* e) {
   if (g_lv.task) g_lv.task->rebootDevice();   // saves chat history first
 }
 static void accentResetCb(lv_event_t* e) {
-  if (lv_event_get_code(e) == LV_EVENT_CLICKED) accentSetSelection(0x15B6A6u, true);
+  if (lv_event_get_code(e) == LV_EVENT_CLICKED) accentSetSelection(TOUCH_DEFAULT_ACCENT, true);
 }
 static void openAccentPicker() {
   // accentPickerClose() clears s_picker_for_bg, which the Theme page's background
