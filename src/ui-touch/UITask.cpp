@@ -13196,9 +13196,10 @@ static void composerFocusCb(lv_event_t* e) {
     if (act && (lv_indev_get_scroll_obj(act) || lv_indev_get_scroll_dir(act) != LV_DIR_NONE)) return;
   }
   auto* p = static_cast<LvChatPanel*>(lv_event_get_user_data(e));
-#if CAP_TOUCH && !CAP_KEYBOARD
+#if (CAP_TOUCH && !CAP_KEYBOARD) || defined(MPX2_KEYS)
   // Opening a chat focuses its composer (nav-group rebuild): bind it, but leave
-  // the keys down so the conversation is readable. A tap (CLICKED) brings them up.
+  // the keys down so the conversation is readable. A tap (CLICKED) brings them up,
+  // and on the X2 so does OK on the composer.
   if (p && p->detail_open) { showKb(p, code == LV_EVENT_CLICKED); noteKbActivity(); }
 #else
   if (p && p->detail_open) { showKb(p); noteKbActivity(); }
@@ -15949,6 +15950,15 @@ static void settingsFieldFocusCb(lv_event_t* e) {
   // still gets the bind armed here (suppressed, keys stay down) so D-pad nav +
   // module typing keeps working.
   if (code == LV_EVENT_FOCUSED && !lv_indev_get_act() && !externalKeyboardTyping()) return;
+#elif defined(MPX2_KEYS)
+  // MeshPager X2: the same rule, as the D-pad moving onto a field is not asking to type.
+  // OK on it (CLICKED, from the keypad indev) brings the keys up; a Bluetooth keyboard
+  // that is typing still gets the bind.
+#if CAP_EXT_KEYBOARD
+  if (code == LV_EVENT_FOCUSED && !lv_indev_get_act() && !externalKeyboardTyping()) return;
+#else
+  if (code == LV_EVENT_FOCUSED && !lv_indev_get_act()) return;
+#endif
 #endif
   // Belt-and-suspenders: even CLICKED can fire at the tail end of a flick
   // if the touch happened to lift while still on the textarea. Same guard
