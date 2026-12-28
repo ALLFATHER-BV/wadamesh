@@ -12976,7 +12976,7 @@ static int collectMentionNamesForChat(char out[][32], int max_num) {
   const int thread = g_lv.task ? g_lv.task->activeThreadIdx() : -1;
   bool channel = false; uint16_t unread = 0; uint32_t ts = 0; char tname[UITask::MAX_THREAD_NAME + 1];
   if (thread >= 0 && g_lv.task->getThreadInfo(thread, channel, unread, ts, tname, sizeof tname) && channel) {
-    static int idx[128];
+    int idx[128];   // on the stack: only while the picker is built, not 512 B of DRAM for good
     const int n = g_lv.task->getThreadMessageIndexes(thread, idx, 128, true);
     for (int i = 0; i < n && count < max_num; ++i) {
       const UITask::UIMessage* m = g_lv.task->messageAt(idx[i]);

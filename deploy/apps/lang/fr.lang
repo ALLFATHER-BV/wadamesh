@@ -2949,3 +2949,7 @@ Try the flash	Essayer le flash
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Les flèches choisissent une touche, OK la tape, maintenez OK pour une espace. Retour efface, maintenez Retour pour finir.
 Move the map	Déplacer la carte
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Déplacer la carte : les flèches déplacent la carte, OK zoome, maintenir OK dézoome, Retour arrête
+Unscoped	Sans portée
+Region (#tag). Blank = default, * = unscoped.	Région (#tag). Vide = défaut, * = sans portée.
+Time zone set to Custom: UTC%+d h, no summer time	Fuseau horaire réglé sur Custom : UTC%+d h, sans heure d'été
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Le modifier passe le fuseau horaire sur Custom (UTC offset), qui n'a pas d'heure d'été.

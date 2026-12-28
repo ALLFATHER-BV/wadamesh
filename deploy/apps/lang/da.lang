@@ -2987,3 +2987,7 @@ Try the flash	Prøv blinket
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Pilene vælger en tast, OK skriver den, hold OK for mellemrum. Tilbage sletter, hold Tilbage for at afslutte.
 Move the map	Flyt kortet
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Flyt kort: pilene flytter kortet, OK zoomer ind, hold OK for at zoome ud, Tilbage stopper
+Unscoped	Uden område
+Region (#tag). Blank = default, * = unscoped.	Region (#tag). Tom = standard, * = uden område.
+Time zone set to Custom: UTC%+d h, no summer time	Tidszone sat til Custom: UTC%+d t, ingen sommertid
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	En ændring skifter tidszonen til Custom (UTC offset), som ikke har sommertid.

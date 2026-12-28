@@ -369,6 +369,11 @@ void MultiTransportCompanionInterface::disableBle() {
 
 bool MultiTransportCompanionInterface::releaseIdleBle() {
   if (!_ble_begun || _ble_enabled) return false;
+#if CAP_BLE_KEYBOARD
+  // The stack is not idle while the keyboard host uses it: freeing it would drop a
+  // connected (or connecting) Bluetooth keyboard just to start Wi-Fi.
+  if (BleKbd::state() != BleKbd::State::Off) return false;
+#endif
   bleDetachServerCallbacks();
 #if CAP_BLE_KEYBOARD
   BleKbd::stackGoingDown();

@@ -2950,3 +2950,7 @@ Try the flash	Испробај бљесак
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Стрелице бирају тастер, OK га куца, задржи OK за размак. Назад брише, задржи Назад за крај.
 Move the map	Помери мапу
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Померање мапе: стрелице померају мапу, OK увећава, задржи OK за умањење, Назад завршава
+Unscoped	Без опсега
+Region (#tag). Blank = default, * = unscoped.	Регион (#таг). Празно = подразумевано, * = без опсега.
+Time zone set to Custom: UTC%+d h, no summer time	Временска зона је Custom: UTC%+d ч, без летњег времена
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Промена пребацује временску зону на Custom (UTC offset), која нема летње време.

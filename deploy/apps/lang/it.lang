@@ -2951,3 +2951,7 @@ Try the flash	Prova il lampeggio
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Le frecce scelgono un tasto, OK lo scrive, tieni premuto OK per uno spazio. Indietro cancella, tienilo premuto per finire.
 Move the map	Sposta la mappa
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Sposta la mappa: le frecce muovono la mappa, OK ingrandisce, tieni premuto OK per ridurre, Indietro termina
+Unscoped	Senza ambito
+Region (#tag). Blank = default, * = unscoped.	Regione (#tag). Vuoto = predefinito, * = senza ambito.
+Time zone set to Custom: UTC%+d h, no summer time	Fuso orario impostato su Custom: UTC%+d h, senza ora legale
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Cambiarlo imposta il fuso orario su Custom (UTC offset), che non ha l'ora legale.

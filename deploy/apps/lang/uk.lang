@@ -2950,3 +2950,7 @@ Try the flash	Спробувати спалах
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Стрілки вибирають клавішу, OK вводить її, утримуйте OK для пробілу. Назад стирає, утримуйте Назад для виходу.
 Move the map	Рухати карту
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Переміщення карти: стрілки рухають карту, OK наближає, утримуйте OK для віддалення, Назад завершує
+Unscoped	Без області
+Region (#tag). Blank = default, * = unscoped.	Регіон (#тег). Порожньо = типово, * = без області.
+Time zone set to Custom: UTC%+d h, no summer time	Часовий пояс: Custom, UTC%+d год, без літнього часу
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Зміна перемикає часовий пояс на Custom (UTC offset), без літнього часу.

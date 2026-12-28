@@ -2963,3 +2963,7 @@ Try the flash	Wypróbuj mignięcie
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Strzałki wybierają klawisz, OK go wpisuje, przytrzymaj OK dla spacji. Wstecz usuwa, przytrzymaj Wstecz, by zakończyć.
 Move the map	Przesuń mapę
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Przesuwanie mapy: strzałki przesuwają mapę, OK przybliża, przytrzymaj OK, aby oddalić, Wstecz kończy
+Unscoped	Bez zakresu
+Region (#tag). Blank = default, * = unscoped.	Region (#tag). Puste = domyślny, * = bez zakresu.
+Time zone set to Custom: UTC%+d h, no summer time	Strefa czasowa ustawiona na Custom: UTC%+d h, bez czasu letniego
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Zmiana przełącza strefę czasową na Custom (UTC offset), bez czasu letniego.

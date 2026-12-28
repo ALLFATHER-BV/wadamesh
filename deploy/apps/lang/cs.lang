@@ -2964,3 +2964,7 @@ Try the flash	Vyzkoušet bliknutí
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Šipky vybírají klávesu, OK ji napíše, podržením OK mezera. Zpět maže, podržením Zpět konec.
 Move the map	Posunout mapu
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Posun mapy: šipky posouvají mapu, OK přiblíží, podržením OK oddálíte, Zpět skončí
+Unscoped	Bez rozsahu
+Region (#tag). Blank = default, * = unscoped.	Region (#tag). Prázdné = výchozí, * = bez rozsahu.
+Time zone set to Custom: UTC%+d h, no summer time	Časové pásmo nastaveno na Custom: UTC%+d h, bez letního času
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Změna přepne časové pásmo na Custom (UTC offset), které nemá letní čas.

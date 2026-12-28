@@ -2952,3 +2952,7 @@ Try the flash	Testar o piscar
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	As setas escolhem uma tecla, OK digita, segure OK para um espaço. Voltar apaga, segure Voltar para terminar.
 Move the map	Mover o mapa
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Mover o mapa: as setas movem o mapa, OK aproxima, segure OK para afastar, Voltar encerra
+Unscoped	Sem escopo
+Region (#tag). Blank = default, * = unscoped.	Região (#tag). Vazio = padrão, * = sem escopo.
+Time zone set to Custom: UTC%+d h, no summer time	Fuso horário definido como Custom: UTC%+d h, sem horário de verão
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Alterar muda o fuso horário para Custom (UTC offset), que não tem horário de verão.

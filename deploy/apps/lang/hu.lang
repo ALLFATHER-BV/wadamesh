@@ -2958,3 +2958,7 @@ Try the flash	Villanás kipróbálása
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	A nyilak billentyűt választanak, az OK beírja, OK nyomva tartva szóköz. A Vissza töröl, nyomva tartva befejez.
 Move the map	Térkép mozgatása
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Térkép mozgatása: a nyilak mozgatják a térképet, OK nagyít, OK nyomva tartva kicsinyít, Vissza befejezi
+Unscoped	Hatókör nélkül
+Region (#tag). Blank = default, * = unscoped.	Régió (#tag). Üres = alapértelmezett, * = hatókör nélkül.
+Time zone set to Custom: UTC%+d h, no summer time	Időzóna: Custom, UTC%+d óra, nyári idő nélkül
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	A módosítás az időzónát Custom (UTC offset) értékre állítja, amelyben nincs nyári idő.

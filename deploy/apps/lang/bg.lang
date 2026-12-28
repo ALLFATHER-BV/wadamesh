@@ -2950,3 +2950,7 @@ Try the flash	Опитай мигането
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Стрелките избират клавиш, OK го въвежда, задръж OK за интервал. Назад трие, задръж Назад за край.
 Move the map	Местене на картата
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Местене: стрелките местят картата, OK приближава, задръж OK за отдалечаване, Назад спира
+Unscoped	Без обхват
+Region (#tag). Blank = default, * = unscoped.	Регион (#таг). Празно = по подразбиране, * = без обхват.
+Time zone set to Custom: UTC%+d h, no summer time	Часовата зона е Custom: UTC%+d ч, без лятно часово време
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Промяната превключва часовата зона на Custom (UTC offset), която няма лятно часово време.

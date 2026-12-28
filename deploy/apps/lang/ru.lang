@@ -2950,3 +2950,7 @@ Try the flash	Проверить вспышку
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Стрелки выбирают клавишу, OK вводит её, удерживайте OK для пробела. Назад стирает, удерживайте Назад для выхода.
 Move the map	Двигать карту
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Перемещение карты: стрелки двигают карту, OK приближает, удерживайте OK для отдаления, Назад завершает
+Unscoped	Без области
+Region (#tag). Blank = default, * = unscoped.	Регион (#тег). Пусто = по умолчанию, * = без области.
+Time zone set to Custom: UTC%+d h, no summer time	Часовой пояс: Custom, UTC%+d ч, без летнего времени
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Изменение переключает часовой пояс на Custom (UTC offset), без летнего времени.

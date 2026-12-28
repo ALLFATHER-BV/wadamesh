@@ -2950,3 +2950,7 @@ Try the flash	Flits proberen
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Pijlen kiezen een toets, OK typt hem, houd OK vast voor een spatie. Terug wist, houd Terug vast om te stoppen.
 Move the map	Kaart verschuiven
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Kaart verschuiven: pijlen verschuiven de kaart, OK zoomt in, houd OK vast om uit te zoomen, Terug stopt
+Unscoped	Zonder bereik
+Region (#tag). Blank = default, * = unscoped.	Regio (#tag). Leeg = standaard, * = zonder bereik.
+Time zone set to Custom: UTC%+d h, no summer time	Tijdzone op Custom gezet: UTC%+d u, geen zomertijd
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Wijzigen zet de tijdzone op Custom (UTC offset), zonder zomertijd.
