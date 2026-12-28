@@ -16,3 +16,11 @@ CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
 # numeric code (esp_err_to_name_r: "UNKNOWN ERROR 0x105(261)") instead of the name. The UI
 # never shows it.
 CONFIG_ESP_ERR_TO_NAME_LOOKUP=n
+
+
+# IDF logs at WARN, not INFO (25,040 B, measured): ESP_LOGI/LOGD text from the IDF components
+# and esp-hosted is compiled out; warnings and errors stay, and so does every line of ours
+# (Serial / printf, not ESP_LOG). Same reasoning as the silent assertions: nobody reads this
+# console on the Tanmatsu, opening it resets the P4.
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_LOG_MAXIMUM_EQUALS_DEFAULT=y
