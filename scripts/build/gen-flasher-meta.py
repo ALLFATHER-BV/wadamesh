@@ -46,6 +46,7 @@ BOARDS = {
     "manifest-attaky.json":           ("wadamesh - Attaky Core", "wadamesh-attaky-merged.bin", "ESP32-S3"),
     "manifest-attaky-v19.json":       ("wadamesh - Attaky Pager 1W (v1.9)", "wadamesh-attaky-v19-merged.bin", "ESP32-S3"),
     "manifest-wio-tracker-l2.json": ("wadamesh - Seeed Wio Tracker L2", "wadamesh-wio-tracker-l2-merged.bin", "ESP32-S3"),
+    "manifest-meshpager-x2.json":   ("wadamesh - Seeed MeshPager X2", "wadamesh-meshpager-x2-merged.bin", "ESP32-S3"),
     "manifest-sensecap-indicator.json": ("wadamesh - Seeed SenseCAP Indicator D1L", "wadamesh-sensecap-indicator-merged.bin", "ESP32-S3"),
     "manifest-crowpanel-35.json": ("wadamesh - Elecrow CrowPanel Advance 3.5", "wadamesh-crowpanel-35-merged.bin", "ESP32-S3"),
     "manifest-crowpanel-50.json": ("wadamesh - Elecrow CrowPanel Advance 5.0", "wadamesh-crowpanel-50-merged.bin", "ESP32-S3"),

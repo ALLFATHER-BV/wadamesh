@@ -15,6 +15,7 @@ HELTEC_R8_ENV="heltec_v4_r8_tft_companion_radio_usb_tcp_touch"
 ATTAKY_ENV="attaky_mesh_series_companion_radio_touch"
 ATTAKY_V19_ENV="attaky_mesh_series_v19_companion_radio_touch"
 WIO_ENV="wio_tracker_l2_companion_radio_touch"
+MPX2_ENV="meshpager_x2_companion_radio_touch"
 CROWPANEL_ENV="crowpanel_35_companion_radio_touch"
 CROWPANEL_50_ENV="crowpanel_50_companion_radio_touch"
 INDICATOR_ENV="sensecap_indicator_companion_radio_touch"
@@ -222,6 +223,7 @@ env_label() {
     "$ATTAKY_ENV")       echo "Attaky Mesh Series" ;;
     "$ATTAKY_V19_ENV")   echo "Attaky Mesh Series v1.9 (Pager / Pager 1W)" ;;
     "$WIO_ENV")          echo "Seeed Wio Tracker L2" ;;
+    "$MPX2_ENV")         echo "Seeed MeshPager X2" ;;
     "$CROWPANEL_ENV")    echo "Elecrow CrowPanel Advance 3.5" ;;
     "$CROWPANEL_50_ENV") echo "Elecrow CrowPanel Advance 5.0" ;;
     "$INDICATOR_ENV")    echo "Seeed SenseCAP Indicator D1L" ;;
@@ -255,6 +257,7 @@ Devices:
   --attaky                Attaky Mesh Series
   --attaky-v19            Attaky Mesh Series v1.9 (Pager / Pager 1W)
   --wio                   Seeed Wio Tracker L2
+  --x2                    Seeed MeshPager X2
   --crowpanel-35          Elecrow CrowPanel Advance 3.5
   --crowpanel-50          Elecrow CrowPanel Advance 5.0
   --sensecap-indicator    Seeed SenseCAP Indicator D1L
@@ -321,6 +324,7 @@ prompt_for_device() {
     "$ATTAKY_ENV"
     "$ATTAKY_V19_ENV"
     "$WIO_ENV"
+    "$MPX2_ENV"
     "$CROWPANEL_ENV"
     "$CROWPANEL_50_ENV"
     "$INDICATOR_ENV"
@@ -407,6 +411,7 @@ while [ $# -gt 0 ]; do
     --attaky)       select_env "$ATTAKY_ENV" ;;
     --attaky-v19)   select_env "$ATTAKY_V19_ENV" ;;
     --wio)          select_env "$WIO_ENV" ;;
+    --x2)           select_env "$MPX2_ENV" ;;
     --crowpanel-35) select_env "$CROWPANEL_ENV" ;;
     --crowpanel-50) select_env "$CROWPANEL_50_ENV" ;;
     --sensecap-indicator) select_env "$INDICATOR_ENV" ;;
