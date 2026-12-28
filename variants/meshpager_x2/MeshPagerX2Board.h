@@ -51,8 +51,8 @@ public:
   bool sdCardPresent();              // true when unknown: never tear down a live mount on an I2C blip
   bool charging();                   // charger STAT on expander 6
   int  usbIn();                      // USB power in on expander 19: 1, 0, or -1 unknown
-  // Speaker amplifier. Off at boot and nothing turns it on yet: there is no
-  // audio driver, and an idle amp only hisses and drains.
+  // Speaker amplifier. Off at boot; MeshPagerX2Audio switches it on for a chime or a
+  // stream and off again after (an idle amp only hisses and drains).
   bool setAmpPower(bool on);
 
   // ---- inputs ---------------------------------------------------------------

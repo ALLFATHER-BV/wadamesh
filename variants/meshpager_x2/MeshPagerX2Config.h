@@ -164,8 +164,8 @@ enum MeshPagerX2NavKey : uint8_t {
 
 // =============================================================================
 //  I2C1 (SDA47/SCL48, powered by SEN_EN): ES8311 DAC 0x18, ES7243E ADC 0x14,
-//  SHT4x 0x44, LSM6DSO, BMM350. I2S: MCLK38 BCK39 WS40 DOUT41 DIN42. No audio
-//  driver yet, so the amplifier rail (expander 18) stays off.
+//  SHT4x 0x44, LSM6DSO, BMM350. I2S: MCLK38 BCK39 WS40 DOUT41 DIN42. The speaker
+//  path (MeshPagerX2Audio) switches the amplifier rail (expander 18) on per sound.
 //
 //  I2C0 also carries the board RTC at 0x32 (interrupt on GPIO45). It is an
 //  RX8900-class part with no driver in HardwareRtcClock, and the core's probe

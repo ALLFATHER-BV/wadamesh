@@ -2779,25 +2779,44 @@ static void uiVibrateSlot(int slot, int style = -1) {
 }
 #endif
 
-#if defined(HAS_WIO_TRACKER_L2)
+#if defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2)
 // Wio Tracker L2: ES8311 codec + class-D amp (WioTrackerL2Audio.cpp in the variant). Same
 // three chime patterns as the T-Deck. The codec and amp are switched on this task and the
-// I2S writes run on a worker; UITask::loop() calls wioL2AudioService() to switch them off
+// I2S writes run on a worker; UITask::loop() calls varAudioService() to switch them off
 // again. Loudness is the codec's volume register, from the volume pref.
+// The MeshPager X2 has the same ES8311 + class-D amp path in its own variant driver
+// (MeshPagerX2Audio, on I2C1 and its expander), with the same API: these wrappers let
+// every call site below serve both boards.
+#if defined(HAS_WIO_TRACKER_L2)
 #include <WioTrackerL2Audio.h>
+static inline bool varAudioPlay(const uint16_t* f, const uint16_t* d, uint8_t n, uint8_t v) { return wioL2AudioPlay(f, d, n, v); }
+static inline void varAudioService() { wioL2AudioService(); }
+static inline bool varAudioBusy() { return wioL2AudioBusy(); }
+static inline bool varAudioStreamBegin(uint32_t r, uint8_t v) { return wioL2AudioStreamBegin(r, v); }
+static inline bool varAudioStreamWrite(const int16_t* s, size_t n) { return wioL2AudioStreamWrite(s, n); }
+static inline void varAudioStreamEnd() { wioL2AudioStreamEnd(); }
+#else
+#include <MeshPagerX2Audio.h>
+static inline bool varAudioPlay(const uint16_t* f, const uint16_t* d, uint8_t n, uint8_t v) { return mpx2AudioPlay(f, d, n, v); }
+static inline void varAudioService() { mpx2AudioService(); }
+static inline bool varAudioBusy() { return mpx2AudioBusy(); }
+static inline bool varAudioStreamBegin(uint32_t r, uint8_t v) { return mpx2AudioStreamBegin(r, v); }
+static inline bool varAudioStreamWrite(const int16_t* s, size_t n) { return mpx2AudioStreamWrite(s, n); }
+static inline void varAudioStreamEnd() { mpx2AudioStreamEnd(); }
+#endif
 static void l2PlayNotifySlot(int slot) {
   if (tileFetchPendingLoad() > 0) return;      // don't fight the Wi-Fi/tile DMA buffers
   const uint8_t pct = touchPrefsGetSoundVolume();
-  if (pct == 0 || wioL2AudioBusy()) return;    // already chiming -- don't stack
+  if (pct == 0 || varAudioBusy()) return;    // already chiming -- don't stack
   if (slot == TOUCH_SND_MEN) {                 // @-mention: bright 3-note rising arpeggio
     static const uint16_t f[] = {1318, 1760, 2349}, d[] = {70, 70, 130};   // E6 A6 D7
-    wioL2AudioPlay(f, d, 3, pct);
+    varAudioPlay(f, d, 3, pct);
   } else if (slot == TOUCH_SND_DM) {           // direct message: distinct rising fifth
     static const uint16_t f[] = {1047, 1568}, d[] = {90, 120};             // C6 G6
-    wioL2AudioPlay(f, d, 2, pct);
+    varAudioPlay(f, d, 2, pct);
   } else {                                     // message: the original two-note chime
     static const uint16_t f[] = {880, 1318}, d[] = {90, 110};              // A5 E6
-    wioL2AudioPlay(f, d, 2, pct);
+    varAudioPlay(f, d, 2, pct);
   }
 }
 #endif
@@ -2908,7 +2927,7 @@ static inline void uiPlaySlot(int slot) {
   maxPlayNotifySlot(slot);
 #elif defined(HAS_TDISPLAY_P4)
   p4PlayNotifySlot(slot);                // ES8311 codec chimes (same patterns as the T-Deck)
-#elif defined(HAS_WIO_TRACKER_L2)
+#elif defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2)
   l2PlayNotifySlot(slot);                // ES8311 codec chimes (same patterns as the T-Deck)
 #elif defined(TLORA_PAGER)
   pagerPlayNotifySlot(slot);
@@ -15812,7 +15831,7 @@ static void toggleMentionSoundCb(lv_event_t* e) {
   }
 }
 #if defined(HAS_TDECK_GT911) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
-    defined(HAS_WIO_TRACKER_L2) || defined(THINKNODE_M9_BUZZER_PIN)
+    defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2) || defined(THINKNODE_M9_BUZZER_PIN)
 // Volume +/- step buttons (user_data = step, e.g. +10 / -10). Clamps 0..100,
 // updates the readout, previews. Simpler + more reliable than a drag slider.
 static lv_obj_t* s_vol_val_lbl = nullptr;
@@ -22307,7 +22326,7 @@ static void buildSoundPage() {
                  toggleLoudAlertsCb);
 #endif
 #if defined(HAS_TDECK_GT911) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
-    defined(HAS_WIO_TRACKER_L2) || defined(THINKNODE_M9_BUZZER_PIN)
+    defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2) || defined(THINKNODE_M9_BUZZER_PIN)
     s_vol_val_lbl = setStepperRow(c, "Volume", nullptr, LV_SYMBOL_MINUS, LV_SYMBOL_PLUS,
                                   volumeStepCb, volumeStepCb, (void*)(intptr_t)-10, (void*)(intptr_t)10);
     lv_label_set_text_fmt(s_vol_val_lbl, "%d%%", (int)touchPrefsGetSoundVolume());
@@ -82564,9 +82583,9 @@ static bool luaAudioSinkBegin(uint32_t source_rate, LuaAudioSinkSession* sink,
   s_max_codec.setVolumePercent((uint8_t)volume);
   s_max_codec.setMute(false);
   sink->output_rate = source_rate;
-#elif defined(HAS_WIO_TRACKER_L2)
+#elif defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2)
   // Codec + amp come up on the UI task (wioL2AudioService); this waits for them.
-  if (!wioL2AudioStreamBegin(source_rate, (uint8_t)volume)) {
+  if (!varAudioStreamBegin(source_rate, (uint8_t)volume)) {
     if (error) *error = "audio unavailable";
     return false;
   }
@@ -82605,8 +82624,8 @@ static bool luaAudioSinkWrite(LuaAudioSinkSession* sink, const int16_t* samples,
   const size_t bytes = frames * sizeof(int16_t);
   return i2s_write(kI2sPort, samples, bytes, &written, pdMS_TO_TICKS(300)) == ESP_OK &&
          written == bytes;
-#elif defined(HAS_WIO_TRACKER_L2)
-  return wioL2AudioStreamWrite(samples, frames);
+#elif defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2)
+  return varAudioStreamWrite(samples, frames);
 #elif defined(HAS_TDISPLAY_P4)
   return p4AudioStreamWrite(samples, frames);
 #elif defined(HAS_TANMATSU)
@@ -82632,8 +82651,8 @@ static void luaAudioSinkEnd(LuaAudioSinkSession* sink) {
 #elif defined(HAS_TDECK_MAX)
   maxAudioUninstall();
   board.setAmpEnabled(false);
-#elif defined(HAS_WIO_TRACKER_L2)
-  wioL2AudioStreamEnd();   // codec + amp switch off on the next UI loop
+#elif defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2)
+  varAudioStreamEnd();   // codec + amp switch off on the next UI loop
 #elif defined(HAS_TDISPLAY_P4)
   p4AudioStreamEnd();
 #elif defined(HAS_TANMATSU)
@@ -83629,10 +83648,10 @@ bool luaHostAudioStop(uint32_t owner, bool release) {
 
   for (int i = 0; i < 160; ++i) {
     vTaskDelay(pdMS_TO_TICKS(5));
-#if defined(HAS_WIO_TRACKER_L2)
+#if defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2)
     // The worker may be waiting for the speaker bring-up, which only this (UI) task
     // runs: keep serving it, or both wait out the full 800 ms.
-    wioL2AudioService();
+    varAudioService();
 #endif
     portENTER_CRITICAL(&s_lua_audio_mux);
     task = s_lua_audio_task;
@@ -92845,8 +92864,8 @@ static void sdHealthTick() {
 
 void UITask::loop() {
   unsigned long now = millis();
-#if defined(HAS_WIO_TRACKER_L2)
-  wioL2AudioService();   // amp + codec off once a chime has finished (before any early return)
+#if defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2)
+  varAudioService();   // amp + codec off once a chime has finished (before any early return)
 #endif
 #if CAP_CONSOLE
   if (s_console_mode) {
