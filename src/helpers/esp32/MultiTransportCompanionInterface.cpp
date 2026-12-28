@@ -367,6 +367,19 @@ void MultiTransportCompanionInterface::disableBle() {
 #endif
 }
 
+bool MultiTransportCompanionInterface::releaseIdleBle() {
+  if (!_ble_begun || _ble_enabled) return false;
+  bleDetachServerCallbacks();
+#if CAP_BLE_KEYBOARD
+  BleKbd::stackGoingDown();
+#endif
+  NimBLEDevice::deinit(true);
+  _ble_begun = false;
+  Serial.printf("[ble] idle stack released: free=%u\n",
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  return true;
+}
+
 #if defined(TLORA_PAGER)
 bool MultiTransportCompanionInterface::suspendBleForWifiReconnect() {
   // Preserve both the user's BLE preference and NimBLE's live bond/GATT state.
