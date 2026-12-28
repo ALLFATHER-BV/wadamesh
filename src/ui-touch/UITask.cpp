@@ -197,9 +197,9 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
 #include "UsbFilesPaint.h"      // host-tested: how often the USB Files screen repaints (e-paper)
 #include "SenderExtField.h"   // host-tested split/rejoin of a sender across the two on-disk fields
 #include "Constellation.h"    // the Constellation screensaver (drawing only; the mesh side is in this file)
+#include "../helpers/TimeZones.h"     // the Custom zone id the offset stepper switches to (#1019); every board
 #if CAP_CITY_LOCATOR
 #include "../helpers/CityLocator.h"   // host-tested: which city limits the GPS fix is inside
-#include "../helpers/TimeZones.h"     // the Custom zone id the offset stepper switches to (#1019)
 // The city the last confirmed GPS fix is inside ("" = outside every place, or
 // no fix / no cities.bin yet). Written by cityLocatorTick(), shown on Home in
 // place of the node name when s_city_on_home (GPS settings, off by default).
