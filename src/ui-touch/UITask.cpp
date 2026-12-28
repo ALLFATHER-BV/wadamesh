@@ -63301,8 +63301,9 @@ static void mpx2NavPump() {
         if (getActiveTab() != HOME_TAB_INDEX) navGoToMainTab(HOME_TAB_INDEX);
         break;
       // Held arrows, as the touch boards' gestures: Down = the tab bar, Up = the control
-      // panel, Left / Right = a swipe that way (a swipe right goes back out of a chat or
-      // a settings page, and between tabs a swipe left is the next tab).
+      // panel, Left / Right = toward that side: hold Right shows the tab to the right (a
+      // swipe left), hold Left the one to the left and backs out of a chat or a settings
+      // page (a swipe right).
       case MPX2_EV_DOWN_LONG:
         if (mpx2TabBarAllowed()) { mpx2TabBarShow(true); continue; }
         break;
@@ -63313,7 +63314,7 @@ static void mpx2NavPump() {
       case MPX2_EV_LEFT_LONG:
       case MPX2_EV_RIGHT_LONG:
         if (s_setup_root) break;
-        applySwipeGesture(ev == MPX2_EV_LEFT_LONG ? -1 : 1, 0);
+        applySwipeGesture(ev == MPX2_EV_LEFT_LONG ? 1 : -1, 0);
         break;
       default: break;
     }
