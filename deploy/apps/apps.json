@@ -223,6 +223,18 @@
       "seed": false
     },
     {
+      "id": "enigma",
+      "name": "Enigma",
+      "ver": "1.0",
+      "cat": "comms",
+      "sub": "communities",
+      "released": "2026-12-27",
+      "desc": "A chat for your private channel, enciphered on a simulated Enigma machine.",
+      "requires": "sdk_ext",
+      "icon": "message",
+      "seed": false
+    },
+    {
       "id": "holdem",
       "name": "Texas Hold'em",
       "ver": "1.3",
