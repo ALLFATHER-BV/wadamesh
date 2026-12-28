@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: sr
-# ver: 39
+# ver: 40
 # name: Српски
 # base: sr
 Connect to Wi-Fi to download the emoji pack.	Повежите се на Wi-Fi да бисте преузели пакет емоџија.
@@ -2954,3 +2954,6 @@ Unscoped	Без опсега
 Region (#tag). Blank = default, * = unscoped.	Регион (#таг). Празно = подразумевано, * = без опсега.
 Time zone set to Custom: UTC%+d h, no summer time	Временска зона је Custom: UTC%+d ч, без летњег времена
 Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Промена пребацује временску зону на Custom (UTC offset), која нема летње време.
+Lock (or press the power key)	Закључај (или притисни дугме за напајање)
+double-press power to unlock	притисни напајање двапут за откључавање
+Locks when screen off\n(double-press power to unlock)	Закључава се кад се екран угаси\n(притисни напајање двапут за откључавање)

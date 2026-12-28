@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ro
-# ver: 39
+# ver: 40
 # name: Română
 # base: ro
 Connect to Wi-Fi to download the emoji pack.	Conectează-te la Wi-Fi pentru a descărca pachetul de emoji.
@@ -2955,3 +2955,6 @@ Unscoped	Fără domeniu
 Region (#tag). Blank = default, * = unscoped.	Regiune (#tag). Gol = implicit, * = fără domeniu.
 Time zone set to Custom: UTC%+d h, no summer time	Fus orar setat pe Custom: UTC%+d h, fără ora de vară
 Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Schimbarea trece fusul orar pe Custom (UTC offset), care nu are ora de vară.
+Lock (or press the power key)	Blochează (sau apasă butonul de pornire)
+double-press power to unlock	apasă de două ori pornirea pentru deblocare
+Locks when screen off\n(double-press power to unlock)	Se blochează când ecranul se stinge\n(apasă de două ori pornirea pentru deblocare)

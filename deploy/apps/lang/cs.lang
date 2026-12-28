@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: cs
-# ver: 39
+# ver: 40
 # name: Čeština
 # base: cs
 Connect to Wi-Fi to download the emoji pack.	Připojte se k Wi-Fi a stáhněte balíček emoji.
@@ -2968,3 +2968,6 @@ Unscoped	Bez rozsahu
 Region (#tag). Blank = default, * = unscoped.	Region (#tag). Prázdné = výchozí, * = bez rozsahu.
 Time zone set to Custom: UTC%+d h, no summer time	Časové pásmo nastaveno na Custom: UTC%+d h, bez letního času
 Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Změna přepne časové pásmo na Custom (UTC offset), které nemá letní čas.
+Lock (or press the power key)	Zamknout (nebo stiskněte vypínač)
+double-press power to unlock	dvakrát stiskněte vypínač pro odemčení
+Locks when screen off\n(double-press power to unlock)	Zamkne se při vypnutí obrazovky\n(dvakrát stiskněte vypínač pro odemčení)

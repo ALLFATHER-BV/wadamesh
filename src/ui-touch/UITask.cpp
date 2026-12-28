@@ -20801,6 +20801,8 @@ static void lockOnScreenOffToggleCb(lv_event_t* e) {
                                                     : TR("Locks when screen off\n(press Enter to unlock)");
 #elif defined(HAS_TDECK_GT911)
   const char* unlock_hint = on ? TR("Locks when screen off\n(hold the trackball to unlock)") : TR("Screen-off just dims");
+#elif defined(MPX2_KEYS)
+  const char* unlock_hint = on ? TR("Locks when screen off\n(double-press power to unlock)") : TR("Screen-off just dims");
 #elif defined(HAS_THINKNODE_M9)
   // M9 wording is the double-press from #407, which changed the gesture itself;
   // #409 branched before that and still described the old hold. Its Wio L2 arm
@@ -57696,6 +57698,7 @@ static uint32_t     s_lock_unread_sig = 0;        // what the cards show (redraw
 static bool         s_lock_unread_ok = false;     // s_lock_unread_sig is valid
 static lv_coord_t   s_lock_card_w    = 240;
 static unsigned long s_lock_unread_ms = 0;        // 1 Hz poll limiter
+static int          s_lock_cards_fit = 2;         // unread cards the layout has room for (1 on short panels)
 static lv_obj_t*    s_lock_batt      = nullptr;   // bottom right: [bolt] 86% [battery]
 static lv_obj_t*    s_lock_batt_chg  = nullptr;
 static lv_obj_t*    s_lock_batt_lbl  = nullptr;
@@ -58162,7 +58165,7 @@ static void lockscreenUpdateUnread() {
   if (g_lv.task->getUnreadTotal() > 0) {
     int idx[UITask::MAX_UI_THREADS];
     const int n = g_lv.task->getCombinedInboxCount(idx, UITask::MAX_UI_THREADS);
-    for (int i = 0; i < n && np < 2; ++i) {
+    for (int i = 0; i < n && np < s_lock_cards_fit && np < 2; ++i) {
       bool ch = false;
       uint16_t un = 0;
       uint32_t ts = 0;
@@ -58353,6 +58356,8 @@ static void lockHintText(char* out, size_t cap) {
 #endif
 #elif defined(HAS_PAGER_KEYBOARD)
   const char* h = TR("hold Backspace to unlock");
+#elif defined(MPX2_KEYS)
+  const char* h = TR("double-press power to unlock");   // one line on the 320 px panel
 #elif defined(HAS_THINKNODE_M9)
   const char* h = TR("double-press OK to unlock");
 #elif defined(HAS_WIO_TRACKER_L2)
@@ -58556,6 +58561,13 @@ static void lockscreenShow() {
     g_cap   -= cut / 3;
     g_cards -= cut - 2 * (cut / 3);
     spare   += cut;
+  }
+  // Still short (the X2's 240 px landscape panel): one unread card, not a second one
+  // running into the unlock hint along the bottom.
+  s_lock_cards_fit = 2;
+  if (spare < 0) {
+    s_lock_cards_fit = 1;
+    spare += card_h + card_gap;
   }
   lv_coord_t y = top + (spare > 0 ? (sh > sw ? spare / 4 : spare * 2 / 5) : 0);
 
@@ -64272,52 +64284,18 @@ static void powerOffNow() {
 }
 #endif  // directly wakeable PIN_USER_BTN (powerOffCb)
 
-#if defined(ESP32)
-#if !defined(HAS_TANMATSU) && !defined(HAS_TDISPLAY_P4) && !defined(HAS_CROWPANEL_P4_101)
-#include "soc/rtc_cntl_reg.h"   // RTC_CNTL_FORCE_DOWNLOAD_BOOT (header-guarded)
-#endif
-// Force the ROM serial bootloader (USB download / flash mode) on the next reset,
-// so the device can be reflashed over USB without holding BOOT + tapping RST. The
-// force-download bit lives in the RTC domain (it survives the soft reset);
-// esptool's post-flash reset — or a power cycle — clears it back to a normal boot.
-// (Tanmatsu/P4 has no RTC_CNTL_OPTION1_REG and the launcher manages flashing — plain restart.)
-static void rebootToDownloadMode() {
-#if !defined(HAS_TANMATSU) && !defined(HAS_TDISPLAY_P4) && !defined(HAS_CROWPANEL_P4_101)
-  REG_SET_BIT(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
-#endif
-  ESP.restart();
-}
-#endif
-
-static void powerDownloadCb(lv_event_t* e) {
+// Power menu > Lock (replaces Download mode, which forced the ROM bootloader on the next
+// reset: on native-USB boards it often left a port esptool could not open, and the web
+// flasher puts a board in download mode by itself). Locks as the other lock controls do.
+#if CAP_LOCK_SCREEN
+static void powerLockCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   closePowerMenu();
-#if defined(ESP32)
-  WdtHeavyGuard idle_wdt_guard;
-  LoopWdtGuard loop_wdt_guard;
-  if (g_lv.task) {
-    g_lv.task->persistHistoryNow();   // flush chat before we go down
-    discoveredFlushNow();             // and the Discovered ring
-    the_mesh.persistSyncHistoryNow(); // and the app-sync replay ring
-    touchPrefsSetClockFloor(rtc_clock.getFloor());   // preserve protocol monotonicity after flashing
-    touchPrefsFlush();                 // and all queued A/B preference snapshots
-    // Say how to LEAVE, not just what is happening. This screen is the last
-    // thing shown before the device stops its own UI and waits to be flashed,
-    // and a blank screen with no way back reads as a hang: it was reported as
-    // "device frozen" (#104) by someone who simply had no way to know that
-    // reset returns them to normal.
-    g_lv.task->showAlert(TR("Download mode\xE2\x80\xA6 reflash over USB,\nor press RESET to cancel"), 2600);
-  }
-  lv_refr_now(NULL);
-#if defined(HAS_TDECK_PRO)
-  display.serviceRefresh(true);   // show the terminal notice before the reset
-#endif
-  delay(1800);   // long enough to read the way out before the UI stops
-  rebootToDownloadMode();   // never returns
-#endif
+  if (g_lv.task) g_lv.task->lockScreen();
 }
+#endif
 
-// Open the power menu: a small centred card with Power off / Reboot / Download / Cancel.
+// Open the power menu: a small centred card with Power off / Reboot / Lock / Cancel.
 static void openPowerMenu() {
   closeControlCenter();
   closePowerMenu();
@@ -64358,13 +64336,8 @@ static void openPowerMenu() {
   const int control_w = card_w - 2 * pad - (fixed ? 2 : 0);
   lv_obj_t* card = lv_obj_create(s_power_menu);
   lv_obj_remove_style_all(card);
-#if CAP_USB_FLASH
-  lv_obj_set_size(card, card_w, card_h);
-#elif !defined(PIN_USER_BTN) || defined(HAS_WIO_TRACKER_L2) || defined(HAS_TDISPLAY_P4)
-  lv_obj_set_size(card, card_w, p_y0 + 2 * p_step + 8);   // Reboot, Cancel (no Download mode)
-#else
-  lv_obj_set_size(card, card_w, p_y0 + 3 * p_step + 8);   // Power off, Reboot, Cancel
-#endif
+  (void)card_h;   // sized from its rows, below
+  lv_obj_set_size(card, card_w, p_y0 + 2 * p_step + 8);
   lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
   styleSurface(card, COLOR_PANEL, 10);
   lv_obj_set_style_border_color(card, lv_color_hex(COLOR_BORDER), LV_PART_MAIN);
@@ -64432,12 +64405,21 @@ static void openPowerMenu() {
   const int p_y = p_y0 + p_step;
 #endif
   mk(TR(LV_SYMBOL_REFRESH "  Reboot"),         powerRebootCb,   0,        p_y);
-#if !defined(HAS_RAK_TAP_V2) && CAP_USB_FLASH
-  mk(TR(LV_SYMBOL_DOWNLOAD "  Download mode (wait for USB flash)"), powerDownloadCb, 0,        p_y + p_step, true);
-  mk(TR("Cancel"), powerCancelCb, 0, p_y + 2 * p_step);
+  int rows_y = p_y + p_step;
+#if CAP_LOCK_SCREEN
+#if defined(MPX2_KEYS)
+  mk(TR("Lock (or press the power key)"), powerLockCb, 0, rows_y);   // a press of the key locks too
 #else
-  mk(TR("Cancel"), powerCancelCb, 0, p_y + p_step);
+  mk(TR("Lock"), powerLockCb, 0, rows_y);
 #endif
+  rows_y += p_step;
+#endif
+  mk(TR("Cancel"), powerCancelCb, 0, rows_y);
+  rows_y += p_step;
+  if (!fixed) {
+    lv_obj_set_height(card, rows_y + 8);
+    lv_obj_align(card, LV_ALIGN_CENTER, 0, 0);
+  }
   if (fixed) {
     lv_obj_set_height(card, LV_MIN(sh - top - 8, fixed_y - 6 + 2 * (pad + 1)));
     fixedActionPaginate(card, first_action, lv_obj_get_child_cnt(card));
@@ -94580,16 +94562,56 @@ void UITask::loop() {
   // opens the power menu, both on release (MeshPagerX2Keys.cpp). Polled before the
   // screen-off early-outs: it is this board's wake.
   mpx2KeysPoll();
-  switch (mpx2PowerKeyRead()) {
-    case MPX2_PWR_SHORT:
-      if (_screen_off) wakeScreen();
-      else             sleepScreen();
-      break;
-    case MPX2_PWR_LONG:
-      if (_screen_off) wakeScreen();
-      if (!s_setup_root && !s_remote_mode) openPowerMenu();
-      break;
-    default: break;
+  {
+    // Power key taps (Kaj's layout): two quick presses lock, and two again unlock (with a
+    // PIN, the second pair opens the PIN pad). One press turns the screen on or off, and
+    // with the power menu open it locks. A press on a dark screen lights it at once; on a
+    // lit one the single-press action waits out the double-press window.
+    constexpr uint32_t kDoubleMs = 450;
+    static bool     s_pwr_tap = false;   // one press seen, a second may follow
+    static uint32_t s_pwr_tap_ms = 0;
+    static bool     s_pwr_tap_woke = false;   // that press lit a dark screen
+    const int pev = mpx2PowerKeyRead();
+    if (pev == MPX2_PWR_SHORT) {
+      if (s_pwr_tap && now - s_pwr_tap_ms < kDoubleMs) {
+        s_pwr_tap = false;
+        if (s_setup_root || s_remote_mode) {
+          // nothing to lock during setup / remote mode
+        } else if (_manual_lock) {
+          unlockScreen();   // lights the screen; with a PIN it opens the PIN pad instead
+        } else {
+          if (s_power_menu) closePowerMenu();
+          if (_screen_off) wakeScreen();
+          lockScreen();
+        }
+      } else {
+        s_pwr_tap = true;
+        s_pwr_tap_ms = now;
+        // A plain wake also clears the lock (on several boards it is the unlock): while
+        // locked, light the lock screen instead, so the second press is what unlocks.
+        if (_screen_off) { if (_manual_lock) lockscreenReveal(); else wakeScreen(); s_pwr_tap_woke = true; }
+        else             s_pwr_tap_woke = false;
+      }
+    } else if (pev == MPX2_PWR_LONG) {
+      s_pwr_tap = false;
+      if (_manual_lock) {
+        if (_screen_off) lockscreenReveal();   // the power menu stays behind the lock
+      } else {
+        if (_screen_off) wakeScreen();
+        if (!s_setup_root && !s_remote_mode) openPowerMenu();
+      }
+    }
+    if (s_pwr_tap && now - s_pwr_tap_ms >= kDoubleMs) {   // it stayed a single press
+      s_pwr_tap = false;
+      if (s_pwr_tap_woke) {
+        // the press lit the screen; that was all it was for
+      } else if (s_power_menu && !s_setup_root && !s_remote_mode) {
+        closePowerMenu();
+        lockScreen();
+      } else if (!_screen_off) {
+        sleepScreen();
+      }
+    }
   }
   // Front keys + Return. With the screen dark a press only wakes (and is
   // swallowed, so a wake never also activates whatever the ring was on); in
@@ -94598,7 +94620,28 @@ void UITask::loop() {
   if (_screen_off || s_remote_mode) {
     const bool any = (mpx2KeyRead() != MPX2_EV_NONE);
     mpx2KeysDiscard();
-    if (any && _screen_off) wakeScreen();
+    if (any && _screen_off) { if (_manual_lock) lockscreenReveal(); else wakeScreen(); }   // see the power key
+  } else if (_manual_lock) {
+    // Locked: the keys reach the PIN pad when it is up (arrows pick, OK enters, Back
+    // deletes, hold Back cancels), and otherwise only bring the lock screen forward.
+    for (int i = 0; i < 8; ++i) {
+      const int ev = mpx2KeyRead();
+      if (ev == MPX2_EV_NONE) break;
+      if (s_pin_root) {
+        switch (ev) {
+          case MPX2_EV_UP:        pinPadKey(LV_KEY_UP); break;
+          case MPX2_EV_DOWN:      pinPadKey(LV_KEY_DOWN); break;
+          case MPX2_EV_LEFT:      pinPadKey(LV_KEY_LEFT); break;
+          case MPX2_EV_RIGHT:     pinPadKey(LV_KEY_RIGHT); break;
+          case MPX2_EV_CONFIRM:   pinPadKey('\r'); break;
+          case MPX2_EV_BACK:      pinPadKey(8); break;
+          case MPX2_EV_BACK_LONG: pinPadKey(27); break;
+          default: break;
+        }
+      } else {
+        lockscreenReveal();
+      }
+    }
   } else {
     navMaybeRebuild();
     mpx2NavPump();

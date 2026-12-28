@@ -75,7 +75,11 @@
   #define CAP_GPS          1   // the computer's / phone's location (web/platform/WebLocation.h)
   #define CAP_GPS_RECEIVER 0   // ...not a serial receiver: no baud rate, no rest between checks
   #define CAP_OTA          0   // updated by reloading the page
+#if defined(MPX2_KEYS)
+  #define CAP_LOCK_SCREEN  1   // WADA_HOST_BOARD=x2: the power key locks and unlocks, as on the X2
+#else
   #define CAP_LOCK_SCREEN  0   // no unlock button
+#endif
   #define CAP_BATTERY      0
   #define CAP_USB_FILES    0
   #define CAP_RADIO_TOOLS  0   // no radio of its own: no Signal / Discover / Spectrum
@@ -207,7 +211,7 @@
   #define CAP_FILESYSTEM   1   // internal SPIFFS + tiles LittleFS
   #define CAP_GPS          1   // AG3335 on UART1, rails on the expander
   #define CAP_OTA          1   // dual-OTA partition layout
-  #define CAP_LOCK_SCREEN  0   // no unlock input wired yet (the power key only toggles the screen)
+  #define CAP_LOCK_SCREEN  1   // power key: a double press locks and unlocks, one press locks from the power menu
 
 #elif defined(HAS_RAK_TAP_V2)         // ===== RAK WisMesh Tap V2 (ESP32-S3) =====
   #define CAP_TOUCH        1   // FT5x06 capacitive touch

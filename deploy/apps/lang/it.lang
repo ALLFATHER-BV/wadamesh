@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: it
-# ver: 39
+# ver: 40
 # name: Italiano
 # base: it
 Connect to Wi-Fi to download the emoji pack.	Connettiti al Wi-Fi per scaricare il pacchetto emoji.
@@ -2955,3 +2955,6 @@ Unscoped	Senza ambito
 Region (#tag). Blank = default, * = unscoped.	Regione (#tag). Vuoto = predefinito, * = senza ambito.
 Time zone set to Custom: UTC%+d h, no summer time	Fuso orario impostato su Custom: UTC%+d h, senza ora legale
 Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Cambiarlo imposta il fuso orario su Custom (UTC offset), che non ha l'ora legale.
+Lock (or press the power key)	Blocca (o premi il tasto di accensione)
+double-press power to unlock	premi due volte l'accensione per sbloccare
+Locks when screen off\n(double-press power to unlock)	Si blocca a schermo spento\n(premi due volte l'accensione per sbloccare)

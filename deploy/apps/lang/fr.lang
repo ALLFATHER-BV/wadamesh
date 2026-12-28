@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: fr
-# ver: 39
+# ver: 40
 # name: Français
 # base: fr
 Connect to Wi-Fi to download the emoji pack.	Connectez-vous au Wi-Fi pour télécharger le pack d’emojis.
@@ -2953,3 +2953,6 @@ Unscoped	Sans portée
 Region (#tag). Blank = default, * = unscoped.	Région (#tag). Vide = défaut, * = sans portée.
 Time zone set to Custom: UTC%+d h, no summer time	Fuseau horaire réglé sur Custom : UTC%+d h, sans heure d'été
 Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Le modifier passe le fuseau horaire sur Custom (UTC offset), qui n'a pas d'heure d'été.
+Lock (or press the power key)	Verrouiller (ou appuyez sur marche/arrêt)
+double-press power to unlock	appuyez deux fois sur marche/arrêt pour déverrouiller
+Locks when screen off\n(double-press power to unlock)	Se verrouille écran éteint\n(appuyez deux fois sur marche/arrêt pour déverrouiller)

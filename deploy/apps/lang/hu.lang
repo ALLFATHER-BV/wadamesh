@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: hu
-# ver: 39
+# ver: 40
 # name: Magyar
 # base: hu
 Connect to Wi-Fi to download the emoji pack.	Csatlakozz a Wi-Fi-hálózathoz az emoji-csomag letöltéséhez.
@@ -2962,3 +2962,6 @@ Unscoped	Hatókör nélkül
 Region (#tag). Blank = default, * = unscoped.	Régió (#tag). Üres = alapértelmezett, * = hatókör nélkül.
 Time zone set to Custom: UTC%+d h, no summer time	Időzóna: Custom, UTC%+d óra, nyári idő nélkül
 Changing it switches the time zone to Custom (UTC offset), which has no summer time.	A módosítás az időzónát Custom (UTC offset) értékre állítja, amelyben nincs nyári idő.
+Lock (or press the power key)	Zárolás (vagy nyomja meg a bekapcsológombot)
+double-press power to unlock	nyomja meg kétszer a bekapcsolót a feloldáshoz
+Locks when screen off\n(double-press power to unlock)	Zárol, ha a képernyő kikapcsol\n(nyomja meg kétszer a bekapcsolót a feloldáshoz)

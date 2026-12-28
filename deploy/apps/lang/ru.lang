@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ru
-# ver: 39
+# ver: 40
 # name: Русский
 # base: ru
 Connect to Wi-Fi to download the emoji pack.	Подключитесь к Wi-Fi, чтобы загрузить пакет эмодзи.
@@ -2954,3 +2954,6 @@ Unscoped	Без области
 Region (#tag). Blank = default, * = unscoped.	Регион (#тег). Пусто = по умолчанию, * = без области.
 Time zone set to Custom: UTC%+d h, no summer time	Часовой пояс: Custom, UTC%+d ч, без летнего времени
 Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Изменение переключает часовой пояс на Custom (UTC offset), без летнего времени.
+Lock (or press the power key)	Заблокировать (или нажмите кнопку питания)
+double-press power to unlock	дважды нажмите питание для разблокировки
+Locks when screen off\n(double-press power to unlock)	Блокируется при выключении экрана\n(дважды нажмите питание для разблокировки)

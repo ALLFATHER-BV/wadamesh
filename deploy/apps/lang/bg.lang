@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: bg
-# ver: 39
+# ver: 40
 # name: Български
 # base: bg
 Connect to Wi-Fi to download the emoji pack.	Свържете се с Wi-Fi, за да изтеглите пакета с емоджита.
@@ -2954,3 +2954,6 @@ Unscoped	Без обхват
 Region (#tag). Blank = default, * = unscoped.	Регион (#таг). Празно = по подразбиране, * = без обхват.
 Time zone set to Custom: UTC%+d h, no summer time	Часовата зона е Custom: UTC%+d ч, без лятно часово време
 Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Промяната превключва часовата зона на Custom (UTC offset), която няма лятно часово време.
+Lock (or press the power key)	Заключване (или натиснете бутона за захранване)
+double-press power to unlock	натиснете захранването два пъти за отключване
+Locks when screen off\n(double-press power to unlock)	Заключва при изключен екран\n(натиснете захранването два пъти за отключване)

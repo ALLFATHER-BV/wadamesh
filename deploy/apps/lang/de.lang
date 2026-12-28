@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: de
-# ver: 39
+# ver: 40
 # name: Deutsch
 # base: de
 Connect to Wi-Fi to download the emoji pack.	Verbinde dich mit WLAN, um das Emoji-Paket herunterzuladen.
@@ -2953,3 +2953,6 @@ Move the map	Karte verschieben
 Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Karte verschieben: Pfeile bewegen die Karte, OK zoomt hinein, OK halten zoomt hinaus, Zurück beendet
 Unscoped	Ohne Bereich
 Region (#tag). Blank = default, * = unscoped.	Region (#Tag). Leer = Standard, * = ohne Bereich.
+Lock (or press the power key)	Sperren (oder Ein/Aus drücken)
+double-press power to unlock	Ein/Aus zweimal drücken zum Entsperren
+Locks when screen off\n(double-press power to unlock)	Sperrt bei Bildschirm aus\n(Ein/Aus zweimal drücken zum Entsperren)
