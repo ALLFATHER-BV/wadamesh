@@ -739,7 +739,7 @@ bool touchPrefsSetRegionScope(const char* name) {
 
 // Per-channel region-scope override, keyed by channel slot (0..63). Overrides the
 // default flood scope for that channel's outgoing messages. Blank = inherit the
-// default. Stored as "csc<slot>" -> region name.
+// default, "*" = unscoped. Stored as "csc<slot>" -> region name.
 static void chanScopeKey(int slot, char out[8]) {
   snprintf(out, 8, "csc%d", slot & 0x3F);
 }
