@@ -2946,3 +2946,6 @@ Fast	Veloce
 Full brightness	Luminosità massima
 Flashes at full brightness, whatever the screen is set to.	Lampeggia alla massima luminosità, qualunque sia quella dello schermo.
 Try the flash	Prova il lampeggio
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Le frecce scelgono un tasto, OK lo scrive, tieni premuto OK per uno spazio. Indietro cancella, tienilo premuto per finire.

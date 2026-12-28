@@ -2953,3 +2953,6 @@ Fast	Gyors
 Full brightness	Teljes fényerő
 Flashes at full brightness, whatever the screen is set to.	Teljes fényerővel villan, bármilyen a képernyő beállítása.
 Try the flash	Villanás kipróbálása
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	A nyilak billentyűt választanak, az OK beírja, OK nyomva tartva szóköz. A Vissza töröl, nyomva tartva befejez.

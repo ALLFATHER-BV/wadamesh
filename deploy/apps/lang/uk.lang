@@ -2945,3 +2945,6 @@ Fast	Швидко
 Full brightness	Повна яскравість
 Flashes at full brightness, whatever the screen is set to.	Спалахує на повній яскравості, незалежно від налаштування екрана.
 Try the flash	Спробувати спалах
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Стрілки вибирають клавішу, OK вводить її, утримуйте OK для пробілу. Назад стирає, утримуйте Назад для виходу.

@@ -2982,3 +2982,6 @@ Fast	Hurtig
 Full brightness	Fuld lysstyrke
 Flashes at full brightness, whatever the screen is set to.	Blinker med fuld lysstyrke, uanset skærmens indstilling.
 Try the flash	Prøv blinket
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Pilene vælger en tast, OK skriver den, hold OK for mellemrum. Tilbage sletter, hold Tilbage for at afslutte.

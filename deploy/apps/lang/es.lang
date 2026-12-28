@@ -2945,3 +2945,6 @@ Fast	Rápido
 Full brightness	Brillo máximo
 Flashes at full brightness, whatever the screen is set to.	Destella con el brillo máximo, sea cual sea el de la pantalla.
 Try the flash	Probar el destello
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Las flechas eligen una tecla, OK la escribe, mantén OK para un espacio. Atrás borra, mantén Atrás para terminar.

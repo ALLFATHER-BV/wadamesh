@@ -275,6 +275,9 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
   #if defined(HAS_ATTAKY_MESH_MOTOR)
     #include <AttakyMeshSeriesHaptic.h>
   #endif
+  #if defined(HAS_MESHPAGER_X2)
+    #include <MeshPagerX2Keys.h>
+  #endif
   #include "KeyboardLayouts.h"
   #include "i18n.h"
   #include "emoji_data.h"     // baked Noto colour-emoji glyphs (emojiGlyphLookup)
@@ -317,6 +320,8 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
     #endif
   #elif defined(HAS_CROWPANEL_P4_101)
     #include <EK79007Display.h>              // EK79007 MIPI-DSI IPS, 1024x600, on the CrowPanel P4 10.1
+  #elif defined(HAS_MESHPAGER_X2)
+    #include <MeshPagerX2Display.h>              // SPI TFT, panel values in MeshPagerX2Config.h
   #else
     #include <helpers/ui/ST7789LCDDisplay.h>
   #endif
@@ -413,6 +418,8 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
     extern DISPLAY_CLASS display;            // RM69A10Display (AMOLED) or HI8561Display (LCD) — set in CMakeLists
   #elif defined(HAS_CROWPANEL_P4_101)
     extern DISPLAY_CLASS display;            // EK79007Display
+  #elif defined(HAS_MESHPAGER_X2)
+    extern MeshPagerX2Display display;
   #else
     extern ST7789LCDDisplay display;
   #endif
@@ -3973,10 +3980,21 @@ static lv_indev_drv_t s_nav_keypad_drv;
 static bool s_kbd_nav = true;
 #endif
 
+#if defined(HAS_MESHPAGER_X2)
+// MeshPager X2: no touch and no keyboard, so the six expander keys (directions,
+// Confirm, Return) are the only input and nav is always on. Same CAP_KEYPAD_NAV
+// "secondary indev" path and the same three symbols as the M9 and the Attaky,
+// fed by mpx2NavPump().
+static bool           s_kbd_nav        = true;
+static bool           s_tb_nav         = false;  // no trackball: read by the shared nav-rebuild gate, never set
+static lv_indev_drv_t s_nav_keypad_drv;
+#endif
+
 // Touchscreen-only boards whose only focus-group driver is a Bluetooth keyboard
 // (the Attaky's D-pad drives its own group): bleKbdUiTick() turns s_kbd_nav on
 // while a keyboard is connected. Off, the group stays empty and shows nothing.
-#if CAP_EXT_KEYBOARD && !CAP_KEYBOARD && !defined(ATTAKY_MESH_SERIES)
+// (meshpager_x2 is not touchscreen-only: its own keys own the group, like the Attaky's.)
+#if CAP_EXT_KEYBOARD && !CAP_KEYBOARD && !defined(ATTAKY_MESH_SERIES) && !defined(HAS_MESHPAGER_X2)
 #define BLE_KBD_OWNS_NAV 1
 #else
 #define BLE_KBD_OWNS_NAV 0
@@ -28445,10 +28463,15 @@ static bool     s_batt_full_loaded = false;
 static const uint16_t kBattFullMaxMv = 4400;
 static uint16_t batteryFullMv() {
   if (!s_batt_full_loaded) { s_batt_full_mv = touchPrefsGetBattFullMv(); s_batt_full_loaded = true; }
+#ifdef MPX2_BATT_FULL_MV
+  const uint16_t def_full = MPX2_BATT_FULL_MV;   // a 4.4 V (LiHV) cell
+#else
+  const uint16_t def_full = 4200;
+#endif
   // A calibration taken on USB before the guard in calibrateBatteryCb stored the charger's
   // rail as 100%, so a full pack resting at 4.18 V read about 60%. Fall back to the default.
-  if (s_batt_full_mv > kBattFullMaxMv) return 4200;
-  return s_batt_full_mv ? s_batt_full_mv : 4200;
+  if (s_batt_full_mv > kBattFullMaxMv) return def_full;
+  return s_batt_full_mv ? s_batt_full_mv : def_full;
 }
 // The voltage that reads 0%: 3.3 V, or up to 3.6 V for a pack that shuts down before
 // 3.3 V (a T-Deck Pro reported 30% at its 3.6 V cut-off). Cached like the full point.
@@ -28558,6 +28581,9 @@ static bool batteryIsCharging(uint16_t mv) {
     const int ext = board.externalPowerPresent();
     if (ext >= 0) return ext != 0;
   }
+#elif defined(HAS_MESHPAGER_X2)
+  (void)mv;
+  return board.charging();   // the charger's own STAT line, no voltage guess
 #endif
   const uint16_t full = batteryFullMv();
   return mv != 0 && mv >= (uint16_t)(full + 50);
@@ -28574,6 +28600,9 @@ static bool batteryOnExternalPower(uint16_t mv) {
     const int ext = board.externalPowerPresent();
     if (ext >= 0) return ext != 0;
   }
+#elif defined(HAS_MESHPAGER_X2)
+  const int usb = board.usbIn();   // the expander's USB_IN: also true once the charger stops at full
+  if (usb >= 0) return usb != 0;
 #endif
   return batteryIsCharging(mv);
 }
@@ -28656,6 +28685,29 @@ static int batteryPercentFromMv(uint16_t mv) {
   {
     const int soc = board.getBattStateOfCharge();
     if (soc >= 0) return soc;
+  }
+#endif
+#if defined(HAS_MESHPAGER_X2)
+  // MPX2_BATT_CURVE, linearly interpolated. For now a GENERIC 1-cell Li-ion
+  // curve, not a measurement of the fitted pack. A calibrated full (Settings)
+  // still caps 100 %.
+  if (mv == 0) return -1;
+  {
+    struct Pt { uint16_t mv; uint8_t pct; };
+    static const Pt kCurve[] = MPX2_BATT_CURVE;
+    constexpr int kN = sizeof(kCurve) / sizeof(kCurve[0]);
+    (void)batteryFullMv();   // loads the calibration (s_batt_full_mv, 0 = none)
+    if (s_batt_full_mv && mv >= s_batt_full_mv) return 100;
+    if (mv >= kCurve[0].mv) return 100;
+    if (mv <= kCurve[kN - 1].mv) return 0;
+    for (int i = 1; i < kN; ++i) {
+      if (mv >= kCurve[i].mv) {
+        const Pt& hi = kCurve[i - 1];
+        const Pt& lo = kCurve[i];
+        return lo.pct + (int)((uint32_t)(mv - lo.mv) * (hi.pct - lo.pct) / (hi.mv - lo.mv));
+      }
+    }
+    return 0;
   }
 #endif
   // Li-ion curve: EMPTY = 3.30 V or the picked "Empty at", FULL = the calibrated
@@ -41384,6 +41436,10 @@ static int wifiScanWatchdogSafe(uint32_t cap_ms, uint16_t per_chan_ms = 300) {
 #define WADA_BOARD_ID "crowpanel-35"
 #elif defined(HAS_CROWPANEL_50)
 #define WADA_BOARD_ID "crowpanel-50"
+#elif defined(HAS_MESHPAGER_X2)
+  // Bring-up board, deliberately in no release: a dev build (no FIRMWARE_RELEASE_TAG)
+  // never runs the version check, the ping or the OTA download that use this id.
+#define WADA_BOARD_ID "meshpager_x2"
 #elif defined(HELTEC_LORA_V4_TFT)
 #define WADA_BOARD_ID "heltec-v4-tft"
 #elif defined(WADA_WEB)
@@ -62811,6 +62867,283 @@ static void attakyNavPump() {
 }
 #endif
 
+#if defined(HAS_MESHPAGER_X2)
+// ---- meshpager_x2 keys -> focus navigation -----------------------------------------
+// The six expander keys (four directions, Confirm and Return, expander 0..5,
+// MPX2_NAV_KEY_TABLE) are this board's ONLY input besides the power key: no
+// touch, no keyboard. So this is the Attaky's D-pad pump plus the paths the
+// M9's d-pad needs because nothing is "a tap away":
+// Back (Return), Home (Return held), the focused item's hold action (Confirm
+// held) and the setup wizard's own Back. Same focus group and helpers as both.
+
+// Back ladder: the innermost thing open closes first. Mirrors the M9's
+// M9_KEY_HW_BACK ladder (m9HandleNavKey) without its map-pan mode.
+static void mpx2NavBack() {
+  if (s_setup_root) {   // the wizard steps back, as its own on-screen Back does
+    if (s_setup_step > 0) setupShowStep(s_setup_step - 1);
+    return;
+  }
+  if (navOpenDropdown())                              navPushTap(LV_KEY_ESC);
+  else if (s_power_menu)                              closePowerMenu();
+  else if (s_cc_root)                                 closeControlCenter();
+  else if (s_apppage_close && !s_confirm_modal)       s_apppage_close();
+  else if (popupRegistryAnyOver() || s_ct_select_mode || s_map_pick_active) hwKeyDismissTopPopup();
+  else if (LvChatPanel* cp = navOpenChatPanel())      closeChatPanel(cp);
+  else if (anyPopupOpen())                            hwKeyDismissTopPopup();
+  else if (getActiveTab() != HOME_TAB_INDEX)          navGoToMainTab(HOME_TAB_INDEX);
+  else                                                navPushTap(LV_KEY_ESC);
+}
+
+// ---- Typing with the D-pad (the X2 has no touch and nothing to type on) -------
+// In a field the D-pad walks the on-screen keyboard. Confirm on a field starts it;
+// the arrows move a highlight from key to key (up and down keep the column, all
+// four wrap at the edges), Confirm types the highlighted key, holding Confirm
+// types a space, Return deletes a character and holding Return ends typing.
+// The press goes through the keyboard's own handlers: the highlight is the button
+// matrix's selected key and LV_EVENT_VALUE_CHANGED is what a tap sends, so the
+// layers, shift, OK and every field's own handling work as on a touch screen.
+static bool       s_kbpad_on = false;
+static lv_coord_t s_kbpad_x = -1, s_kbpad_y = -1;   // centre of the highlighted key
+static lv_coord_t s_kbpad_col = -1;                 // the column up and down aim for
+
+static bool kbPadVisible() {
+  return g_lv.keyboard && !lv_obj_has_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN) &&
+         lv_keyboard_get_textarea(g_lv.keyboard);
+}
+static bool kbPadKeyUsable(const lv_btnmatrix_t* bm, uint16_t i) {
+  return i < bm->btn_cnt && bm->button_areas &&
+         !(bm->ctrl_bits[i] & (LV_BTNMATRIX_CTRL_HIDDEN | LV_BTNMATRIX_CTRL_DISABLED));
+}
+static void kbPadKeyCentre(const lv_btnmatrix_t* bm, uint16_t i, lv_coord_t* x, lv_coord_t* y) {
+  const lv_area_t& a = bm->button_areas[i];
+  *x = (lv_coord_t)((a.x1 + a.x2) / 2);
+  *y = (lv_coord_t)((a.y1 + a.y2) / 2);
+}
+// The usable key nearest a point: the start, and after a layer change (shift, 1#)
+// gave the matrix different keys.
+static uint16_t kbPadNearest(const lv_btnmatrix_t* bm, lv_coord_t x, lv_coord_t y) {
+  uint16_t best = LV_BTNMATRIX_BTN_NONE;
+  int32_t bd = INT32_MAX;
+  for (uint16_t i = 0; i < bm->btn_cnt; ++i) {
+    if (!kbPadKeyUsable(bm, i)) continue;
+    lv_coord_t cx, cy;
+    kbPadKeyCentre(bm, i, &cx, &cy);
+    const int32_t d = (int32_t)(cx - x) * (cx - x) + (int32_t)(cy - y) * (cy - y) * 4;   // rows weigh more
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+static uint16_t kbPadSel() {
+  const lv_btnmatrix_t* bm = (const lv_btnmatrix_t*)g_lv.keyboard;
+  if (kbPadKeyUsable(bm, bm->btn_id_sel)) return bm->btn_id_sel;
+  if (s_kbpad_x < 0) {   // first use: a letter in the middle of the top row
+    lv_area_t a;
+    lv_obj_get_content_coords(g_lv.keyboard, &a);
+    s_kbpad_x = (lv_coord_t)(lv_area_get_width(&a) / 2);
+    s_kbpad_y = 0;
+  }
+  return kbPadNearest(bm, s_kbpad_x, s_kbpad_y);
+}
+static void kbPadSelect(uint16_t sel, bool keep_col) {
+  if (sel == LV_BTNMATRIX_BTN_NONE) return;
+  lv_btnmatrix_set_selected_btn(g_lv.keyboard, sel);
+  kbPadKeyCentre((const lv_btnmatrix_t*)g_lv.keyboard, sel, &s_kbpad_x, &s_kbpad_y);
+  if (!keep_col || s_kbpad_col < 0) s_kbpad_col = s_kbpad_x;
+  lv_obj_invalidate(g_lv.keyboard);
+}
+static void kbPadStart() {
+  if (!kbPadVisible()) return;
+  s_kbpad_on = true;
+  // The highlighted key: filled in the focus ring's amber, the "you are here" colour
+  // (set each time: the theme can have changed between day and night).
+  const lv_style_selector_t sel = LV_PART_ITEMS | LV_STATE_FOCUS_KEY;
+  lv_obj_set_style_bg_color(g_lv.keyboard, lv_color_hex(focusRingColor()), sel);
+  lv_obj_set_style_bg_opa(g_lv.keyboard, LV_OPA_COVER, sel);
+  lv_obj_set_style_text_color(g_lv.keyboard, lv_color_hex(0x000000), sel);
+  lv_obj_add_state(g_lv.keyboard, LV_STATE_FOCUSED | LV_STATE_FOCUS_KEY);
+  kbPadSelect(kbPadSel(), false);
+}
+static void kbPadEnd() {
+  if (!s_kbpad_on) return;
+  s_kbpad_on = false;
+  if (g_lv.keyboard) {
+    lv_obj_clear_state(g_lv.keyboard, LV_STATE_FOCUSED | LV_STATE_FOCUS_KEY);
+    lv_obj_invalidate(g_lv.keyboard);
+  }
+}
+static void kbPadMove(int dx, int dy) {
+  const lv_btnmatrix_t* bm = (const lv_btnmatrix_t*)g_lv.keyboard;
+  const uint16_t cur = kbPadSel();
+  if (cur == LV_BTNMATRIX_BTN_NONE) return;
+  lv_coord_t cx, cy;
+  kbPadKeyCentre(bm, cur, &cx, &cy);
+  const lv_coord_t half_h = (lv_coord_t)((bm->button_areas[cur].y2 - bm->button_areas[cur].y1) / 2);
+  const lv_coord_t col = s_kbpad_col >= 0 ? s_kbpad_col : cx;
+  uint16_t best = LV_BTNMATRIX_BTN_NONE, wrap = LV_BTNMATRIX_BTN_NONE;
+  int32_t bd = INT32_MAX, wd = INT32_MIN;
+  for (uint16_t i = 0; i < bm->btn_cnt; ++i) {
+    if (i == cur || !kbPadKeyUsable(bm, i)) continue;
+    lv_coord_t x, y;
+    kbPadKeyCentre(bm, i, &x, &y);
+    if (dx) {   // along the row: the next key, else wrap to the far end of it
+      if (LV_ABS(y - cy) > half_h) continue;
+      const int32_t ahead = (int32_t)(x - cx) * dx;
+      if (ahead > 0 && ahead < bd) { bd = ahead; best = i; }
+      if (ahead < 0 && -ahead > wd) { wd = -ahead; wrap = i; }
+    } else {    // the nearest row that way, the key nearest the column; else wrap round
+      const int32_t ahead = (int32_t)(y - cy) * dy;
+      const int32_t off = LV_ABS(x - col);
+      if (ahead > half_h) {
+        const int32_t d = ahead * 4096 + off;
+        if (d < bd) { bd = d; best = i; }
+      } else if (ahead < -half_h) {
+        const int32_t d = (-ahead) * 4096 - off;
+        if (d > wd) { wd = d; wrap = i; }
+      }
+    }
+  }
+  kbPadSelect(best != LV_BTNMATRIX_BTN_NONE ? best : wrap, dy != 0);
+}
+static void kbPadPress() {
+  const uint16_t sel = kbPadSel();
+  if (sel == LV_BTNMATRIX_BTN_NONE) return;
+  lv_btnmatrix_set_selected_btn(g_lv.keyboard, sel);
+  uint32_t id = sel;
+  lv_event_send(g_lv.keyboard, LV_EVENT_VALUE_CHANGED, &id);
+  // The key may have changed the layer, or been OK and closed the keyboard.
+  if (s_kbpad_on && kbPadVisible()) kbPadSelect(kbPadSel(), true);
+  else { kbPadEnd(); s_nav_ta_editing = false; }
+}
+static void kbPadSpace() {
+  lv_obj_t* ta = lv_keyboard_get_textarea(g_lv.keyboard);
+  if (ta) lv_textarea_add_char(ta, ' ');
+}
+static void kbPadDelete() {
+  lv_obj_t* ta = lv_keyboard_get_textarea(g_lv.keyboard);
+  if (!ta) return;
+  uint32_t a, b;
+  if (taHasSelection(ta, &a, &b)) { taDeleteRange(ta, a, b); taClearSelection(ta); }
+  else lv_textarea_del_char(ta);
+}
+
+static void mpx2NavPump() {
+  // The field bound to the on-screen keyboard, and whether the keys are editing
+  // it: focus has to be really ON it (Confirm sets s_nav_ta_editing), so arrows
+  // moving through a page are not swallowed as caret moves.
+  lv_obj_t* const ta_focused = g_lv.keyboard ? lv_keyboard_get_textarea(g_lv.keyboard) : nullptr;
+  lv_obj_t* const ta = (ta_focused && s_nav_ta_editing) ? ta_focused : nullptr;
+  if (s_kbpad_on && (!ta || !kbPadVisible())) kbPadEnd();   // the keyboard went away
+
+  for (int i = 0; i < 8; ++i) {
+    const int ev = mpx2KeyRead();
+    if (ev == MPX2_EV_NONE) break;
+
+    // Typing: the keys belong to the on-screen keyboard.
+    if (s_kbpad_on && kbPadVisible() && !s_confirm_modal) {
+      switch (ev) {
+        case MPX2_EV_UP:           kbPadMove(0, -1); break;
+        case MPX2_EV_DOWN:         kbPadMove(0,  1); break;
+        case MPX2_EV_LEFT:         kbPadMove(-1, 0); break;
+        case MPX2_EV_RIGHT:        kbPadMove( 1, 0); break;
+        case MPX2_EV_CONFIRM:      kbPadPress();     break;
+        case MPX2_EV_CONFIRM_LONG: kbPadSpace();     break;
+        case MPX2_EV_BACK:         kbPadDelete();    break;
+        case MPX2_EV_BACK_LONG:    kbPadEnd(); s_nav_ta_editing = false; break;
+        default: break;
+      }
+      if (g_lv.task) g_lv.task->noteUserInput();
+      continue;
+    }
+
+    // A running Lua app with its own input takes the keys (arrows steer,
+    // Confirm taps), except Back, which must always leave the app, and while a
+    // confirm modal asks the USER something (the send-permission question).
+    if (luaAppIsOpen() && luaAppHasOnInput() && !s_confirm_modal && !s_fm_prompt &&
+        ev != MPX2_EV_BACK && ev != MPX2_EV_BACK_LONG) {
+      switch (ev) {
+        case MPX2_EV_UP:      luaAppSteer(0, -1); break;
+        case MPX2_EV_DOWN:    luaAppSteer(0,  1); break;
+        case MPX2_EV_LEFT:    luaAppSteer(-1, 0); break;
+        case MPX2_EV_RIGHT:   luaAppSteer(1,  0); break;
+        case MPX2_EV_CONFIRM: luaAppPress(); break;
+        default: break;
+      }
+      if (g_lv.task) g_lv.task->noteUserInput();
+      continue;
+    }
+
+    switch (ev) {
+      case MPX2_EV_UP:
+      case MPX2_EV_DOWN: {
+        const bool up = (ev == MPX2_EV_UP);
+        if (mentionNavActive()) { mentionNavMove(up ? -1 : +1); break; }
+        if (navOpenDropdown()) { navPushTap(up ? LV_KEY_UP : LV_KEY_DOWN); break; }
+        lv_obj_t* const was = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
+        const bool took = navMoveDir(up ? NAV_UP : NAV_DOWN);
+        if (!took && s_nav_group && lv_group_get_focused(s_nav_group) == was) {
+          if (!(luaAppIsOpen() && luaAppScroll(up))) navScrollFocused(up);
+        }
+        break;
+      }
+      case MPX2_EV_LEFT:
+      case MPX2_EV_RIGHT: {
+        const bool left = (ev == MPX2_EV_LEFT);
+        if (mentionNavActive() || navOpenDropdown()) break;   // vertical-only: swallow
+        if (ta) {
+          const uint32_t p = lv_textarea_get_cursor_pos(ta);
+          if (left) lv_textarea_cursor_left(ta); else lv_textarea_cursor_right(ta);
+          if (lv_textarea_get_cursor_pos(ta) == p) navMoveDir(left ? NAV_LEFT : NAV_RIGHT);
+        }
+        else if (navOnTabBar()) navSwitchTab(left ? -1 : +1);
+        else                    navMoveDir(left ? NAV_LEFT : NAV_RIGHT);
+        break;
+      }
+      case MPX2_EV_CONFIRM:
+        if (mentionNavActive()) { mentionNavConfirm(); break; }
+        if (navOnTabBar()) { navSwitchTab(+1); break; }
+        if (ta_focused && !ta && s_nav_group && lv_group_get_focused(s_nav_group) == ta_focused) {
+          s_nav_ta_editing = true;
+          kbPadStart();   // the D-pad walks the on-screen keyboard now
+          static bool s_kbpad_hinted = false;
+          if (!s_kbpad_hinted && s_kbpad_on && g_lv.task) {
+            s_kbpad_hinted = true;
+            g_lv.task->showAlert(TR("Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish."), 3500);
+          }
+          break;
+        }
+        if (!navEnterBubble()) {   // a chat bubble's action menu, else activate the focus
+          navMarkEntered(s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr);
+          navPushTap(LV_KEY_ENTER);
+        }
+        break;
+      case MPX2_EV_CONFIRM_LONG: {
+        // The focused item's hold action (a chat row's menu and the like).
+        if (s_setup_root || anyPopupOpen()) break;
+        lv_obj_t* foc = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
+        if (foc && lv_obj_is_valid(foc)) lv_event_send(foc, LV_EVENT_LONG_PRESSED, nullptr);
+        break;
+      }
+      case MPX2_EV_BACK:
+        if (ta) { s_nav_ta_editing = false; break; }   // first Back leaves the field
+        mpx2NavBack();
+        break;
+      case MPX2_EV_BACK_LONG:
+        if (s_setup_root) break;
+        s_nav_ta_editing = false;
+        if (s_power_menu) closePowerMenu();
+        if (s_cc_root) closeControlCenter();
+        if (LvChatPanel* cp = navOpenChatPanel()) closeChatPanel(cp);
+        while (anyPopupOpen() && hwKeyDismissTopPopup()) {}
+        if (getActiveTab() != HOME_TAB_INDEX) navGoToMainTab(HOME_TAB_INDEX);
+        break;
+      default: break;
+    }
+    s_nav_show = true;
+    if (g_lv.task) g_lv.task->noteUserInput();
+  }
+}
+#endif
+
 static void refreshLiveDiag(unsigned long now) {
   if (!k_show_live_diag_overlay || !s_live_diag_label) return;   // hidden in every shipped build: nothing to keep current
   if (now < s_live_diag_next_ms) return;
@@ -63413,12 +63746,14 @@ static void powerRebootCb(lv_event_t* e) {
 // finds the hardware switch — and that is what the T-Display P4 did: no wake
 // source armed at all, under a toast promising a trackball it does not have
 // (#310). Boards without the symbol get no Power-off row (see openPowerMenu).
-#if defined(PIN_USER_BTN) && !defined(HAS_WIO_TRACKER_L2) && !defined(HAS_TDISPLAY_P4) && !defined(HAS_SENSECAP_INDICATOR)
+// A board with CAP_POWER_LATCH needs no wakeable PIN_USER_BTN: its board.powerOff()
+// sleeps until the power key is pressed.
+#if (defined(PIN_USER_BTN) || CAP_POWER_LATCH) && !defined(HAS_WIO_TRACKER_L2) && !defined(HAS_TDISPLAY_P4) && !defined(HAS_SENSECAP_INDICATOR)
 static void powerOffNow();
 static void powerOffCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   closePowerMenu();
-#if defined(TLORA_PAGER)
+#if defined(TLORA_PAGER) || defined(HAS_MESHPAGER_X2)
   // No touch: the wheel clicks its way here (hold S, click the power button, click),
   // so one stray click must not switch the Pager off. Ask first, Cancel focused.
   s_confirm_owner_next = true;
@@ -63455,6 +63790,8 @@ static void powerOffNow() {
                            : TR("Powering off\xE2\x80\xA6 press BOOT to wake"), 1500);
 #elif defined(HAS_TDECK_PRO) && !defined(HAS_TDECK_MAX)
     g_lv.task->showAlert(TR("Powering off\xE2\x80\xA6 press the top BOOT button to wake"), 1500);
+#elif CAP_POWER_LATCH
+    g_lv.task->showAlert(TR("Powering off\xE2\x80\xA6 press the power key to turn on"), 1500);
 #else
     g_lv.task->showAlert(TR("Powering off\xE2\x80\xA6 press BOOT to wake"), 1500);
 #endif
@@ -63540,6 +63877,17 @@ static void powerOffNow() {
   // on the ESP32-S3; TDeckMaxBoard::begin() releases the hold on wake.
   digitalWrite(P_LORA_NSS, HIGH);
   rtc_gpio_hold_en((gpio_num_t)P_LORA_NSS);
+#endif
+#if CAP_POWER_LATCH
+  // Park the radio and the GNSS and put the panel to sleep, then the board's own
+  // shutdown: logic lines low, rails off, backlight held dark, deep sleep until
+  // the power key. board.powerOff() does not return.
+  radio_driver.powerOff();
+#if defined(HAS_MESHPAGER_X2)
+  mpx2GpsPowerDown();
+  display.panelSleep(true);
+#endif
+  board.powerOff();
 #endif
 #if defined(PIN_USER_BTN)
   const gpio_num_t wake = (gpio_num_t)PIN_USER_BTN;   // GPIO0, trackball click, active-low
@@ -63709,7 +64057,7 @@ static void openPowerMenu() {
     lv_obj_center(l);
     return b;
   };
-#if !defined(PIN_USER_BTN) || defined(HAS_WIO_TRACKER_L2) || defined(HAS_TDISPLAY_P4) || defined(HAS_SENSECAP_INDICATOR)
+#if (!defined(PIN_USER_BTN) && !CAP_POWER_LATCH) || defined(HAS_WIO_TRACKER_L2) || defined(HAS_TDISPLAY_P4) || defined(HAS_SENSECAP_INDICATOR)
   // No "Power off" here: nothing on this board can wake it from deep sleep.
   // (The P4's BOOT button is GPIO35, not one of its LP GPIOs, so it cannot.)
   // The M9 has a power-cut slider and reset, neither a wakeable GPIO; the L2's
@@ -64039,6 +64387,9 @@ static void applyBrightness(uint8_t pct) {
 }
 #elif defined(PIN_TFT_LEDA_CTL) && (PIN_TFT_LEDA_CTL >= 0)
 #define HAS_BACKLIGHT_PWM 1
+#ifndef TFT_BL_PWM_HZ
+#define TFT_BL_PWM_HZ 20000   // a board may override it from its env
+#endif
 #define HAS_CC_BRIGHTNESS 1
 static uint8_t s_brightness_pct = 100;
 static bool    s_bl_pwm_ready   = false;
@@ -64049,7 +64400,7 @@ static void applyBrightness(uint8_t pct) {
   if (pct > 100) pct = 100;
   s_brightness_pct = pct;
   if (!s_bl_pwm_ready) {
-    ledcSetup(kBlPwmChannel, 20000, 8);              // 20 kHz, 8-bit
+    ledcSetup(kBlPwmChannel, TFT_BL_PWM_HZ, 8);      // 20 kHz unless the board says otherwise, 8-bit
     ledcAttachPin(PIN_TFT_LEDA_CTL, kBlPwmChannel);  // takes the pin over from the display's digitalWrite
     s_bl_pwm_ready = true;
   }
@@ -79972,8 +80323,8 @@ static void buildUiTree() {
   // Same NAV_SKIP treatment as the mirror strip: the on-screen keys are touch
   // targets, not focus stops — and letting the nav collector see them flips
   // the nav tree signature on every show/hide (rebuild churn while typing).
-#if defined(ATTAKY_MESH_SERIES)
-  lv_obj_add_flag(g_lv.keyboard, NAV_SKIP_FLAG);
+#if defined(ATTAKY_MESH_SERIES) || defined(HAS_MESHPAGER_X2)
+  lv_obj_add_flag(g_lv.keyboard, NAV_SKIP_FLAG);   // the X2 walks it with kbPadMove instead
 #endif
 #if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
   // Magnify the selected key above the finger before release. The compact V4
@@ -87276,7 +87627,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
 #endif
 #elif (defined(HAS_TDECK_GT911) && !defined(HAS_TDECK_PRO)) || defined(HAS_THINKNODE_M9) || \
       defined(ATTAKY_MESH_SERIES) || defined(HAS_RAK_TAP_V2) || defined(HAS_WIO_TRACKER_L2) || \
-      defined(HAS_CROWPANEL_35) || defined(TLORA_PAGER)
+      defined(HAS_CROWPANEL_35) || defined(TLORA_PAGER) || defined(HAS_MESHPAGER_X2)
 #if defined(HAS_CROWPANEL_35) || defined(TLORA_PAGER)
       const int draw_band_w = 480;
 #else
@@ -87803,10 +88154,11 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
     // Pro/Max have touch, but no trackball and no keyboard-navigation setting;
     // keep their physical keyboard usable as the setup and touch-failure fallback.
     s_kbd_nav = true;
-#elif defined(ATTAKY_MESH_SERIES)
+#elif defined(ATTAKY_MESH_SERIES) || defined(HAS_MESHPAGER_X2)
     // Soldered-on D-pad, and no settings row toggles it (the "Keyboard navigation"
     // switch is CAP_TRACKBALL-only) — reading the pref here would let a value left
     // over from another board leave the buttons dead with no way to turn them back on.
+    // On meshpager_x2 the keys are the ONLY input, so this is not even a choice.
     s_kbd_nav = true;
 #elif BLE_KBD_OWNS_NAV
     s_kbd_nav = false;   // on while a Bluetooth keyboard is connected (bleKbdUiTick)
@@ -88752,6 +89104,8 @@ static void gpsSaverTick(uint32_t now) {
   if (!on) {
 #if defined(TLORA_PAGER)
     tloraPagerGpsPowerDown();   // switched off: the module's rail too, not just its standby
+#elif defined(HAS_MESHPAGER_X2)
+    mpx2GpsPowerDown();      // same: the AG3335's main rail goes down with GPS switched off
 #endif
     return;
   }
@@ -93835,6 +94189,35 @@ void UITask::loop() {
   } else {
     navMaybeRebuild();
     attakyNavPump();
+  }
+#endif
+#if defined(HAS_MESHPAGER_X2)
+  // Power key (GPIO9, active high): a short press toggles the panel, a hold
+  // opens the power menu, both on release (MeshPagerX2Keys.cpp). Polled before the
+  // screen-off early-outs: it is this board's wake.
+  mpx2KeysPoll();
+  switch (mpx2PowerKeyRead()) {
+    case MPX2_PWR_SHORT:
+      if (_screen_off) wakeScreen();
+      else             sleepScreen();
+      break;
+    case MPX2_PWR_LONG:
+      if (_screen_off) wakeScreen();
+      if (!s_setup_root && !s_remote_mode) openPowerMenu();
+      break;
+    default: break;
+  }
+  // Front keys + Return. With the screen dark a press only wakes (and is
+  // swallowed, so a wake never also activates whatever the ring was on); in
+  // remote mode the browser drives the UI. Otherwise sync the focus group to
+  // the current tree before the drain, as the Attaky and the M9 do.
+  if (_screen_off || s_remote_mode) {
+    const bool any = (mpx2KeyRead() != MPX2_EV_NONE);
+    mpx2KeysDiscard();
+    if (any && _screen_off) wakeScreen();
+  } else {
+    navMaybeRebuild();
+    mpx2NavPump();
   }
 #endif
 #if defined(HAS_ATTAKY_MESH_KEYBOARD)

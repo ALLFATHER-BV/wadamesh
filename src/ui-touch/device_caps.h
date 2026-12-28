@@ -188,6 +188,22 @@
   #define CAP_OTA          1   // 16 MB flash, dual A/B app slots (see partitions_tdeck_touch.csv)
   #define CAP_LOCK_SCREEN  1
 
+#elif defined(HAS_MESHPAGER_X2)             // ===== meshpager_x2 (ESP32-S3R8) =====
+  // Keypad handheld: five front keys (four directions + confirm) and a Return
+  // key on a TCA6424A, and a power key on GPIO9. No touch panel and no keyboard:
+  // the seven keys drive the focus group (mpx2NavPump in UITask.cpp). Board
+  // values and what is still unknown: variants/meshpager_x2/MeshPagerX2Config.h.
+  #define CAP_TOUCH        0
+  #define CAP_ROTATABLE    0   // fixed landscape, as the panel is mounted under the keys
+  #define CAP_LARGE_SCREEN 0   // 320x240 (a 240x320 ST7789 run in landscape)
+  // The microSD is 1-bit SDIO (SD_MMC), not the Arduino-SD SPI path CAP_SD means,
+  // and it is not mounted yet: internal SPIFFS is the store.
+  #define CAP_SD           0
+  #define CAP_FILESYSTEM   1   // internal SPIFFS + tiles LittleFS
+  #define CAP_GPS          1   // AG3335 on UART1, rails on the expander
+  #define CAP_OTA          1   // dual-OTA partition layout
+  #define CAP_LOCK_SCREEN  0   // no unlock input wired yet (the power key only toggles the screen)
+
 #elif defined(HAS_RAK_TAP_V2)         // ===== RAK WisMesh Tap V2 (ESP32-S3) =====
   #define CAP_TOUCH        1   // FT5x06 capacitive touch
   #define CAP_ROTATABLE    0   // fixed landscape 320x240
@@ -455,7 +471,7 @@
 // Touchscreen-only boards that take a Bluetooth, CardKB or clip-on keyboard join
 // too: the group stays empty (and invisible) until a keyboard connects.
 #if defined(HAS_TANMATSU) || defined(HAS_TDECK_TRACKBALL) || defined(HAS_TDECK_PRO) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(ATTAKY_MESH_SERIES) || \
-    (CAP_EXT_KEYBOARD && !CAP_KEYBOARD) || (defined(WADA_WEB) && defined(HAS_M9_KEYBOARD))
+    defined(HAS_MESHPAGER_X2) || (CAP_EXT_KEYBOARD && !CAP_KEYBOARD) || (defined(WADA_WEB) && defined(HAS_M9_KEYBOARD))
   // (The last term is the M9 flavour of the host build, web/CMakeLists.txt WADA_HOST_BOARD=m9:
   // the ThinkNode M9's key path on the web board, for scripted navigation tests.)
   #define CAP_KEYPAD_NAV 1
@@ -557,7 +573,7 @@
 // speeds when the receiver does not answer and saves the one that works. The
 // Settings choice is only where it starts (#613: the P4 "reverted" to 9600 because
 // that is the speed its receiver talks).
-#if defined(TLORA_PAGER) || defined(HAS_TDECK_PRO) || defined(HAS_TDISPLAY_P4)
+#if defined(TLORA_PAGER) || defined(HAS_TDECK_PRO) || defined(HAS_TDISPLAY_P4) || defined(HAS_MESHPAGER_X2)
   #define CAP_GPS_BAUD_AUTO 1
 #else
   #define CAP_GPS_BAUD_AUTO 0
@@ -582,6 +598,18 @@
   #define CAP_ANTENNA_SELECT 1
 #else
   #define CAP_ANTENNA_SELECT 0
+#endif
+
+// The board holds its own power through a latch the firmware keeps asserted,
+// has a dedicated power key that turns it on, and its own board.powerOff() that
+// switches the peripherals down in the right order and sleeps until that key
+// is pressed (MeshPager X2: the latch, expander 20, stays asserted so the RTC keeps
+// time; the rails go off; ext1 ANY_HIGH on GPIO9). The Power menu offers Power
+// off on it without a wakeable PIN_USER_BTN.
+#if defined(HAS_MESHPAGER_X2)
+  #define CAP_POWER_LATCH 1
+#else
+  #define CAP_POWER_LATCH 0
 #endif
 
 // ---- Capabilities aliased to existing device-neutral macros -----------------

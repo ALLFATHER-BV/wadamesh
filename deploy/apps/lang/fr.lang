@@ -2944,3 +2944,6 @@ Fast	Rapide
 Full brightness	Luminosité maximale
 Flashes at full brightness, whatever the screen is set to.	Clignote à pleine luminosité, quel que soit le réglage de l'écran.
 Try the flash	Essayer le flash
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Les flèches choisissent une touche, OK la tape, maintenez OK pour une espace. Retour efface, maintenez Retour pour finir.

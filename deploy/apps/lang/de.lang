@@ -2945,3 +2945,6 @@ Fast	Schnell
 Full brightness	Volle Helligkeit
 Flashes at full brightness, whatever the screen is set to.	Blinkt mit voller Helligkeit, egal wie hell der Bildschirm eingestellt ist.
 Try the flash	Blinken testen
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Pfeile wählen eine Taste, OK tippt sie, OK halten für Leerzeichen. Zurück löscht, Zurück halten zum Beenden.

@@ -2945,3 +2945,6 @@ Fast	Γρήγορα
 Full brightness	Πλήρης φωτεινότητα
 Flashes at full brightness, whatever the screen is set to.	Αναβοσβήνει σε πλήρη φωτεινότητα, όποια κι αν είναι η ρύθμιση.
 Try the flash	Δοκιμή αναλαμπής
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Τα βέλη επιλέγουν πλήκτρο, το OK το πληκτρολογεί, κράτα OK για κενό. Το Πίσω σβήνει, κράτα Πίσω για τέλος.

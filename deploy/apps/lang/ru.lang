@@ -2945,3 +2945,6 @@ Fast	Быстро
 Full brightness	Полная яркость
 Flashes at full brightness, whatever the screen is set to.	Вспыхивает на полной яркости, независимо от настройки экрана.
 Try the flash	Проверить вспышку
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Стрелки выбирают клавишу, OK вводит её, удерживайте OK для пробела. Назад стирает, удерживайте Назад для выхода.

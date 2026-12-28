@@ -2958,3 +2958,6 @@ Fast	Szybko
 Full brightness	Pełna jasność
 Flashes at full brightness, whatever the screen is set to.	Miga z pełną jasnością, niezależnie od ustawienia ekranu.
 Try the flash	Wypróbuj mignięcie
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Strzałki wybierają klawisz, OK go wpisuje, przytrzymaj OK dla spacji. Wstecz usuwa, przytrzymaj Wstecz, by zakończyć.

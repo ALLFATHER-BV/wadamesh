@@ -2959,3 +2959,6 @@ Fast	Rychle
 Full brightness	Plný jas
 Flashes at full brightness, whatever the screen is set to.	Bliká plným jasem bez ohledu na nastavení obrazovky.
 Try the flash	Vyzkoušet bliknutí
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Šipky vybírají klávesu, OK ji napíše, podržením OK mezera. Zpět maže, podržením Zpět konec.

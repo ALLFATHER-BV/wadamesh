@@ -2945,3 +2945,6 @@ Fast	Брзо
 Full brightness	Пуна осветљеност
 Flashes at full brightness, whatever the screen is set to.	Бљешти пуном осветљеношћу, ма како да је екран подешен.
 Try the flash	Испробај бљесак
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Стрелице бирају тастер, OK га куца, задржи OK за размак. Назад брише, задржи Назад за крај.
