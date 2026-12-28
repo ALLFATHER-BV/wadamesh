@@ -2961,3 +2961,5 @@ Try the flash	Wypróbuj mignięcie
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Strzałki wybierają klawisz, OK go wpisuje, przytrzymaj OK dla spacji. Wstecz usuwa, przytrzymaj Wstecz, by zakończyć.
+Move the map	Przesuń mapę
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Przesuwanie mapy: strzałki przesuwają mapę, OK przybliża, przytrzymaj OK, aby oddalić, Wstecz kończy

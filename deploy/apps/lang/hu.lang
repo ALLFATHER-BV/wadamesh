@@ -2956,3 +2956,5 @@ Try the flash	Villanás kipróbálása
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	A nyilak billentyűt választanak, az OK beírja, OK nyomva tartva szóköz. A Vissza töröl, nyomva tartva befejez.
+Move the map	Térkép mozgatása
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Térkép mozgatása: a nyilak mozgatják a térképet, OK nagyít, OK nyomva tartva kicsinyít, Vissza befejezi

@@ -2962,3 +2962,5 @@ Try the flash	Vyzkoušet bliknutí
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Šipky vybírají klávesu, OK ji napíše, podržením OK mezera. Zpět maže, podržením Zpět konec.
+Move the map	Posunout mapu
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Posun mapy: šipky posouvají mapu, OK přiblíží, podržením OK oddálíte, Zpět skončí

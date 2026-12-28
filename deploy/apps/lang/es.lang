@@ -2948,3 +2948,5 @@ Try the flash	Probar el destello
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Las flechas eligen una tecla, OK la escribe, mantén OK para un espacio. Atrás borra, mantén Atrás para terminar.
+Move the map	Mover el mapa
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Mover el mapa: las flechas mueven el mapa, OK acerca, mantén OK para alejar, Atrás termina

@@ -2948,3 +2948,5 @@ Try the flash	Blinken testen
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Pfeile wählen eine Taste, OK tippt sie, OK halten für Leerzeichen. Zurück löscht, Zurück halten zum Beenden.
+Move the map	Karte verschieben
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Karte verschieben: Pfeile bewegen die Karte, OK zoomt hinein, OK halten zoomt hinaus, Zurück beendet

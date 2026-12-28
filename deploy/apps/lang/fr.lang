@@ -2947,3 +2947,5 @@ Try the flash	Essayer le flash
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Les flèches choisissent une touche, OK la tape, maintenez OK pour une espace. Retour efface, maintenez Retour pour finir.
+Move the map	Déplacer la carte
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Déplacer la carte : les flèches déplacent la carte, OK zoome, maintenir OK dézoome, Retour arrête

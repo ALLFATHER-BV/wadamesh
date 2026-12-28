@@ -2948,3 +2948,5 @@ Try the flash	Опитай мигането
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Стрелките избират клавиш, OK го въвежда, задръж OK за интервал. Назад трие, задръж Назад за край.
+Move the map	Местене на картата
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Местене: стрелките местят картата, OK приближава, задръж OK за отдалечаване, Назад спира

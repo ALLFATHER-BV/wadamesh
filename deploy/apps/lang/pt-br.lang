@@ -2950,3 +2950,5 @@ Try the flash	Testar o piscar
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	As setas escolhem uma tecla, OK digita, segure OK para um espaço. Voltar apaga, segure Voltar para terminar.
+Move the map	Mover o mapa
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Mover o mapa: as setas movem o mapa, OK aproxima, segure OK para afastar, Voltar encerra

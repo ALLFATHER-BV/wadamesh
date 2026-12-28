@@ -2949,3 +2949,5 @@ Try the flash	Prova il lampeggio
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Le frecce scelgono un tasto, OK lo scrive, tieni premuto OK per uno spazio. Indietro cancella, tienilo premuto per finire.
+Move the map	Sposta la mappa
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Sposta la mappa: le frecce muovono la mappa, OK ingrandisce, tieni premuto OK per ridurre, Indietro termina

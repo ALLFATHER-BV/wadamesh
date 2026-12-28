@@ -40394,8 +40394,9 @@ static lv_obj_t*  s_map_follow_btn = nullptr;
 static bool       s_map_pick_active = false;
 static lv_obj_t*  s_map_pick_cross  = nullptr;   // on s_map_canvas, outside the pan layer
 static lv_obj_t*  s_map_pick_bar    = nullptr;   // on s_map_page, so it takes taps + key focus
-#if defined(HAS_M9_KEYBOARD)
-// Map pan mode (M9): the Map key on the Map tab toggles it — arrows then pan
+#if defined(HAS_M9_KEYBOARD) || defined(MPX2_KEYS)
+// Map pan mode (M9, MeshPager X2): the Map key on the Map tab toggles it (the M9),
+// or the pan button on the map (both) — arrows then pan
 // via mapNudge, Map/Back exits. Lives here with the map state because
 // mapAutoFollowTick must pause while it's active: auto-follow compares the GPS
 // fix against the MAP CENTER, so the pan itself creates the delta and follow
@@ -46756,7 +46757,7 @@ static void mapCanvasEventCb(lv_event_t* e) {
   refreshMapInfoLabel();
 }
 
-#if defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_M9_KEYBOARD)
+#if defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_M9_KEYBOARD) || defined(MPX2_KEYS)
 // Keyboard pan (Ctrl+Arrow on Tanmatsu / WAXD on the pager / the M9's Map-key
 // pan mode, all on the Map tab). Mirrors the drag-release math in
 // mapCanvasEventCb: synthesize a pixel delta of ~1/4 the visible span in the
@@ -46954,6 +46955,34 @@ static void mapZoomStep(bool zoom_in) {
 #endif
   if (s_map_zoom_buttons) mapZoomValFlash();   // slider mode already shows it permanently
 }
+#if defined(HAS_M9_KEYBOARD) || defined(MPX2_KEYS)
+static lv_obj_t* s_map_btn_pan = nullptr;
+// Pan mode on or off, with the button lit to match and a hint on the way in.
+static void mapPanModeSet(bool on) {
+  const bool was = s_m9_map_pan;
+  s_m9_map_pan = on;
+  if (on) s_m9_pan_gap_hinted = false;   // fresh session: the Wi-Fi-off gap hint may fire once
+#if CAP_KEYPAD_NAV
+  if (on) navTipHide();   // the map is what is being looked at now
+#endif
+  if (s_map_btn_pan && lv_obj_is_valid(s_map_btn_pan)) {
+    if (on) lv_obj_add_state(s_map_btn_pan, LV_STATE_CHECKED);
+    else    lv_obj_clear_state(s_map_btn_pan, LV_STATE_CHECKED);
+  }
+  if (on != was && g_lv.task) {
+#if defined(MPX2_KEYS)
+    g_lv.task->showAlert(on ? TR("Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops")
+                            : TR("Map pan off"), on ? 2500 : 1200);
+#else
+    g_lv.task->showAlert(on ? TR("Map pan: arrows pan, I and O zoom, Back exits") : TR("Map pan off"), 1600);
+#endif
+  }
+}
+static void mapPanModeCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  mapPanModeSet(!s_m9_map_pan);
+}
+#endif
 static void mapZoomInCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   mapZoomStep(true);
@@ -47096,7 +47125,7 @@ static void mapRecenterCb(lv_event_t* e) {
 static void mapAutoFollowTick() {
   if (!s_map_follow || !g_lv.task) return;
   if (s_map_pick_active) return;   // the user is placing the centre by hand
-#if defined(HAS_M9_KEYBOARD)
+#if defined(HAS_M9_KEYBOARD) || defined(MPX2_KEYS)
   if (s_m9_map_pan) return;   // Map-key pan mode owns the center; follow resumes when pan exits
 #endif
   const double lat = g_lv.task->getNodeLat();
@@ -47506,6 +47535,16 @@ static void makeMapTab(lv_obj_t* tab) {
   lv_obj_set_style_bg_color(s_map_follow_btn, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN | LV_STATE_CHECKED);
   lv_obj_set_style_bg_opa(s_map_follow_btn, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_CHECKED);
   if (s_map_follow) lv_obj_add_state(s_map_follow_btn, LV_STATE_CHECKED);
+#if defined(HAS_M9_KEYBOARD) || defined(MPX2_KEYS)
+  // No touchscreen to drag the map with: the pan button, left of the gear, switches the
+  // keys over to moving the map (mapPanModeSet). Lit while the mode is on.
+  s_map_btn_pan = make_overlay_btn(LV_SYMBOL_LEFT LV_SYMBOL_RIGHT, 4, mapPanModeCb);
+  lv_obj_set_x(s_map_btn_pan, k_map_canvas_w - 32 - 4 - 36);
+  navSetTip(s_map_btn_pan, TR("Move the map"));   // one line: it sits beside the button, not over it
+  lv_obj_set_style_bg_color(s_map_btn_pan, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN | LV_STATE_CHECKED);
+  lv_obj_set_style_bg_opa(s_map_btn_pan, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_CHECKED);
+  if (s_m9_map_pan) lv_obj_add_state(s_map_btn_pan, LV_STATE_CHECKED);
+#endif
 
   // Zoom slider — a full-width overlay along the bottom of the map, hidden until
   // the zoom button is tapped. Reuses the control-centre brightness-slider look.
@@ -60663,10 +60702,7 @@ static bool m9HandleNavKey(int key) {
       if (s_setup_root) return true;
       if (getActiveTab() == MAP_TAB_INDEX && !anyPopupOpen() && !s_apppage_close) {
         // Already on the map: toggle pan mode (arrows pan, Map/Back exits).
-        s_m9_map_pan = !s_m9_map_pan;
-        s_m9_pan_gap_hinted = false;   // fresh session: the Wi-Fi-off gap hint may fire once
-        if (g_lv.task) g_lv.task->showAlert(s_m9_map_pan ? TR("Map pan: arrows pan, I and O zoom, Back exits")
-                                                         : TR("Map pan off"), 1600);
+        mapPanModeSet(!s_m9_map_pan);   // lights the on-map pan button to match
       } else {
         s_m9_map_pan = false;   // fresh entry always starts in nav mode
         // Blocker check before destroying the page — see M9_KEY_LEFT_MESSAGE.
@@ -63160,7 +63196,8 @@ static void mpx2NavPump() {
 
   // Navigating, a held arrow has an action of its own (below), so the arrows fire on
   // release. Typing and apps that read the keys (games) want them on press, repeating.
-  mpx2KeysSetArrowHold(!s_kbpad_on && !(luaAppIsOpen() && luaAppHasOnInput()));
+  // Map pan mode moves the map on press and keeps moving while an arrow is held.
+  mpx2KeysSetArrowHold(!s_kbpad_on && !s_m9_map_pan && !(luaAppIsOpen() && luaAppHasOnInput()));
 
   for (int i = 0; i < 8; ++i) {
     const int ev = mpx2KeyRead();
@@ -63173,6 +63210,29 @@ static void mpx2NavPump() {
         mpx2TabBarKey(ev);
         if (g_lv.task) g_lv.task->noteUserInput();
         continue;
+      }
+    }
+
+    // Map pan mode: the keys move the map until Back.
+    if (s_m9_map_pan) {
+      if (getActiveTab() != MAP_TAB_INDEX || anyPopupOpen() || s_apppage_close) {
+        mapPanModeSet(false);
+      } else {
+        bool handled = true;
+        switch (ev) {
+          case MPX2_EV_UP:           mapNudge(0); break;
+          case MPX2_EV_DOWN:         mapNudge(1); break;
+          case MPX2_EV_LEFT:         mapNudge(2); break;
+          case MPX2_EV_RIGHT:        mapNudge(3); break;
+          case MPX2_EV_CONFIRM:      mapZoomStep(true);  break;
+          case MPX2_EV_CONFIRM_LONG: mapZoomStep(false); break;
+          case MPX2_EV_BACK:         mapPanModeSet(false); break;
+          default:                   mapPanModeSet(false); handled = false; break;   // hold Back: Home, below
+        }
+        if (handled) {
+          if (g_lv.task) g_lv.task->noteUserInput();
+          continue;
+        }
       }
     }
 

@@ -2948,3 +2948,5 @@ Try the flash	Испробај бљесак
 
 # MeshPager X2: typing with the D-pad
 Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	Стрелице бирају тастер, OK га куца, задржи OK за размак. Назад брише, задржи Назад за крај.
+Move the map	Помери мапу
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Померање мапе: стрелице померају мапу, OK увећава, задржи OK за умањење, Назад завршава
