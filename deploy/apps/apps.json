@@ -637,6 +637,50 @@
       "seed": false
     },
     {
+      "id": "sudoku",
+      "name": "Sudoku",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "puzzle",
+      "released": "2026-12-27",
+      "desc": "Sudoku on four levels with notes, hints, ranks and badges, keeping your game while the app is closed.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "wordsearch",
+      "name": "Word search",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "puzzle",
+      "released": "2026-12-27",
+      "desc": "Find the hidden words in a new grid every time, with themes to unlock, ranks and badges.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "minesweeper",
+      "name": "Minesweeper",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "puzzle",
+      "released": "2026-12-27",
+      "desc": "Open every square that isn't a mine, with shields to save you, ranks and badges.",
+      "icon": "game",
+      "seed": false
+    },
+    {
+      "id": "fourinarow",
+      "name": "Four in a row",
+      "ver": "1.0",
+      "cat": "games",
+      "sub": "strategy",
+      "released": "2026-12-27",
+      "desc": "Get four discs in a line before the device does, with four opponents, ranks and badges.",
+      "icon": "game",
+      "seed": false
+    },
+    {
       "id": "meshcache",
       "name": "Mesh Cache",
       "ver": "1.1",
