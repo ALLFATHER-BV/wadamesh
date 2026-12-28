@@ -61,7 +61,12 @@
   // size themselves from the display (as on the portrait CrowPanel and the P4). Driven by
   // a mouse or a finger. The mesh behind it is a backend (the demo or a companion node),
   // so nothing radio- or hardware-bound is advertised.
+#if defined(MPX2_KEYS)
+  #define CAP_TOUCH        0   // WADA_HOST_BOARD=x2: the D-pad is the only input, as on the X2,
+                               // so touch-only paths (a tap on the composer) cannot hide a gap
+#else
   #define CAP_TOUCH        1   // mouse / touch
+#endif
   #define CAP_ROTATABLE    0   // no rotation setting: the page follows the window, and a turn
                                // of the phone restarts the UI in the other layout (data kept)
   #define CAP_LARGE_SCREEN 1   // large-panel layouts and the UI-size fonts at every size

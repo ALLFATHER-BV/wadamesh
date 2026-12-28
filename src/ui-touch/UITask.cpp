@@ -48497,9 +48497,10 @@ static void makeChatDetail(LvChatPanel& p) {
 
   // Tap on composer → show keyboard
   lv_obj_add_event_cb(p.composer_ta, composerFocusCb, LV_EVENT_FOCUSED, &p);
-#if CAP_TOUCH && !CAP_KEYBOARD
+#if (CAP_TOUCH && !CAP_KEYBOARD) || defined(MPX2_KEYS)
   // A composer may remain group-focused after the keyboard is dismissed, so
-  // a later tap emits CLICKED without another FOCUSED event.
+  // a later tap emits CLICKED without another FOCUSED event. On the X2 (no touch)
+  // that tap is OK on the composer, and it is what brings the keys up.
   lv_obj_add_event_cb(p.composer_ta, composerFocusCb, LV_EVENT_CLICKED, &p);
 #endif
   lv_obj_add_event_cb(p.composer_ta, kbActivityPressCb, LV_EVENT_PRESSED, nullptr);
@@ -63390,8 +63391,10 @@ static void mpx2NavPump() {
           if (foc && lv_obj_is_valid(foc) && lv_obj_check_type(foc, &lv_textarea_class) && !kbPadVisible()) {
             // The field's tap (OK, as anywhere) brings its keys up, now or a moment later
             // (a chat): typing starts as soon as they are there.
+            // The tap itself, not an Enter key: Enter is also typed into the field (a
+            // line break, shown as a space in a chat's composer).
             navMarkEntered(foc);
-            navPushTap(LV_KEY_ENTER);
+            lv_event_send(foc, LV_EVENT_CLICKED, nullptr);
             s_kbpad_wait_field = foc;
             s_kbpad_wait_until = millis() + 1500;
             break;
