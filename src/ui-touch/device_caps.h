@@ -414,6 +414,13 @@
   #define CAP_UI_SIZE 0
 #endif
 
+// The MeshPager X2's key path (its keys driving the focus group, and typing with the
+// D-pad) apart from its hardware, so the host build can compile it alone
+// (web/CMakeLists.txt WADA_HOST_BOARD=x2).
+#if defined(HAS_MESHPAGER_X2) && !defined(MPX2_KEYS)
+  #define MPX2_KEYS 1
+#endif
+
 // ---- Derived input capabilities ---------------------------------------------
 // Physical keyboard: T-Deck matrix, Tanmatsu keypad, the pager's TCA8418, or
 // the ThinkNode M9 keyboard.
@@ -471,7 +478,7 @@
 // Touchscreen-only boards that take a Bluetooth, CardKB or clip-on keyboard join
 // too: the group stays empty (and invisible) until a keyboard connects.
 #if defined(HAS_TANMATSU) || defined(HAS_TDECK_TRACKBALL) || defined(HAS_TDECK_PRO) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(ATTAKY_MESH_SERIES) || \
-    defined(HAS_MESHPAGER_X2) || (CAP_EXT_KEYBOARD && !CAP_KEYBOARD) || (defined(WADA_WEB) && defined(HAS_M9_KEYBOARD))
+    defined(MPX2_KEYS) || (CAP_EXT_KEYBOARD && !CAP_KEYBOARD) || (defined(WADA_WEB) && defined(HAS_M9_KEYBOARD))
   // (The last term is the M9 flavour of the host build, web/CMakeLists.txt WADA_HOST_BOARD=m9:
   // the ThinkNode M9's key path on the web board, for scripted navigation tests.)
   #define CAP_KEYPAD_NAV 1

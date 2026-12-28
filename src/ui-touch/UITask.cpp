@@ -275,7 +275,7 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
   #if defined(HAS_ATTAKY_MESH_MOTOR)
     #include <AttakyMeshSeriesHaptic.h>
   #endif
-  #if defined(HAS_MESHPAGER_X2)
+  #if defined(MPX2_KEYS)
     #include <MeshPagerX2Keys.h>
   #endif
   #include "KeyboardLayouts.h"
@@ -3980,7 +3980,7 @@ static lv_indev_drv_t s_nav_keypad_drv;
 static bool s_kbd_nav = true;
 #endif
 
-#if defined(HAS_MESHPAGER_X2)
+#if defined(MPX2_KEYS)
 // MeshPager X2: no touch and no keyboard, so the six expander keys (directions,
 // Confirm, Return) are the only input and nav is always on. Same CAP_KEYPAD_NAV
 // "secondary indev" path and the same three symbols as the M9 and the Attaky,
@@ -3994,7 +3994,7 @@ static lv_indev_drv_t s_nav_keypad_drv;
 // (the Attaky's D-pad drives its own group): bleKbdUiTick() turns s_kbd_nav on
 // while a keyboard is connected. Off, the group stays empty and shows nothing.
 // (meshpager_x2 is not touchscreen-only: its own keys own the group, like the Attaky's.)
-#if CAP_EXT_KEYBOARD && !CAP_KEYBOARD && !defined(ATTAKY_MESH_SERIES) && !defined(HAS_MESHPAGER_X2)
+#if CAP_EXT_KEYBOARD && !CAP_KEYBOARD && !defined(ATTAKY_MESH_SERIES) && !defined(MPX2_KEYS)
 #define BLE_KBD_OWNS_NAV 1
 #else
 #define BLE_KBD_OWNS_NAV 0
@@ -11622,8 +11622,10 @@ static void kbShowRotateArrows(bool show) {
 // the two pointers is null-guarded, so leaving them null is enough to remove
 // the buttons everywhere — the same pattern the retired s_kb_alt_btn uses.
 // The SenseCAP Indicator's square 480x480 panel does not rotate either.
+// The MeshPager X2 (MPX2_KEYS) is fixed landscape and walks its keys with the D-pad:
+// the arrows would only be two more focus stops in front of the keyboard.
 #if !defined(HAS_WIO_TRACKER_L2) && !defined(HAS_CROWPANEL_35) && !defined(HAS_CROWPANEL_50) && !defined(HAS_CROWPANEL_P4_101) && \
-    !defined(HAS_SENSECAP_INDICATOR)
+    !defined(HAS_SENSECAP_INDICATOR) && !defined(MPX2_KEYS)
 static void kbRotLeftCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   // Tap the left arrow: rotate landscape that way; tap again returns to portrait.
@@ -12780,6 +12782,9 @@ static void accentBoxCellCb(lv_event_t* e) {
 }
 static void accentBoxMaybeShow() {
   accentBoxHide();                          // each new keystroke clears the last box
+#if defined(MPX2_KEYS)
+  return;   // a tap target over the field: the X2's keys cannot reach it, it only covered the text
+#endif
   if (!s_accent_popups) return;             // user turned accent popups off in settings
   if (!g_lv.keyboard) return;
   lv_obj_t* ta = lv_keyboard_get_textarea(g_lv.keyboard);
@@ -14018,7 +14023,7 @@ static void threadSelectCb(lv_event_t* e) {
 #endif
 }
 
-#if defined(HAS_ATTAKY_MESH_KEYBOARD) || (CAP_EXT_KEYBOARD && !CAP_KEYBOARD)
+#if defined(HAS_ATTAKY_MESH_KEYBOARD) || (CAP_EXT_KEYBOARD && !CAP_KEYBOARD) || defined(MPX2_KEYS)
 // Send the panel composer's text and clear it. Split from the send button's
 // callback so an external keyboard's Enter can reach the same path.
 static void composerSendFromPanel(LvChatPanel* p) {
@@ -62867,7 +62872,7 @@ static void attakyNavPump() {
 }
 #endif
 
-#if defined(HAS_MESHPAGER_X2)
+#if defined(MPX2_KEYS)
 // ---- meshpager_x2 keys -> focus navigation -----------------------------------------
 // The six expander keys (four directions, Confirm and Return, expander 0..5,
 // MPX2_NAV_KEY_TABLE) are this board's ONLY input besides the power key: no
@@ -62878,6 +62883,7 @@ static void attakyNavPump() {
 
 // Back ladder: the innermost thing open closes first. Mirrors the M9's
 // M9_KEY_HW_BACK ladder (m9HandleNavKey) without its map-pan mode.
+static bool popupRegistryAnyOver();   // the popup registry at EOF
 static void mpx2NavBack() {
   if (s_setup_root) {   // the wizard steps back, as its own on-screen Back does
     if (s_setup_step > 0) setupShowStep(s_setup_step - 1);
@@ -62905,6 +62911,8 @@ static void mpx2NavBack() {
 static bool       s_kbpad_on = false;
 static lv_coord_t s_kbpad_x = -1, s_kbpad_y = -1;   // centre of the highlighted key
 static lv_coord_t s_kbpad_col = -1;                 // the column up and down aim for
+static lv_obj_t*  s_kbpad_wait_field = nullptr;     // OK asked for the keys; typing starts once they are up
+static uint32_t   s_kbpad_wait_until = 0;
 
 static bool kbPadVisible() {
   return g_lv.keyboard && !lv_obj_has_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN) &&
@@ -63007,6 +63015,17 @@ static void kbPadMove(int dx, int dy) {
 static void kbPadPress() {
   const uint16_t sel = kbPadSel();
   if (sel == LV_BTNMATRIX_BTN_NONE) return;
+  // In a chat the keyboard's OK key sends, as Enter does on a keyboard: the send
+  // button is beside the field, past the messages, a long way round on the D-pad.
+  const char* key = lv_btnmatrix_get_btn_text(g_lv.keyboard, sel);
+  if (key && !strcmp(key, LV_SYMBOL_OK) && s_kb_panel && s_kb_panel->composer_ta &&
+      lv_obj_is_valid(s_kb_panel->composer_ta)) {
+    kbMirrorSyncToReal();
+    kbPadEnd();
+    s_nav_ta_editing = false;
+    composerSendFromPanel(s_kb_panel);   // hides the keys too
+    return;
+  }
   lv_btnmatrix_set_selected_btn(g_lv.keyboard, sel);
   uint32_t id = sel;
   lv_event_send(g_lv.keyboard, LV_EVENT_VALUE_CHANGED, &id);
@@ -63033,6 +63052,17 @@ static void mpx2NavPump() {
   lv_obj_t* const ta_focused = g_lv.keyboard ? lv_keyboard_get_textarea(g_lv.keyboard) : nullptr;
   lv_obj_t* const ta = (ta_focused && s_nav_ta_editing) ? ta_focused : nullptr;
   if (s_kbpad_on && (!ta || !kbPadVisible())) kbPadEnd();   // the keyboard went away
+  // OK on a field whose keys were down: a chat brings them up a moment later.
+  if (s_kbpad_wait_field) {
+    lv_obj_t* const foc = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
+    if (foc != s_kbpad_wait_field || (int32_t)(millis() - s_kbpad_wait_until) >= 0) {
+      s_kbpad_wait_field = nullptr;
+    } else if (kbPadVisible()) {
+      s_kbpad_wait_field = nullptr;
+      s_nav_ta_editing = true;
+      kbPadStart();
+    }
+  }
 
   for (int i = 0; i < 8; ++i) {
     const int ev = mpx2KeyRead();
@@ -63048,7 +63078,8 @@ static void mpx2NavPump() {
         case MPX2_EV_CONFIRM:      kbPadPress();     break;
         case MPX2_EV_CONFIRM_LONG: kbPadSpace();     break;
         case MPX2_EV_BACK:         kbPadDelete();    break;
-        case MPX2_EV_BACK_LONG:    kbPadEnd(); s_nav_ta_editing = false; break;
+        case MPX2_EV_BACK_LONG:    // done: the keys go down, so the rest of the page can be reached
+          kbPadEnd(); s_nav_ta_editing = false; hideKb(); break;
         default: break;
       }
       if (g_lv.task) g_lv.task->noteUserInput();
@@ -63101,7 +63132,24 @@ static void mpx2NavPump() {
       case MPX2_EV_CONFIRM:
         if (mentionNavActive()) { mentionNavConfirm(); break; }
         if (navOnTabBar()) { navSwitchTab(+1); break; }
-        if (ta_focused && !ta && s_nav_group && lv_group_get_focused(s_nav_group) == ta_focused) {
+        {
+          // A field whose keys are down (or were put away).
+          lv_obj_t* foc = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
+          if (foc && lv_obj_is_valid(foc) && lv_obj_check_type(foc, &lv_textarea_class) && !kbPadVisible()) {
+            // The field's tap (OK, as anywhere) brings its keys up, now or a moment later
+            // (a chat): typing starts as soon as they are there.
+            navMarkEntered(foc);
+            navPushTap(LV_KEY_ENTER);
+            s_kbpad_wait_field = foc;
+            s_kbpad_wait_until = millis() + 1500;
+            break;
+          }
+        }
+        // The field itself, or the real one behind the mirror strip the keys type into
+        // (a chat's composer): either way OK starts typing.
+        if (kbPadVisible() && !ta && s_nav_group &&
+            (lv_group_get_focused(s_nav_group) == lv_keyboard_get_textarea(g_lv.keyboard) ||
+             (s_kb_bind_ta && lv_group_get_focused(s_nav_group) == s_kb_bind_ta))) {
           s_nav_ta_editing = true;
           kbPadStart();   // the D-pad walks the on-screen keyboard now
           static bool s_kbpad_hinted = false;
@@ -63125,6 +63173,7 @@ static void mpx2NavPump() {
       }
       case MPX2_EV_BACK:
         if (ta) { s_nav_ta_editing = false; break; }   // first Back leaves the field
+        if (kbPadVisible()) { hideKb(); break; }        // then the keys go down
         mpx2NavBack();
         break;
       case MPX2_EV_BACK_LONG:
@@ -63753,7 +63802,7 @@ static void powerOffNow();
 static void powerOffCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   closePowerMenu();
-#if defined(TLORA_PAGER) || defined(HAS_MESHPAGER_X2)
+#if defined(TLORA_PAGER) || defined(MPX2_KEYS)
   // No touch: the wheel clicks its way here (hold S, click the power button, click),
   // so one stray click must not switch the Pager off. Ask first, Cancel focused.
   s_confirm_owner_next = true;
@@ -80323,7 +80372,7 @@ static void buildUiTree() {
   // Same NAV_SKIP treatment as the mirror strip: the on-screen keys are touch
   // targets, not focus stops — and letting the nav collector see them flips
   // the nav tree signature on every show/hide (rebuild churn while typing).
-#if defined(ATTAKY_MESH_SERIES) || defined(HAS_MESHPAGER_X2)
+#if defined(ATTAKY_MESH_SERIES) || defined(MPX2_KEYS)
   lv_obj_add_flag(g_lv.keyboard, NAV_SKIP_FLAG);   // the X2 walks it with kbPadMove instead
 #endif
 #if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
@@ -80426,7 +80475,7 @@ static void buildUiTree() {
   // Both buttons use the rotation/refresh glyph; left vs. right position
   // tells the user which way the display will turn.
 #if !defined(HAS_WIO_TRACKER_L2) && !defined(HAS_CROWPANEL_35) && !defined(HAS_CROWPANEL_50) && !defined(HAS_CROWPANEL_P4_101) && \
-    !defined(HAS_SENSECAP_INDICATOR) && !defined(HAS_TDISPLAY_P4)
+    !defined(HAS_SENSECAP_INDICATOR) && !defined(HAS_TDISPLAY_P4) && !defined(MPX2_KEYS)
   s_kb_rot_left_btn  = makeRotBtn(LV_SYMBOL_REFRESH, kbRotLeftCb);
   s_kb_rot_right_btn = makeRotBtn(LV_SYMBOL_REFRESH, kbRotRightCb);
 #endif
@@ -88154,7 +88203,7 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
     // Pro/Max have touch, but no trackball and no keyboard-navigation setting;
     // keep their physical keyboard usable as the setup and touch-failure fallback.
     s_kbd_nav = true;
-#elif defined(ATTAKY_MESH_SERIES) || defined(HAS_MESHPAGER_X2)
+#elif defined(ATTAKY_MESH_SERIES) || defined(MPX2_KEYS)
     // Soldered-on D-pad, and no settings row toggles it (the "Keyboard navigation"
     // switch is CAP_TRACKBALL-only) — reading the pref here would let a value left
     // over from another board leave the buttons dead with no way to turn them back on.
@@ -94191,7 +94240,7 @@ void UITask::loop() {
     attakyNavPump();
   }
 #endif
-#if defined(HAS_MESHPAGER_X2)
+#if defined(MPX2_KEYS)
   // Power key (GPIO9, active high): a short press toggles the panel, a hold
   // opens the power menu, both on release (MeshPagerX2Keys.cpp). Polled before the
   // screen-off early-outs: it is this board's wake.
