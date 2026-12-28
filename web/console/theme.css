@@ -2,6 +2,10 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c0f11;--bg2:#111518;--panel:#151a1d;--panel2:#1b2125;--hover:#20272b;--line:#232a2e;--line2:#313a3f;--text:#e6ebed;--sub:#9aa5aa;--faint:#68747a;--acc:#19d6c2;--acc-ink:#04201d;--acc-soft:rgba(25,214,194,.13);--danger:#ff6b6b;--danger-soft:rgba(255,107,107,.12);--warn:#e8b84b;--warn-soft:rgba(232,184,75,.13);--info:#6aa8ff;--info-soft:rgba(106,168,255,.12);--ok:#3ccf8e;--ok-soft:rgba(60,207,142,.12);--in:#1b2125;--out:#103a35;--shadow:0 1px 2px rgba(0,0,0,.35);--pop:0 12px 36px rgba(0,0,0,.55)}}
 :root[data-theme=dark]{color-scheme:dark;--bg:#0c0f11;--bg2:#111518;--panel:#151a1d;--panel2:#1b2125;--hover:#20272b;--line:#232a2e;--line2:#313a3f;--text:#e6ebed;--sub:#9aa5aa;--faint:#68747a;--acc:#19d6c2;--acc-ink:#04201d;--acc-soft:rgba(25,214,194,.13);--danger:#ff6b6b;--danger-soft:rgba(255,107,107,.12);--warn:#e8b84b;--warn-soft:rgba(232,184,75,.13);--info:#6aa8ff;--info-soft:rgba(106,168,255,.12);--ok:#3ccf8e;--ok-soft:rgba(60,207,142,.12);--in:#1b2125;--out:#103a35;--shadow:0 1px 2px rgba(0,0,0,.35);--pop:0 12px 36px rgba(0,0,0,.55)}:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;line-height:1.4;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
-button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+button,input,select,textarea{font:inherit;color:inherit}
+/* iOS Safari zooms the whole page into a text field set under 16 px when it gets the focus, and
+   stays zoomed: the Mesh tab ran off the side of an iPhone after every tap on the message box
+   (Discord, beta_114). Touch screens get 16 px fields; a mouse keeps the 14 px look. */
+@media (pointer:coarse){input,select,textarea{font-size:16px}}button{cursor:pointer}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line2);border-radius:10px;border:3px solid transparent;background-clip:content-box}
