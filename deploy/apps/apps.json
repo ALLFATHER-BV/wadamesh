@@ -1041,6 +1041,18 @@
       "desc": "Is this a good place for the radio? Scans 2 MHz around the mesh channel, shows the noise floor and the strongest signals, and says what they mean.",
       "icon": "signal",
       "seed": false
+    },
+    {
+      "id": "team",
+      "name": "Team",
+      "ver": "1.0",
+      "cat": "outdoor",
+      "sub": "trips",
+      "released": "2026-12-29",
+      "requires": "sdk_ext",
+      "desc": "A small team on one channel: everyone's status and position on a map, a roll call that everyone answers, and a call for help that alerts every member.",
+      "icon": "group",
+      "seed": false
     }
   ]
 }
