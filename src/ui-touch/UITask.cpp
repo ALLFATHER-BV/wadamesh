@@ -224,6 +224,7 @@ static bool s_city_on_home = false;
 #include "OtaResume.h"         // host-tested on-device update copy + Range resume (#689)
 #include "WifiSwitchRejoin.h"  // host-tested: the Wi-Fi switches' one rejoin after turning on
 #include "WifiColdStartGate.h" // host-tested: may a Wi-Fi switch start the radio from cold
+#include "BattCurve.h"          // host-tested: one Li-ion curve for the boards without a gauge
 #include "ScreenIdleClock.h"   // host-tested: the screen timeout waits for the boot splash (#762)
 #include "LockedPaperRefresh.h" // host-tested: how often a retained e-paper lock frame is repainted
 #include "PaperTapHold.h"      // host-tested: when an e-paper frame waits instead of going to the panel
@@ -29125,16 +29126,12 @@ static int batteryPercentFromMv(uint16_t mv) {
     return 0;
   }
 #endif
-  // Li-ion curve: EMPTY = 3.30 V or the picked "Empty at", FULL = the calibrated
-  // full (default 4.20 V). While charging the rail reads above full (charger-driven)
-  // — cap at 100 rather than show a bogus number; the real cell % isn't observable here.
+  // The shared Li-ion discharge curve (BattCurve.h), stretched between the picked
+  // "Empty at" (default 3.30 V) and the calibrated full (default 4.19 V). While
+  // charging the rail reads above full (charger-driven): capped at 100, as the real
+  // cell % is not observable here.
   if (mv == 0) return -1;
-  const uint16_t full = batteryFullMv();
-  uint16_t empty = batteryEmptyMv();
-  if (full < empty + 300) empty = 3300;   // a low calibrated full: keep a usable span
-  if (mv >= full)  return 100;
-  if (mv <= empty) return 0;
-  return (int)((mv - empty) * 100 / (full - empty));
+  return batt_curve::percent(mv, batteryFullMv(), batteryEmptyMv());
 }
 
 // Calibrate-battery action (Device settings). SHORT_CLICKED captures the current
