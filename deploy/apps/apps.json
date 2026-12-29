@@ -1028,6 +1028,19 @@
       "desc": "Mark places on the map and share them on a channel with others who run Waypoints: hold the map to drop one, see distance and direction, receive theirs.",
       "icon": "gps",
       "seed": false
+    },
+    {
+      "id": "sitecheck",
+      "name": "Site check",
+      "ver": "1.0",
+      "cat": "rf",
+      "sub": "interference",
+      "released": "2026-12-29",
+      "requires": "sdk_ext",
+      "radio": "own",
+      "desc": "Is this a good place for the radio? Scans 2 MHz around the mesh channel, shows the noise floor and the strongest signals, and says what they mean.",
+      "icon": "signal",
+      "seed": false
     }
   ]
 }

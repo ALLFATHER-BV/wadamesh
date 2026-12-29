@@ -109,6 +109,7 @@ extern void luaHostTextPrompt(const char* title, const char* initial, void (*cb)
                               uint32_t max_len);
 extern void luaHostEmojiPick(void (*cb)(const char*));
 extern void luaHostTextPromptDismiss();
+extern int luaHostRadioScan(float from, float to, float step, int16_t* out, int max);
 extern void luaHostRadioStats(float* rssi, float* noise, uint32_t* rx_air_s, uint32_t* tx_air_s,
                               uint32_t* rx_pkts, uint32_t* rx_err, int* budget_ms);
 extern void luaHostRadioStats2(uint32_t* rx_evt, uint32_t* rx_drop, uint32_t* tx_pkts,
@@ -1269,6 +1270,7 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "map2");       // map:polyline / label / hit, line opacity, marker id
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "i2c");        // wada.i2c (permission: hardware)
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "gps_nmea");   // wada.gps.nmea (same permission)
+  lua_pushboolean(L, CAP_LUA_HW && CAP_RADIO_TOOLS); lua_setfield(L, -2, "radio_scan");   // wada.radio.scan (same permission)
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "ping");       // wada.mesh.ping + app.on_ping
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "measure");    // ui.text_w / text_lines
   lua_pushboolean(L, CAP_SENSORS);      lua_setfield(L, -2, "sensors");    // wada.sys.env
@@ -1980,6 +1982,36 @@ int i2cWrite(lua_State* L) {
 // sentences the receiver sent | nil, reason. The copy starts with the first call
 // (which may return an empty list) and stops when the app closes. Empty on a board
 // without a GPS, or one whose GPS is off.
+// wada.radio.scan{from=, to=, step=} (beta_117) -> {from=, step=, dbm={...}} or nil, err.
+// MHz; default the mesh channel +-0.5 MHz in 25 kHz steps; at most 64 bins a call.
+// The node is off the mesh for the ~0.35 s it takes. Permission: hardware.
+int radioScan(lua_State* L) {
+  if (!hwAllowed(L)) return 2;
+  float freq = 869.5f, bw = 0; int sf = 0, duty = 0; uint32_t a, b, c;
+  luaHostRadioStats2(&a, &b, &c, &freq, &bw, &sf, &duty);
+  float from = freq - 0.5f, to = freq + 0.5f, step = 0.025f;
+  if (lua_istable(L, 1)) {
+    lua_getfield(L, 1, "from"); if (lua_isnumber(L, -1)) from = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+    lua_getfield(L, 1, "to");   if (lua_isnumber(L, -1)) to   = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+    lua_getfield(L, 1, "step"); if (lua_isnumber(L, -1)) step = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+  }
+  if (step < 0.005f) step = 0.005f;
+  int16_t v[64];
+  const int n = luaHostRadioScan(from, to, step, v, 64);
+  if (n < 0) {
+    lua_pushnil(L);
+    lua_pushstring(L, n == -1 ? "busy" : n == -2 ? "not supported" : "bad range");
+    return 2;
+  }
+  lua_createtable(L, 0, 3);
+  lua_pushnumber(L, from); lua_setfield(L, -2, "from");
+  lua_pushnumber(L, step); lua_setfield(L, -2, "step");
+  lua_createtable(L, n, 0);
+  for (int i = 0; i < n; ++i) { lua_pushinteger(L, v[i]); lua_rawseti(L, -2, i + 1); }
+  lua_setfield(L, -2, "dbm");
+  return 1;
+}
+
 int gpsNmea(lua_State* L) {
   if (!hwAllowed(L)) return 2;
   luaHostGpsTap(true);
@@ -4126,6 +4158,11 @@ void openWada(lua_State* L) {
   lua_newtable(L);                                       // wada.gps (permission: hardware)
   lua_pushcfunction(L, gpsNmea);     lua_setfield(L, -2, "nmea");
   lua_setfield(L, -2, "gps");
+#if CAP_RADIO_TOOLS
+  lua_newtable(L);                                       // wada.radio (permission: hardware)
+  lua_pushcfunction(L, radioScan);   lua_setfield(L, -2, "scan");
+  lua_setfield(L, -2, "radio");
+#endif
 #endif
 
 #if defined(ESP32)

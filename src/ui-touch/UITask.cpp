@@ -35831,14 +35831,14 @@ static void spectrumUpdateFloor() {
 // across a ~1 ms dwell, which actually catches the brief LoRa bursts a single 300 µs
 // snapshot almost always missed. (The mesh is paused — spectrumOwnsRadio() — so nothing
 // else touches the modem while we hop it across the band.)
-static bool spectrumSweepChunk() {
-  const int      start_pos = s_spec_pos;
-  const uint32_t t_chunk0  = micros();
-  int end = s_spec_pos + s_spec_chunk;
-  if (end > SPEC_BINS) end = SPEC_BINS;
 #if defined(RADIO_CLASS)
-  for (int i = s_spec_pos; i < end; i++) {
-    const float f = s_spec_start + (float)i * s_spec_step;
+// One bin of a sweep: retune to f, arm RX, settle, peak-hold the instantaneous RSSI,
+// park. Returns dBm, -200 when every read was discarded, SPEC_BIN_SKIP when the retune
+// was refused (keep the old value), SPEC_BIN_ABORT when the chip holds BUSY (stop).
+// Shared by the Spectrum page and wada.radio.scan; the caller owns the radio
+// (spectrumTakeRadio + spectrumConfigureModem).
+static const int SPEC_BIN_SKIP = 1, SPEC_BIN_ABORT = 2;
+static int spectrumMeasureBin(float f) {
 #if defined(HAS_THINKNODE_M9)
     // LR1110: skipCalibration — LR1110::setFrequency(f) recalibrates image
     // rejection whenever the retune jumps >= 20 MHz, which the 24 MHz wrap
@@ -35848,7 +35848,7 @@ static bool spectrumSweepChunk() {
     // every bin is inside a calibrated band without per-bin work.
     // If the retune itself fails, skip the bin's reads (keep its previous
     // value) rather than attributing the OLD frequency's RSSI to this bin.
-    if (radio.setFrequency(f, true) != RADIOLIB_ERR_NONE) continue;   // retune (chip stays in standby on the new freq)
+    if (radio.setFrequency(f, true) != RADIOLIB_ERR_NONE) return SPEC_BIN_SKIP;   // retune (chip stays in standby on the new freq)
 #elif defined(USE_LR2021)
     // LR2021: same skipCalibration reason as the LR1110 above (the 24 MHz wrap
     // re-ran a front-end calibration every sweep). The mesh channel's own
@@ -35856,12 +35856,12 @@ static bool spectrumSweepChunk() {
     // 20 MHz). A timeout means the chip is holding BUSY: stop this chunk rather
     // than paying the SPI timeout on every remaining bin (#965).
     const int16_t fs = radio.setFrequency(f, true);
-    if (fs == RADIOLIB_ERR_SPI_CMD_TIMEOUT) break;
-    if (fs != RADIOLIB_ERR_NONE) continue;
+    if (fs == RADIOLIB_ERR_SPI_CMD_TIMEOUT) return SPEC_BIN_ABORT;
+    if (fs != RADIOLIB_ERR_NONE) return SPEC_BIN_SKIP;
 #else
     // Same skip-on-failure as the LR1110 branch: a rejected retune must not
     // attribute the old frequency's RSSI to this bin.
-    if (radio.setFrequency(f) != RADIOLIB_ERR_NONE) continue;   // retune (chip -> standby on the new freq)
+    if (radio.setFrequency(f) != RADIOLIB_ERR_NONE) return SPEC_BIN_SKIP;   // retune (chip -> standby on the new freq)
 #endif
 #if defined(TLORA_PAGER_UNIFIED)
     radio.startSpectrumReceive();
@@ -35929,6 +35929,21 @@ static bool spectrumSweepChunk() {
 #elif defined(USE_LR2021)
     radio.standby(RADIOLIB_LR2021_STANDBY_XOSC);   // keep the TCXO running between bins
 #endif
+  return peak;
+}
+#endif
+
+static bool spectrumSweepChunk() {
+  const int      start_pos = s_spec_pos;
+  const uint32_t t_chunk0  = micros();
+  int end = s_spec_pos + s_spec_chunk;
+  if (end > SPEC_BINS) end = SPEC_BINS;
+#if defined(RADIO_CLASS)
+  for (int i = s_spec_pos; i < end; i++) {
+    const float f = s_spec_start + (float)i * s_spec_step;
+    const int peak = spectrumMeasureBin(f);
+    if (peak == SPEC_BIN_ABORT) break;
+    if (peak == SPEC_BIN_SKIP) continue;
     if (peak > -200) s_spec_rssi[i] = (int16_t)peak;   // every read discarded -> keep the old bin
   }
 #else
@@ -38351,8 +38366,10 @@ static void openRemotePage() {
 }
 #endif  // CAP_REMOTE_ACCESS
 
-static void openSpectrumPage() {
-  closeSpectrumPage();
+// Take the radio from the mesh for a sweep (the Spectrum page, wada.radio.scan):
+// let an on-air send finish (M9), and park the buffered-receive drain task.
+// spectrumRestoreRadio() hands it back.
+static void spectrumTakeRadio() {
 #if defined(HAS_THINKNODE_M9)
   // A mesh transmit may be ON AIR right now: sends are asynchronous (startSendRaw
   // arms the chip and returns while the packet is still transmitting), and this
@@ -38391,6 +38408,38 @@ static void openSpectrumPage() {
   radio_driver.radioAcquire();
   radio_driver.rxQueueSuspend(true);
   radio_driver.radioRelease();
+}
+// Configure the modem once for a sweep over [start, stop] MHz.
+static void spectrumConfigureModem(float start, float stop) {
+#if defined(RADIO_CLASS)
+  // Configure the modem ONCE for the scan: a narrow resolution bandwidth so adjacent
+  // bins resolve, and boosted RX gain for sensitivity. The per-bin sweep then only
+  // changes frequency, which keeps each bin fast. (Restored to mesh config on close.)
+  // Drop to standby FIRST: the chip is still in mesh RX at this point, and the
+  // datasheets describe these config commands as standby-mode commands. Whether the
+  // silicon actually rejects them from RX is unverified — but one SPI command is
+  // cheap hardening against the first sweep running on stale modem config.
+  radio.standby();
+#if defined(TLORA_PAGER_UNIFIED)
+  radio.spectrumCalibrate(start, stop);
+#elif defined(HAS_THINKNODE_M9)
+  // LR1110: image rejection is only calibrated where the chip was told to
+  // calibrate it — begin() covered mesh_freq ±4 MHz, NOT this ±12 MHz span. One
+  // CalibImage over the whole span (legal from the RC standby above, a few ms,
+  // once per open) makes every bin's skipCalibration retune within spec; the
+  // close path re-runs the mesh's own ±4 MHz calibration on the way out.
+  radio.calibrateImageRejection(start, stop);
+#endif
+  radio.setBandwidth(SPEC_RBW_KHZ);
+  radio.setRxBoostedGainMode(true);
+#else
+  (void)start; (void)stop;
+#endif
+}
+
+static void openSpectrumPage() {
+  closeSpectrumPage();
+  spectrumTakeRadio();
   const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
   const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
   const int H = sh - STATUSBAR_H;
@@ -38416,28 +38465,7 @@ static void openSpectrumPage() {
   s_spec_yhi   = -80;
   for (int i = 0; i < SPEC_BINS; i++) s_spec_rssi[i] = SPEC_DBM_MIN;
   s_spectrum_active = true;   // from here the mesh is OFF the radio (main loop skips the_mesh.loop())
-#if defined(RADIO_CLASS)
-  // Configure the modem ONCE for the scan: a narrow resolution bandwidth so adjacent
-  // bins resolve, and boosted RX gain for sensitivity. The per-bin sweep then only
-  // changes frequency, which keeps each bin fast. (Restored to mesh config on close.)
-  // Drop to standby FIRST: the chip is still in mesh RX at this point, and the
-  // datasheets describe these config commands as standby-mode commands. Whether the
-  // silicon actually rejects them from RX is unverified — but one SPI command is
-  // cheap hardening against the first sweep running on stale modem config.
-  radio.standby();
-#if defined(TLORA_PAGER_UNIFIED)
-  radio.spectrumCalibrate(start, stop);
-#elif defined(HAS_THINKNODE_M9)
-  // LR1110: image rejection is only calibrated where the chip was told to
-  // calibrate it — begin() covered mesh_freq ±4 MHz, NOT this ±12 MHz span. One
-  // CalibImage over the whole span (legal from the RC standby above, a few ms,
-  // once per open) makes every bin's skipCalibration retune within spec; the
-  // close path re-runs the mesh's own ±4 MHz calibration on the way out.
-  radio.calibrateImageRejection(start, stop);
-#endif
-  radio.setBandwidth(SPEC_RBW_KHZ);
-  radio.setRxBoostedGainMode(true);
-#endif
+  spectrumConfigureModem(start, stop);
 
   s_spec_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_spec_root);
@@ -38831,6 +38859,36 @@ static void openSpectrumPage() {
   s_spec_timer = lv_timer_create(spectrumTimerCb, 8, nullptr);
   lv_obj_move_foreground(s_spec_root);
   lv_obj_move_foreground(g_statusbar.root);   // keep the tall title bar above this page
+}
+
+// wada.radio.scan (beta_117, the Site check app): a blocking sweep for an app, with
+// the Spectrum page's own per-bin measurement. At most `max` bins (the binding caps
+// it at 64, ~0.35 s at ~5.5 ms a bin). Returns the bin count, -1 when the radio is
+// busy (Spectrum open, or not in RX: a send may be on air; try again), -2 when this
+// board has no raw radio (the Tanmatsu's LoRa bridge), -3 for a bad range.
+int luaHostRadioScan(float from, float to, float step, int16_t* out, int max) {
+#if defined(RADIO_CLASS)
+  if (!out || max <= 0 || !(step > 0.0f) || to < from) return -3;
+  if (from < SPEC_FMIN_MHZ || to > SPEC_FMAX_MHZ) return -3;
+  if (s_spectrum_active || s_spec_root) return -1;
+  if (!radio_driver.isInRecvMode()) return -1;
+  int n = (int)((to - from) / step + 1.5f);
+  if (n > max) n = max;
+  if (n < 1) n = 1;
+  spectrumTakeRadio();
+  s_spectrum_active = true;   // the main loop leaves the radio alone until the restore
+  spectrumConfigureModem(from, from + step * (float)(n - 1));
+  for (int i = 0; i < n; ++i) {
+    const int v = spectrumMeasureBin(from + step * (float)i);
+    if (v == SPEC_BIN_ABORT) { n = i; break; }
+    out[i] = (v == SPEC_BIN_SKIP || v <= -200) ? (int16_t)-200 : (int16_t)v;
+  }
+  spectrumRestoreRadio();
+  return n;
+#else
+  (void)from; (void)to; (void)step; (void)out; (void)max;
+  return -2;
+#endif
 }
 
 // Read by main.cpp's loop(): true while the Spectrum app owns the radio, so the
