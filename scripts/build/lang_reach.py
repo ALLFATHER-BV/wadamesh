@@ -328,6 +328,17 @@ V4_ENGLISH_ONLY = {
     "trail",
 }
 
+# Firmware texts whose code is compiled out of the 2 MB V4 (the source scan cannot see
+# #if). oracle_missing() fails the V4 build if one of them is in its objects after all.
+V4_FIRMWARE_ABSENT = {
+    # Observer upload, CAP_MQTT_OBSERVER 0 on the V4 (beta_117)
+    "Observer",
+    "Upload packets as an observer",
+    "Region code",
+    "The server's code for your area, often an airport code such as BRU",
+    "Uploads every packet this radio hears, with its signal, the way MeshCore observers feed CoreScope. Channels the server knows can be read there. No position is sent. The server's operator gives you the broker and a login.",
+}
+
 
 def lua_sources_for_table(root, v4_table=True, skip_ids=frozenset()):
     import json
@@ -370,6 +381,8 @@ def reachable_keys(root, allkeys, v4_table=True, skip_ids=frozenset()):
     for s in lua_sources_for_table(root, v4_table, skip_ids):
         lua |= lua_strings(s)[0]
     keep = {k for k in allkeys if k.encode('utf-8') in lits or k in lua}
+    if v4_table:
+        keep -= V4_FIRMWARE_ABSENT
     if len(keep) < 0.8 * len(allkeys):
         raise RuntimeError('only %d of %d keys reachable: the scan looks broken' % (len(keep), len(allkeys)))
     return keep

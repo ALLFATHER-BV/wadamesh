@@ -58,6 +58,7 @@ private:
   ClockSource _source = ClockSource::Seed;
   bool        _hw_present = false;
   bool        _restart_carry = false;
+  bool        _mesh_time = false;      // the floor was last moved by a peer quorum (#939)
 
 public:
   ClockFloorRTC(mesh::RTCClock& fallback) : AutoDiscoverRTCClock(fallback) {}
@@ -210,7 +211,7 @@ public:
   const char* sourceName() const {
     switch (_source) {
       case ClockSource::Seed:         return "seed";
-      case ClockSource::Floor:        return "floor";
+      case ClockSource::Floor:        return _mesh_time ? "mesh peers" : "floor";
       case ClockSource::Restart:      return "kept across restart";
       case ClockSource::HardwareRTC:  return "hardware RTC";
       case ClockSource::ExternalSync: return "external sync";
@@ -220,6 +221,10 @@ public:
   // "Do I actually know what time it is right now?" — the question the cold-boot
   // network sync and the UI's stale-clock treatment both need answered.
   bool timeIsCurrent() const { return _source >= ClockSource::Restart; }
+  // Two signed peers agreed on the time and nothing better has set it since (#939). The
+  // UI may show it when the user opted in; everything else still treats the
+  // clock as not current (cold-boot sync, replay rules, the RTC chip).
+  bool meshTime() const { return _mesh_time && _source == ClockSource::Floor; }
 
   // Boot-time seed from the persisted floor (only ever raises), and the getter
   // the persister reads back. Benign u32 races: both cores may touch _floor.
@@ -263,6 +268,7 @@ public:
         _floor = t;
         pushSystemClock(t);
         if (_source < ClockSource::Floor) _source = ClockSource::Floor;
+        _mesh_time = true;
         return true;
       }
     }

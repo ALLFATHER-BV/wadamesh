@@ -20,6 +20,9 @@ Packet Trail, new in the Store (Mesh, Routing): where your messages went. It ask
 
 Waypoints, new in the Store (Outdoor, Mapping): hold the map to drop a waypoint or press Here for your position, see how far and in which direction each one is, and share one on a channel. Others who run Waypoints get it in their list, marked with who sent it; nothing shows in the chat.
 
+# --- Observer upload ---
+Settings > MQTT bridge > Observer: this radio can feed a CoreScope or LetsMesh server like the MeshCore observers do. Every packet it hears goes to the server's broker, with its signal and the packet hash, under the region code the server uses (often an airport code such as BRU). No position is ever sent, so it suits a radio in a fixed place. The server's operator gives you the broker and a login. Not on the Heltec V4 (2 MB) and the ESP32-P4 boards (asked for by @W0CES in #518).
+
 # --- Trace route on the map ---
 A trace route names every repeater on the way with how it heard the trace and how the one before it heard it come back, and Show on map draws the route with each link coloured by its weaker direction: green from 0 dB up, amber to -5 dB, red below.
 
@@ -30,6 +33,9 @@ Posting a link to the Public channel asks first: the busiest shared channel is w
 # --- Buttons and touch ---
 Heltec V4 Expansion Kit: Settings > Display > Buttons sets what the IO button does on a press and on a hold: Back, Home, Lock, Send advert, GPS, Wi-Fi or Bluetooth on and off, Do Not Disturb, Chats, Map or nothing. Back and Home stay the default (asked for by @pisti87 in #419).
 Settings > Display > Touch wakes the screen: switched off, touches are ignored while the screen is dark, so it does not wake in a pocket; a button or key still wakes it (asked for by loading11111 in #87 and VeniceInventors in #419).
+
+# --- Clock ---
+Settings > Clock & time > Use time from the mesh: with no GPS, network or phone, the clock shows the time two different nodes with verified keys agree on, instead of Clock not set. It only ever moves forward, and GPS, Wi-Fi or the phone replace it (asked for by @Jess-39 in #939).
 
 # --- Fixes ---
 A long node name scrolls on Home again. Names longer than 23 characters sat still (#1045, reported by wildview).

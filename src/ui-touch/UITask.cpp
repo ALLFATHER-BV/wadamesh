@@ -10105,9 +10105,12 @@ static void chatSaveFailText(char* out, size_t cap) {
 }
 static void fmtClockHM(char* buf, size_t cap, const struct tm* t);   // fwd: 12/24h-aware HH:MM
 
+static int8_t s_mesh_clock_pref = -1;   // touchPrefsGetMeshClock(), read once (the clock is read every second)
 static bool wallClockIsCurrent() {
 #if defined(ESP32)
-  return rtc_clock.timeIsCurrent();
+  if (rtc_clock.timeIsCurrent()) return true;
+  if (s_mesh_clock_pref < 0) s_mesh_clock_pref = touchPrefsGetMeshClock() ? 1 : 0;
+  return s_mesh_clock_pref && rtc_clock.meshTime();
 #else
   return true;
 #endif
@@ -20775,6 +20778,14 @@ static void msgFlashToggleCb(lv_event_t* e) {
 
 // 12-hour vs 24-hour clock. Applies on the next time render (status bar, chat
 // rows, message bubbles).
+static void meshClockToggleCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+#if defined(ESP32)
+  touchPrefsSetMeshClock(on);
+  s_mesh_clock_pref = on ? 1 : 0;
+#endif
+}
 static void clock12hToggleCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
   const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
@@ -22653,6 +22664,16 @@ static void buildClockPage() {
     setSwitchRow(c, "12-hour clock", nullptr, touchPrefsGetClock12h(), clock12hToggleCb);
 #endif
   }
+#if defined(ESP32)
+  {
+    // #939: with no GPS, network or phone, show the time two nodes with verified keys
+    // agree on (within 15 minutes) instead of "Clock not set". It is only ever moved
+    // forward and any real source replaces it.
+    lv_obj_t* c = setCard("Without GPS or Wi-Fi");
+    setSwitchRow(c, "Use time from the mesh", "Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.",
+                 touchPrefsGetMeshClock(), meshClockToggleCb);
+  }
+#endif
   {
     lv_obj_t* c = setCard("Set the time");
     setActionRow(c, UI_ICON_REFRESH_CW, "Sync clock from system", nullptr, syncClockCb, nullptr, SET_NORMAL, false);
@@ -25437,9 +25458,11 @@ static void mqttSaveCb(lv_event_t* e) {
   bool pub_ch = !g_set_modal.mqtt_ch_sw || lv_obj_has_state(g_set_modal.mqtt_ch_sw, LV_STATE_CHECKED);
   bool pub_dm = g_set_modal.mqtt_dm_sw && lv_obj_has_state(g_set_modal.mqtt_dm_sw, LV_STATE_CHECKED);
   MqttBridge::saveConfig(host, port, user, pwd, pub_dm, pub_ch, psk, en);
+#if CAP_MQTT_OBSERVER
   if (g_set_modal.mqtt_obs_sw && g_set_modal.mqtt_iata_ta)
     MqttBridge::saveObserver(lv_obj_has_state(g_set_modal.mqtt_obs_sw, LV_STATE_CHECKED),
                              lv_textarea_get_text(g_set_modal.mqtt_iata_ta));
+#endif
   { SdNvsPrefs p; if (p.begin("mqtt", false)) { p.putBool("consent", consent); p.end(); } }   // file-backed, not NVS (GH #128)
   mqtt_bridge.reloadConfig();
   // The page stays open, and a second Save must still find its fields:
@@ -25490,14 +25513,16 @@ static void buildMqttSettings() {
     m9AttachSymbolButton(g_set_modal.mqtt_psk_ta);
   }
 
+#if CAP_MQTT_OBSERVER
   // Observer upload (beta_117): the raw packets, for a CoreScope or LetsMesh server.
   {
     lv_obj_t* c = setCard("Observer");
-    setNote(c, "Uploads every packet this radio hears, the raw bytes with their signal, as the MeshCore observers do, so a CoreScope server can map your region. Messages in channels the server knows are readable there. No position is sent: meant for a radio in a fixed place. The server's operator gives you the broker and a login.");
+    setNote(c, "Uploads every packet this radio hears, with its signal, the way MeshCore observers feed CoreScope. Channels the server knows can be read there. No position is sent. The server's operator gives you the broker and a login.");
     g_set_modal.mqtt_obs_sw = setSwitchRow(c, "Upload packets as an observer", nullptr, false, nullptr);
     g_set_modal.mqtt_iata_ta = setField(c, "Region code", "The server's code for your area, often an airport code such as BRU", 7);
     taSetPlaceholder(g_set_modal.mqtt_iata_ta, "BRU");
   }
+#endif
 
   // The current config.
   {
@@ -25520,8 +25545,12 @@ static void buildMqttSettings() {
       if (p.isKey("iata")) p.getString("iata", cur_iata, sizeof(cur_iata));
       p.end();
     }
+#if CAP_MQTT_OBSERVER
     if (cur_obs) lv_obj_add_state(g_set_modal.mqtt_obs_sw, LV_STATE_CHECKED);
     lv_textarea_set_text(g_set_modal.mqtt_iata_ta, cur_iata);
+#else
+    (void)cur_obs;
+#endif
     if (cur_consent) {
       lv_obj_add_state(g_set_modal.mqtt_consent_cb, LV_STATE_CHECKED);
       setSwitchEnable(g_set_modal.mqtt_en_sw, true);   // consent already given: unlock

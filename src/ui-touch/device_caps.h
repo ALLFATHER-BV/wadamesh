@@ -943,6 +943,18 @@
   #endif
 #endif
 
+// Observer upload over the MQTT bridge (Settings > MQTT bridge > Observer, beta_117):
+// every received packet as meshcoretomqtt JSON for CoreScope / LetsMesh. An internet
+// tool, so the weak boards are left out (the 2 MB V4 has no flash for it).
+#ifndef CAP_MQTT_OBSERVER
+  #if defined(WADA_LOW_RESOURCE_BOARD) || (defined(HELTEC_LORA_V4_TFT) && !defined(HELTEC_LORA_V4_R8)) || \
+      defined(HAS_TANMATSU) || defined(HAS_TDISPLAY_P4) || defined(HAS_CROWPANEL_P4_101) || defined(WADA_WEB)
+    #define CAP_MQTT_OBSERVER 0   // also the boards whose MqttBridge is the no-op stub
+  #else
+    #define CAP_MQTT_OBSERVER 1
+  #endif
+#endif
+
 // wada.i2c (scan, read, write on the board's main I2C bus) and wada.gps.nmea (the
 // receiver's raw sentences), #896. Behind their own app permission. Arduino Wire
 // builds only (not the ESP-IDF P4 / Tanmatsu builds), not on the Pager (app slot).

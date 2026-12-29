@@ -3039,3 +3039,11 @@ Channel messages	Μηνύματα καναλιών
 A mention has its own level and sound, so it can get through when its channel is quiet.	Μια αναφορά έχει δικό της επίπεδο και ήχο, ώστε να περνά όταν το κανάλι της είναι σε σίγαση.
 Set server	Ορισμός διακομιστή
 Set a CoreScope server first (Set server).	Ορίστε πρώτα διακομιστή CoreScope (Ορισμός διακομιστή).
+Observer	Παρατηρητής
+Upload packets as an observer	Αποστολή πακέτων ως παρατηρητής
+Region code	Κωδικός περιοχής
+The server's code for your area, often an airport code such as BRU	Ο κωδικός του διακομιστή για την περιοχή σας, συχνά κωδικός αεροδρομίου όπως BRU
+Uploads every packet this radio hears, with its signal, the way MeshCore observers feed CoreScope. Channels the server knows can be read there. No position is sent. The server's operator gives you the broker and a login.	Ανεβάζει κάθε πακέτο που ακούει αυτός ο ασύρματος, με το σήμα του, όπως οι παρατηρητές MeshCore τροφοδοτούν το CoreScope. Τα κανάλια που γνωρίζει ο διακομιστής διαβάζονται εκεί. Δεν στέλνεται θέση. Ο διαχειριστής του διακομιστή σας δίνει τον broker και στοιχεία σύνδεσης.
+Without GPS or Wi-Fi	Χωρίς GPS ή Wi-Fi
+Use time from the mesh	Ώρα από το mesh
+Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.	Δείχνει την ώρα μόλις δύο διαφορετικοί κόμβοι συμφωνήσουν. Μπορεί να αποκλίνει λίγα λεπτά· το GPS, το Wi-Fi ή το τηλέφωνο την αντικαθιστούν.

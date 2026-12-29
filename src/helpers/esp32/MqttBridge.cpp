@@ -147,7 +147,7 @@ bool MqttBridge::reconnect() {
     snprintf(clientId, sizeof(clientId), "wadamesh-%s", _nodeHex);
     snprintf(lwtTopic, sizeof(lwtTopic), "wadamesh/%s/status", _nodeHex);
     // An observer's will is the observer status the servers watch (one will per connection).
-    const bool obs = _observer && _obsPub[0];
+    const bool obs = CAP_MQTT_OBSERVER && _observer && _obsPub[0];
     char obsStatus[120], willMsg[200];
     snprintf(obsStatus, sizeof(obsStatus), "meshcore/%s/%s/status", _iata, _obsPub);
     if (obs) snprintf(willMsg, sizeof(willMsg),
@@ -283,6 +283,7 @@ void MqttBridge::setObserverIdentity(const char* pubHex64, const char* name, con
     escapeJson(name ? name : "", _obsName, sizeof(_obsName));
 }
 
+#if CAP_MQTT_OBSERVER
 void MqttBridge::publishRaw(const uint8_t* raw, int len, float snr, int rssi, const char* hash16,
                             uint8_t ptype, char route, int payloadLen) {
     if (!_enabled || !_observer || !_obsPub[0] || _connecting || !_mqtt.connected() || !raw || len <= 0) return;
@@ -328,6 +329,10 @@ void MqttBridge::saveObserver(bool on, const char* iata) {
     p.putString("iata", code);
     p.end();
 }
+#else
+void MqttBridge::publishRaw(const uint8_t*, int, float, int, const char*, uint8_t, char, int) {}
+void MqttBridge::saveObserver(bool, const char*) {}
+#endif
 
 void MqttBridge::escapeJson(const char* src, char* dst, size_t dstLen) {
     static const char* hexd = "0123456789abcdef";

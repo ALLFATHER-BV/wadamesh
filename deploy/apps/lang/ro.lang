@@ -3040,3 +3040,11 @@ Channel messages	Mesaje de canal
 A mention has its own level and sound, so it can get through when its channel is quiet.	O mențiune are propriul nivel și sunet, ca să ajungă și când canalul e silențios.
 Set server	Setează serverul
 Set a CoreScope server first (Set server).	Setează mai întâi un server CoreScope (Setează serverul).
+Observer	Observator
+Upload packets as an observer	Încarcă pachete ca observator
+Region code	Cod regiune
+The server's code for your area, often an airport code such as BRU	Codul serverului pentru zona ta, adesea un cod de aeroport precum BRU
+Uploads every packet this radio hears, with its signal, the way MeshCore observers feed CoreScope. Channels the server knows can be read there. No position is sent. The server's operator gives you the broker and a login.	Încarcă fiecare pachet pe care îl aude acest radio, cu semnalul lui, cum alimentează observatorii MeshCore CoreScope. Canalele cunoscute de server pot fi citite acolo. Nu se trimite poziția. Operatorul serverului îți dă brokerul și un cont.
+Without GPS or Wi-Fi	Fără GPS sau Wi-Fi
+Use time from the mesh	Ora din rețeaua mesh
+Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.	Afișează ora când două noduri diferite sunt de acord. Poate greși câteva minute; GPS, Wi-Fi sau telefonul o înlocuiesc.

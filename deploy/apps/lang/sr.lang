@@ -3039,3 +3039,11 @@ Channel messages	Поруке канала
 A mention has its own level and sound, so it can get through when its channel is quiet.	Помињање има сопствени ниво и звук, па стиже и кад је канал утишан.
 Set server	Подеси сервер
 Set a CoreScope server first (Set server).	Прво подесите CoreScope сервер (Подеси сервер).
+Observer	Посматрач
+Upload packets as an observer	Отпремај пакете као посматрач
+Region code	Код региона
+The server's code for your area, often an airport code such as BRU	Код сервера за ваше подручје, често код аеродрома као BRU
+Uploads every packet this radio hears, with its signal, the way MeshCore observers feed CoreScope. Channels the server knows can be read there. No position is sent. The server's operator gives you the broker and a login.	Отпрема сваки пакет који овај радио чује, са његовим сигналом, као што посматрачи MeshCore хране CoreScope. Канали које сервер зна могу се тамо читати. Положај се не шаље. Оператер сервера вам даје брокер и пријаву.
+Without GPS or Wi-Fi	Без GPS-а или Wi-Fi-ја
+Use time from the mesh	Време из mesh мреже
+Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.	Приказује време кад се два различита чвора сложе. Може да одступа неколико минута; GPS, Wi-Fi или телефон га замењују.

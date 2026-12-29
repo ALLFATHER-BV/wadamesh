@@ -2552,6 +2552,8 @@ bool touchPrefsGetCityOnHome()      { if (!s_begun) touchPrefsBegin(); return s_
 void touchPrefsSetCityOnHome(bool on)      { if (!s_begun) touchPrefsBegin(); prefsPutUChar("city_home", on ? 1 : 0); }
 bool touchPrefsGetClock12h()        { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("clk_12h", 0) != 0; }
 void touchPrefsSetClock12h(bool on)        { if (!s_begun) touchPrefsBegin(); prefsPutUChar("clk_12h", on ? 1 : 0); }
+bool touchPrefsGetMeshClock()       { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("clk_mesh", 0) != 0; }
+void touchPrefsSetMeshClock(bool on)       { if (!s_begun) touchPrefsBegin(); prefsPutUChar("clk_mesh", on ? 1 : 0); }
 bool touchPrefsGetNavMenubarKeys()         { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("nav_mbk", 0) != 0; }
 void touchPrefsSetNavMenubarKeys(bool on)  { if (!s_begun) touchPrefsBegin(); prefsPutUChar("nav_mbk", on ? 1 : 0); }
 bool touchPrefsGetScrollReverse()   { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("tb_rev", 0) != 0; }

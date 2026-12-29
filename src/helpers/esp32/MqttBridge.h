@@ -1,4 +1,5 @@
 #pragma once
+#include "../../ui-touch/device_caps.h"   // CAP_MQTT_OBSERVER
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
 
 #include <Arduino.h>
@@ -115,7 +116,7 @@ public:
     void publishRaw(const uint8_t* raw, int len, float snr, int rssi, const char* hash16,
                     uint8_t ptype, char route, int payloadLen);
     static void saveObserver(bool on, const char* iata);
-    bool observerOn() const { return _enabled && _observer; }
+    bool observerOn() const { return CAP_MQTT_OBSERVER && _enabled && _observer; }
 
     bool enabled() const { return _enabled; }
     void getStatus(MqttBridgeStatus& out) const;

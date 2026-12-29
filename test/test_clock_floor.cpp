@@ -139,7 +139,7 @@ int main() {
     Rig r; r.hw().hw = MIN; g_sys = MIN; g_sys_sets = 0;
     r.clk.seedFloor(NOW);
     r.clk.seedSystemClock();
-    assert(!r.clk.timeIsCurrent());
+    assert(!r.clk.timeIsCurrent() && !r.clk.meshTime());
     // One key, even a small step and even repeated, never moves the clock
     assert(!r.clk.adoptMeshPeerTime(NOW + 300, 0xAAAA0001u));
     assert(!r.clk.adoptMeshPeerTime(NOW + 600, 0xAAAA0001u));
@@ -158,6 +158,7 @@ int main() {
     assert(r.clk.adoptMeshPeerTime(NOW + 21620, 0x22222222u));
     assert(r.clk.getFloor() == NOW + 21600 && g_sys == (long)(NOW + 21600));
     assert(!r.clk.timeIsCurrent() && r.clk.source() == C::ClockSource::Floor && r.hw().writes == 0);
+    assert(r.clk.meshTime());   // #939: the UI may show this time when opted in
     // Only ever forward: two keys agreeing on an earlier time do nothing
     assert(!r.clk.adoptMeshPeerTime(NOW + 100, 0x33333333u));
     assert(!r.clk.adoptMeshPeerTime(NOW + 110, 0x44444444u));
@@ -169,6 +170,7 @@ int main() {
     // A real sync later corrects a wrong mesh time (>10 min back pulls the floor down)
     r.clk.setCurrentTime(NOW + 60);
     assert(r.clk.getFloor() == NOW + 60 && r.clk.timeIsCurrent());
+    assert(!r.clk.meshTime());   // a real source replaces the mesh time
     // ...and once the time is current, peers are ignored
     assert(!r.clk.adoptMeshPeerTime(NOW + 7200, 0x77777777u));
     assert(!r.clk.adoptMeshPeerTime(NOW + 7210, 0x88888888u));

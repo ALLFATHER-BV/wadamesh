@@ -649,6 +649,8 @@ bool    touchPrefsGetCityOnHome();             // Home shows the city the GPS fi
 void    touchPrefsSetCityOnHome(bool on);
 bool    touchPrefsGetClock12h();               // 12-hour clock (default false = 24h)
 void    touchPrefsSetClock12h(bool on);
+bool    touchPrefsGetMeshClock();              // show the time two signed peers agree on (#939, default off)
+void    touchPrefsSetMeshClock(bool on);
 bool    touchPrefsGetNavMenubarKeys();         // show per-tab nav hotkey letters over the menubar (default false = hidden)
 void    touchPrefsSetNavMenubarKeys(bool on);
 bool    touchPrefsGetScrollReverse();          // invert trackball/scrollball direction (default false)

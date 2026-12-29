@@ -3040,3 +3040,11 @@ Channel messages	Messaggi dei canali
 A mention has its own level and sound, so it can get through when its channel is quiet.	Una menzione ha il suo livello e il suo suono, così arriva anche quando il canale è silenzioso.
 Set server	Imposta server
 Set a CoreScope server first (Set server).	Imposta prima un server CoreScope (Imposta server).
+Observer	Osservatore
+Upload packets as an observer	Carica i pacchetti come osservatore
+Region code	Codice regione
+The server's code for your area, often an airport code such as BRU	Il codice del server per la tua zona, spesso un codice aeroportuale come BRU
+Uploads every packet this radio hears, with its signal, the way MeshCore observers feed CoreScope. Channels the server knows can be read there. No position is sent. The server's operator gives you the broker and a login.	Carica ogni pacchetto che questa radio sente, con il suo segnale, come gli osservatori MeshCore alimentano CoreScope. I canali che il server conosce sono leggibili lì. Nessuna posizione viene inviata. Il gestore del server ti dà il broker e un accesso.
+Without GPS or Wi-Fi	Senza GPS né Wi-Fi
+Use time from the mesh	Usa l'ora dalla mesh
+Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.	Mostra l'ora quando due nodi diversi concordano. Può sbagliare di qualche minuto; GPS, Wi-Fi o il telefono la sostituiscono.
