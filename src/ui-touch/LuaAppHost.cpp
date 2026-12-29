@@ -39,6 +39,7 @@ extern const lv_font_t* luaHostFontForSize(int size_class);       // 12/14/16 ->
 extern const lv_font_t* luaHostBoldFontForSize(int size_class);   // the SemiBold face of a size class
 extern void             luaHostToast(const char* msg, int ms);    // showAlert passthrough
 extern bool             luaHostBeep();
+extern void             luaHostNotify(const char* title, const char* text, bool urgent);
 extern void             luaHostSetSelectionGlow(lv_obj_t* obj, bool selected);
 extern uint32_t         luaHostPanelColor();                      // wada.ui.panel defaults (live theme)
 extern uint32_t         luaHostBorderColor();
@@ -1202,6 +1203,29 @@ int sysDatetime(lua_State* L) {
 // a melody engine an app could not rely on: the return value lets an app fall
 // back to a visual cue instead of silently doing nothing.
 int sysBeep(lua_State* L) { lua_pushboolean(L, luaHostBeep()); return 1; }
+// wada.sys.notify{title=, text=, urgent=} -> ok, err   (beta_117)
+// Tells the user something happened while they were not looking: the message chime (the
+// mention chime when urgent), the buzz where there is a motor, the screen woken when it
+// is dark and not locked, and the text as a notice. Do Not Disturb and Sound off apply as
+// they do to messages. At most one every 10 seconds per device ("too fast" otherwise).
+int sysNotify(lua_State* L) {
+  luaL_checktype(L, 1, LUA_TTABLE);
+  static uint32_t s_last_ms = 0;
+  const uint32_t now = millis();
+  if (s_last_ms && now - s_last_ms < 10000) { lua_pushboolean(L, 0); lua_pushstring(L, "too fast"); return 2; }
+  lua_getfield(L, 1, "title");  const char* title = lua_tostring(L, -1);
+  lua_getfield(L, 1, "text");   const char* text = lua_tostring(L, -1);
+  lua_getfield(L, 1, "urgent"); const bool urgent = lua_toboolean(L, -1);
+  char t[48] = "", x[120] = "";
+  if (title) snprintf(t, sizeof t, "%s", title);
+  if (text) snprintf(x, sizeof x, "%s", text);
+  lua_pop(L, 3);
+  if (!t[0] && !x[0]) { lua_pushboolean(L, 0); lua_pushstring(L, "empty"); return 2; }
+  s_last_ms = now;
+  luaHostNotify(t, x, urgent);
+  lua_pushboolean(L, 1);
+  return 1;
+}
 
 // wada.sys.caps() -> what THIS board actually offers. Apps must branch on this
 // rather than assume: the extended SDK is absent on low-resource boards (see
@@ -1235,6 +1259,12 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "packets");    // app.on_packet
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "paths");      // repeater hashes in packets, messages, repeats()
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "last_hop");   // rx_log/on_packet last_hop, paths up to 64 bytes
+  // beta_117
+  lua_pushboolean(L, 1);                lua_setfield(L, -2, "hash");       // packet hashes: send()'s 3rd value, rx_log/on_packet hash, mesh.sent()
+  lua_pushboolean(L, 1);                lua_setfield(L, -2, "keys");       // contacts()/self() `key` (64 hex) and contacts() `path`
+  lua_pushboolean(L, 1);                lua_setfield(L, -2, "notify");     // wada.sys.notify
+  lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "trace");      // wada.mesh.trace + on_ping route
+  lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "map2");       // map:polyline / label / hit, line opacity, marker id
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "i2c");        // wada.i2c (permission: hardware)
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "gps_nmea");   // wada.gps.nmea (same permission)
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "ping");       // wada.mesh.ping + app.on_ping
@@ -3941,6 +3971,7 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, sysEpoch);    lua_setfield(L, -2, "epoch");     // #245
   lua_pushcfunction(L, sysDatetime); lua_setfield(L, -2, "datetime");  // #245
   lua_pushcfunction(L, sysBeep);     lua_setfield(L, -2, "beep");      // #245
+  lua_pushcfunction(L, sysNotify);   lua_setfield(L, -2, "notify");    // beta_117
   lua_pushcfunction(L, sysCaps);     lua_setfield(L, -2, "caps");      // feature detection
 #if CAP_LUA_SDK_EXT
   lua_pushcfunction(L, sysBattery);  lua_setfield(L, -2, "battery");

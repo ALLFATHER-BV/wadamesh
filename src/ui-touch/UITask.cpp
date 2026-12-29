@@ -83507,6 +83507,26 @@ bool luaHostBeep() {
 void luaHostToast(const char* msg, int ms) {
   if (g_lv.task) g_lv.task->showAlert(msg, ms);
 }
+// wada.sys.notify (beta_117): an app's alert, as a message's would be: the chime (the
+// mention sound when urgent), the buzz, the screen woken if it is dark and not locked,
+// and the text as a notice. Do Not Disturb and the master Sound switch apply. The app
+// layer rate-limits it.
+void luaHostNotify(const char* title, const char* text, bool urgent) {
+  if (!g_lv.task) return;
+  static char msg[160];
+  snprintf(msg, sizeof msg, "%s%s%s", title ? title : "", (title && title[0] && text && text[0]) ? ": " : "", text ? text : "");
+  const bool dnd = dndActive();
+  if (!dnd) {
+#if defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)
+    if (!g_lv.task->isBuzzerQuiet()) uiPlaySlot(urgent ? TOUCH_SND_MEN : TOUCH_SND_MSG);
+#endif
+#if defined(HAS_UI_VIBRATE)
+    if (touchPrefsGetVibrate()) uiVibrateSlot(urgent ? TOUCH_SND_MEN : TOUCH_SND_MSG);
+#endif
+    if (g_lv.task->isScreenOff() && !g_lv.task->isManualLock()) g_lv.task->wakeScreen();
+  }
+  g_lv.task->showAlert(msg, urgent ? 6000 : 3500);
+}
 fs::FS* luaHostAppFs() { return uiDataFsReady() ? s_ui_data_fs : nullptr; }
 void luaHostAppPath(char* out, size_t cap, const char* rel) {
   snprintf(out, cap, "%s%s", s_ui_data_root, rel);   // SD-rooted stores prefix /meshcomod
