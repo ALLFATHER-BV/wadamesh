@@ -326,6 +326,8 @@ V4_ENGLISH_ONLY = {
     # Packet Trail (beta_117): the V4 cannot run it (https), and with its texts the Polish
     # file was 1.2 KB over the 128 KB download buffer.
     "trail",
+    # Airtime, a diagnostic app too: with beta_117's texts the Polish file was 286 B over.
+    "airtime",
 }
 
 # Firmware texts whose code is compiled out of the 2 MB V4 (the source scan cannot see

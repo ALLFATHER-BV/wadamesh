@@ -123,7 +123,7 @@
 </style>
 <link rel="stylesheet" href="theme.css?v=2">
 <script src="theme.js?v=2" defer></script>
-<script src="menu.js?v=4" defer></script>
+<script src="menu.js?v=3" defer></script>
 </head>
 <body>
 
@@ -140,7 +140,7 @@
 
 <main class="wrap">
   <h1>Apps for your mesh radio</h1>
-  <p class="lede">88 small apps you install from the Store on the device itself, over Wi-Fi. Radio tools, navigation, emergency messages, music and games. They are free, run in a sandbox that keeps them away from your keys, and every one is read before it is listed.</p>
+  <p class="lede">92 small apps you install from the Store on the device itself, over Wi-Fi. Radio tools, navigation, emergency messages, music and games. They are free, run in a sandbox that keeps them away from your keys, and every one is read before it is listed.</p>
   <div class="cta">
     <a class="btn pri" href="#make"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Make your own app</a>
     <a class="btn" href="sdk.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>Lua SDK guide</a>
@@ -153,11 +153,11 @@
   </div>
 
   <nav class="chips" aria-label="Filter by category">
-<button type="button" class="chip on" data-f="all">All <span>88</span></button>
-<button type="button" class="chip" data-f="mesh">Mesh Networking <span>13</span></button>
+<button type="button" class="chip on" data-f="all">All <span>92</span></button>
+<button type="button" class="chip" data-f="mesh">Mesh Networking <span>14</span></button>
 <button type="button" class="chip" data-f="diag">Network Diagnostics <span>14</span></button>
-<button type="button" class="chip" data-f="rf">Radio &amp; RF Tools <span>10</span></button>
-<button type="button" class="chip" data-f="outdoor">Outdoor &amp; Navigation <span>10</span></button>
+<button type="button" class="chip" data-f="rf">Radio &amp; RF Tools <span>11</span></button>
+<button type="button" class="chip" data-f="outdoor">Outdoor &amp; Navigation <span>12</span></button>
 <button type="button" class="chip" data-f="comms">Communication <span>5</span></button>
 <button type="button" class="chip" data-f="utils">Utilities <span>11</span></button>
 <button type="button" class="chip" data-f="games">Games <span>25</span></button>
@@ -188,6 +188,12 @@
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg></span><div><h3>Msg Paths <span class="ver">v1.2</span></h3><p class="tl">The repeater routes channel messages take to reach you, per sender, with counts. No message text is kept.</p></div></div>
 <p class="runs most">Every board but the 2 MB Heltec V4</p>
 <details><summary>More about Msg Paths</summary><p>The repeater routes channel messages take to reach you, per sender, with counts. No message text is kept.</p>
+</details></article>
+<article class="app" id="trail" data-cat="mesh" style="--hue:var(--hue-place)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Packet Trail <span class="ver">v1.0</span></h3><p class="tl">Where your messages went: every observer on a CoreScope server that heard a packet, with the route to it on the map, and who hears this radio. You choose the server.</p></div></div>
+<p class="runs some">Check the SDK guide</p>
+<details><summary>More about Packet Trail</summary><p>Where your messages went: every observer on a CoreScope server that heard a packet, with the route to it on the map, and who hears this radio. You choose the server.</p>
 </details></article>
 <article class="app" id="routeflap" data-cat="mesh" style="--hue:var(--hue-place)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
@@ -413,6 +419,12 @@
 <p class="runs every">Every board</p>
 <details><summary>More about RF Scatter</summary><p>Plots SNR against RSSI for each frame heard, to tell interference from a weak signal.</p>
 </details></article>
+<article class="app" id="sitecheck" data-cat="rf" style="--hue:var(--hue-radio)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h.01M7 20v-4M12 20v-8M17 20V8M22 4v16"/></svg></span><div><h3>Site check <span class="ver">v1.0</span></h3><p class="tl">Is this a good place for the radio? Scans 2 MHz around the mesh channel, shows the noise floor and the strongest signals, and says what they mean.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Site check</summary><p>Is this a good place for the radio? Scans 2 MHz around the mesh channel, shows the noise floor and the strongest signals, and says what they mean.</p>
+</details></article>
 </div>
 <h3 class="sub">Coverage Mapping</h3><div class="grid">
 <article class="app" id="wardrive" data-cat="rf" style="--hue:var(--hue-radio)">
@@ -431,6 +443,12 @@
 <div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div><h3>GPS Tracker <span class="ver">v1.0</span></h3><p class="tl">Local GPS logger with a live map, speed display, track recording and GPX export.</p></div></div>
 <p class="runs most">Every board but the 2 MB Heltec V4</p>
 <details><summary>More about GPS Tracker</summary><p>Local GPS logger with a live map, speed display, track recording and GPX export.</p>
+</details></article>
+<article class="app" id="team" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="14" r="1"/></svg></span><div><h3>Team <span class="ver">v1.0</span></h3><p class="tl">A small team on one channel: everyone&#x27;s status and position on a map, a roll call that everyone answers, and a call for help that alerts every member.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Team</summary><p>A small team on one channel: everyone&#x27;s status and position on a map, a roll call that everyone answers, and a call for help that alerts every member.</p>
 </details></article>
 <article class="app" id="tripodometer" data-cat="outdoor" style="--hue:var(--hue-device)">
 <div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
@@ -491,6 +509,12 @@
 <p class="runs most">Every board but the 2 MB Heltec V4</p>
 <details><summary>More about Nearby</summary><p>Shows the contacts that share a position on the firmware&#x27;s own map tiles, sorted by distance, with the bearing to each one and a live count of the packets you hear. It is also the reference app for the SDK&#x27;s map, list, geo and packet calls, so it is a good place to start reading code.</p>
 <ul><li>Real map tiles inside the app</li><li>Distance and bearing to each contact</li><li>Reference app for wada.map and wada.geo</li></ul>
+</details></article>
+<article class="app" id="waypoints" data-cat="outdoor" style="--hue:var(--hue-device)">
+<div class="shot poster"><svg class="pg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+<div class="head"><span class="ico"><svg class="g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.3-7-11a7 7 0 0 1 14 0c0 4.7-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg></span><div><h3>Waypoints <span class="ver">v1.0</span></h3><p class="tl">Mark places on the map and share them on a channel with others who run Waypoints: hold the map to drop one, see distance and direction, receive theirs.</p></div></div>
+<p class="runs most">Every board but the 2 MB Heltec V4</p>
+<details><summary>More about Waypoints</summary><p>Mark places on the map and share them on a channel with others who run Waypoints: hold the map to drop one, see distance and direction, receive theirs.</p>
 </details></article>
 </div>
 <h3 class="sub">Weather Forecasting</h3><div class="grid">
