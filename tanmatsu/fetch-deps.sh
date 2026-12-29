@@ -43,8 +43,11 @@ rm -rf components/ardlibs/upstream
 mkdir -p components/ardlibs/upstream
 vend() {  # vend <libdeps-subdir>
   local src="$1"; local dst="${src// /_}"   # spaces in dir names break IDF component-req matching
-  [ -d "$LIBDEPS/$src" ] || { echo "  skip ($src not in libdeps)"; return; }
-  cp -R "$LIBDEPS/$src" "components/ardlibs/upstream/$dst"
+  local from="$LIBDEPS/$src"
+  # A symlink:// lib_dep (arch/esp32/...) is only a .pio-link file in libdeps: take the repo copy.
+  [ -d "$from" ] || from="../arch/esp32/$src"
+  [ -d "$from" ] || { echo "  skip ($src not in libdeps)"; return; }
+  cp -R "$from" "components/ardlibs/upstream/$dst"
   echo "  + $src -> $dst"
 }
 # the core's own lib_deps (minus RadioLib — replaced by the TanmatsuLoraRadio bridge) + their deps:

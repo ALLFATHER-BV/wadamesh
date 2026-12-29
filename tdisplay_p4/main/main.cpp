@@ -538,6 +538,27 @@ static void p4RadioBusyWatch() {
   }
 }
 
+// One status line a minute on the serial log, for the faults that take hours to show
+// (#685 Wi-Fi gone after ~6 h idle, #732 LoRa silent until Wi-Fi is toggled): a tester's
+// log then says which part stopped first. rx_quiet is the seconds since the radio last
+// counted a received frame; busy is how long BUSY has been held high right now.
+static void p4StatusLine() {
+  static uint32_t s_next = 60000, s_last_rx = 0, s_last_rx_ms = 0;
+  const uint32_t now = millis();
+  const uint32_t rx = radio_driver.getPacketsRecv();
+  if (rx != s_last_rx) { s_last_rx = rx; s_last_rx_ms = now; }
+  if ((int32_t)(now - s_next) < 0) return;
+  s_next = now + 60000;
+  const bool wl = WiFi.status() == WL_CONNECTED;
+  Serial.printf("[STAT] up %lus rx %lu evt %lu err %lu tx %lu rx_quiet %lus busy %lums | wifi %s st %d rssi %d | heap %u psram %u\n",
+                (unsigned long)(now / 1000), (unsigned long)rx, (unsigned long)radio_driver.getRxEvents(),
+                (unsigned long)radio_driver.getPacketsRecvErrors(), (unsigned long)radio_driver.getPacketsSent(),
+                (unsigned long)((now - s_last_rx_ms) / 1000), (unsigned long)tdisplayP4RadioBusyStuckMs(),
+                wl ? "up" : "down", (int)WiFi.status(), wl ? (int)WiFi.RSSI() : 0,
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+}
+
 // Time-sync fallback: pull UTC from the Date header of a plain-HTTP HEAD to the firmware
 // host. C6-SNTP needs UDP/123 egress, which some networks (guest/IoT VLANs) block — while
 // port-80 HTTP is proven open on this device (tiles + version checks ride it). Returns a
@@ -735,6 +756,7 @@ extern "C" void app_main(void) {
     sensors.loop();
 
     p4RadioBusyWatch();
+    p4StatusLine();
     the_mesh.loop();
     vTaskDelay(1);
   }
