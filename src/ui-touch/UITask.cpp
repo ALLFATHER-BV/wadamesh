@@ -213,6 +213,7 @@ static bool s_city_on_home = false;
 #include "LockedPaperRefresh.h" // host-tested: how often a retained e-paper lock frame is repainted
 #include "PaperTapHold.h"      // host-tested: when an e-paper frame waits instead of going to the panel
 #include "NotifyAlert.h"       // host-tested: what a new message sounds and buzzes (#730)
+#include "NotifyPrefs.h"       // notification levels per channel / contact (beta_117, #295)
 #if defined(DOC_CAPTURE)
 extern int g_cst_debug;          // Constellation.cpp: profiling knob for capture builds
 #endif
@@ -13528,29 +13529,45 @@ static bool channelLongSheetName(char* out, size_t outsz) {
   bool ch; uint16_t un; uint32_t ts;
   return g_lv.task->getThreadInfo(s_channel_long_idx, ch, un, ts, out, outsz);
 }
+// Notification levels (beta_117, #295): each tap moves a channel's level for ordinary
+// messages or for @-mentions to the next one, Default > Silent > Single > Persistent.
+static bool chanSecretByName(const char* name, uint8_t out[32]);   // defined by newMsgImpl
+static uint8_t chanOwnLevel(const char* name, bool mention);
+static const char* levelLabel(uint8_t l) { return TR(notifyPrefs::levelName(l)); }
+static const char* levelSymbol(uint8_t l) { return l == notifyPrefs::LVL_SILENT ? LV_SYMBOL_MUTE : LV_SYMBOL_AUDIO; }
 static void chmuteRefreshLabels() {
   char name[UITask::MAX_THREAD_NAME + 1] = "";
   if (!channelLongSheetName(name, sizeof name)) return;
-  const uint8_t f = touchPrefsGetChannelMute(name);
-  // Short forms — these sit in the sheet's half-width grid cells now ("Unmute
-  // messages" no longer fits); the pair shares one row, so "@" reads as mentions.
-  if (s_chmute_msg_btn) { lv_obj_t* l = lv_obj_get_child(s_chmute_msg_btn, 0); const bool m = (f & TOUCH_CHMUTE_MSG);
-    if (l) lv_label_set_text_fmt(l, "%s  %s", m ? LV_SYMBOL_MUTE : LV_SYMBOL_AUDIO, m ? TR("Unmute msgs") : TR("Mute msgs")); }
-  if (s_chmute_men_btn) { lv_obj_t* l = lv_obj_get_child(s_chmute_men_btn, 0); const bool m = (f & TOUCH_CHMUTE_MEN);
-    if (l) lv_label_set_text_fmt(l, "%s  %s", m ? LV_SYMBOL_MUTE : LV_SYMBOL_AUDIO, m ? TR("Unmute @") : TR("Mute @")); }
+  // Short forms: the pair shares one row in the Pager's half-width grid cells.
+  if (s_chmute_msg_btn) { lv_obj_t* l = lv_obj_get_child(s_chmute_msg_btn, 0); const uint8_t v = chanOwnLevel(name, false);
+    if (l) lv_label_set_text_fmt(l, "%s  %s: %s", levelSymbol(v), TR("Msgs"), levelLabel(v)); }
+  if (s_chmute_men_btn) { lv_obj_t* l = lv_obj_get_child(s_chmute_men_btn, 0); const uint8_t v = chanOwnLevel(name, true);
+    if (l) lv_label_set_text_fmt(l, "%s  @: %s", levelSymbol(v), levelLabel(v)); }
 }
 static void channelMuteToggle(uint8_t bit) {
   char name[UITask::MAX_THREAD_NAME + 1] = "";
   if (!channelLongSheetName(name, sizeof name)) return;
-  const uint8_t f = touchPrefsGetChannelMute(name) ^ bit;
-  touchPrefsSetChannelMute(name, f);
+  const bool men = bit == TOUCH_CHMUTE_MEN;
+  uint8_t sec[32];
+  if (!chanSecretByName(name, sec)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Two channels share this name: rename one first"), 1800);
+    return;
+  }
+  const uint8_t next = (uint8_t)((chanOwnLevel(name, men) + 1) % 4);
+  if (!notifyPrefs::setChannelLevel(sec, men, next)) {
+    if (g_lv.task) g_lv.task->showAlert(TR("Too many channels with their own alerts"), 1800);
+    return;
+  }
+  // The old mute bit for this name must not overrule the level just chosen.
+  const uint8_t f = touchPrefsGetChannelMute(name);
+  if (f & bit) touchPrefsSetChannelMute(name, (uint8_t)(f & ~bit));
   chmuteRefreshLabels();
   // The action list closes on a tap, so say what changed (the Pager's grid
   // relabels its button instead).
   if (!s_chmute_msg_btn && g_lv.task) {
-    const bool on = (f & bit) != 0;
-    g_lv.task->showAlert(bit == TOUCH_CHMUTE_MSG ? (on ? TR("Messages muted") : TR("Messages unmuted"))
-                                                 : (on ? TR("Mentions muted") : TR("Mentions unmuted")), 1200);
+    static char msg[64];
+    snprintf(msg, sizeof msg, "%s: %s", men ? TR("Mentions") : TR("Messages"), levelLabel(next));
+    g_lv.task->showAlert(msg, 1400);
   }
 }
 static void channelMuteMsgCb(lv_event_t* e) {
@@ -13776,19 +13793,19 @@ static void openThreadActionSheet(int thread_idx, const char* name, bool is_chan
     snprintf(s_title, sizeof s_title, "%s", nm[0] ? nm : (is_channel ? TR("Channel") : TR("Chat")));
     char emoji[20] = "";
     const bool has_icon = touchPrefsGetChannelEmoji(name ? name : "", emoji, sizeof emoji) && emoji[0];
-    ActItem items[12];
+    ActItem items[14];
     int n = 0;
     items[n++] = { LV_SYMBOL_OK, TR("Mark as read"), threadSheetMarkReadDo, false };
     if (can_dismiss) items[n++] = { LV_SYMBOL_EYE_CLOSE, TR("Dismiss"), threadSheetDismissReplyDo, false };
     if (is_channel) {
-      const uint8_t mute = touchPrefsGetChannelMute(name ? name : "");
+      // Alerts: the level now, a tap moves to the next (channelMuteToggle).
+      static char s_lv_msg[48], s_lv_men[48];
+      const uint8_t lm = chanOwnLevel(name ? name : "", false), ln = chanOwnLevel(name ? name : "", true);
+      snprintf(s_lv_msg, sizeof s_lv_msg, "%s: %s", TR("Messages"), levelLabel(lm));
+      snprintf(s_lv_men, sizeof s_lv_men, "%s: %s", TR("Mentions"), levelLabel(ln));
       items[n++] = { LV_SYMBOL_SETTINGS, TR("Region & scope"), channelLongSheetRegionDo, false };
-      items[n++] = { (mute & TOUCH_CHMUTE_MSG) ? LV_SYMBOL_AUDIO : LV_SYMBOL_MUTE,
-                     (mute & TOUCH_CHMUTE_MSG) ? TR("Unmute messages") : TR("Mute messages"),
-                     []{ channelMuteToggle(TOUCH_CHMUTE_MSG); }, false };
-      items[n++] = { (mute & TOUCH_CHMUTE_MEN) ? LV_SYMBOL_AUDIO : LV_SYMBOL_MUTE,
-                     (mute & TOUCH_CHMUTE_MEN) ? TR("Unmute mentions") : TR("Mute mentions"),
-                     []{ channelMuteToggle(TOUCH_CHMUTE_MEN); }, false };
+      items[n++] = { levelSymbol(lm), s_lv_msg, []{ channelMuteToggle(TOUCH_CHMUTE_MSG); }, false };
+      items[n++] = { levelSymbol(ln), s_lv_men, []{ channelMuteToggle(TOUCH_CHMUTE_MEN); }, false };
       items[n++] = { LV_SYMBOL_SHUFFLE, TR("Share secret"), channelLongSheetShareDo, false };
     } else {
       if (is_room_thread) {
@@ -13797,6 +13814,22 @@ static void openThreadActionSheet(int thread_idx, const char* name, bool is_chan
       }
       items[n++] = { LV_SYMBOL_LOOP, TR("Reset path"), threadSheetResetPathDo, false };
       items[n++] = { LV_SYMBOL_EDIT, TR("Set path"), threadSheetSetPathDo, false };
+      // Alerts for this contact or room (beta_117): a tap moves to the next level.
+      uint8_t pub[32];
+      if (g_lv.task && g_lv.task->getThreadContactPub(s_channel_long_idx, pub)) {
+        static char s_lv_dm[48];
+        const uint8_t l = notifyPrefs::contactLevel(pub);
+        snprintf(s_lv_dm, sizeof s_lv_dm, "%s: %s", TR("Alerts"), levelLabel(l));
+        items[n++] = { levelSymbol(l), s_lv_dm, []{
+          uint8_t k[32];
+          if (!g_lv.task || !g_lv.task->getThreadContactPub(s_channel_long_idx, k)) return;
+          const uint8_t next = (uint8_t)((notifyPrefs::contactLevel(k) + 1) % 4);
+          static char msg[64];
+          if (!notifyPrefs::setContactLevel(k, next)) snprintf(msg, sizeof msg, "%s", TR("Too many contacts with their own alerts"));
+          else snprintf(msg, sizeof msg, "%s: %s", TR("Alerts"), levelLabel(next));
+          g_lv.task->showAlert(msg, 1400);
+        }, false };
+      }
     }
     items[n++] = { LV_SYMBOL_CLOSE, TR("Blocked users"), channelLongSheetBlockedDo, false };
     items[n++] = { LV_SYMBOL_IMAGE, TR("Chat icon"), threadSheetIconDo, false };
@@ -15878,12 +15911,6 @@ static void toggleVibrateCb(lv_event_t* e) {
   if (on) vibPlayKind(0);
 }
 #endif
-static void toggleMessageSoundCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
-  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
-  touchPrefsSetSoundMessages(on);
-  if (on && soundPreviewAllowed()) uiSoundPreview();
-}
 #if defined(HAS_UI_VIBRATE)
 // The Pattern choice (its title/help box and its tiles) only shows while Vibrate is on.
 static lv_obj_t* s_vib_pat_head = nullptr;
@@ -15904,26 +15931,6 @@ static void toggleVibrateCb(lv_event_t* e) {
   if (on) uiVibrateSlot(TOUCH_SND_MSG);
 }
 #endif
-// Direct/DM-sound switch (own on/off + own slot sound).
-static void toggleDirectSoundCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
-  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
-  touchPrefsSetSoundDirect(on);
-  if (on && soundPreviewAllowed()) uiPlaySlot(TOUCH_SND_DM);
-}
-// @-mention-sound switch (distinct chime; lets you keep mentions on with messages off).
-static void toggleMentionSoundCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
-  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
-  touchPrefsSetSoundMentions(on);
-  if (on && soundPreviewAllowed()) {
-#if defined(HAS_TANMATSU)
-    tanBeep();          // the Tanmatsu has no distinct mention chime — same tick
-#else
-    uiPlayMention();
-#endif
-  }
-}
 #if defined(HAS_TDECK_GT911) || defined(HAS_TANMATSU) || defined(TLORA_PAGER) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
     defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2) || defined(THINKNODE_M9_BUZZER_PIN)
 // Volume +/- step buttons (user_data = step, e.g. +10 / -10). Clamps 0..100,
@@ -22386,6 +22393,53 @@ static void vibChoiceCb(lv_event_t* e) {
   setChoicePick(row, i);
 }
 #endif
+static void buildAlertLevelsCard() {
+    // Notification levels (beta_117, #295): the default for each kind of message. A channel
+    // or contact can have its own (hold it in the chat list). Silent keeps the unread
+    // badge only; Persistent reminds until the chat is read.
+    lv_obj_t* c = setCard("Alerts");
+    const char* lv3[] = { TR("Silent"), TR("Single"), TR("Persistent") };
+    struct K { const char* title; const char* help; uint8_t kind; };
+    static const K ks[] = {
+      { "Channel messages", nullptr, notifyPrefs::K_MSG },
+      { "Direct messages", nullptr, notifyPrefs::K_DM },
+      { "@ mentions", "A mention has its own level and sound, so it can get through when its channel is quiet.", notifyPrefs::K_MEN },
+    };
+    for (const K& k : ks) {
+      lv_obj_t* row = setChoiceRow(c, k.title, k.help, lv3, 3, notifyPrefs::defaultLevel(k.kind) - 1, +[](lv_event_t* e) {
+        if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+        const int i = setChoiceIndex(e);
+        if (i < 0 || i > 2) return;
+        lv_obj_t* r = lv_obj_get_parent(lv_event_get_current_target(e));
+        const uint8_t kind = (uint8_t)(uintptr_t)lv_obj_get_user_data(r);
+        const uint8_t lvl = (uint8_t)(i + 1);
+        notifyPrefs::setDefaultLevel(kind, lvl);
+        // Keep the old switches in step: other paths and older backups read them.
+        const bool on = lvl != notifyPrefs::LVL_SILENT;
+        if (kind == notifyPrefs::K_DM) touchPrefsSetSoundDirect(on);
+        else if (kind == notifyPrefs::K_MEN) touchPrefsSetSoundMentions(on);
+        else touchPrefsSetSoundMessages(on);
+        setChoicePick(r, i);
+        if (on && soundPreviewAllowed())
+          uiPlaySlot(kind == notifyPrefs::K_DM ? TOUCH_SND_DM : kind == notifyPrefs::K_MEN ? TOUCH_SND_MEN : TOUCH_SND_MSG);
+      });
+      lv_obj_set_user_data(row, (void*)(uintptr_t)k.kind);
+    }
+    const char* rem[] = { "1 min", "2 min", "5 min", "10 min" };
+    static const uint8_t kRem[] = { 1, 2, 5, 10 };
+    int ri = 1;
+    for (int i = 0; i < 4; i++) if (kRem[i] == notifyPrefs::remindMinutes()) ri = i;
+    setChoiceRow(c, "First reminder after", "Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.",
+                 rem, 4, ri, +[](lv_event_t* e) {
+      if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+      static const uint8_t kR[] = { 1, 2, 5, 10 };
+      const int i = setChoiceIndex(e);
+      if (i < 0 || i > 3) return;
+      notifyPrefs::setRemindMinutes(kR[i]);
+      setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
+    });
+}
+
 static void buildSoundPage() {
 #if defined(ATTAKY_MESH_SERIES)
   {
@@ -22473,13 +22527,7 @@ static void buildSoundPage() {
                                  ko, 3, vibKeyLevel(), vibChoiceCb);
   }
 #endif
-  {
-    lv_obj_t* c = setCard("Play a sound for");
-    setSwitchRow(c, "Messages", nullptr, touchPrefsGetSoundMessages(), toggleMessageSoundCb);
-    setSwitchRow(c, "Direct messages", nullptr, touchPrefsGetSoundDirect(), toggleDirectSoundCb);
-    setSwitchRow(c, "@ mentions", "A mention has its own sound and switch, so it can get through when messages are quiet.",
-                 touchPrefsGetSoundMentions(), toggleMentionSoundCb);
-  }
+  buildAlertLevelsCard();
 #if CAP_SOUND_FILES
   {
     // Each event's sound: the built-in chime, or a 16-bit PCM WAV from /sounds/ or the card.
@@ -22527,6 +22575,7 @@ static void buildSoundPage() {
     lv_obj_t* c = setCard("");
     setNote(c, "This device has no speaker.", SET_TONE_INFO);
   }
+  buildAlertLevelsCard();   // the levels still decide the glance, the flash and the reminders
 #endif
 }
 
@@ -79928,9 +79977,13 @@ static void chanScopeMuteCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
   if (!s_chanscope_name[0]) return;
   const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
-  uint8_t f = touchPrefsGetChannelMute(s_chanscope_name);
-  f = on ? (uint8_t)(f | TOUCH_CHMUTE_MSG) : (uint8_t)(f & ~TOUCH_CHMUTE_MSG);
-  touchPrefsSetChannelMute(s_chanscope_name, f);
+  // beta_117: the switch is the channel's level for ordinary messages, Silent or Default
+  // (the chat list's hold menu offers all four).
+  uint8_t sec[32];
+  if (chanSecretByName(s_chanscope_name, sec))
+    notifyPrefs::setChannelLevel(sec, false, on ? notifyPrefs::LVL_SILENT : notifyPrefs::LVL_DEFAULT);
+  const uint8_t f = touchPrefsGetChannelMute(s_chanscope_name);
+  if (f & TOUCH_CHMUTE_MSG) touchPrefsSetChannelMute(s_chanscope_name, (uint8_t)(f & ~TOUCH_CHMUTE_MSG));
 }
 // "*" in the channel's scope field: send this channel unscoped even when a default
 // region is set (#1020). Blank still means "use the default".
@@ -80618,7 +80671,7 @@ static void openChannelScopeModal(int slot, const char* name) {
   lv_obj_t* mute_sw = lv_switch_create(s_chanscope_modal);
   lv_obj_set_size(mute_sw, SC(48), SC(26));
   lv_obj_set_pos(mute_sw, sw - SC(48) - SC(10), SC(115));
-  if (touchPrefsGetChannelMute(s_chanscope_name) & TOUCH_CHMUTE_MSG)
+  if (chanOwnLevel(s_chanscope_name, false) == notifyPrefs::LVL_SILENT)
     lv_obj_add_state(mute_sw, LV_STATE_CHECKED);
   lv_obj_add_event_cb(mute_sw, chanScopeMuteCb, LV_EVENT_VALUE_CHANGED, nullptr);
 
@@ -92927,6 +92980,51 @@ bool UITask::reactionLine(const char* thread, bool channel, const ReactionCodec:
 // sender parsing + thread routing in one place so the meta-aware path doesn't
 // drift from the plain path. `meta_flags` is 0 (no RX metadata) when called
 // from base newMsg; the touch UI ignores zero-meta entries in the Info popup.
+// ---- Notification levels (beta_117, #295; NotifyPrefs.h) ----
+// The sender's key for the message being taken in, set by newMsgFromPub* around the
+// call, so a DM's level can be looked up by key.
+static const uint8_t* s_notify_pub = nullptr;
+// The secret of the one channel with this name (false: none, or more than one).
+static bool chanSecretByName(const char* name, uint8_t out[32]) {
+  if (!name || !name[0]) return false;
+  int hits = 0;
+  for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+    ChannelDetails cd;
+    if (!the_mesh.getChannel(i, cd) || !cd.name[0]) continue;
+    if (strcmp(cd.name, name) == 0) { if (hits++ == 0) memcpy(out, cd.channel.secret, 32); }
+  }
+  return hits == 1;
+}
+// A channel's own level for ordinary messages or @-mentions: its setting, else what an old
+// mute (by name) still says, else Default.
+static uint8_t chanOwnLevel(const char* name, bool mention) {
+  uint8_t sec[32];
+  uint8_t o = chanSecretByName(name, sec) ? notifyPrefs::channelLevel(sec, mention) : notifyPrefs::LVL_DEFAULT;
+  if (o == notifyPrefs::LVL_DEFAULT && (touchPrefsGetChannelMute(name) & (mention ? TOUCH_CHMUTE_MEN : TOUCH_CHMUTE_MSG)))
+    o = notifyPrefs::LVL_SILENT;
+  return o;
+}
+// Persistent alerts: a reminder for an unread chat at growing intervals (the first after
+// Settings > Sound > Remind after, then doubling up to 15 min, for about an hour). RAM only:
+// a reboot keeps the unread badges but does not replay old alarms. Reading the chat, or it
+// being marked read, ends the reminders (UITask::loop checks the unread count).
+struct PersistAlert { bool used; bool channel; int8_t slot; uint8_t step; uint32_t next_ms, start_ms; char thread[UITask::MAX_THREAD_NAME + 1]; };
+static PersistAlert s_persist[6];
+static void persistArm(const char* thread, bool channel, int slot) {
+  if (!thread || slot < 0) return;
+  const uint32_t now = millis();
+  PersistAlert* e = nullptr;
+  for (auto& p : s_persist) if (p.used && p.channel == channel && strncmp(p.thread, thread, UITask::MAX_THREAD_NAME) == 0) { e = &p; break; }
+  if (e) { if (slot > e->slot) e->slot = (int8_t)slot; return; }   // already reminding: a mention outranks a message
+  for (auto& p : s_persist) if (!p.used) { e = &p; break; }
+  if (!e) { e = &s_persist[0]; for (auto& p : s_persist) if ((int32_t)(p.start_ms - e->start_ms) < 0) e = &p; }   // the oldest goes
+  memset(e, 0, sizeof *e);
+  e->used = true; e->channel = channel; e->slot = (int8_t)slot;
+  e->start_ms = now;
+  e->next_ms = now + (uint32_t)notifyPrefs::remindMinutes() * 60000u;
+  snprintf(e->thread, sizeof e->thread, "%s", thread);
+}
+
 void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* text, int msgcount,
                         uint8_t meta_flags, int8_t snr_q4, int8_t rssi,
                         const char* sender_override) {
@@ -93057,47 +93155,52 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
     }
   }
 
+  // What this message is owed (beta_117): the notification level of its channel or
+  // contact, or the default for its kind. Decided once; the chime, the buzz, the glance,
+  // the screen flash and a Persistent reminder all follow it (NotifyAlert::decideLevels).
+  static_assert(NotifyAlert::MSG == TOUCH_SND_MSG && NotifyAlert::DM == TOUCH_SND_DM &&
+                NotifyAlert::MEN == TOUCH_SND_MEN, "NotifyAlert.h mirrors the prefs' slots");
+  NotifyAlert::OutL nlo{NotifyAlert::NONE, false, false, false, true};
+  {
+    NotifyAlert::InL nl{};
+    nl.is_mention = channel && text && textMentionsMe(text);
+    nl.is_dm      = (g_last_event == UIEventType::contactMessage);   // private/direct message (or a room)
+    nl.lvl_msg = notifyPrefs::resolve(notifyPrefs::K_MSG, channel ? chanOwnLevel(thread, false) : notifyPrefs::LVL_DEFAULT);
+    nl.lvl_men = notifyPrefs::resolve(notifyPrefs::K_MEN, channel ? chanOwnLevel(thread, true) : notifyPrefs::LVL_DEFAULT);
+    uint8_t dm_own = notifyPrefs::LVL_DEFAULT;
+    if (!channel) {
+      const uint8_t* pub = s_notify_pub;
+      if (!pub) { const int ti = findThreadByName(thread, false); if (ti >= 0) pub = _ui_threads[ti].mesh_contact_pub; }
+      if (pub) dm_own = notifyPrefs::contactLevel(pub);
+    }
+    nl.lvl_dm = notifyPrefs::resolve(notifyPrefs::K_DM, dm_own);
+#if defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)
+    nl.sound_quiet = isBuzzerQuiet();
+#else
+    nl.sound_quiet = true;
+#endif
+    nl.dnd = dndActive();
+#if defined(HAS_UI_VIBRATE)
+    nl.vibrate_on = touchPrefsGetVibrate();
+#endif
+    nlo = NotifyAlert::decideLevels(nl);
+  }
 #if defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)
   // Notification chime (T-Deck I2S speaker / Heltec V4 piezo / Tanmatsu I2S codec).
-  // @-mentions get a distinct sound + their own enable, so an operator can mute message
-  // sounds but still hear @-mentions. Each respects the per-channel mute flags.
-  {
-    // Master Sound switch silences the chime only; Do Not Disturb silences chime and
-    // vibration. The rules: NotifyAlert.h (host-tested).
-    static_assert(NotifyAlert::MSG == TOUCH_SND_MSG && NotifyAlert::DM == TOUCH_SND_DM &&
-                  NotifyAlert::MEN == TOUCH_SND_MEN && NotifyAlert::MUTE_MSG == TOUCH_CHMUTE_MSG &&
-                  NotifyAlert::MUTE_MEN == TOUCH_CHMUTE_MEN, "NotifyAlert.h mirrors the prefs' slots");
-    NotifyAlert::In na{};
-    na.is_mention   = channel && text && textMentionsMe(text);
-    na.is_dm        = (g_last_event == UIEventType::contactMessage);   // private/direct message
-    na.cmute        = channel ? touchPrefsGetChannelMute(thread) : 0;
-    na.snd_mentions = touchPrefsGetSoundMentions();
-    na.snd_direct   = touchPrefsGetSoundDirect();
-    na.snd_messages = touchPrefsGetSoundMessages();
-    na.sound_quiet  = isBuzzerQuiet();
-    na.dnd          = dndActive();
+  // @-mentions get a distinct sound. Master Sound silences the chime only; Do Not
+  // Disturb silences chime and vibration.
+  if (nlo.sound) uiPlaySlot(nlo.slot);
 #if defined(HAS_UI_VIBRATE)
-    na.vibrate_on   = touchPrefsGetVibrate();
+  if (nlo.vib)   uiVibrateSlot(nlo.slot);
 #endif
-    const NotifyAlert::Out alert = NotifyAlert::decide(na);
-    if (alert.sound) uiPlaySlot(alert.slot);
-#if defined(HAS_UI_VIBRATE)
-    if (alert.vib)   uiVibrateSlot(alert.slot);
 #endif
-  }
-#endif
+  if (nlo.persist) persistArm(thread, channel, nlo.slot);
 #if defined(TLORA_PAGER)
   // Vibration motor: the same messages that would chime (the per-kind switches,
   // the channel mute bits and Do Not Disturb all apply), but its own switch rather
   // than the Sound master, so a pager can be silent and still buzz in a pocket.
-  if (touchPrefsGetVibrate() && !dndActive()) {
-    const bool is_mention = channel && text && textMentionsMe(text);
-    const bool is_dm = (g_last_event == UIEventType::contactMessage);
-    const uint8_t cmute = channel ? touchPrefsGetChannelMute(thread) : 0;
-    if (is_mention && touchPrefsGetSoundMentions() && !(cmute & TOUCH_CHMUTE_MEN)) vibPlayKind(2);
-    else if (is_dm) { if (touchPrefsGetSoundDirect()) vibPlayKind(1); }
-    else if (touchPrefsGetSoundMessages() && !(cmute & TOUCH_CHMUTE_MSG))          vibPlayKind(0);
-  }
+  if (touchPrefsGetVibrate() && !dndActive() && nlo.slot >= 0)
+    vibPlayKind(nlo.slot == NotifyAlert::MEN ? 2 : nlo.slot == NotifyAlert::DM ? 1 : 0);
 #endif
 #if defined(HAS_TOUCH_UI)
   // "At a glance": device unlocked but idle-dimmed to off -- light the plain
@@ -93124,14 +93227,7 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
   // text still lights the screen and prints itself in large type is the louder
   // half of the notification, not the quieter one. Mentions honour their own
   // mute bit, so a channel muted for chatter can still surface an @-mention.
-#if defined(ESP32)
-  const uint8_t glance_cmute = channel ? touchPrefsGetChannelMute(thread) : 0;
-  const bool glance_muted = channel &&
-      (textMentionsMe(text) ? (glance_cmute & TOUCH_CHMUTE_MEN) != 0
-                            : (glance_cmute & TOUCH_CHMUTE_MSG) != 0);
-#else
-  const bool glance_muted = false;
-#endif
+  const bool glance_muted = nlo.quiet;   // a Silent level stays off the glance and the flash too
 #if defined(HAS_M9_KEYBOARD)
   // M9 (#609): the message-flash wake can light the screen before this runs, which
   // used to skip the glance and leave the app (Commander) showing for the notify
@@ -93294,7 +93390,9 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
 
 void UITask::newMsgFromPub(uint8_t path_len, const uint8_t* from_pub, const char* from_name, const char* text, int msgcount) {
   if (from_pub && touchPrefsIsIgnored(from_pub)) return;   // blocked sender — drop (no chat entry, no notify)
+  s_notify_pub = from_pub;   // the DM's notification level is looked up by key
   newMsg(path_len, from_name, text, msgcount);
+  s_notify_pub = nullptr;
   if (!from_pub || !from_name || !from_name[0]) return;
   const int t = findThreadByName(from_name, false);
   if (t < 0) return;
@@ -93315,7 +93413,9 @@ void UITask::newMsgFromPubWithMeta(uint8_t path_len, bool is_flood,
   if (from_pub && touchPrefsIsIgnored(from_pub)) return;   // blocked sender — drop (no chat entry, no notify)
   mapPulse(from_pub, MAP_PULSE_IN);   // a channel post has no from_pub: a ring around us
   const uint8_t meta_flags = MSG_META_HAS_RX | (is_flood ? MSG_META_IS_FLOOD : 0);
+  s_notify_pub = from_pub;
   newMsgImpl(path_len, from_name, text, msgcount, meta_flags, snr_q4, rssi);
+  s_notify_pub = nullptr;
   // Mirror newMsgFromPub's contact-pub plumbing so the newly-arrived DM
   // resolves back to its contact entry for replies.
   if (!from_pub || !from_name || !from_name[0]) return;
@@ -95982,6 +96082,35 @@ void UITask::loop() {
   if (g_web_mirror.active() && g_web_mirror.takeFullRepaint())
     lv_obj_invalidate(lv_scr_act());
 #endif
+  {   // Persistent alerts: remind about chats still unread (persistArm)
+    static uint32_t s_persist_ms = 0;
+    static bool s_notif_migrated = false;
+    const uint32_t nowp = millis();
+    if (nowp - s_persist_ms >= 1000) {
+      s_persist_ms = nowp;
+      // Once, when the channels are loaded: the old per-name mutes become levels.
+      if (!s_notif_migrated && nowp > 15000) { s_notif_migrated = true; notifyPrefs::migrateLegacy(chanSecretByName); }
+      for (auto& p : s_persist) {
+        if (!p.used) continue;
+        const int ti = findThreadByName(p.thread, p.channel);
+        if (ti < 0 || _ui_threads[ti].unread == 0 || nowp - p.start_ms > 65u * 60000u) { p.used = false; continue; }
+        if ((int32_t)(nowp - p.next_ms) < 0) continue;
+        if (!dndActive()) {   // no catch-up reminders when Do Not Disturb ends
+#if defined(HAS_UI_SOUND) || defined(HAS_TANMATSU)
+          if (!isBuzzerQuiet()) uiPlaySlot(p.slot);
+#endif
+#if defined(HAS_UI_VIBRATE)
+          if (touchPrefsGetVibrate()) uiVibrateSlot(p.slot);
+#endif
+          if (s_sflash.count) screenFlashStart(0);
+        }
+        uint32_t gap = (uint32_t)notifyPrefs::remindMinutes() << (p.step + 1);
+        if (gap > 15) gap = 15;
+        if (p.step < 8) p.step++;
+        p.next_ms = nowp + gap * 60000u;
+      }
+    }
+  }
   uiCp("ui:lvgl");
   darkRenderUpdate(_screen_off);
 #if defined(ESP32) && !defined(WADA_WEB)

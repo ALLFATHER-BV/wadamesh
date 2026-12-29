@@ -749,6 +749,9 @@ constexpr int TOUCH_CHMUTE_NAME = 32;
 constexpr uint8_t TOUCH_CHMUTE_MSG = 0x1;
 constexpr uint8_t TOUCH_CHMUTE_MEN = 0x2;
 uint8_t touchPrefsGetChannelMute(const char* name);
+int  touchPrefsChannelMuteCount();
+bool touchPrefsChannelMuteAt(int i, char* name, size_t cap, uint8_t* flags);
+void touchPrefsClearChannelMutes();
 void    touchPrefsSetChannelMute(const char* name, uint8_t flags);
 bool    touchPrefsGetChannelEmoji(const char* name, char* out, size_t cap);  // a conversation's avatar emoji (channel or chat); false/empty = its glyph
 bool    touchPrefsSetChannelEmoji(const char* name, const char* utf8);       // empty/null clears back to the glyph; false when the table is full

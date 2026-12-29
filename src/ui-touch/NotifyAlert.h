@@ -37,4 +37,31 @@ inline Out decide(const In& in) {
 
 inline int vibBeats(int slot) { return slot == MEN ? 3 : slot == DM ? 2 : 1; }
 
+// Notification levels (beta_117, #295, NotifyPrefs.h): the same decision from the level
+// that applies to each kind of this message (Silent 1, Single 2, Persistent 3; never 0,
+// resolve() has already replaced Default). A mention whose level is Silent still counts
+// as an ordinary message of its channel, as a muted @ did before. `quiet` = nothing
+// alerts at all, so the glance and the screen flash stay off too.
+static constexpr uint8_t LV_SILENT = 1, LV_SINGLE = 2, LV_PERSIST = 3;
+struct InL {
+  bool is_mention, is_dm;
+  uint8_t lvl_msg, lvl_dm, lvl_men;
+  bool sound_quiet, dnd, vibrate_on;
+};
+struct OutL { int slot; bool sound, vib, persist, quiet; };
+
+inline OutL decideLevels(const InL& in) {
+  OutL o{NONE, false, false, false, true};
+  uint8_t lvl = LV_SILENT;
+  if (in.is_mention && in.lvl_men != LV_SILENT)  { o.slot = MEN; lvl = in.lvl_men; }
+  else if (in.is_dm)                             { if (in.lvl_dm != LV_SILENT) { o.slot = DM; lvl = in.lvl_dm; } }
+  else if (in.lvl_msg != LV_SILENT)              { o.slot = MSG; lvl = in.lvl_msg; }
+  if (o.slot == NONE) return o;
+  o.quiet = false;
+  o.persist = lvl == LV_PERSIST;
+  o.sound = !in.sound_quiet && !in.dnd;
+  o.vib = in.vibrate_on && !in.dnd;
+  return o;
+}
+
 }  // namespace NotifyAlert

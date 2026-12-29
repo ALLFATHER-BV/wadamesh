@@ -2930,6 +2930,22 @@ uint8_t touchPrefsGetChannelMute(const char* name) {
   int i = chmFind(name);
   return i < 0 ? 0 : s_chm[i * CHM_ENTRY + TOUCH_CHMUTE_NAME];
 }
+// The legacy list, for its one-time move to the notification levels (NotifyPrefs).
+int touchPrefsChannelMuteCount() { chmLoad(); return s_chm_n; }
+bool touchPrefsChannelMuteAt(int i, char* name, size_t cap, uint8_t* flags) {
+  chmLoad();
+  if (i < 0 || i >= s_chm_n || !name || !cap) return false;
+  snprintf(name, cap, "%.*s", (int)(TOUCH_CHMUTE_NAME - 1), (const char*)&s_chm[i * CHM_ENTRY]);
+  if (flags) *flags = s_chm[i * CHM_ENTRY + TOUCH_CHMUTE_NAME];
+  return true;
+}
+void touchPrefsClearChannelMutes() {
+  chmLoad();
+  s_chm_n = 0;
+  s_prefs.end();
+  if (s_prefs.begin(TOUCH_NS, false)) { s_prefs.remove(KEY_CHM); s_prefs.end(); }
+  s_begun = s_prefs.begin(TOUCH_NS, true);
+}
 void touchPrefsSetChannelMute(const char* name, uint8_t flags) {
   if (!name || !name[0]) return;
   chmLoad();
