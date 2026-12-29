@@ -310,7 +310,10 @@
           <p>While the map is open, traffic shows as it happens: each packet is a comet that runs the way it came, with a shockwave at every repeater it passed and a burst where it ends. What you send is cyan, what reaches you green and an acknowledgement gold. Traffic you only overhear has a colour per route, and a channel post spreads out in rings. Only stops whose position is known can be drawn. Map options &rarr; <b>Traffic animations</b> turns them off.</p>
           <p>It also has a line-of-sight analyzer: pick a contact and it uses SRTM elevation to show whether terrain blocks the path.</p>
           <p><b>A route on the map.</b> A message's Info (hold it in the chat) has <b>Replay route on map</b>: the repeaters it came through, one at a time, or for a message you sent the repeaters heard passing it on. <b>Trace route</b>, for a direct chat, sends a trace along the stored route and back. The result names every repeater with two readings, how it heard the trace and how the one before it heard it come back, and <b>Show on map</b> draws it with each link coloured by its weaker direction: green from 0&nbsp;dB, amber to &minus;5&nbsp;dB, red below. <span class="tag">beta_117</span></p>
+          <p><b>Every path it came by.</b> A channel message, or a direct message sent as a flood, often arrives more than once, through different repeaters. Hold it and open <b>Info</b>: under its own route, <b>Also heard via</b> lists the others, with hops, signal and each repeater, filling in as copies arrive. The phone app gets each new path too. <span class="tag">beta_117</span></p>
+          <p><b>Add the sender.</b> A channel message only carries its sender's name. When a node of that name is in your Discovered list and not yet a contact, the message's menu offers <b>Add contact</b>. <span class="tag">beta_117</span></p>
           <p><b>Where did it go beyond your own radio?</b> The <b>Packet Trail</b> app in the Store asks a CoreScope server, the community packet map of your region, which of its observers heard a message you sent, and draws the route to each. Its <b>Who hears me</b> shows which nodes hear this radio and which it hears. You choose the server; none is built in. <span class="tag">beta_117</span></p>
+          <p><b>Watch it from a computer.</b> The <a href="dashboard.html">live dashboard</a> on this site connects to your node over USB, Bluetooth or Wi-Fi and shows every packet its radio hears, with route, signal, the repeaters it passed and its hash, and the nodes around you on a map. <span class="tag">beta_117</span></p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/map.png?v=92" alt="Map"></div><div class="cap">Map</div></div>
       </div>
@@ -740,7 +743,7 @@
           <h3>Other modes on the Remote page</h3>
           <ul>
             <li><b>Remote UI</b>: runs the whole interface at browser size, optionally as a wide landscape layout, for devices without a usable screen; the panel shows a placeholder. Switching it on or off reboots the device. For seeing the screen you don't need it: the console's Screen tab already does that.</li>
-            <li><b>Console mode</b> (experimental): boots into a text console with no graphical interface, for boards that struggle with the full UI.</li>
+            <li><b>Console mode</b> (experimental): boots into a text console with no graphical interface, for boards that struggle with the full UI. With <code>wifi off</code> typed there it is a Bluetooth-only companion, for wardriving with the phone; <code>ui</code> goes back.</li>
           </ul>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/app_remote.png?v=92" alt="Remote access screen on the device"></div><div class="cap">Remote: switch on the web console, then open the address</div></div>
@@ -827,6 +830,7 @@
             <li><b>Signal</b>: high-gain receiver (Heltec V4.3), signal probe, and a shortcut to the Advertise app</li>
             <li><b>Signal probe</b>: the automatic probe waits while the screen is off or locked, and a few seconds after it comes on, so it never wakes the device to send. <b>Only when moving (GPS)</b>, on by default, probes again only after you move about 250 m, or once an hour. It never probes when the airtime budget is low</li>
             <li><b>Receiver reset (AGC)</b>: recalibrates the receiver every 4 s, 32 s, 2 min or 10 min. A strong transmitter nearby can leave it deaf to weak signals; try 4 s if the device hears less than others beside it. Off by default, and <code>set agc.reset.interval</code> sets it in seconds from the Terminal</li>
+            <li><b>LoRa RX power saving</b> (experimental), T-Deck, Heltec V4 and V4-R8, Wio Tracker L2, ThinkNode M9: the radio alternates between listening and sleeping, timed so a packet's preamble still wakes it. A very short preamble can be missed, so it is off by default; on settings where the timing cannot work it keeps listening continuously <span class="tag">beta_117</span></li>
             <li><b>High-gain receiver (FEM LNA)</b>, Heltec V4.3 and V4-R8: Off, On or Automatic. The amplifier helps in quiet places and not where noise from outside is what you hear. Automatic reads the noise floor with it on and off every few minutes and keeps it on only where it adds gain to signals; the row shows what it last measured</li>
             <li><b>Experimental</b>: multi-ACKs, client repeat, RX boost, duty meter</li>
           </ul>
@@ -896,6 +900,7 @@
             <li>Publishes the <b>text, sender and time</b> of messages your node hears to an MQTT broker</li>
             <li>Broker <b>host, port and topic</b>, plus an <b>encryption key</b></li>
             <li>Stays off until you <b>accept the privacy note</b>: anyone who can read the broker sees the messages, so use one you control, never a public broker</li>
+            <li><b>Observer</b>: uploads every packet the radio hears, with its signal and hash, the way MeshCore observers feed a CoreScope or LetsMesh server, under the server's <b>region code</b>. No position is ever sent: meant for a radio in a fixed place. The server's operator gives you the broker and a login. Not on the 2&nbsp;MB Heltec V4 and the ESP32-P4 boards <span class="tag">beta_117</span></li>
           </ul>
         </div>
       </div>
@@ -986,6 +991,7 @@
             <li><b>Sync clock</b> from the network</li>
             <li><b>Time zone</b> picker, or a custom UTC offset; changing the offset switches the zone to Custom</li>
             <li>A board without a clock chip of its own takes the time from the mesh only when two different nodes agree within 15 minutes</li>
+            <li><b>Use time from the mesh</b>: with no GPS, network or phone, shows that agreed time instead of "Clock not set". It only moves forward, and GPS, Wi-Fi or the phone replace it. Off by default <span class="tag">beta_117</span></li>
             <li><b>12-hour clock</b> switch</li>
           </ul>
         </div>
@@ -998,6 +1004,7 @@
             <li><b>Calibrate</b>: tap to set 100% at the current voltage. It runs on battery only: plugged in, the charger's voltage would be stored as full</li>
             <li><b>Empty at</b> (3.3 to 3.6 V), for packs that shut down early, so the gauge reaches 0% where the battery really stops</li>
             <li><b>Battery saver</b>, also a tile in the control panel, on by default: slows the processor while the screen is off, lets the GPS rest between position checks and keeps a moving background still. Bluetooth, Wi-Fi and a connected phone app keep working</li>
+            <li><b>Light sleep</b> (experimental): with the battery saver on, the chip sleeps between tasks while the screen is dark, Wi-Fi and Bluetooth are off and it runs on battery. LoRa still wakes it. Off by default; not on the 2&nbsp;MB Heltec V4 <span class="tag">beta_117</span></li>
             <li><b>Bluetooth off when no phone</b>: after 5 minutes to an hour with the screen dark and no phone connected, Bluetooth stops; waking the screen turns it back on so the app can reconnect. Never by default</li>
             <li><b>Low battery warning</b> on the T-LoRa Pager and ThinkNode M9: warns at 20% and again at 10%, and switches the device off at 3% so the battery is never run flat. On by default</li>
             <li><b>Low battery switch-off</b> on the T-Deck, T-Deck Plus, Heltec V4 and V4-R8: switches the device off at 3.4 V, after a 10 second warning that plugging in cancels. It acts only once the battery has read healthy since the device started. On by default</li>

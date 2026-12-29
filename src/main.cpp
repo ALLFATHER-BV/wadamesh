@@ -1580,9 +1580,11 @@ void setup() {
     char nodeHex[13] = {};
     for (int i = 0; i < 6; ++i) snprintf(nodeHex + i * 2, 3, "%02x", the_mesh.self_id.pub_key[i]);
     mqtt_bridge.begin(nodeHex);
+#if CAP_MQTT_OBSERVER
     char pub64[65] = {};
     for (int i = 0; i < 32; ++i) snprintf(pub64 + i * 2, 3, "%02x", the_mesh.self_id.pub_key[i]);
     mqtt_bridge.setObserverIdentity(pub64, the_mesh.getNodePrefs()->node_name, FIRMWARE_VERSION);
+#endif
   }
 #endif
 

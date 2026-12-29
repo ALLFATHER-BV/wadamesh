@@ -1279,8 +1279,12 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "map2");       // map:polyline / label / hit, line opacity, marker id
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "i2c");        // wada.i2c (permission: hardware)
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "gps_nmea");   // wada.gps.nmea (same permission)
+#if defined(HAS_TANMATSU)
+  lua_pushboolean(L, 0);                lua_setfield(L, -2, "radio_scan");
+#else
   lua_pushboolean(L, CAP_LUA_HW && CAP_RADIO_TOOLS); lua_setfield(L, -2, "radio_scan");   // wada.radio.scan (same permission)
-  lua_pushboolean(L, 1);                lua_setfield(L, -2, "background"); // wada.sys.background / in_background
+#endif   // wada.radio.scan (same permission)
+  lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "background"); // wada.sys.background / in_background
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "ping");       // wada.mesh.ping + app.on_ping
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "measure");    // ui.text_w / text_lines
   lua_pushboolean(L, CAP_SENSORS);      lua_setfield(L, -2, "sensors");    // wada.sys.env
@@ -1459,6 +1463,7 @@ int geoCardinal(lua_State* L) {
 // wada.sys.keep_awake(on) — for an app that is measuring rather than showing:
 // holds the screen on and keeps on_tick running. Cleared automatically when the
 // app closes. Use it around a calibration or a capture, not for the whole app.
+#if CAP_LUA_SDK_EXT
 // wada.sys.background(on) (beta_117): keep running when the page is closed (Host::bg_allowed).
 // Returns the previous setting. wada.sys.in_background() -> true while the page is closed.
 int sysBackground(lua_State* L) {
@@ -1472,6 +1477,7 @@ int sysInBackground(lua_State* L) {
   lua_pushboolean(L, s_h && s_h->background);
   return 1;
 }
+#endif
 int sysKeepAwake(lua_State* L) {
   const bool on = lua_isnoneornil(L, 1) ? true : lua_toboolean(L, 1);
   luaHostKeepAwake(on);
@@ -2008,6 +2014,7 @@ int i2cWrite(lua_State* L) {
 // wada.radio.scan{from=, to=, step=} (beta_117) -> {from=, step=, dbm={...}} or nil, err.
 // MHz; default the mesh channel +-0.5 MHz in 25 kHz steps; at most 64 bins a call.
 // The node is off the mesh for the ~0.35 s it takes. Permission: hardware.
+#if !defined(HAS_TANMATSU)
 int radioScan(lua_State* L) {
   if (!hwAllowed(L)) return 2;
   float freq = 869.5f, bw = 0; int sf = 0, duty = 0; uint32_t a, b, c;
@@ -2035,6 +2042,7 @@ int radioScan(lua_State* L) {
   return 1;
 }
 
+#endif
 int gpsNmea(lua_State* L) {
   if (!hwAllowed(L)) return 2;
   luaHostGpsTap(true);
@@ -4062,8 +4070,10 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, sysToast);  lua_setfield(L, -2, "toast");
   lua_pushcfunction(L, sysLock);   lua_setfield(L, -2, "lock");
   lua_pushcfunction(L, sysKeepAwake); lua_setfield(L, -2, "keep_awake");
+#if CAP_LUA_SDK_EXT
   lua_pushcfunction(L, sysBackground);   lua_setfield(L, -2, "background");
   lua_pushcfunction(L, sysInBackground); lua_setfield(L, -2, "in_background");
+#endif
   lua_pushcfunction(L, sysBoard);  lua_setfield(L, -2, "board");
   lua_pushcfunction(L, sysTr);     lua_setfield(L, -2, "tr");      // #257
   lua_pushcfunction(L, sysRandom); lua_setfield(L, -2, "random");
@@ -4183,7 +4193,7 @@ void openWada(lua_State* L) {
   lua_newtable(L);                                       // wada.gps (permission: hardware)
   lua_pushcfunction(L, gpsNmea);     lua_setfield(L, -2, "nmea");
   lua_setfield(L, -2, "gps");
-#if CAP_RADIO_TOOLS
+#if CAP_RADIO_TOOLS && !defined(HAS_TANMATSU)            // the Tanmatsu's LoRa bridge has no raw radio to sweep
   lua_newtable(L);                                       // wada.radio (permission: hardware)
   lua_pushcfunction(L, radioScan);   lua_setfield(L, -2, "scan");
   lua_setfield(L, -2, "radio");
@@ -4612,6 +4622,7 @@ bool luaWidgetGet(const char* app_id, LuaWidgetSnap* out) {
 }
 #endif
 
+#if CAP_LUA_SDK_EXT   // service mode: the apps that use it need the extended SDK (Team)
 // Service mode: the page goes, the state stays (see Host::bg_allowed).
 static void hostBackground() {
   Host* h = s_h;
@@ -4663,23 +4674,28 @@ static void hostResume() {
   serviceDeferredClose();
 }
 bool luaAppInBackground(const char* id) { return s_h && s_h->background && (!id || !strcmp(s_h->id, id)); }
+#endif
 
 void luaAppDismiss() {
   if (!s_h) return;
   if (s_h->in_lua) { s_h->want_close = true; return; }   // unwind first
+#if CAP_LUA_SDK_EXT
   if (s_h->bg_allowed && !s_h->background && !s_h->error_close) {
     s_h->want_close = false;
     hostBackground();
     return;
   }
+#endif
   hostTeardown();
 }
 
 bool luaAppLaunch(const char* id, const char* title, const char* src, size_t len) {
+#if CAP_LUA_SDK_EXT
   if (s_h && s_h->background) {
     if (id && !strcmp(s_h->id, id)) { hostResume(); return true; }   // its page again, state intact
     hostTeardown();                                                    // another app ends the service
   }
+#endif
   if (s_h || !id || !src || len == 0 || len > kMaxSrc) return false;
 
   Host* h = new Host();

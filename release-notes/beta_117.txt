@@ -15,6 +15,12 @@ T-Deck, T-Deck Plus, Heltec V4 and V4-R8: Settings > Battery > Low battery switc
 MeshPager X2: the panel sleeps with its backlight, as on the other boards.
 The GPS saver is on by default: the receiver rests 5 minutes between position checks, and stays awake while the map, the GPS page, Discover, a GPS app or track recording needs it. New installs start at 70% brightness.
 
+LoRa RX power saving (experimental), in Settings > Radio & Mesh: the radio alternates between listening and sleeping, timed so a packet's preamble still wakes it, and falls back to continuous receive on settings where that cannot work. Off by default. On the T-Deck, the Heltec V4 and V4-R8, the Wio Tracker L2 and the ThinkNode M9 (by @guilhem, #959, after EasySkyMesh's power saving).
+Light sleep (experimental), in Settings > Battery: with the battery saver on, the chip sleeps between tasks while the screen is dark, Wi-Fi and Bluetooth are off and it runs on battery; LoRa still wakes it. Off by default. On the T-Deck and T-Deck Plus, the T-Deck Pro and Max, the Heltec V4-R8, the Wio Tracker L2, both T-LoRa Pagers, the ThinkNode M9, the RAK TAP and the T-Watch S3, on a framework built with ESP-IDF power management (by @guilhem, #960).
+The CrowPanel 3.5 and RAK TAP panels now sleep with their backlight, as the other boards' do, instead of refreshing behind a dark screen.
+ESP32-P4 boards: with the screen dark the processor may slow to 40 MHz whenever nothing needs it.
+Battery percentage follows a Li-ion discharge curve instead of a straight line, so it no longer reads 20% when about 10% is left and then drops to nothing; the calibration in Settings still applies (#842, #853, #480, #473, #990, reported by @ofnabua, @mikehsmith64, @Danie10 and @booksearchers219).
+
 # --- Packet Trail ---
 Packet Trail, new in the Store (Mesh, Routing): where your messages went. It asks a CoreScope server which observers heard a message you sent, or a packet you received, and draws the route to each of them on the map, coloured by how well the observer heard it. Who hears me lists the nodes that hear this radio and the ones it hears, and which links work both ways. Look up takes a packet hash or a node's key. You choose the server: none is built in.
 
@@ -22,6 +28,12 @@ Waypoints, new in the Store (Outdoor, Mapping): hold the map to drop a waypoint 
 
 # --- Observer upload ---
 Settings > MQTT bridge > Observer: this radio can feed a CoreScope or LetsMesh server like the MeshCore observers do. Every packet it hears goes to the server's broker, with its signal and the packet hash, under the region code the server uses (often an airport code such as BRU). No position is ever sent, so it suits a radio in a fixed place. The server's operator gives you the broker and a login. Not on the Heltec V4 (2 MB) and the ESP32-P4 boards (asked for by @W0CES in #518).
+
+Site check, new in the Store (Radio, Interference): is this a good place for the radio? It scans 2 MHz around the mesh channel with the radio itself, shows the noise floor and the strongest signals, can keep watching, and says in plain words what it found.
+
+Team, new in the Store (Outdoor): a small team on one channel. Everyone's status and position on a map, a roll call that every member answers, and a call for help (two taps) that alerts every member and repeats until cancelled. Keep listening lets it run with the app closed, so a call for help still reaches you.
+
+Live dashboard, on wadamesh.com/dashboard.html: connect a node over USB, Bluetooth or Wi-Fi and watch every packet its radio hears, with route, signal, the repeaters it came through and its hash, plus the nodes around you on a map. It also works with stock MeshCore companion firmware.
 
 # --- Trace route on the map ---
 A trace route names every repeater on the way with how it heard the trace and how the one before it heard it come back, and Show on map draws the route with each link coloured by its weaker direction: green from 0 dB up, amber to -5 dB, red below.
@@ -37,8 +49,18 @@ Settings > Display > Touch wakes the screen: switched off, touches are ignored w
 # --- Clock ---
 Settings > Clock & time > Use time from the mesh: with no GPS, network or phone, the clock shows the time two different nodes with verified keys agree on, instead of Clock not set. It only ever moves forward, and GPS, Wi-Fi or the phone replace it (asked for by @Jess-39 in #939).
 
+# --- Messages ---
+Message info lists every path a channel message arrived by, with hops, SNR and the repeaters, as further copies come in, and over Bluetooth the phone app now gets each new path too (asked for by @Unknown-BG in #1042).
+A channel message's menu offers Add contact when its sender is in your Discovered list and not a contact yet.
+
 # --- Fixes ---
 A long node name scrolls on Home again. Names longer than 23 characters sat still (#1045, reported by wildview).
+Map tiles from the SD card load faster: each tile tried up to six missing file names before the downloaded cache, every time; now the layout that worked last is tried first (#108, reported by @dreirund).
+On the boards without touch, a short confirmation's text is no longer a stop between Cancel and Delete (#432, reported by @Buko84).
+A crash report is saved as wadamesh-crash.elf.gz, which GitHub accepts as an attachment (#99, asked for by @dreirund).
+Console mode: wifi on and wifi off, for a Bluetooth-only companion with no graphical interface, for wardriving (#695, asked for by @ErikLachance).
+T-Display P4: the serial log carries a status line every minute (radio, Wi-Fi, the link to the Wi-Fi chip, memory), so a log from a device that stopped tells which part stopped first (#685, #732).
+Upstream MeshCore fixes in the core, including bounds checks on login replies.
 
 # --- App SDK ---
 Apps get the MeshCore packet hash: the third value of wada.mesh.send(), a hash field on rx_log() and app.on_packet frames, and wada.mesh.sent(), the last messages this radio sent from any screen. It is the key a CoreScope server looks a packet up by.
@@ -46,4 +68,6 @@ wada.mesh.contacts() and self() carry the whole public key, and contacts() each 
 The app map can draw a line through many points, short labels and see-through lines, and map:hit() finds the marker under a tap. A map view keeps six tiles, so a wide one has no gap at the side.
 wada.mesh.send_data() and app.on_channel_data: datagrams of up to 150 bytes between copies of the same app on a channel, for sharing a position or a status without filling the chat.
 wada.sys.notify() alerts the user like a message would: the chime, a buzz, the screen woken, the text as a notice.
+wada.radio.scan measures the band with the radio itself, the same measurement as the Spectrum page, behind the hardware permission.
+wada.sys.background lets an app keep running when its page is closed: no UI, slow timers, packets, messages and channel datagrams still delivered, until it is opened again or another app is opened.
 App https verifies more servers: Google Trust Services (most hosts behind Cloudflare), and except on the T-LoRa Pager and the Tanmatsu DigiCert, Sectigo and Amazon, beside Let's Encrypt. Replies can be up to 96 KB on the boards with the extended SDK.

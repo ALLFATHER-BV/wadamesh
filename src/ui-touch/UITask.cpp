@@ -100,6 +100,9 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
   #if !defined(HAS_TANMATSU)
   #include <esp_core_dump.h>   // detect/read/erase the panic coredump for the crash-report export
   #include <esp_rom_crc.h>     // esp_rom_crc32_le: the gzip trailer of the crash report (#99)
+  #if defined(CONFIG_IDF_TARGET_ESP32P4)
+  #include <esp_pm.h>          // P4 frequency scaling while dark (setCpuForScreen)
+  #endif
   #include <freertos/FreeRTOS.h>
   #include <freertos/task.h>   // xTaskGetCurrentTaskHandleForCPU / pcTaskGetName — Task-WDT crash self-record
   #include <freertos/queue.h>
@@ -107,6 +110,7 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
   // Tanmatsu's 16M.csv has no coredump partition yet — stub so the crash-export compiles + links.
   #include <esp_err.h>
   #include <esp_rom_crc.h>
+  #include <esp_pm.h>
   static inline esp_err_t esp_core_dump_image_check() { return ESP_FAIL; }
   static inline esp_err_t esp_core_dump_image_get(size_t* a, size_t* s) { (void)a; (void)s; return ESP_FAIL; }
   static inline esp_err_t esp_core_dump_image_erase() { return ESP_FAIL; }
@@ -5600,6 +5604,8 @@ static void buildExpansionInfoText(char* out, size_t cap) {
 static lv_obj_t* s_cc_root      = nullptr;
 static lv_obj_t* s_cc_gps_label = nullptr;
 static lv_obj_t* s_cc_clock_label = nullptr;   // refreshed by the tick below (#666)
+static lv_obj_t* s_cc_batt_label = nullptr;    // the charge, refreshed with the status bar's reading
+static void ccBattText(char* out, size_t cap, uint16_t mv, int pct);
 static lv_obj_t* s_cc_date_label = nullptr;
 enum CcNavSlot : uint8_t {
   CC_NAV_WIFI, CC_NAV_BT, CC_NAV_GPS, CC_NAV_THEME, CC_NAV_KEYBOARD,
@@ -29069,6 +29075,11 @@ static uint16_t batteryMvSmoothed() {
 }
 
 static int batteryPercentFromMv(uint16_t mv);   // fwd decl (icon derives from %)
+// The reading the status bar last showed. The control panel shows the same one, so the
+// two never disagree: each used to read the (load-dependent) voltage at its own moment,
+// and the panel kept its first reading while it stayed open (88% vs 96% side by side).
+static uint16_t s_batt_view_mv  = 0;
+static int      s_batt_view_pct = -1;
 static const char* batteryGlyphForMv(uint16_t mv) {
   if (mv == 0)               return LV_SYMBOL_BATTERY_EMPTY;
   if (batteryIsCharging(mv)) return LV_SYMBOL_CHARGE;   // on USB power
@@ -49396,6 +49407,12 @@ static void crashDumpCheck() {
 // file is now the durable copy) and clears s_crash_dump_size. False on any failure
 // (dump left intact so it can be retried).
 static bool crashDumpExport(char* out_path, size_t out_cap) {
+#if defined(HAS_TANMATSU)
+  // No coredump partition (the stubs above always fail), so nothing ever reaches this:
+  // compiled out for the AppFS size ceiling.
+  (void)out_path; (void)out_cap;
+  return false;
+#else
   if (s_crash_dump_size == 0) return false;
   const esp_partition_t* part = esp_partition_find_first(
       ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, nullptr);
@@ -49470,6 +49487,7 @@ static bool crashDumpExport(char* out_path, size_t out_cap) {
   s_crash_dump_size = 0;
   snprintf(out_path, out_cap, "%s%s", used_sd ? "SD " : "Internal ", path);
   return true;
+#endif
 }
 
 static void crashDumpExportCb(lv_event_t* e) {
@@ -64636,6 +64654,7 @@ static void closeControlCenter() {
 #endif
   s_cc_gps_label = nullptr;
   s_cc_clock_label = nullptr;
+  s_cc_batt_label = nullptr;
   s_cc_date_label = nullptr;
 #if defined(HAS_EXPANSION_KIT)
   s_cc_env_label = nullptr;
@@ -65932,6 +65951,12 @@ static bool ccClockStrings(char* clock_s, size_t clock_cap, char* date_s, size_t
 #endif
   return current;
 }
+static void ccBattText(char* out, size_t cap, uint16_t mv, int pct) {
+  if (batteryIsCharging(mv))
+    snprintf(out, cap, "%s  %u.%02uV", TR("Charging"), (unsigned)(mv / 1000), (unsigned)((mv % 1000) / 10));
+  else
+    snprintf(out, cap, "%d%%  %u.%02uV", pct < 0 ? 0 : pct, (unsigned)(mv / 1000), (unsigned)((mv % 1000) / 10));
+}
 static void openControlCenter() {
 #if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
   const bool cc_fresh = (s_cc_root == nullptr);   // not a rebuild after a chip was toggled
@@ -66050,15 +66075,12 @@ static void openControlCenter() {
   lv_obj_align(dt, LV_ALIGN_TOP_LEFT, 0, 21);
 
   // ---- Battery + Wi-Fi info (right) ----
-  const uint16_t mv = batteryMvSmoothed();
-  const int pct = batteryPercentFromMv(mv);
+  // The status bar's own reading (s_batt_view_*), so the two always agree.
+  if (!s_batt_view_mv) { s_batt_view_mv = batteryMvSmoothed(); s_batt_view_pct = batteryPercentFromMv(s_batt_view_mv); }
+  const uint16_t mv = s_batt_view_mv;
+  const int pct = s_batt_view_pct;
   char batt_s[28];
-  if (batteryIsCharging(mv))
-    snprintf(batt_s, sizeof batt_s, "%s  %u.%02uV", TR("Charging"),
-             (unsigned)(mv / 1000), (unsigned)((mv % 1000) / 10));
-  else
-    snprintf(batt_s, sizeof batt_s, "%d%%  %u.%02uV",
-             pct < 0 ? 0 : pct, (unsigned)(mv / 1000), (unsigned)((mv % 1000) / 10));
+  ccBattText(batt_s, sizeof batt_s, mv, pct);
   char winfo[40] = "Wi-Fi off";
 #if defined(ESP32)
   if (WiFi.status() == WL_CONNECTED)
@@ -66110,6 +66132,7 @@ static void openControlCenter() {
         : (!chg && pct >= 0 && pct < 15) ? COLOR_STATUS_DANGER : COLOR_HUE[HUE_DEVICE]), LV_PART_MAIN);
   }
   lv_obj_t* bi = lv_label_create(brow);
+  s_cc_batt_label = bi;
   lv_label_set_text(bi, batt_s);
   lv_obj_set_style_text_font(bi, &g_font_12, LV_PART_MAIN);
   lv_obj_set_style_text_color(bi, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
@@ -72532,6 +72555,8 @@ static void updateGlobalStatusBar() {
   const uint16_t mv = batteryMvSmoothed();
   const bool charging = batteryIsCharging(mv);
   const int pct = batteryPercentFromMv(mv);
+  s_batt_view_mv = mv;
+  s_batt_view_pct = pct;
   static int s_last_pct = -9999;
   static bool s_last_charging = false;
   if (pct != s_last_pct || charging != s_last_charging) {
@@ -77345,6 +77370,11 @@ static void refreshStatusLabels() {
   // connects/drops, without having to close and reopen the panel.
   if (s_cc_root) {
     if (s_cc_gps_label) setLabelIfChanged(s_cc_gps_label, gpsStatusStr(true));
+    if (s_cc_batt_label && s_batt_view_mv) {
+      char b[28];
+      ccBattText(b, sizeof b, s_batt_view_mv, s_batt_view_pct);
+      setLabelIfChanged(s_cc_batt_label, b);
+    }
     if (s_cc_clock_label && s_cc_date_label) {
       char c[12] = "--:--", d[28] = "";
       const bool cur = ccClockStrings(c, sizeof c, d, sizeof d);
@@ -91463,8 +91493,25 @@ static void setCpuForScreen(bool screen_on) {
 #endif
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
   // The P4's Arduino HAL only accepts 360 MHz (240/80 log a "could not be set" error every screen
-  // toggle) — no DFS downclock available through this API on that chip, so skip entirely.
+  // toggle), so the P4 boards scale through ESP-IDF power management instead (beta_117): with
+  // the screen dark the CPU may drop to 40 MHz whenever nothing holds a lock (the SDMMC link to
+  // the C6, SPI to the radio and the display take theirs while they run); lit, it stays at 360.
+  // No light sleep. Needs CONFIG_PM_ENABLE (all three P4 builds since beta_117).
+#if CONFIG_PM_ENABLE
+  static int8_t s_dfs = -1;
+  const int8_t want = screen_on ? 0 : 1;
+  if (want != s_dfs) {
+    esp_pm_config_t cfg = {};
+    cfg.max_freq_mhz = 360;
+    cfg.min_freq_mhz = screen_on ? 360 : 40;
+    cfg.light_sleep_enable = false;
+    const esp_err_t err = esp_pm_configure(&cfg);
+    if (err == ESP_OK) s_dfs = want;
+    else Serial.printf("[PM] esp_pm_configure: %s\n", esp_err_to_name(err));
+  }
+#else
   (void)screen_on;
+#endif
 #else
   static int s_cur_mhz = 240;
   const int want = screen_on ? 240 : 80;

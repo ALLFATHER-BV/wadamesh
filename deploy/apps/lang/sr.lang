@@ -3047,3 +3047,8 @@ Uploads every packet this radio hears, with its signal, the way MeshCore observe
 Without GPS or Wi-Fi	Без GPS-а или Wi-Fi-ја
 Use time from the mesh	Време из mesh мреже
 Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.	Приказује време кад се два различита чвора сложе. Може да одступа неколико минута; GPS, Wi-Fi или телефон га замењују.
+Also heard via	Чуто и преко
+Light sleep (experimental)	Лаки сан (експериментално)
+With the battery saver on, the chip sleeps between tasks while the screen is off, Wi-Fi and Bluetooth are off and it runs on battery. LoRa still wakes it.	Са укљученом уштедом батерије чип спава између задатака док је екран угашен, Wi-Fi и Bluetooth искључени и ради на батерији. LoRa га и даље буди.
+LoRa RX power saving (experimental)	Уштеда при пријему LoRa (експериментално)
+Short preambles can be missed, and sending can interrupt reception. Incompatible radio settings use continuous receive.	Кратке преамбуле могу бити пропуштене, а слање може прекинути пријем. Са некомпатибилним подешавањима пријем је непрекидан.

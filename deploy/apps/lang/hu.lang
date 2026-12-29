@@ -3055,3 +3055,8 @@ Uploads every packet this radio hears, with its signal, the way MeshCore observe
 Without GPS or Wi-Fi	GPS és Wi-Fi nélkül
 Use time from the mesh	Idő a meshből
 Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.	Megmutatja az időt, ha két különböző csomópont egyetért. Pár percet tévedhet; a GPS, a Wi-Fi vagy a telefon felülírja.
+Also heard via	Hallva ezen át is
+Light sleep (experimental)	Könnyű alvás (kísérleti)
+With the battery saver on, the chip sleeps between tasks while the screen is off, Wi-Fi and Bluetooth are off and it runs on battery. LoRa still wakes it.	Bekapcsolt akkukímélővel a chip a feladatok között alszik, amíg a képernyő ki van kapcsolva, a Wi-Fi és a Bluetooth ki van kapcsolva, és akkuról megy. A LoRa továbbra is felébreszti.
+LoRa RX power saving (experimental)	LoRa vételi energiatakarékosság (kísérleti)
+Short preambles can be missed, and sending can interrupt reception. Incompatible radio settings use continuous receive.	A rövid preambulumok elveszhetnek, és az adás megszakíthatja a vételt. Nem kompatibilis rádióbeállításoknál folyamatos a vétel.

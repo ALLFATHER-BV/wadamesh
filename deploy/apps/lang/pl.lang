@@ -3060,3 +3060,8 @@ Uploads every packet this radio hears, with its signal, the way MeshCore observe
 Without GPS or Wi-Fi	Bez GPS i Wi-Fi
 Use time from the mesh	Czas z sieci mesh
 Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.	Pokazuje czas, gdy dwa różne węzły się zgodzą. Może odbiegać o kilka minut; GPS, Wi-Fi lub telefon go zastąpią.
+Also heard via	Słyszane też przez
+Light sleep (experimental)	Lekki sen (eksperymentalne)
+With the battery saver on, the chip sleeps between tasks while the screen is off, Wi-Fi and Bluetooth are off and it runs on battery. LoRa still wakes it.	Przy włączonym oszczędzaniu baterii układ śpi między zadaniami, gdy ekran jest wyłączony, Wi-Fi i Bluetooth są wyłączone i działa na baterii. LoRa nadal go budzi.
+LoRa RX power saving (experimental)	Oszczędzanie przy odbiorze LoRa (eksperymentalne)
+Short preambles can be missed, and sending can interrupt reception. Incompatible radio settings use continuous receive.	Krótkie preambuły mogą zostać pominięte, a nadawanie może przerwać odbiór. Przy niezgodnych ustawieniach odbiór jest ciągły.

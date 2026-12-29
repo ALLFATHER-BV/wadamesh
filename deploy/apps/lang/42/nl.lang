@@ -3047,3 +3047,8 @@ Uploads every packet this radio hears, with its signal, the way MeshCore observe
 Without GPS or Wi-Fi	Zonder gps of wifi
 Use time from the mesh	Tijd uit de mesh gebruiken
 Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.	Toont de tijd zodra twee verschillende nodes het eens zijn. Die kan een paar minuten afwijken; gps, wifi of de telefoon vervangen hem.
+Also heard via	Ook gehoord via
+Light sleep (experimental)	Lichte slaap (experimenteel)
+With the battery saver on, the chip sleeps between tasks while the screen is off, Wi-Fi and Bluetooth are off and it runs on battery. LoRa still wakes it.	Met batterijbesparing aan slaapt de chip tussen taken zolang het scherm uit is, wifi en bluetooth uit staan en hij op de batterij draait. LoRa wekt hem nog steeds.
+LoRa RX power saving (experimental)	Stroombesparing bij LoRa-ontvangst (experimenteel)
+Short preambles can be missed, and sending can interrupt reception. Incompatible radio settings use continuous receive.	Korte preambules kunnen gemist worden en zenden kan de ontvangst onderbreken. Bij niet-passende radio-instellingen blijft de ontvangst continu.

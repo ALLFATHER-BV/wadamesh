@@ -92,9 +92,11 @@ void MqttBridge::loadConfig() {
         if (p.isKey("user")) p.getString("user", _user, sizeof(_user));
         if (p.isKey("pwd"))  p.getString("pwd",  _pwd,  sizeof(_pwd));
         if (p.isKey("psk"))  p.getString("psk",  _psk,  sizeof(_psk));
+#if CAP_MQTT_OBSERVER
         _observer = p.getBool("obs", false);
         _iata[0] = '\0';
         if (p.isKey("iata")) p.getString("iata", _iata, sizeof(_iata));
+#endif
         p.end();
     }
     if (!_iata[0]) _observer = false;   // no region, no topic to publish under
@@ -276,12 +278,16 @@ void MqttBridge::pub(const char* subtopic, const char* json) {
     }
 }
 
+#if CAP_MQTT_OBSERVER
 void MqttBridge::setObserverIdentity(const char* pubHex64, const char* name, const char* fw) {
     escapeJson(fw ? fw : "", _obsFw, sizeof(_obsFw));
     snprintf(_obsPub, sizeof(_obsPub), "%s", pubHex64 ? pubHex64 : "");
     for (char* c = _obsPub; *c; ++c) if (*c >= 'a' && *c <= 'f') *c = (char)(*c - 32);   // upper-case hex, as observers send
     escapeJson(name ? name : "", _obsName, sizeof(_obsName));
 }
+#else
+void MqttBridge::setObserverIdentity(const char*, const char*, const char*) {}
+#endif
 
 #if CAP_MQTT_OBSERVER
 void MqttBridge::publishRaw(const uint8_t* raw, int len, float snr, int rssi, const char* hash16,
