@@ -672,7 +672,7 @@ void submit() {
     consoleWriteLine("         to <name>   pick a contact or channel");
     consoleWriteLine("         msg <text>  send to it");
     consoleWriteLine("network  mqtt status, tcp status, ble status");
-    consoleWriteLine("radio    stat, batt, wifi");
+    consoleWriteLine("radio    stat, batt, wifi, wifi on|off");
     consoleWriteLine("node     anything the CLI answers:");
     consoleWriteLine("         advert, get name, set name <x>, time, ver");
     return;
@@ -765,10 +765,20 @@ void submit() {
                    "%d%%  %u mV%s", pct, (unsigned)mv, chg ? "  charging" : "");
     return;
   }
+  // "wifi off" + console mode is the Bluetooth-only companion for wardriving (#695):
+  // LoRa and the phone link, no graphical UI and no Wi-Fi drawing on RAM or air time.
+  if (!strcasecmp(cmd, "wifi on") || !strcasecmp(cmd, "wifi off")) {
+#if defined(ESP32)
+    const bool on = !strcasecmp(cmd, "wifi on");
+    wifiConfigSetRadioEnabled(on);
+    consolePrintf("wifi %s", on ? "on" : "off");
+#endif
+    return;
+  }
   if (!strcasecmp(cmd, "wifi")) {
 #if defined(ESP32)
     consolePrintf("wifi %s", wifiConfigGetRadioEnabled() ? "on" : "off");
-    consoleWriteLineC(CC_DIM, "(use the CLI: 'set wifi.ssid', or the UI)");
+    consoleWriteLineC(CC_DIM, "'wifi on' / 'wifi off'; networks: 'set wifi.ssid' or the UI");
 #endif
     return;
   }
