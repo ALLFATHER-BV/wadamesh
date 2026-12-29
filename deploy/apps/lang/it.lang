@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: it
-# ver: 40
+# ver: 41
 # name: Italiano
 # base: it
 Connect to Wi-Fi to download the emoji pack.	Connettiti al Wi-Fi per scaricare il pacchetto emoji.
@@ -2958,3 +2958,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Blocca (o premi il tasto di accensione)
 double-press power to unlock	premi due volte l'accensione per sbloccare
 Locks when screen off\n(double-press power to unlock)	Si blocca a schermo spento\n(premi due volte l'accensione per sbloccare)
+
+# Store: categories, one-line rows, detail page
+Categories	Categorie
+Open	Apri
+Show %d apps this board cannot run	Mostra %d app che questo dispositivo non può eseguire
+Hide apps this board cannot run	Nascondi le app che questo dispositivo non può eseguire
+Not installed	Non installata
+Update available	Aggiornamento disponibile
+Version	Versione
+Released	Pubblicata
+Needs	Richiede
+Extended app SDK	SDK app esteso
+Speaker	Altoparlante
+Internet (HTTPS)	Internet (HTTPS)
+LoRa radio	Radio LoRa

@@ -1,0 +1,14 @@
+# beta_116 - the Store, redesigned: categories, one-line rows, a page per app. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+
+Test build, on top of beta_115. The stable build stays beta_112.
+
+# --- Store ---
+The Store opens on a home page instead of one long list: the search field, the updates waiting for your installed apps, the categories as tiles with how many apps each holds, and the four newest apps.
+A category lists one line per app under its subcategory headings: the icon, the name, a line of description, and on the right whether it is installed or has an update. A 320 by 240 screen now shows three or four apps at a time instead of one.
+Every app has its own page: Get, or Open and Remove once it is installed, the full description, and the details: category, version, release date, status and what it needs (an SD card, a speaker, the extended app SDK, https or the LoRa radio).
+Apps your board cannot run are tucked away under "Show N apps this board cannot run" at the end of a list, instead of filling it with N/A buttons.
+Search looks through every category at once. Back climbs one level at a time: from an app to its list, from a list to the Store home, then out.
+Long-press an app in the app drawer to open its Store page (on the MeshPager X2, hold OK on the tile). Remove lives there now, next to the details.
+On 240 pixel wide screens the categories stand one per row and the status shows as a symbol, so names stay readable. On the big screens the categories sit four to a row.
+With the D-pad or a keyboard, every app is one stop: OK opens its page, and Back brings you back to the row you came from.

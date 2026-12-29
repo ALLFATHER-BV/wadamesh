@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ru
-# ver: 40
+# ver: 41
 # name: Русский
 # base: ru
 Connect to Wi-Fi to download the emoji pack.	Подключитесь к Wi-Fi, чтобы загрузить пакет эмодзи.
@@ -2957,3 +2957,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Заблокировать (или нажмите кнопку питания)
 double-press power to unlock	дважды нажмите питание для разблокировки
 Locks when screen off\n(double-press power to unlock)	Блокируется при выключении экрана\n(дважды нажмите питание для разблокировки)
+
+# Store: categories, one-line rows, detail page
+Categories	Категории
+Open	Открыть
+Show %d apps this board cannot run	Показать %d приложений, которые это устройство не запустит
+Hide apps this board cannot run	Скрыть приложения, которые это устройство не запустит
+Not installed	Не установлено
+Update available	Доступно обновление
+Version	Версия
+Released	Выпущено
+Needs	Требует
+Extended app SDK	Расширенный SDK приложений
+Speaker	Динамик
+Internet (HTTPS)	Интернет (HTTPS)
+LoRa radio	Радио LoRa

@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ro
-# ver: 40
+# ver: 41
 # name: Română
 # base: ro
 Connect to Wi-Fi to download the emoji pack.	Conectează-te la Wi-Fi pentru a descărca pachetul de emoji.
@@ -2958,3 +2958,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Blochează (sau apasă butonul de pornire)
 double-press power to unlock	apasă de două ori pornirea pentru deblocare
 Locks when screen off\n(double-press power to unlock)	Se blochează când ecranul se stinge\n(apasă de două ori pornirea pentru deblocare)
+
+# Store: categories, one-line rows, detail page
+Categories	Categorii
+Open	Deschide
+Show %d apps this board cannot run	Arată %d aplicații pe care acest dispozitiv nu le poate rula
+Hide apps this board cannot run	Ascunde aplicațiile pe care acest dispozitiv nu le poate rula
+Not installed	Neinstalată
+Update available	Actualizare disponibilă
+Version	Versiune
+Released	Lansată
+Needs	Necesită
+Extended app SDK	SDK extins pentru aplicații
+Speaker	Difuzor
+Internet (HTTPS)	Internet (HTTPS)
+LoRa radio	Radio LoRa

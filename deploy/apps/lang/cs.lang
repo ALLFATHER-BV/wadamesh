@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: cs
-# ver: 40
+# ver: 41
 # name: Čeština
 # base: cs
 Connect to Wi-Fi to download the emoji pack.	Připojte se k Wi-Fi a stáhněte balíček emoji.
@@ -2971,3 +2971,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Zamknout (nebo stiskněte vypínač)
 double-press power to unlock	dvakrát stiskněte vypínač pro odemčení
 Locks when screen off\n(double-press power to unlock)	Zamkne se při vypnutí obrazovky\n(dvakrát stiskněte vypínač pro odemčení)
+
+# Store: categories, one-line rows, detail page
+Categories	Kategorie
+Open	Otevřít
+Show %d apps this board cannot run	Zobrazit %d aplikací, které toto zařízení nespustí
+Hide apps this board cannot run	Skrýt aplikace, které toto zařízení nespustí
+Not installed	Nenainstalováno
+Update available	K dispozici aktualizace
+Version	Verze
+Released	Vydáno
+Needs	Vyžaduje
+Extended app SDK	Rozšířené SDK aplikací
+Speaker	Reproduktor
+Internet (HTTPS)	Internet (HTTPS)
+LoRa radio	LoRa rádio

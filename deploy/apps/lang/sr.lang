@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: sr
-# ver: 40
+# ver: 41
 # name: Српски
 # base: sr
 Connect to Wi-Fi to download the emoji pack.	Повежите се на Wi-Fi да бисте преузели пакет емоџија.
@@ -2957,3 +2957,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Закључај (или притисни дугме за напајање)
 double-press power to unlock	притисни напајање двапут за откључавање
 Locks when screen off\n(double-press power to unlock)	Закључава се кад се екран угаси\n(притисни напајање двапут за откључавање)
+
+# Store: categories, one-line rows, detail page
+Categories	Категорије
+Open	Отвори
+Show %d apps this board cannot run	Прикажи %d апликација које овај уређај не може да покрене
+Hide apps this board cannot run	Сакриј апликације које овај уређај не може да покрене
+Not installed	Није инсталирано
+Update available	Доступно ажурирање
+Version	Верзија
+Released	Објављено
+Needs	Захтева
+Extended app SDK	Проширени SDK за апликације
+Speaker	Звучник
+Internet (HTTPS)	Интернет (HTTPS)
+LoRa radio	LoRa радио

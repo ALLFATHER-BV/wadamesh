@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: nl
-# ver: 40
+# ver: 41
 # name: Nederlands
 # base: nl
 Connect to Wi-Fi to download the emoji pack.	Maak verbinding met wifi om het emoji-pakket te downloaden.
@@ -2957,3 +2957,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Vergrendelen (of druk op de aan/uit-knop)
 double-press power to unlock	druk tweemaal op aan/uit om te ontgrendelen
 Locks when screen off\n(double-press power to unlock)	Vergrendelt bij scherm uit\n(druk tweemaal op aan/uit om te ontgrendelen)
+
+# Store: categories, one-line rows, detail page
+Categories	Categorieën
+Open	Openen
+Show %d apps this board cannot run	Toon %d apps die dit toestel niet kan draaien
+Hide apps this board cannot run	Verberg apps die dit toestel niet kan draaien
+Not installed	Niet geïnstalleerd
+Update available	Update beschikbaar
+Version	Versie
+Released	Uitgebracht
+Needs	Vereist
+Extended app SDK	Uitgebreide app-SDK
+Speaker	Luidspreker
+Internet (HTTPS)	Internet (HTTPS)
+LoRa radio	LoRa-radio

@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: hu
-# ver: 40
+# ver: 41
 # name: Magyar
 # base: hu
 Connect to Wi-Fi to download the emoji pack.	Csatlakozz a Wi-Fi-hálózathoz az emoji-csomag letöltéséhez.
@@ -2965,3 +2965,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Zárolás (vagy nyomja meg a bekapcsológombot)
 double-press power to unlock	nyomja meg kétszer a bekapcsolót a feloldáshoz
 Locks when screen off\n(double-press power to unlock)	Zárol, ha a képernyő kikapcsol\n(nyomja meg kétszer a bekapcsolót a feloldáshoz)
+
+# Store: categories, one-line rows, detail page
+Categories	Kategóriák
+Open	Megnyitás
+Show %d apps this board cannot run	%d alkalmazás mutatása, amelyet ez az eszköz nem tud futtatni
+Hide apps this board cannot run	Az eszközön nem futó alkalmazások elrejtése
+Not installed	Nincs telepítve
+Update available	Frissítés érhető el
+Version	Verzió
+Released	Megjelent
+Needs	Igényel
+Extended app SDK	Bővített alkalmazás-SDK
+Speaker	Hangszóró
+Internet (HTTPS)	Internet (HTTPS)
+LoRa radio	LoRa rádió

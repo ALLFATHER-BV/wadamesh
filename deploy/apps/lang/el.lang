@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: el
-# ver: 40
+# ver: 41
 # name: Ελληνικά
 # base: el
 Connect to Wi-Fi to download the emoji pack.	Συνδεθείτε σε Wi-Fi για λήψη του πακέτου emoji.
@@ -2957,3 +2957,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Κλείδωμα (ή πατήστε το κουμπί λειτουργίας)
 double-press power to unlock	πατήστε δύο φορές το κουμπί λειτουργίας για ξεκλείδωμα
 Locks when screen off\n(double-press power to unlock)	Κλειδώνει όταν σβήνει η οθόνη\n(πατήστε δύο φορές το κουμπί λειτουργίας για ξεκλείδωμα)
+
+# Store: categories, one-line rows, detail page
+Categories	Κατηγορίες
+Open	Άνοιγμα
+Show %d apps this board cannot run	Εμφάνιση %d εφαρμογών που δεν τρέχουν σε αυτή τη συσκευή
+Hide apps this board cannot run	Απόκρυψη εφαρμογών που δεν τρέχουν σε αυτή τη συσκευή
+Not installed	Δεν έχει εγκατασταθεί
+Update available	Υπάρχει ενημέρωση
+Version	Έκδοση
+Released	Κυκλοφορία
+Needs	Απαιτεί
+Extended app SDK	Εκτεταμένο SDK εφαρμογών
+Speaker	Ηχείο
+Internet (HTTPS)	Διαδίκτυο (HTTPS)
+LoRa radio	Ασύρματος LoRa

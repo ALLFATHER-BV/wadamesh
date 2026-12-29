@@ -9021,7 +9021,13 @@ static void navMaybeRebuild() {
   // again, not the drawer's first one. Called every rebuild -- it also notes
   // when the app has taken over the screen, so only the return is caught.
   if (lv_obj_t* back = appDrawerReturnFocus(root)) {
-    if (!focus_set) { lv_group_focus_obj(back); focus_set = true; }
+    if (!focus_set) {
+      lv_group_focus_obj(back);
+      // The drawer may have been rebuilt meanwhile (the Store does that on close) and
+      // start at the top again: bring the tile back on screen.
+      lv_obj_scroll_to_view_recursive(back, LV_ANIM_OFF);
+      focus_set = true;
+    }
   }
   // A still-valid hint can belong to the page behind a newly opened overlay. Only a hint
   // collected into this rebuild may suppress the new-chat composer fallback (#436).
@@ -40658,6 +40664,7 @@ void    luaHostAppPath(char* out, size_t cap, const char* rel);
 // unhidden Wardrive on the 2 MB V4).
 struct LuaCatApp  { char id[20]; char name[28]; char ver[12]; char desc[72]; char requires_cap[16]; char radio[8];
                     char released[11];      // "YYYY-MM-DD" the current ver shipped; empty = sorts last
+                    char icon[12];          // the manifest's icon name (luaAppIconGlyph); empty = generic
                     uint8_t cat, sub; };    // storecat:: indices of "cat"/"sub" (#1006); unknown = kOther
 // `icon` is the manifest's optional icon NAME (not a glyph): the device's JSON
 // scanner only reads quoted strings, and a name is reviewable in a store
@@ -63472,8 +63479,9 @@ static void mpx2NavPump() {
         }
         break;
       case MPX2_EV_CONFIRM_LONG: {
-        // The focused item's hold action (a chat row's menu and the like).
-        if (s_setup_root || anyPopupOpen()) break;
+        // The focused item's hold action (a chat row's menu, a drawer tile's Store page).
+        // popupRegistryAnyOver, not anyPopupOpen: the drawer is part of Home (PF_BASE).
+        if (s_setup_root || popupRegistryAnyOver()) break;
         lv_obj_t* foc = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
         if (foc && lv_obj_is_valid(foc)) lv_event_send(foc, LV_EVENT_LONG_PRESSED, nullptr);
         break;
@@ -65968,20 +65976,38 @@ static bool        s_luastore_reset_scroll = false;   // query/sort changed: nex
 // Category filter (#1006): storecat::kAll or a kCats index. Cleared with the query
 // when the Store closes, so a reopened Store never looks like it lost apps.
 static uint8_t     s_luastore_cat = storecat::kAll;
-static lv_obj_t*   s_luastore_cat_dd = nullptr;
-static bool        s_luastore_refilter = false;       // Clear changed the category: rebuild even if the query did not
+static bool        s_luastore_refilter = false;       // Clear: rebuild even if the query did not change
+// The Apps tab's levels (see luaStoreRebuildList): s_luastore_cat is the page (kAll =
+// the Store home, a kCats index, or the Installed page), s_luastore_detail one app.
+static const uint8_t kStoreInstalledView = 0xFE;     // s_luastore_cat: the Installed page
+static int         s_luastore_detail = -1;            // -1 none, >= 0 a catalog row, <= -2 sideload (-2 - index)
+static bool        s_luastore_show_na = false;        // list the apps this board cannot run too
+static bool        s_luastore_view_changed = false;   // a new level: keypad focus goes to its first item
+static intptr_t    s_luastore_back_focus = -1;        // the row a detail page came from (its detail id)
+static uint8_t     s_luastore_back_cat = 0xFD;        // the tile a category page came from
+static lv_coord_t  s_luastore_home_y = 0, s_luastore_saved_y = 0, s_luastore_restore_y = -1;
+static char        s_luastore_pending_id[20] = "";    // open this app's page once the catalog is in
+static bool        s_luastore_direct = false;         // the page was opened from the drawer: Back closes
 static lv_coord_t  s_luastore_list_y = 0, s_luastore_list_h = 0, s_luastore_tools_dy = 0;
 
 static void luaStoreRebuildList();        // fwd
+static void luaStoreBackOrClose();        // fwd: the page's ‹ and Back (one level up, then close)
 static void langRebootWithNotice(const char* msg);   // fwd (Languages tab actions)
 void settingsApplyHiddenCats();           // fwd (defined with makeSettings)
 static void closeLuaStorePage() {
   if (s_luastore_poll) { lv_timer_del(s_luastore_poll); s_luastore_poll = nullptr; }
   if (s_luastore_search_timer) { lv_timer_del(s_luastore_search_timer); s_luastore_search_timer = nullptr; }
   if (s_luastore_search_ta && s_kb_bind_ta == s_luastore_search_ta) hideKb();   // unbind before it is freed
-  s_luastore_search_ta = s_luastore_sort_lbl = s_luastore_tools = s_luastore_cat_dd = nullptr;
+  s_luastore_search_ta = s_luastore_sort_lbl = s_luastore_tools = nullptr;
   s_luastore_query[0] = 0;
   s_luastore_cat = storecat::kAll;
+  s_luastore_detail = -1;
+  s_luastore_back_focus = -1;
+  s_luastore_back_cat = 0xFD;
+  s_luastore_restore_y = -1;
+  s_luastore_view_changed = false;
+  s_luastore_pending_id[0] = 0;
+  s_luastore_direct = false;
   s_luastore_refilter = false;
   s_luastore_reset_scroll = false;
   s_luastore_list = nullptr;
@@ -65990,7 +66016,7 @@ static void closeLuaStorePage() {
   s_nav_store_first = s_nav_store_top_row = nullptr;
   for (lv_obj_t*& tab : s_nav_store_tabs) tab = nullptr;
   for (lv_obj_t*& tool : s_nav_store_tools) tool = nullptr;
-  appPageEnd(&closeLuaStorePage);
+  appPageEnd(&luaStoreBackOrClose);
   popupClose(&s_luastore_root);
   // The drawer underneath was built BEFORE any install/remove done in here —
   // rebuild it so new tiles appear (and removed ones vanish) immediately.
@@ -66020,6 +66046,7 @@ static void luaStoreParseCatalog() {
       if (!luaJsonField(obj, "requires", c.requires_cap, sizeof c.requires_cap)) c.requires_cap[0] = 0;
       if (!luaJsonField(obj, "radio", c.radio, sizeof c.radio)) c.radio[0] = 0;
       if (!luaJsonField(obj, "released", c.released, sizeof c.released)) c.released[0] = 0;
+      if (!luaJsonField(obj, "icon", c.icon, sizeof c.icon)) c.icon[0] = 0;
 #if STORE_CAT_UI
       char cs[16];
       c.cat = storecat::catIndex(luaJsonField(obj, "cat", cs, sizeof cs) ? cs : "");
@@ -66106,10 +66133,11 @@ static void luaStoreRemoveApp(int idx) {
   if (g_lv.task) g_lv.task->showAlert(TR("Removed"), 1200);
 }
 
+static void luaStoreRebuildSoon();   // fwd
 static void luaStoreRemoveBtnCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED || s_luastore_busy) return;
   luaStoreRemoveApp((int)(intptr_t)lv_event_get_user_data(e));
-  luaStoreRebuildList();
+  luaStoreRebuildSoon();   // not inline: the button belongs to the list a rebuild deletes
 }
 
 static void luaStorePollCb(lv_timer_t* t) {
@@ -66376,7 +66404,7 @@ static void luaStoreStyleTabs() {
   s_nav_store_active_tab = nullptr;
   // The toolbar belongs to the Apps tab only; the list moves up into its space elsewhere.
   if (s_luastore_tools && lv_obj_is_valid(s_luastore_tools) && s_luastore_list) {
-    const bool show = (s_luastore_tab == 0);
+    const bool show = (s_luastore_tab == 0 && s_luastore_detail == -1);
     if (show == lv_obj_has_flag(s_luastore_tools, LV_OBJ_FLAG_HIDDEN)) {
       if (show) lv_obj_clear_flag(s_luastore_tools, LV_OBJ_FLAG_HIDDEN);
       else      lv_obj_add_flag(s_luastore_tools, LV_OBJ_FLAG_HIDDEN);
@@ -66428,6 +66456,7 @@ static void luaStoreApplyQuery() {
   s_luastore_refilter = false;
   memcpy(s_luastore_query, q, sizeof q);
   s_luastore_reset_scroll = true;
+  s_luastore_back_focus = -1;   // not a view change for the keys: focus stays in the field while typing
   luaStoreRebuildList();
 }
 static void luaStoreSearchTimerCb(lv_timer_t*) {
@@ -66449,35 +66478,11 @@ static void luaStoreSearchChangedCb(lv_event_t* e) {
   if (lv_event_get_code(e) == LV_EVENT_READY) { luaStoreSearchSchedule(1); return; }   // Enter: now
   luaStoreSearchSchedule(CAP_EPAPER ? 600 : 250);
 }
-static void luaStoreCatSetLabel() {
-#if STORE_CAT_UI
-  if (!s_luastore_cat_dd) return;
-  // set_text keeps the pointer: both are static strings (TR returns the loaded table's).
-  lv_dropdown_set_text(s_luastore_cat_dd, s_luastore_cat == storecat::kAll
-      ? TR("All") : TR(storecat::catShortName(s_luastore_cat)));
-#endif
-}
-static void luaStoreCatChangedCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
-  const uint16_t sel = lv_dropdown_get_selected(lv_event_get_target(e));
-  const uint8_t cat = sel == 0 || sel > storecat::kCatCount ? storecat::kAll : (uint8_t)(sel - 1);
-  if (cat == s_luastore_cat) return;
-  s_luastore_cat = cat;
-  luaStoreCatSetLabel();
-  s_luastore_reset_scroll = true;
-  luaStoreRebuildList();   // the dropdown lives in the toolbar, outside the list being rebuilt
-}
 // The empty state's Clear sits inside the list, so the rebuild it causes is
 // deferred rather than run inside the button's own click.
-// It clears the search and the category filter.
 static void luaStoreSearchClearCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED || !s_luastore_search_ta) return;
-  if (s_luastore_cat != storecat::kAll) {
-    s_luastore_cat = storecat::kAll;
-    if (s_luastore_cat_dd) lv_dropdown_set_selected(s_luastore_cat_dd, 0);
-    luaStoreCatSetLabel();
-    s_luastore_refilter = true;
-  }
+  s_luastore_refilter = true;
   lv_textarea_set_text(s_luastore_search_ta, "");
   luaStoreSearchSchedule(1);
 }
@@ -66536,9 +66541,187 @@ static void storeUpdatesPoll() {
   Serial.printf("[STORE] catalog %d apps, %d update(s) for installed apps\n", s_lua_cat_n, s_store_updates);
 }
 
+// ---- Apps tab levels: home, category, Installed, search, detail ----
+// Rebuilds that a tap INSIDE the list asks for wait a turn: the rebuild deletes the
+// object whose click is still being dispatched.
+static bool s_luastore_rebuild_queued = false;
+static void luaStoreRebuildAsyncCb(void*) {
+  s_luastore_rebuild_queued = false;
+  if (s_luastore_list) luaStoreRebuildList();   // the Store may have closed meanwhile
+}
+static void luaStoreRebuildSoon() {
+  if (s_luastore_rebuild_queued) return;
+  s_luastore_rebuild_queued = true;
+  lv_async_call(luaStoreRebuildAsyncCb, nullptr);
+}
+
+// The bar's "‹ title" names the level, so the ‹ reads as where it goes back from.
+static void luaStoreSetTitle() {
+  if (s_apppage_close != &luaStoreBackOrClose) return;
+  const char* t = TR("Store");
+#if STORE_CAT_UI
+  if (s_luastore_tab == 0) {
+    if (s_luastore_detail >= 0 && s_luastore_detail < s_lua_cat_n) t = s_lua_cat[s_luastore_detail].name;
+    else if (s_luastore_detail <= -2 && -2 - s_luastore_detail < s_lua_inst_n) t = s_lua_inst[-2 - s_luastore_detail].name;
+    else if (s_luastore_query[0]) t = TR("Search apps");
+    else if (s_luastore_cat == kStoreInstalledView) t = TR("Installed");
+    else if (s_luastore_cat != storecat::kAll) t = TR(storecat::catShortName(s_luastore_cat));
+  }
+#endif
+  if (t == s_apppage_title) return;
+  s_apppage_title = t;
+  updateGlobalStatusBar();
+}
+
+// One level up. False on the Store home (and off the Apps tab): the caller closes.
+static bool luaStoreBackOne() {
+#if STORE_CAT_UI
+  if (!s_luastore_root || s_luastore_tab != 0) return false;
+  if (s_luastore_detail != -1 && s_luastore_direct) return false;   // opened from the drawer: back to it
+  if (s_luastore_detail != -1) {
+    s_luastore_detail = -1;
+    s_luastore_restore_y = s_luastore_saved_y;
+  } else if (s_luastore_query[0]) {
+    s_luastore_query[0] = 0;
+    if (s_luastore_search_ta) lv_textarea_set_text(s_luastore_search_ta, "");
+    if (s_luastore_search_ta && s_kb_bind_ta == s_luastore_search_ta) hideKb();
+    s_luastore_reset_scroll = true;
+    s_luastore_back_focus = -1;
+  } else if (s_luastore_cat != storecat::kAll) {
+    s_luastore_back_cat = s_luastore_cat;
+    s_luastore_back_focus = -1;
+    s_luastore_cat = storecat::kAll;
+    s_luastore_restore_y = s_luastore_home_y;
+  } else {
+    return false;
+  }
+  s_luastore_view_changed = true;
+  luaStoreRebuildList();
+  return true;
+#else
+  return false;
+#endif
+}
+static void luaStoreBackOrClose() {
+  if (!luaStoreBackOne()) closeLuaStorePage();
+}
+
+#if STORE_CAT_UI
+static const char* luaAppIconGlyph(const char* name);   // fwd: with the drawer tiles
+static bool luaStoreRunnable(int i) {
+  return luaStoreBoardMeets(s_lua_cat[i].requires_cap) &&
+         (CAP_RADIO_TOOLS || strcmp(s_lua_cat[i].radio, "own") != 0);
+}
+// Per category: a glyph and one of the drawer's hues, so the tiles tell apart at a glance.
+static const struct { const char* id; const char* glyph; uint8_t hue; } kStoreCatLook[] = {
+  { "mesh",    TOUCH_SYM_GROUP,     HUE_PEOPLE },
+  { "diag",    LV_SYMBOL_WIFI,      HUE_SYS },
+  { "rf",      TOUCH_SYM_ANTENNA,   HUE_RADIO },
+  { "outdoor", LV_SYMBOL_GPS,       HUE_PLACE },
+  { "comms",   LV_SYMBOL_ENVELOPE,  HUE_MSG },
+  { "utils",   LV_SYMBOL_SETTINGS,  HUE_DEVICE },
+  { "games",   LV_SYMBOL_PLAY,      HUE_PLACE },
+};
+static int storeCatLookIdx(uint8_t c) {
+  if (c >= storecat::kCatCount) return -1;
+  for (int k = 0; k < (int)(sizeof kStoreCatLook / sizeof kStoreCatLook[0]); k++)
+    if (strcmp(kStoreCatLook[k].id, storecat::kCats[c].id) == 0) return k;
+  return -1;
+}
+static const char* storeCatGlyph(uint8_t c) {
+  const int k = storeCatLookIdx(c);
+  return k >= 0 ? kStoreCatLook[k].glyph : LV_SYMBOL_LIST;
+}
+static uint32_t storeCatColor(uint8_t c) {
+  const int k = storeCatLookIdx(c);
+  return k >= 0 ? COLOR_HUE[kStoreCatLook[k].hue] : COLOR_ACCENT;
+}
+
+// The whole "desc" of catalog app `id`, read back out of the catalog JSON: the parsed
+// row keeps only what fits a one-line list entry.
+static bool luaStoreFullDesc(const char* id, char* out, size_t cap) {
+  if (!s_luacat_buf || !id || !id[0] || cap < 2) return false;
+  const char* p = s_luacat_buf;
+  static char obj[640];
+  char idb[24];
+  for (;;) {
+    const char* ob = strchr(p, '{');
+    if (!ob) break;
+    const char* cb = strchr(ob, '}');
+    if (!cb) break;
+    size_t n = (size_t)(cb - ob + 1);
+    if (n >= sizeof obj) n = sizeof obj - 1;
+    memcpy(obj, ob, n);
+    obj[n] = 0;
+    if (luaJsonField(obj, "id", idb, sizeof idb) && strcmp(idb, id) == 0)
+      return luaJsonField(obj, "desc", out, cap);
+    p = cb + 1;
+  }
+  return false;
+}
+
+// The drawer's long press asks for an app by id. The catalog may still be on its way:
+// keep asking until it is in (or failed), then the catalog row, else the sideload.
+static void luaStoreResolvePending() {
+  if (!s_luastore_pending_id[0] || s_lua_cat_n == 0) return;
+  int d = -1;
+  for (int i = 0; i < s_lua_cat_n && d == -1; i++)
+    if (strcmp(s_lua_cat[i].id, s_luastore_pending_id) == 0) d = i;
+  for (int j = 0; j < s_lua_inst_n && d == -1; j++)
+    if (strcmp(s_lua_inst[j].id, s_luastore_pending_id) == 0) d = -2 - j;
+  s_luastore_pending_id[0] = 0;
+  if (d == -1) { s_luastore_direct = false; return; }   // gone meanwhile: the Store home
+  s_luastore_detail = d;
+  s_luastore_reset_scroll = true;
+  s_luastore_view_changed = true;
+}
+
+static void luaStoreRowCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED || !s_luastore_list) return;
+  const intptr_t d = (intptr_t)lv_event_get_user_data(e);
+  s_luastore_saved_y = lv_obj_get_scroll_y(s_luastore_list);
+  s_luastore_back_focus = d;
+  s_luastore_detail = (int)d;
+  if (s_luastore_search_ta && s_kb_bind_ta == s_luastore_search_ta) hideKb();
+  s_luastore_reset_scroll = true;
+  s_luastore_view_changed = true;
+  luaStoreRebuildSoon();
+}
+static void luaStoreCatTileCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED || !s_luastore_list) return;
+  s_luastore_home_y = lv_obj_get_scroll_y(s_luastore_list);
+  s_luastore_cat = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+  s_luastore_back_focus = -1;
+  s_luastore_reset_scroll = true;
+  s_luastore_view_changed = true;
+  luaStoreRebuildSoon();
+}
+static void luaStoreShowNaCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  s_luastore_show_na = !s_luastore_show_na;
+  luaStoreRebuildSoon();
+}
+// Open an installed app straight from the Store. The Store closes first, so the app's
+// Back returns to the drawer like any app.
+static void luaStoreOpenBtnCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED || s_luastore_busy) return;
+  const int j = (int)(intptr_t)lv_event_get_user_data(e);
+  if (j < 0 || j >= s_lua_inst_n) return;
+  static char id[sizeof(LuaInstApp::id)], name[sizeof(LuaInstApp::name)];
+  snprintf(id, sizeof id, "%s", s_lua_inst[j].id);
+  snprintf(name, sizeof name, "%s", s_lua_inst[j].name);
+  closeLuaStorePage();
+  const char* emb = luaBuiltinSrc(id);   // file-first; this is the fallback
+  luaAppLaunchFile(id, name, emb, emb ? strlen(emb) : 0);
+}
+#endif  // STORE_CAT_UI
+
 static void luaStoreRebuildList() {
   luaStoreCountUpdates();
   if (!s_luastore_list) return;
+#if STORE_CAT_UI
+  if (s_luastore_tab == 0) luaStoreResolvePending();
+#endif
   // Keep the reader where they were. This runs from ASYNC completions -- the
   // catalog fetch, the card scan, a language catalog -- which land a second or
   // two after the Store opens, i.e. exactly while someone is scrolling down it.
@@ -66551,10 +66734,13 @@ static void luaStoreRebuildList() {
   const bool reset_scroll = s_luastore_reset_scroll;
   s_luastore_reset_scroll = false;
   if (reset_scroll) keep_scroll_y = 0;
+  if (s_luastore_restore_y >= 0) { keep_scroll_y = s_luastore_restore_y; s_luastore_restore_y = -1; }
 #if CAP_KEYPAD_NAV
   lv_obj_t* focused = s_nav_group ? lv_group_get_focused(s_nav_group) : nullptr;
   if (focused && lv_obj_is_valid(focused) && navIsStoreTool(focused)) {
     s_nav_focus_hint = focused;   // the toolbar survives the rebuild: keep typing in it
+  } else if (s_luastore_view_changed && s_luastore_tab == 0) {
+    // a new level: the builder below picks the focus (its first item, or the row it came from)
   } else if (focused && lv_obj_is_valid(focused) &&
       (navIsStoreTab(focused) || navStoreRowFor(focused))) {
     navMarkEntered(focused);   // reselect the recreated control at the same screen position
@@ -66600,6 +66786,7 @@ static void luaStoreRebuildList() {
   };
 
   luaStoreStyleTabs();
+  luaStoreSetTitle();
 
   if (s_luastore_tab == 1) {
     // ==== tab: Built-in — show/hide the stock apps ====
@@ -66847,237 +67034,502 @@ static void luaStoreRebuildList() {
     // branches above.
     lv_obj_set_height(card, lh14 + 3 + wrapH(lv_label_get_text(h), &g_font_12, W - 26) + 16);
   }
-  const int  chip_h  = lh14 + lh12 - 2;                  // icon chip (square)
-  const lv_coord_t pad_v = 14;                           // pad_all 7, top + bottom
-  // A filtered, sorted VIEW of catalog indices. s_lua_cat itself keeps catalog
-  // order: the button callbacks carry the catalog index, and the update count
-  // and re-parse rely on that order.
-  const char* q = s_luastore_query;
-  // Category filter and headings (#1006): with the toolbar only, since without it
-  // the list keeps catalog order and could repeat a heading. Not on the 2 MB V4's
-  // picker of three built-in apps, where the category names in every language would
-  // cost ~15 KB of its flash for nothing (lang_reach.py leaves them out of its table).
-  const uint8_t cf = CAP_STORE_SEARCH ? s_luastore_cat : storecat::kAll;
-  constexpr bool kCatHeads = STORE_CAT_UI;
-  int* const view = s_lua_view;                // PSRAM: kLuaCatMax ints is too much for stack or DRAM
-  if (!view || !s_lua_keys) return;            // allocated with the catalog (luaStoreTablesReady)
-  int vn = 0, pinned = 0;
-  {
-    storefilter::SortKey* const keys = s_lua_keys;
-    for (int i = 0; i < s_lua_cat_n; i++) {
-      const LuaInstApp* in = luaStoreFindInstalled(s_lua_cat[i].id);
-      keys[i] = { s_lua_cat[i].name, s_lua_cat[i].released, CAP_STORE_SEARCH && in && luaVerNewer(s_lua_cat[i].ver, in->ver),
-                  kCatHeads ? storecat::groupOf(s_lua_cat[i].cat, s_lua_cat[i].sub, cf) : (uint16_t)0 };
-      if (cf != storecat::kAll && s_lua_cat[i].cat != cf) continue;
-      if (!storefilter::appMatches(s_lua_cat[i].name, s_lua_cat[i].id, s_lua_cat[i].desc, q)) continue;
-      view[vn++] = i;
-      if (keys[i].update) pinned++;
-    }
-    if (CAP_STORE_SEARCH) storefilter::sortView(view, vn, keys, s_luastore_sort);   // else catalog order
-  }
-  uint16_t last_group = 0xFFFF;
-  for (int k = 0; k < vn; k++) {
-    const int i = view[k];   // the real catalog index, for every callback below
-    if (pinned > 0 && k == 0) section(TR("Updates"));
-    if (!kCatHeads) {
-      if (pinned > 0 && pinned < vn && k == pinned) section(TR("Apps"));
-    } else if (k >= pinned && s_lua_keys[i].group != last_group) {
 #if STORE_CAT_UI
-      // Every category's apps with "All", one category's subcategories otherwise.
-      last_group = s_lua_keys[i].group;
-      section(TR(cf == storecat::kAll ? storecat::catName((uint8_t)last_group)
-                                      : storecat::subName(cf, (uint8_t)last_group)));
-#endif
-    }
-    // Per card, because every description wraps differently. Content is the
-    // title line plus the wrapped description, but never shorter than the icon
-    // chip or the action button or those would poke out of a short card.
-    char title[64];
-    snprintf(title, sizeof title, "%s  %s", s_lua_cat[i].name, s_lua_cat[i].ver);
-    // Measure the TITLE too, don't assume one line. A long name plus its version
-    // wraps in the text column, and the description used to sit at a fixed
-    // lh14 + 2 regardless — so the second title line landed on top of it.
-    const lv_coord_t dsw   = W - (chip_h + 8) - act_gut;
-    const lv_coord_t ttlH  = wrapH(title, &g_font_14, dsw);
-    const lv_coord_t textH = ttlH + 2 + wrapH(s_lua_cat[i].desc, &g_font_12, dsw);
-    lv_coord_t contentH = textH;
-    if (contentH < chip_h) contentH = chip_h;
-    if (contentH < 32)     contentH = 32;                // the Get/Update/Remove button
-    lv_obj_t* row = lv_obj_create(s_luastore_list);
-    lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, W - 8, contentH + pad_v);
-    lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(row, 10, LV_PART_MAIN);
-    lv_obj_set_style_border_color(row, lv_color_hex(themeRole(0x232830, COLOR_BORDER)), LV_PART_MAIN);
-    lv_obj_set_style_border_width(row, 1, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(row, 7, LV_PART_MAIN);
-    styleGlass(row);
-    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
-    const LuaInstApp* inst = luaStoreFindInstalled(s_lua_cat[i].id);
-    // Squircle icon chip with the app's initial, matching the drawer's look.
-    const int chip = chip_h;
-    lv_obj_t* ico = lv_obj_create(row);
+  // The Apps tab browses in levels instead of one long list (2026-12-29: 88 apps had
+  // become an unreadable scroll of tall cards, one per screen on a 240 px panel):
+  //   home      categories as tiles, then pending updates and the newest apps
+  //   category  compact one-line rows under their subcategory headings
+  //   Installed what is on the device, catalog apps and sideloads
+  //   search    a flat list over every category while the field has text
+  //   detail    one app: its full description and every action
+  // Back (the bar's ‹, the Back key) climbs one level: luaStoreBackOne().
+  const char* q = s_luastore_query;
+  const uint8_t cf = s_luastore_cat;
+  const bool searching = q[0] != 0;
+  const bool v_installed = !searching && cf == kStoreInstalledView;
+  const bool v_home = !searching && cf == storecat::kAll;
+  const lv_coord_t RW = W - 8;                           // row width
+  const lv_coord_t chip_h = lh14 + lh12 - 2;             // icon chip (square)
+  lv_obj_t* first_focus = nullptr;                       // where keypad focus lands on a new view
+  lv_obj_t* back_focus = nullptr;                        // the row a detail page was opened from
+  auto noteFocus = [&](lv_obj_t* o) { if (!first_focus) first_focus = o; };
+
+  auto card = [&](lv_obj_t* parent, lv_coord_t w, lv_coord_t h) {
+    lv_obj_t* c = lv_obj_create(parent);
+    lv_obj_remove_style_all(c);
+    lv_obj_set_size(c, w, h);
+    lv_obj_set_style_bg_color(c, lv_color_hex(COLOR_PANEL), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_radius(c, 10, LV_PART_MAIN);
+    lv_obj_set_style_border_color(c, lv_color_hex(themeRole(0x232830, COLOR_BORDER)), LV_PART_MAIN);
+    lv_obj_set_style_border_width(c, 1, LV_PART_MAIN);
+    styleGlass(c);
+    // lv_obj_create makes every object clickable: a card without an action would be
+    // a dead stop for the keys. pressable() turns it back on where there is one.
+    lv_obj_clear_flag(c, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    return c;
+  };
+  auto pressable = [&](lv_obj_t* o) {
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(o, lv_color_hex(s_theme_high_contrast ? COLOR_CONTROL_PRESSED : COLOR_CONTROL),
+                              LV_PART_MAIN | LV_STATE_PRESSED);
+    styleLookPress(o);
+  };
+  // The square icon chip, tinted like the drawer's tiles.
+  auto chipOf = [&](lv_obj_t* parent, lv_coord_t sz, const char* glyph, uint32_t col) {
+    lv_obj_t* ico = lv_obj_create(parent);
     lv_obj_remove_style_all(ico);
     lv_obj_clear_flag(ico, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(ico, chip, chip);
-    // Top-aligned, not centred: once a card can be four lines tall a centred chip
-    // drifts away from the title it belongs to.
-    lv_obj_align(ico, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_set_style_bg_color(ico, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(ico, LV_OPA_20, LV_PART_MAIN);
-    lv_obj_set_style_border_color(ico, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN);
+    lv_obj_set_size(ico, sz, sz);
+    if (s_theme_high_contrast) col = COLOR_TEXT;
+    lv_obj_set_style_bg_color(ico, lv_color_hex(col), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(ico, s_theme_high_contrast ? LV_OPA_TRANSP : LV_OPA_20, LV_PART_MAIN);
+    lv_obj_set_style_border_color(ico, lv_color_hex(col), LV_PART_MAIN);
     lv_obj_set_style_border_width(ico, 1, LV_PART_MAIN);
     lv_obj_set_style_border_opa(ico, LV_OPA_50, LV_PART_MAIN);
-    lv_obj_set_style_radius(ico, chip * 24 / 100, LV_PART_MAIN);
+    lv_obj_set_style_radius(ico, sz * 26 / 100, LV_PART_MAIN);
     lv_obj_t* il = lv_label_create(ico);
-    char initial[2] = { s_lua_cat[i].name[0], 0 };
-    lv_label_set_text(il, initial);
-    lv_obj_set_style_text_font(il, &g_font_16, LV_PART_MAIN);
-    lv_obj_set_style_text_color(il, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN);
+    lv_label_set_text(il, glyph);
+    lv_obj_set_style_text_font(il, isUiIconGlyph(glyph) ? (sz >= 34 ? &ui_icons_20 : &ui_icons_16) : &g_font_16,
+                               LV_PART_MAIN);
+    lv_obj_set_style_text_color(il, lv_color_hex(col), LV_PART_MAIN);
     lv_obj_center(il);
-    const int tx = chip + 8;                        // text column starts past the chip
-    lv_obj_t* nm = lv_label_create(row);
-    lv_label_set_text(nm, title);
-    lv_obj_set_style_text_font(nm, &g_font_14, LV_PART_MAIN);
-    lv_obj_set_style_text_color(nm, lv_color_hex(inst ? COLOR_ACCENT : COLOR_TEXT), LV_PART_MAIN);
-    lv_obj_set_width(nm, W - tx - act_gut);         // clear of the action button
-    lv_label_set_long_mode(nm, LV_LABEL_LONG_WRAP);   // WRAP, not DOT: the card grew to fit it
-    lv_obj_set_pos(nm, tx, 0);
-    // Description gets its own full-width line — it used to share the row with
-    // the version badge and was squeezed into an unreadable sliver.
-    lv_obj_t* ds = lv_label_create(row);
-    lv_label_set_text(ds, s_lua_cat[i].desc);
-    lv_obj_set_style_text_font(ds, &g_font_12, LV_PART_MAIN);
-    lv_obj_set_style_text_color(ds, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
-    lv_obj_set_width(ds, W - tx - act_gut);   // same column as the title: never under the button
-    lv_label_set_long_mode(ds, LV_LABEL_LONG_WRAP);
-    lv_obj_set_pos(ds, tx, ttlH + 2);         // below the title's ACTUAL height, however it wrapped
-    lv_obj_t* b = lv_btn_create(row);
-    lv_obj_set_size(b, act_w, 32);
-    lv_obj_align(b, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_set_style_radius(b, 8, LV_PART_MAIN);
-    lv_obj_t* bl = lv_label_create(b);
-    const bool cur = inst && strcmp(inst->ver, s_lua_cat[i].ver) == 0;
-    if (!inst) lv_obj_set_style_bg_color(b, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN);
-    else if (!cur) lv_obj_set_style_bg_color(b, lv_color_hex(COLOR_STATUS_INFO), LV_PART_MAIN);
-    const bool runnable = luaStoreBoardMeets(s_lua_cat[i].requires_cap) &&
-                          (CAP_RADIO_TOOLS || strcmp(s_lua_cat[i].radio, "own") != 0);
-    lv_label_set_text(bl, !runnable ? TR("N/A") : !inst ? TR("Get") : cur ? TR("Remove") : TR("Update"));
-    lv_obj_set_style_text_font(bl, &g_font_12, LV_PART_MAIN);
-    lv_obj_center(bl);
-    if (!runnable && !inst) {
-      // Greyed and inert, with the reason on the row rather than a toast after
-      // a pointless download.
-      lv_obj_set_style_bg_color(b, lv_color_hex(themeRole(0x39404C, COLOR_SECONDARY_ACTION)), LV_PART_MAIN);
-      lv_obj_clear_flag(b, LV_OBJ_FLAG_CLICKABLE);
-      lv_obj_set_style_text_color(ds, lightSurfaceTextColor(0xD7574E), LV_PART_MAIN);
-      lv_label_set_text(ds, TR("This board cannot run this app."));
-    } else if (inst && cur) {
-      // Remove needs the INSTALLED index
-      int ii = (int)(inst - s_lua_inst);
-      lv_obj_set_style_bg_color(b, lv_color_hex(themeRole(0x8A4444, COLOR_STATUS_DANGER)), LV_PART_MAIN);
-      lv_obj_add_event_cb(b, luaStoreRemoveBtnCb, LV_EVENT_CLICKED, (void*)(intptr_t)ii);
-    } else {
-      lv_obj_add_event_cb(b, luaStoreInstallBtnCb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
-    }
-    if (s_theme_day || s_theme_high_contrast) {
-      lv_obj_set_style_text_color(bl,
-          lv_color_hex(!runnable && !inst ? COLOR_TEXT
-                       : inst && cur ? COLOR_ON_STATUS_DANGER
-                       : inst ? COLOR_ON_STATUS_INFO : COLOR_ON_ACCENT), LV_PART_MAIN);
-    }
-    // A rebuild can land mid-download (a card scan or the catalog fetch finishing)
-    // and would wipe the spinner set on tap, so repaint it from the in-flight id.
-    if (s_luastore_busy && s_luainst_id[0] && strcmp(s_luainst_id, s_lua_cat[i].id) == 0)
-      luaStoreMarkBtnBusy(b);
-  }
-
-  // ---- installed-but-not-in-catalog (sideloaded from the card) ----
-  // Filtered by name and id: a sideload carries no description here.
-  // Sideloads carry no category, so a category filter hides them.
-  auto sideShown = [&](int i) {
-    if (cf != storecat::kAll) return false;
-    for (int c = 0; c < s_lua_cat_n; c++)
-      if (strcmp(s_lua_cat[c].id, s_lua_inst[i].id) == 0) return false;
-    return storefilter::appMatches(s_lua_inst[i].name, s_lua_inst[i].id, nullptr, q);
+    return ico;
   };
-  int side_n = 0;
-  for (int i = 0; i < s_lua_inst_n; i++) if (sideShown(i)) side_n++;
-  if (side_n > 0) section(TR("Your own apps"));
-  for (int i = 0; i < s_lua_inst_n; i++) {
-    if (!sideShown(i)) continue;
-    lv_obj_t* row = lv_obj_create(s_luastore_list);
-    lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, W - 8, 40);
-    lv_obj_set_style_bg_color(row, lv_color_hex(COLOR_PANEL), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(row, 10, LV_PART_MAIN);
-    lv_obj_set_style_border_color(row, lv_color_hex(themeRole(0x232830, COLOR_BORDER)), LV_PART_MAIN);
-    lv_obj_set_style_border_width(row, 1, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(row, 7, LV_PART_MAIN);
-    styleGlass(row);
-    lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t* nm = lv_label_create(row);
-    char head[64];
-    snprintf(head, sizeof head, "%s  %s", s_lua_inst[i].name, s_lua_inst[i].ver);
-    lv_label_set_text(nm, head);
-    lv_obj_set_style_text_font(nm, &g_font_12, LV_PART_MAIN);
-    lv_obj_set_style_text_color(nm, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
-    lv_obj_set_width(nm, W - act_gut);    // clear of the Remove button
-    lv_label_set_long_mode(nm, LV_LABEL_LONG_DOT);
-    lv_obj_set_height(nm, lh12);          // one line (see the Languages rows above)
-    lv_obj_align(nm, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_t* b = lv_btn_create(row);
-    lv_obj_set_size(b, act_w, 28);
-    lv_obj_align(b, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(themeRole(0x8A4444, COLOR_STATUS_DANGER)), LV_PART_MAIN);
+  // A small action button. `kind`: 0 Get (accent), 1 Update (info), 2 Open (quiet),
+  // 3 Remove (danger), 4 not available (grey, inert).
+  auto pill = [&](lv_obj_t* parent, const char* txt, int kind, lv_coord_t w, lv_coord_t h) {
+    lv_obj_t* b = lv_btn_create(parent);
+    lv_obj_set_size(b, w, h);
+    lv_obj_set_style_radius(b, h / 2 < 10 ? h / 2 : 10, LV_PART_MAIN);
+    lv_obj_set_style_shadow_width(b, 0, LV_PART_MAIN);
+    const uint32_t bg = kind == 0 ? COLOR_ACCENT : kind == 1 ? COLOR_STATUS_INFO
+                      : kind == 3 ? themeRole(0x8A4444, COLOR_STATUS_DANGER)
+                      : themeRole(0x39404C, COLOR_SECONDARY_ACTION);
+    lv_obj_set_style_bg_color(b, lv_color_hex(bg), LV_PART_MAIN);
     lv_obj_t* bl = lv_label_create(b);
-    lv_label_set_text(bl, TR("Remove"));
-    lv_obj_set_style_text_font(bl, &g_font_12, LV_PART_MAIN);
+    lv_label_set_text(bl, txt);
+    // A symbol caption (the narrow panels' icon pills) draws in the icon-bearing face.
+    lv_obj_set_style_text_font(bl, (uint8_t)txt[0] == 0xEF ? &g_font_16 : &g_font_12, LV_PART_MAIN);
     if (s_theme_day || s_theme_high_contrast)
-      lv_obj_set_style_text_color(bl, lv_color_hex(COLOR_ON_STATUS_DANGER), LV_PART_MAIN);
+      lv_obj_set_style_text_color(bl, lv_color_hex(kind == 0 ? COLOR_ON_ACCENT : kind == 1 ? COLOR_ON_STATUS_INFO
+                                                   : kind == 3 ? COLOR_ON_STATUS_DANGER : COLOR_TEXT), LV_PART_MAIN);
+    uiFitLabelWidth(bl, w - 6);
     lv_obj_center(bl);
-    lv_obj_add_event_cb(b, luaStoreRemoveBtnCb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+    if (kind == 4) lv_obj_clear_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    return b;
+  };
+  auto textW = [&](const char* t, const lv_font_t* f) -> lv_coord_t {
+    lv_point_t sz;
+    lv_txt_get_size(&sz, t, f, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return sz.x;
+  };
+  // The pill size, for the detail page's buttons and the empty state's Clear.
+  lv_coord_t pill_w = 0;
+  for (const char* t : { TR("Get"), TR("Update"), TR("Open"), TR("Clear") }) {
+    const lv_coord_t tw = textW(t, &g_font_12);
+    if (tw > pill_w) pill_w = tw;
   }
+  pill_w += 16;
+  const lv_coord_t pill_h = lh12 + 10 < 24 ? 24 : lh12 + 10;
 
-  if (CAP_STORE_SEARCH && (q[0] || cf != storecat::kAll) && vn == 0 && side_n == 0 && s_lua_cat_n > 0) {
-    lv_obj_t* card = lv_obj_create(s_luastore_list);
-    lv_obj_remove_style_all(card);
-    lv_obj_set_style_bg_color(card, lv_color_hex(COLOR_PANEL), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(card, 10, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(card, 8, LV_PART_MAIN);
-    styleGlass(card);
-    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
-    char msg[160];
-    if (q[0]) snprintf(msg, sizeof msg, TR("No apps match \"%s\""), q);
-    else snprintf(msg, sizeof msg, "%s", TR("No apps in this category"));
-    lv_obj_t* t = lv_label_create(card);
+  // One line per app: chip, name, one line of description, and on the right whether it
+  // is installed. The whole row opens the app's own page, where Get / Open / Remove live.
+  auto oneLine = [&](lv_obj_t* parent, const char* txt, const lv_font_t* f, uint32_t col,
+                     lv_coord_t x, lv_coord_t y, lv_coord_t w) {
+    lv_obj_t* l = lv_label_create(parent);
+    lv_label_set_text(l, txt);
+    lv_obj_set_style_text_font(l, f, LV_PART_MAIN);
+    lv_obj_set_style_text_color(l, lv_color_hex(col), LV_PART_MAIN);
+    lv_obj_set_width(l, w);
+    lv_obj_set_height(l, lv_font_get_line_height(f));   // bounded: LONG_DOT only ellipsizes then
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_pos(l, x, y);
+    return l;
+  };
+  auto rowShell = [&](intptr_t detail_ud) {
+    lv_obj_t* row = card(s_luastore_list, RW, chip_h + 12);
+    lv_obj_set_style_pad_all(row, 6, LV_PART_MAIN);
+    pressable(row);
+    lv_obj_add_event_cb(row, luaStoreRowCb, LV_EVENT_CLICKED, (void*)detail_ud);
+    noteFocus(row);
+    if (detail_ud == s_luastore_back_focus) back_focus = row;
+    return row;
+  };
+  // The status on the right of a row: Installed, Update, Installing, or nothing at all
+  // (not installed). A 240 px panel shows it as a symbol so the name keeps its room.
+  // Returns the width it took.
+  auto statusTag = [&](lv_obj_t* row, int st) -> lv_coord_t {
+    if (st == 0) return 0;
+    const char* txt = narrow ? (st == 1 ? LV_SYMBOL_OK : st == 2 ? LV_SYMBOL_REFRESH : LV_SYMBOL_DOWNLOAD)
+                             : (st == 1 ? TR("Installed") : st == 2 ? TR("Update") : TR("Installing\xE2\x80\xA6"));
+    const lv_font_t* f = narrow ? &g_font_16 : &g_font_12;
+    lv_obj_t* l = lv_label_create(row);
+    lv_label_set_text(l, txt);
+    lv_obj_set_style_text_font(l, f, LV_PART_MAIN);
+    lv_obj_set_style_text_color(l, lv_color_hex(st == 2 ? COLOR_STATUS_INFO : COLOR_ACCENT), LV_PART_MAIN);
+    lv_obj_align(l, LV_ALIGN_RIGHT_MID, 0, 0);
+    return textW(txt, f) + 8;
+  };
+  auto appRow = [&](int i) {
+    const LuaCatApp& a = s_lua_cat[i];
+    const LuaInstApp* inst = luaStoreFindInstalled(a.id);
+    const bool update = inst && luaVerNewer(a.ver, inst->ver);
+    const bool runnable = luaStoreRunnable(i);
+    const bool busy = s_luastore_busy && s_luainst_id[0] && strcmp(s_luainst_id, a.id) == 0;
+    lv_obj_t* row = rowShell(i);
+    chipOf(row, chip_h, luaAppIconGlyph(a.icon), runnable ? storeCatColor(a.cat) : COLOR_SUB);
+    const lv_coord_t tag = statusTag(row, busy ? 3 : update ? 2 : inst ? 1 : 0);
+    const lv_coord_t tx = chip_h + 8;
+    const lv_coord_t tw = RW - 12 - tx - tag;
+    oneLine(row, a.name, &g_font_14, runnable ? COLOR_TEXT : COLOR_SUB, tx, -1, tw);
+    char sub[96];
+    if (!runnable) snprintf(sub, sizeof sub, "%s", TR("This board cannot run this app."));
+    else if (update) snprintf(sub, sizeof sub, "%s \xE2\x86\x92 %s", inst->ver, a.ver);
+    else {
+      snprintf(sub, sizeof sub, "%s", a.desc);
+      // The catalog row keeps 71 bytes of the description. Cut a filled one back to a
+      // word and mark it, rather than ending mid-word on a wide panel.
+      const size_t n = strlen(sub);
+      if (n >= sizeof(a.desc) - 1) {
+        char* sp = strrchr(sub, ' ');
+        if (sp && sp - sub > (ptrdiff_t)(n / 2)) *sp = 0;
+        strncat(sub, "\xE2\x80\xA6", sizeof sub - strlen(sub) - 1);
+      }
+    }
+    oneLine(row, sub, &g_font_12, update ? COLOR_STATUS_INFO : COLOR_SUB, tx, lh14 - 1, tw);
+  };
+  // An installed app the catalog does not list (sideloaded from the card).
+  auto sideRow = [&](int j) {
+    const LuaInstApp& a = s_lua_inst[j];
+    lv_obj_t* row = rowShell(-2 - j);
+    chipOf(row, chip_h, luaAppIconGlyph(a.icon), COLOR_ACCENT);
+    const lv_coord_t tag = statusTag(row, 1);
+    const lv_coord_t tx = chip_h + 8;
+    const lv_coord_t tw = RW - 12 - tx - tag;
+    oneLine(row, a.name, &g_font_14, COLOR_TEXT, tx, -1, tw);
+    char sub[40];
+    snprintf(sub, sizeof sub, "%s  %s", a.ver, TR("Your own apps"));
+    oneLine(row, sub, &g_font_12, COLOR_SUB, tx, lh14 - 1, tw);
+  };
+  auto isSideload = [&](int j) {
+    for (int c = 0; c < s_lua_cat_n; c++)
+      if (strcmp(s_lua_cat[c].id, s_lua_inst[j].id) == 0) return false;
+    return true;
+  };
+  auto emptyNote = [&](const char* msg, bool clear_btn) {
+    lv_obj_t* c = card(s_luastore_list, RW, 40);
+    lv_obj_set_style_pad_all(c, 8, LV_PART_MAIN);
+    lv_obj_t* t = lv_label_create(c);
     useChainedFont(t);
     lv_label_set_text(t, msg);
     lv_obj_set_style_text_font(t, &g_font_12, LV_PART_MAIN);
     lv_obj_set_style_text_color(t, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
-    const lv_coord_t tw = W - 26 - act_gut;
+    const lv_coord_t tw = RW - 18 - (clear_btn ? pill_w + 6 : 0);
     lv_obj_set_width(t, tw);
     lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
     lv_obj_align(t, LV_ALIGN_LEFT_MID, 0, 0);
     lv_coord_t ch = wrapH(msg, &g_font_12, tw);
-    if (ch < 28) ch = 28;
-    lv_obj_set_size(card, W - 8, ch + 16);
-    lv_obj_t* b = lv_btn_create(card);
-    lv_obj_set_size(b, act_w, 28);
-    lv_obj_align(b, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_set_style_radius(b, 8, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(b, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN);
-    lv_obj_t* bl = lv_label_create(b);
-    lv_label_set_text(bl, TR("Clear"));
-    lv_obj_set_style_text_font(bl, &g_font_12, LV_PART_MAIN);
-    if (s_theme_day || s_theme_high_contrast)
-      lv_obj_set_style_text_color(bl, lv_color_hex(COLOR_ON_ACCENT), LV_PART_MAIN);
-    lv_obj_center(bl);
-    lv_obj_add_event_cb(b, luaStoreSearchClearCb, LV_EVENT_CLICKED, nullptr);
+    if (ch < pill_h) ch = pill_h;
+    lv_obj_set_height(c, ch + 18);
+    if (clear_btn) {
+      lv_obj_t* b = pill(c, TR("Clear"), 0, pill_w, pill_h);
+      lv_obj_align(b, LV_ALIGN_RIGHT_MID, 0, 0);
+      lv_obj_add_event_cb(b, luaStoreSearchClearCb, LV_EVENT_CLICKED, nullptr);
+      noteFocus(b);
+    }
+  };
+
+  // ---- detail: one app ----
+  bool detail_built = false;
+  if (s_luastore_detail != -1) {
+    const bool side = s_luastore_detail <= -2;
+    const int i = side ? -1 : s_luastore_detail;
+    const int j = side ? -2 - s_luastore_detail : -1;
+    if ((side && j >= s_lua_inst_n) || (!side && i >= s_lua_cat_n)) {
+      s_luastore_detail = -1;                  // the row went away (a rescan, a re-parse)
+    } else {
+      const char* name = side ? s_lua_inst[j].name : s_lua_cat[i].name;
+      const LuaInstApp* inst = side ? &s_lua_inst[j] : luaStoreFindInstalled(s_lua_cat[i].id);
+      const bool runnable = side || luaStoreRunnable(i);
+      const bool update = !side && inst && luaVerNewer(s_lua_cat[i].ver, inst->ver);
+      detail_built = true;
+      const lv_coord_t big = lh14 * 2 + 8;
+      lv_obj_t* hd = card(s_luastore_list, RW, big + 16);
+      lv_obj_set_style_pad_all(hd, 8, LV_PART_MAIN);
+      chipOf(hd, big, luaAppIconGlyph(side ? s_lua_inst[j].icon : s_lua_cat[i].icon),
+             side ? COLOR_ACCENT : storeCatColor(s_lua_cat[i].cat));
+      const lv_coord_t tx = big + 10, tw = RW - 18 - tx;
+      oneLine(hd, name, &g_font_16, COLOR_TEXT, tx, 0, tw);
+      char cat_txt[96];
+      if (side) snprintf(cat_txt, sizeof cat_txt, "%s", TR("Your own apps"));
+      else if (s_lua_cat[i].cat < storecat::kCatCount)
+        snprintf(cat_txt, sizeof cat_txt, "%s  \xC2\xB7  %s", TR(storecat::catShortName(s_lua_cat[i].cat)),
+                 TR(storecat::subName(s_lua_cat[i].cat, s_lua_cat[i].sub)));
+      else snprintf(cat_txt, sizeof cat_txt, "%s", TR(storecat::kOtherName));
+      const lv_coord_t lh16 = lv_font_get_line_height(&g_font_16);
+      oneLine(hd, cat_txt, &g_font_12, COLOR_SUB, tx, lh16, tw);
+      const char* status = !inst ? TR("Not installed") : update ? TR("Update available") : TR("Installed");
+      oneLine(hd, status, &g_font_12, !inst ? COLOR_SUB : update ? COLOR_STATUS_INFO : COLOR_ACCENT,
+              tx, lh16 + lh12, tw);
+      // Actions: the main one, and Remove beside it once installed.
+      lv_obj_t* act = lv_obj_create(s_luastore_list);
+      lv_obj_remove_style_all(act);
+      const lv_coord_t bh = lh14 + 16 < 34 ? 34 : lh14 + 16;
+      lv_obj_set_size(act, RW, bh);
+      lv_obj_clear_flag(act, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+      const lv_coord_t half = (RW - 6) / 2;
+      const lv_coord_t main_w = inst ? half : RW;
+      lv_obj_t* main_b;
+      if (!runnable) {
+        main_b = pill(act, TR("N/A"), 4, main_w, bh);
+      } else if (!inst || update) {
+        main_b = pill(act, update ? TR("Update") : TR("Get"), update ? 1 : 0, main_w, bh);
+        lv_obj_add_event_cb(main_b, luaStoreInstallBtnCb, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+        if (s_luastore_busy && s_luainst_id[0] && strcmp(s_luainst_id, s_lua_cat[i].id) == 0)
+          luaStoreMarkBtnBusy(main_b);
+      } else {
+        main_b = pill(act, TR("Open"), 0, half, bh);
+        lv_obj_add_event_cb(main_b, luaStoreOpenBtnCb, LV_EVENT_CLICKED, (void*)(intptr_t)(inst - s_lua_inst));
+      }
+      lv_obj_align(main_b, LV_ALIGN_LEFT_MID, 0, 0);
+      noteFocus(main_b);
+      if (inst) {
+        lv_obj_t* rb = pill(act, TR("Remove"), 3, half, bh);
+        lv_obj_align(rb, LV_ALIGN_RIGHT_MID, 0, 0);
+        lv_obj_add_event_cb(rb, luaStoreRemoveBtnCb, LV_EVENT_CLICKED, (void*)(intptr_t)(inst - s_lua_inst));
+      }
+
+      // The full description: the list keeps only its first 71 bytes, so read the
+      // whole field back out of the catalog JSON (still in PSRAM).
+      static char desc[400];
+      desc[0] = 0;
+      if (!runnable) snprintf(desc, sizeof desc, "%s\n\n", TR("This board cannot run this app."));
+      if (!side) {
+        const size_t used = strlen(desc);
+        if (!luaStoreFullDesc(s_lua_cat[i].id, desc + used, sizeof desc - used))
+          snprintf(desc + used, sizeof desc - used, "%s", s_lua_cat[i].desc);
+      }
+      if (desc[0]) {
+        lv_obj_t* d = lv_label_create(s_luastore_list);
+        useChainedFont(d);
+        lv_label_set_text(d, desc);
+        lv_obj_set_style_text_font(d, &g_font_14, LV_PART_MAIN);
+        lv_obj_set_style_text_color(d, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+        lv_obj_set_style_text_line_space(d, 2, LV_PART_MAIN);
+        lv_obj_set_width(d, RW - 4);
+        lv_obj_set_style_pad_left(d, 2, LV_PART_MAIN);
+        lv_obj_set_style_pad_top(d, 2, LV_PART_MAIN);
+        lv_label_set_long_mode(d, LV_LABEL_LONG_WRAP);
+        lv_obj_add_flag(d, LV_OBJ_FLAG_CLICKABLE);   // a stop for the keys, so Down scrolls it into view
+      }
+
+      // The facts, label and value: what the catalog knows about the app.
+      {
+        char ver_txt[48], needs[96];
+        if (side) snprintf(ver_txt, sizeof ver_txt, "%s", inst->ver);
+        else if (update) snprintf(ver_txt, sizeof ver_txt, "%s \xE2\x86\x92 %s", inst->ver, s_lua_cat[i].ver);
+        else snprintf(ver_txt, sizeof ver_txt, "%s", s_lua_cat[i].ver);
+        needs[0] = 0;
+        if (!side) {
+          auto add = [&](const char* t) {
+            const size_t n = strlen(needs);
+            snprintf(needs + n, sizeof needs - n, "%s%s", n ? ", " : "", t);
+          };
+          const char* rq = s_lua_cat[i].requires_cap;
+          if (!strcmp(rq, "sdk_ext"))    add(TR("Extended app SDK"));
+          else if (!strcmp(rq, "sd"))    add(TR("SD card"));
+          else if (!strcmp(rq, "audio")) add(TR("Speaker"));
+          else if (!strcmp(rq, "https")) add(TR("Internet (HTTPS)"));
+          else if (rq[0])                add(rq);
+          if (!strcmp(s_lua_cat[i].radio, "own")) add(TR("LoRa radio"));
+        }
+        struct Fact { const char* k; const char* v; };
+        Fact facts[5];
+        int fn = 0;
+        facts[fn++] = { TR("Category"), cat_txt };
+        facts[fn++] = { TR("Version"), ver_txt };
+        if (!side && s_lua_cat[i].released[0]) facts[fn++] = { TR("Released"), s_lua_cat[i].released };
+        facts[fn++] = { TR("Status"), status };
+        if (needs[0]) facts[fn++] = { TR("Needs"), needs };
+        lv_coord_t kw = 0;
+        for (int f = 0; f < fn; f++) { const lv_coord_t w = textW(facts[f].k, &g_font_12); if (w > kw) kw = w; }
+        kw += 12;
+        if (kw > RW / 2) kw = RW / 2;
+        const lv_coord_t vw = RW - 16 - kw;
+        lv_obj_t* ic = card(s_luastore_list, RW, 10);
+        lv_obj_set_style_pad_all(ic, 8, LV_PART_MAIN);
+        lv_coord_t y = 0;
+        for (int f = 0; f < fn; f++) {
+          lv_obj_t* k = lv_label_create(ic);
+          lv_label_set_text(k, facts[f].k);
+          lv_obj_set_style_text_font(k, &g_font_12, LV_PART_MAIN);
+          lv_obj_set_style_text_color(k, lv_color_hex(COLOR_SUB), LV_PART_MAIN);
+          lv_obj_set_pos(k, 0, y);
+          lv_obj_t* v = lv_label_create(ic);
+          useChainedFont(v);
+          lv_label_set_text(v, facts[f].v);
+          lv_obj_set_style_text_font(v, &g_font_12, LV_PART_MAIN);
+          lv_obj_set_style_text_color(v, lv_color_hex(COLOR_TEXT), LV_PART_MAIN);
+          lv_obj_set_width(v, vw);
+          lv_label_set_long_mode(v, LV_LABEL_LONG_WRAP);
+          lv_obj_set_pos(v, kw, y);
+          lv_coord_t h = wrapH(facts[f].v, &g_font_12, vw);
+          if (h < lh12) h = lh12;
+          y += h + 4;
+        }
+        lv_obj_set_height(ic, y - 4 + 16);
+        lv_obj_add_flag(ic, LV_OBJ_FLAG_CLICKABLE);   // the keys reach it too
+      }
+    }
   }
+
+  // ---- the lists ----
+  int* const view = s_lua_view;                // PSRAM: kLuaCatMax ints is too much for stack or DRAM
+  if (!view || !s_lua_keys) return;            // allocated with the catalog (luaStoreTablesReady)
+  storefilter::SortKey* const keys = s_lua_keys;
+  if (!detail_built) {
+  for (int i = 0; i < s_lua_cat_n; i++) {
+    const LuaInstApp* in = luaStoreFindInstalled(s_lua_cat[i].id);
+    keys[i] = { s_lua_cat[i].name, s_lua_cat[i].released, in && luaVerNewer(s_lua_cat[i].ver, in->ver),
+                (uint16_t)(searching || v_installed || v_home ? 0 : s_lua_cat[i].sub) };
+  }
+
+  if (v_home) {
+    // Updates first: they are what someone opening the Store most likely came for.
+    int vn = 0;
+    for (int i = 0; i < s_lua_cat_n; i++) if (keys[i].update) view[vn++] = i;
+    if (vn > 0) {
+      section(TR("Updates"));
+      storefilter::sortView(view, vn, keys, storefilter::SORT_AZ);
+      for (int k = 0; k < vn; k++) appRow(view[k]);
+    }
+    if (s_lua_cat_n > 0 || s_lua_inst_n > 0) section(TR("Categories"));
+    // Category tiles, `cols` to a row. Each row of tiles is its own child of the list
+    // so the keypad's scroll-into-view (navStoreRowFor) brings a whole row on screen.
+    int count[storecat::kCatCount + 1] = { 0 };
+    for (int i = 0; i < s_lua_cat_n; i++)
+      if (s_luastore_show_na || luaStoreRunnable(i)) count[s_lua_cat[i].cat <= storecat::kCatCount ? s_lua_cat[i].cat : storecat::kCatCount]++;
+    struct Tile { uint8_t cat; int n; };
+    Tile tiles[storecat::kCatCount + 2];
+    int tn = 0;
+    if (s_lua_inst_n > 0) tiles[tn++] = { kStoreInstalledView, s_lua_inst_n };
+    for (uint8_t c = 0; c <= storecat::kCatCount; c++) if (count[c] > 0) tiles[tn++] = { c, count[c] };
+    const int cols = RW >= 560 ? 4 : RW >= 400 ? 3 : RW >= 260 ? 2 : 1;
+    const lv_coord_t gap = 6;
+    const lv_coord_t tw = (RW - gap * (cols - 1)) / cols;
+    const lv_coord_t tchip = lh14 + lh12 - 2;
+    const lv_coord_t th = tchip + 14;
+    for (int t0 = 0; t0 < tn; t0 += cols) {
+      lv_obj_t* r = lv_obj_create(s_luastore_list);
+      lv_obj_remove_style_all(r);
+      lv_obj_set_size(r, RW, th);
+      lv_obj_clear_flag(r, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+      for (int t = t0; t < tn && t < t0 + cols; t++) {
+        const uint8_t c = tiles[t].cat;
+        lv_obj_t* tile = card(r, tw, th);
+        lv_obj_set_pos(tile, (t - t0) * (tw + gap), 0);
+        lv_obj_set_style_pad_all(tile, 7, LV_PART_MAIN);
+        pressable(tile);
+        lv_obj_add_event_cb(tile, luaStoreCatTileCb, LV_EVENT_CLICKED, (void*)(intptr_t)c);
+        noteFocus(tile);
+        if (c == s_luastore_back_cat) back_focus = tile;
+        const bool inst = c == kStoreInstalledView;
+        chipOf(tile, tchip, inst ? LV_SYMBOL_DOWNLOAD : storeCatGlyph(c), inst ? COLOR_ACCENT : storeCatColor(c));
+        const lv_coord_t lx = tchip + 7, lw = tw - 14 - lx;
+        // The full name where it fits the tile, else the short one ("Radio & RF Tools", "Radio").
+        const char* nm = inst ? TR("Installed") : TR(storecat::catName(c));
+        if (!inst && textW(nm, &g_font_14) > lw) nm = TR(storecat::catShortName(c));
+        oneLine(tile, nm, &g_font_14, COLOR_TEXT, lx, -1, lw);
+        char n[12];
+        snprintf(n, sizeof n, "%d", tiles[t].n);
+        oneLine(tile, n, &g_font_12, COLOR_SUB, lx, lh14 - 1, lw);
+      }
+    }
+    // The newest few, for whoever checks back to see what came out.
+    vn = 0;
+    for (int i = 0; i < s_lua_cat_n; i++)
+      if (storefilter::validDate(s_lua_cat[i].released) && luaStoreRunnable(i) && !keys[i].update) view[vn++] = i;
+    if (vn > 0) {
+      storefilter::sortView(view, vn, keys, storefilter::SORT_NEWEST);
+      section(TR("New"));
+      for (int k = 0; k < vn && k < 4; k++) appRow(view[k]);
+    }
+  } else {
+    // A category, Installed, or search results.
+    int vn = 0, pinned = 0, hidden = 0;
+    for (int i = 0; i < s_lua_cat_n; i++) {
+      const LuaCatApp& a = s_lua_cat[i];
+      if (v_installed) {
+        if (!luaStoreFindInstalled(a.id)) continue;
+      } else if (!searching) {
+        if (a.cat != cf) continue;
+      } else if (!storefilter::appMatches(a.name, a.id, a.desc, q)) continue;
+      if (!v_installed && !s_luastore_show_na && !luaStoreRunnable(i)) { hidden++; continue; }
+      view[vn++] = i;
+      if (keys[i].update) pinned++;
+    }
+    storefilter::sortView(view, vn, keys, s_luastore_sort);
+    uint16_t last_group = 0xFFFF;
+    for (int k = 0; k < vn; k++) {
+      const int i = view[k];
+      if (pinned > 0 && k == 0) section(TR("Updates"));
+      if (k >= pinned) {
+        if (!searching && !v_installed && cf < storecat::kCatCount && keys[i].group != last_group) {
+          last_group = keys[i].group;
+          section(TR(storecat::subName(cf, (uint8_t)last_group)));
+        } else if ((searching || v_installed) && pinned > 0 && k == pinned) {
+          section(TR("Apps"));
+        }
+      }
+      appRow(i);
+    }
+    // Sideloads: on Installed, and in search results by name.
+    int side_n = 0;
+    for (int j = 0; j < s_lua_inst_n; j++) {
+      if (!(v_installed || searching) || !isSideload(j)) continue;
+      if (searching && !storefilter::appMatches(s_lua_inst[j].name, s_lua_inst[j].id, nullptr, q)) continue;
+      if (side_n++ == 0) section(TR("Your own apps"));
+      sideRow(j);
+    }
+    if (vn == 0 && side_n == 0 && s_lua_cat_n > 0) {
+      char msg[160];
+      if (searching) snprintf(msg, sizeof msg, TR("No apps match \"%s\""), q);
+      else snprintf(msg, sizeof msg, "%s", TR("No apps in this category"));
+      emptyNote(msg, searching);
+    }
+    // Apps this board cannot run stay out of the way, one tap from view.
+    if (hidden > 0 || (s_luastore_show_na && !v_installed)) {
+      int na = 0;
+      for (int k = 0; k < vn; k++) if (!luaStoreRunnable(view[k])) na++;
+      if (hidden > 0 || na > 0) {
+        lv_obj_t* b = lv_btn_create(s_luastore_list);
+        lv_obj_remove_style_all(b);
+        lv_obj_set_size(b, RW, lh12 + 16);
+        pressable(b);
+        lv_obj_set_style_radius(b, 8, LV_PART_MAIN);
+        lv_obj_t* l = lv_label_create(b);
+        char t[96];
+        if (hidden > 0) snprintf(t, sizeof t, TR("Show %d apps this board cannot run"), hidden);
+        else snprintf(t, sizeof t, "%s", TR("Hide apps this board cannot run"));
+        lv_label_set_text(l, t);
+        lv_obj_set_style_text_font(l, &g_font_12, LV_PART_MAIN);
+        lv_obj_set_style_text_color(l, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN);
+        lv_obj_center(l);
+        lv_obj_add_event_cb(b, luaStoreShowNaCb, LV_EVENT_CLICKED, nullptr);
+        noteFocus(b);
+      }
+    }
+  }
+  }   // !detail_built
+#if CAP_KEYPAD_NAV
+  if (s_luastore_view_changed) {
+    if (back_focus) s_nav_focus_hint = back_focus;
+    else if (first_focus) s_nav_focus_hint = first_focus;
+  }
+#endif
+  s_luastore_view_changed = false;
+#endif  // STORE_CAT_UI
   if (keep_scroll_y > 0) {
     lv_obj_update_layout(s_luastore_list);          // content height must be known first
     lv_obj_scroll_to_y(s_luastore_list, keep_scroll_y, LV_ANIM_OFF);
@@ -67200,22 +67652,10 @@ static void openLuaStorePage() {
     }
     sort_w += 16;
     if (sort_w > tools_w / 2) sort_w = tools_w / 2;
-    // The category button shows a short name ("Mesh") and its arrow; the open list
-    // has the full names. Wide enough for the longest short name.
-    lv_coord_t cat_w = 0;
-    for (uint8_t c = 0; c <= storecat::kCatCount; c++) {
-      lv_point_t sz;
-      lv_txt_get_size(&sz, c == storecat::kCatCount ? TR("All") : TR(storecat::catShortName(c)),
-                      &g_font_12, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-      if (sz.x > cat_w) cat_w = sz.x;
-    }
-    cat_w += 30;                                  // padding and the arrow
-    if (cat_w > tools_w / 3) cat_w = tools_w / 3;
-
     lv_obj_t* ta = lv_textarea_create(tb);
     s_luastore_search_ta = ta;
     lv_obj_set_pos(ta, 0, 0);
-    lv_obj_set_width(ta, tools_w - sort_w - cat_w - 8);
+    lv_obj_set_width(ta, tools_w - sort_w - 4);
     styleCard(ta);
     lv_textarea_set_one_line(ta, true);
     taSetPlaceholder(ta, TR("Search apps"));
@@ -67233,27 +67673,6 @@ static void openLuaStorePage() {
     if (tools_h < lv_font_get_line_height(&g_font_12))   // no layout pass yet (hidden parent): one text line plus padding
       tools_h = lv_font_get_line_height(&g_font_12) + 4 + 2 * lv_obj_get_style_border_width(ta, LV_PART_MAIN);
     lv_obj_set_size(tb, tools_w, tools_h);
-
-    // Before the Sort button: focus order follows creation, and this sits between them.
-    lv_obj_t* dd = lv_dropdown_create(tb);
-    s_luastore_cat_dd = dd;
-    {
-      char opts[320];
-      size_t used = (size_t)snprintf(opts, sizeof opts, "%s", TR("All apps"));
-      for (uint8_t c = 0; c < storecat::kCatCount && used < sizeof opts; c++)
-        used += (size_t)snprintf(opts + used, sizeof opts - used, "\n%s", TR(storecat::catName(c)));
-      lv_dropdown_set_options(dd, opts);
-    }
-    styleDropdown(dd);
-    lv_obj_set_user_data(dd, (void*)"Category");   // the T-Deck Pro's picker page title
-    lv_obj_set_size(dd, cat_w, tools_h);
-    lv_obj_align(dd, LV_ALIGN_RIGHT_MID, -(sort_w + 4), 0);
-    lv_obj_set_style_radius(dd, 8, LV_PART_MAIN);
-    lv_obj_set_style_pad_ver(dd, 2, LV_PART_MAIN);
-    lv_obj_set_style_pad_hor(dd, 6, LV_PART_MAIN);
-    lv_dropdown_set_selected(dd, s_luastore_cat == storecat::kAll ? 0 : (uint16_t)(s_luastore_cat + 1));
-    luaStoreCatSetLabel();
-    lv_obj_add_event_cb(dd, luaStoreCatChangedCb, LV_EVENT_VALUE_CHANGED, nullptr);
 
     lv_obj_t* sb = lv_btn_create(tb);
     lv_obj_set_size(sb, sort_w, tools_h);
@@ -67273,8 +67692,8 @@ static void openLuaStorePage() {
     lv_obj_add_event_cb(sb, luaStoreSortBtnCb, LV_EVENT_CLICKED, nullptr);
 
     s_nav_store_tools[0] = ta;
-    s_nav_store_tools[1] = dd;
-    s_nav_store_tools[2] = sb;
+    s_nav_store_tools[1] = sb;
+    s_nav_store_tools[2] = nullptr;
     s_luastore_tools_dy = tools_h + tools_gap;   // list keeps its 4 px gap below
     // Before the list, as it looks: a knob (the Pager) walks the stops in this order, and
     // after the list the search came last, past every app.
@@ -67285,7 +67704,7 @@ static void openLuaStorePage() {
 #if CAP_BUILTIN_LUA_APPS && !CAP_STORE_DOWNLOADS
   if (s_luastore_tab == 0) s_luastore_tab = 2;   // no Apps tab on this board
 #endif
-  appPageBeginSlim(TR("Store"), &closeLuaStorePage);   // one-line bar; the tab bar is the page header
+  appPageBeginSlim(TR("Store"), &luaStoreBackOrClose);   // one-line bar; the tab bar is the page header
 
   // Open instantly from the cached install list; the card re-listing (sideload
   // pickup) runs on the worker and the poll timer repaints when it lands.
@@ -67322,6 +67741,23 @@ static void luaStoreOpenLanguages() {
   s_luastore_tab = 2;
   openLuaStorePage();
 }
+
+// The app drawer's long press: the app's own Store page (details, Open, Remove).
+// Back from it returns to the drawer.
+#if STORE_CAT_UI
+static char s_luastore_open_id[20];
+static void luaStoreOpenAppAsync(void*) {
+  s_luastore_tab = 0;
+  openLuaStorePage();   // resets the levels, then lists the home
+  snprintf(s_luastore_pending_id, sizeof s_luastore_pending_id, "%s", s_luastore_open_id);
+  s_luastore_direct = true;
+  luaStoreRebuildList();
+}
+static void luaStoreOpenAppPage(const char* id) {
+  snprintf(s_luastore_open_id, sizeof s_luastore_open_id, "%s", id);
+  lv_async_call(luaStoreOpenAppAsync, nullptr);   // not inside the tile's own press
+}
+#endif
 #endif  // CAP_LUA_APPS (store page)
 #if !CAP_LUA_APPS
 static void storeUpdatesKick() {}
@@ -68211,7 +68647,16 @@ static uint32_t appHideBitFor(int act) {
 static void appTileLongPressCb(lv_event_t* e) {
   int act = (int)(intptr_t)lv_event_get_user_data(e);
   int idx = act - APPACT_LUA_BASE;
-  if (idx >= 0 && idx < s_lua_inst_n) {          // installed Lua app -> remove
+  if (idx >= 0 && idx < s_lua_inst_n) {
+#if STORE_CAT_UI
+    // An installed Lua app -> its Store page, where Remove lives with the details.
+    s_tile_lp_fired = true;
+    s_drawer_return_act = act;   // Back from the page lands on this tile again
+    s_drawer_left = false;
+    luaStoreOpenAppPage(s_lua_inst[idx].id);
+    return;
+#endif
+    // Boards without the Store's app pages: remove, as before.
     if (luaBuiltinHas(s_lua_inst[idx].id)) return;   // seeded in the image: nothing to uninstall
     s_tile_lp_fired = true;
     s_lua_rm_pending = idx;
@@ -95299,7 +95744,7 @@ static const PopupEnt k_popup_registry[] = {
   // tapping the status bar's back chevron -- every other settings screen closes with the
   // key (issue #281). Sits below the modals that open OVER the store (confirm, pickers)
   // so those still close first.
-  { P_OPEN(s_luastore_root),         []{ closeLuaStorePage(); },          PF_COUNT },
+  { P_OPEN(s_luastore_root),         []{ luaStoreBackOrClose(); },        PF_COUNT },
 #endif
   { []{ return settingsModalIsOpen(); }, []{ closeSettingsModal(); },     PF_COUNT },
 #if CAP_FIXED_NAVIGATION

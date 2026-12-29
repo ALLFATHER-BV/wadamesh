@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: da
-# ver: 40
+# ver: 41
 # name: Dansk
 # base: en
 # translators: chmadkk (GitHub)
@@ -2994,3 +2994,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Lås (eller tryk på tænd/sluk)
 double-press power to unlock	tryk to gange på tænd/sluk for at låse op
 Locks when screen off\n(double-press power to unlock)	Låser når skærmen slukker\n(tryk to gange på tænd/sluk for at låse op)
+
+# Store: categories, one-line rows, detail page
+Categories	Kategorier
+Open	Åbn
+Show %d apps this board cannot run	Vis %d apps, som denne enhed ikke kan køre
+Hide apps this board cannot run	Skjul apps, som denne enhed ikke kan køre
+Not installed	Ikke installeret
+Update available	Opdatering tilgængelig
+Version	Version
+Released	Udgivet
+Needs	Kræver
+Extended app SDK	Udvidet app-SDK
+Speaker	Højttaler
+Internet (HTTPS)	Internet (HTTPS)
+LoRa radio	LoRa-radio

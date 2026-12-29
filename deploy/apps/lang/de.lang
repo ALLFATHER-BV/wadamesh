@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: de
-# ver: 40
+# ver: 41
 # name: Deutsch
 # base: de
 Connect to Wi-Fi to download the emoji pack.	Verbinde dich mit WLAN, um das Emoji-Paket herunterzuladen.
@@ -2956,3 +2956,18 @@ Region (#tag). Blank = default, * = unscoped.	Region (#Tag). Leer = Standard, * 
 Lock (or press the power key)	Sperren (oder Ein/Aus drücken)
 double-press power to unlock	Ein/Aus zweimal drücken zum Entsperren
 Locks when screen off\n(double-press power to unlock)	Sperrt bei Bildschirm aus\n(Ein/Aus zweimal drücken zum Entsperren)
+
+# Store: categories, one-line rows, detail page
+Categories	Kategorien
+Open	Öffnen
+Show %d apps this board cannot run	%d Apps anzeigen, die dieses Gerät nicht ausführen kann
+Hide apps this board cannot run	Apps ausblenden, die dieses Gerät nicht ausführen kann
+Not installed	Nicht installiert
+Update available	Update verfügbar
+Version	Version
+Released	Veröffentlicht
+Needs	Benötigt
+Extended app SDK	Erweitertes App-SDK
+Speaker	Lautsprecher
+Internet (HTTPS)	Internet (HTTPS)
+LoRa radio	LoRa-Funk

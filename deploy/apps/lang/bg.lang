@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: bg
-# ver: 40
+# ver: 41
 # name: Български
 # base: bg
 Connect to Wi-Fi to download the emoji pack.	Свържете се с Wi-Fi, за да изтеглите пакета с емоджита.
@@ -2957,3 +2957,18 @@ Changing it switches the time zone to Custom (UTC offset), which has no summer t
 Lock (or press the power key)	Заключване (или натиснете бутона за захранване)
 double-press power to unlock	натиснете захранването два пъти за отключване
 Locks when screen off\n(double-press power to unlock)	Заключва при изключен екран\n(натиснете захранването два пъти за отключване)
+
+# Store: categories, one-line rows, detail page
+Categories	Категории
+Open	Отвори
+Show %d apps this board cannot run	Покажи още %d приложения, които това устройство не може да изпълни
+Hide apps this board cannot run	Скрий приложенията, които това устройство не може да изпълни
+Not installed	Не е инсталирано
+Update available	Има обновление
+Version	Версия
+Released	Издадено
+Needs	Нужно
+Extended app SDK	Разширен SDK за приложения
+Speaker	Високоговорител
+Internet (HTTPS)	Интернет (HTTPS)
+LoRa radio	LoRa радио
