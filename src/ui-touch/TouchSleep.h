@@ -43,6 +43,7 @@ using TransitionCb = void (*)(uint32_t epoch, bool entering);
 void begin(const Hooks& hooks);   // install hooks and configure automatic PM when available
 void onTransition(TransitionCb cb);
 void setEnabled(bool on);         // feature toggle (driven by the NVS pref)
+void setLightSleep(bool on);      // automatic light sleep inside parks (PM builds; pref lt_sleep, default off)
 bool enabled();
 
 void loopEnd(uint32_t now_ms);    // call at the very END of the main loop()

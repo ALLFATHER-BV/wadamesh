@@ -216,6 +216,8 @@ bool touchPrefsSetAppGridLarge(bool on);
  *  screen is off and all activity gates pass. Default OFF. */
 bool touchPrefsGetSleepIdle();
 bool touchPrefsSetSleepIdle(bool on);
+bool touchPrefsGetLightSleep();      // automatic light sleep (PM builds, #960), default off
+void touchPrefsSetLightSleep(bool on);
 
 /* UI-size preset. Large-screen boards retain their 0..2 percentage mapping;
  * V4-R8 uses 0..2 font-only presets, and T-Pager uses four 0..3 semantic font

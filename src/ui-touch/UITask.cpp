@@ -20889,6 +20889,15 @@ static void sleepIdleToggleCb(lv_event_t* e) {
   if (g_lv.task) g_lv.task->showAlert(on ? TR("Battery saver on") : TR("Battery saver off"), 1200);
 }
 
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+static void lightSleepToggleCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+  touchPrefsSetLightSleep(on);
+  touchSleep::setLightSleep(on);
+}
+#endif
+
 // Hard-lock (not just dim) when the screen idles off, so the touchscreen is
 // inert until a deliberate unlock. Cached in s_lock_on_screen_off so the loop's
 // idle check never hits NVS.
@@ -23020,6 +23029,11 @@ static void buildBatteryPage() {
                  false,
 #endif
                  sleepIdleToggleCb);
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+    // guilhem's #960: the chip light-sleeps inside the saver's parks.
+    setSwitchRow(c, "Light sleep (experimental)", "With the battery saver on, the chip sleeps between tasks while the screen is off, Wi-Fi and Bluetooth are off and it runs on battery. LoRa still wakes it.",
+                 touchPrefsGetLightSleep(), lightSleepToggleCb);
+#endif
 #if defined(ESP32) && defined(BLE_PIN_CODE) && !defined(WADA_WEB)
     // Bluetooth idle-off (beta_117): see MultiTransportCompanionInterface::tickBlePower.
     if (g_lv.task && g_lv.task->hasBleCapability()) {
@@ -70487,7 +70501,7 @@ static uint32_t tsNextWakeForcingDueMs(uint32_t now_ms) {
     next_delay = retry_delay;
   }
   // A connected app gets an answer within about one Bluetooth connection interval.
-  if (the_mesh.getProtoNumClients() > 0 && next_delay > TS_CLIENT_PARK_MS) next_delay = TS_CLIENT_PARK_MS;
+  if (g_lv.task && g_lv.task->hasConnection() && next_delay > TS_CLIENT_PARK_MS) next_delay = TS_CLIENT_PARK_MS;
   return next_delay;
 }
 static uint32_t tsEpochNow() { return (uint32_t)time(nullptr); }
@@ -89981,6 +89995,9 @@ void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* no
   uiInstallTouchSleepHooks();
   // Restore the persisted on/off state (default OFF until the user enables it).
   touchSleep::setEnabled(touchPrefsGetSleepIdle());
+#endif
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+  touchSleep::setLightSleep(touchPrefsGetLightSleep());
 #endif
 }
 

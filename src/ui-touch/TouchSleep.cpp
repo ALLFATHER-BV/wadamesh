@@ -45,20 +45,30 @@ namespace {
   bool g_pm_ready = false;
   uint32_t g_pm_windows = 0;
 
-  void configureAutomaticSleep() {
-    if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "wada_idle", &g_no_light_sleep) != ESP_OK) return;
-    if (esp_pm_lock_acquire(g_no_light_sleep) != ESP_OK) {
-      esp_pm_lock_delete(g_no_light_sleep);
-      return;
-    }
+  bool g_light_wanted = false;   // Settings > Battery > Light sleep (pref "lt_sleep", default off)
+  bool g_begun = false;
 
-    const esp_pm_config_esp32s3_t config{240, 80, true};
-    g_pm_configured = esp_pm_configure(&config) == ESP_OK;
-    g_pm_ready = g_pm_configured;
-    if (!g_pm_ready) {
-      esp_pm_lock_release(g_no_light_sleep);
-      esp_pm_lock_delete(g_no_light_sleep);
+  // Power management is configured only once the user turns light sleep on: until then
+  // the framework's PM support is idle and the board runs as on the stock framework
+  // (setCpuForScreen keeps its own 240/80 MHz switch). From then on PM owns the CPU clock
+  // (240 MHz, 80 when idle) for the rest of the boot; turning the setting off only stops
+  // the light sleep. The no-light-sleep lock is held except inside a park.
+  void configureAutomaticSleep() {
+    if (!g_no_light_sleep) {
+      if (esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "wada_idle", &g_no_light_sleep) != ESP_OK) {
+        g_no_light_sleep = nullptr;
+        return;
+      }
+      if (esp_pm_lock_acquire(g_no_light_sleep) != ESP_OK) {
+        esp_pm_lock_delete(g_no_light_sleep);
+        g_no_light_sleep = nullptr;
+        return;
+      }
     }
+    const esp_pm_config_esp32s3_t config{240, 80, true};
+    const bool ok = esp_pm_configure(&config) == ESP_OK;
+    if (ok) g_pm_configured = true;
+    g_pm_ready = ok;
   }
 
   void disableAutomaticSleep() {
@@ -88,7 +98,18 @@ namespace {
 void begin(const Hooks& hooks) {
   g_hooks = hooks;
 #if defined(WADA_EXPERIMENTAL_PM_SLEEP)
-  configureAutomaticSleep();
+  g_begun = true;
+  if (g_light_wanted) configureAutomaticSleep();
+#endif
+}
+void setLightSleep(bool on) {
+#if defined(WADA_EXPERIMENTAL_PM_SLEEP)
+  g_light_wanted = on;
+  if (!g_begun) return;   // begin() applies it
+  if (on && !g_pm_ready) configureAutomaticSleep();
+  else if (!on && g_pm_ready) disableAutomaticSleep();
+#else
+  (void)on;
 #endif
 }
 void onTransition(TransitionCb cb) { g_transition = cb; }

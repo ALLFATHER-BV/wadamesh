@@ -1185,6 +1185,8 @@ bool touchPrefsSetSleepIdle(bool on) {
   s_cfg.sleep_idle = on ? 1 : 0;
   return cfgFlush();
 }
+bool touchPrefsGetLightSleep() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lt_sleep", 0) != 0; }
+void touchPrefsSetLightSleep(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lt_sleep", on ? 1 : 0); }
 
 bool touchPrefsGetMapShowCoords() {
   if (!s_begun) touchPrefsBegin();

@@ -105,6 +105,10 @@ case "$CORE_ARCHIVE" in
   *) echo "ERROR: platformio.ini core_archive is not the GitHub tag URL ($CORE_ARCHIVE)."
      echo "       Push the core tag (scripts/cut-core-tag.sh) and restore the URL first."; exit 1 ;;
 esac
+# Nor any other package from this machine (the light-sleep framework while it is local).
+if grep -nE '^[^;]*(file|symlink):///' platformio.ini; then
+  echo "ERROR: platformio.ini uses a local package (above). Publish it and use its URL first."; exit 1
+fi
 
 if [ "$MODE" = "beta" ]; then
   # 2b. TEST build: compile all PlatformIO boards (tag + version embedded) into the beta archive + feed.
