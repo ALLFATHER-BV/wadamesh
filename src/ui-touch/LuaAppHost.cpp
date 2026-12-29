@@ -40,6 +40,7 @@ extern const lv_font_t* luaHostBoldFontForSize(int size_class);   // the SemiBol
 extern void             luaHostToast(const char* msg, int ms);    // showAlert passthrough
 extern bool             luaHostBeep();
 extern void             luaHostNotify(const char* title, const char* text, bool urgent);
+extern bool             luaHostMeshSendData(const char* chan_name, const uint8_t* data, size_t len);
 extern void             luaHostSetSelectionGlow(lv_obj_t* obj, bool selected);
 extern uint32_t         luaHostPanelColor();                      // wada.ui.panel defaults (live theme)
 extern uint32_t         luaHostBorderColor();
@@ -1263,6 +1264,7 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "hash");       // packet hashes: send()'s 3rd value, rx_log/on_packet hash, mesh.sent()
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "keys");       // contacts()/self() `key` (64 hex) and contacts() `path`
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "notify");     // wada.sys.notify
+  lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "channel_data"); // wada.mesh.send_data + app.on_channel_data
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "trace");      // wada.mesh.trace + on_ping route
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "map2");       // map:polyline / label / hit, line opacity, marker id
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "i2c");        // wada.i2c (permission: hardware)
@@ -1746,6 +1748,46 @@ int meshSend(lua_State* L) {
   char hash[17];
   if (luaHostLastSentHash(hash)) lua_pushstring(L, hash); else lua_pushnil(L);
   return 3;
+}
+
+// The 2-byte tag an app's channel datagrams carry, from its id (luaAppChannelData).
+static uint16_t appDataTag(const char* id) {
+  uint16_t h = 0x9DC5;
+  for (const char* p = id; p && *p; ++p) h = (uint16_t)((h ^ (uint8_t)*p) * 0x0193);
+  return h;
+}
+// wada.mesh.send_data(chan, data) -> ok, err   (beta_117)
+// A datagram (a string of up to 150 bytes) to everyone on the channel who runs this
+// same app: their app.on_channel_data{channel, data, snr, hops} gets it. Nothing shows
+// in the chat, so it is the way to send state (a position, a status, a marker) rather
+// than talk. Same permission as send(); its own budget: 4 at once, then one every 15 s.
+static MeshSendBudget s_mesh_data_budget = { 4, 15000, 0, 0 };
+int meshSendData(lua_State* L) {
+  const char* chan = luaL_checkstring(L, 1);
+  size_t len = 0;
+  const char* data = luaL_checklstring(L, 2, &len);
+  if (!s_h) { lua_pushboolean(L, 0); lua_pushstring(L, "no app"); return 2; }
+  if (len == 0 || len > 150) { lua_pushboolean(L, 0); lua_pushstring(L, "bad length"); return 2; }
+  const int perm = luaHostSendPerm(s_h->id);
+  if (perm != 1) {
+    if (perm == 0) luaHostRequestSendPerm(s_h->id, s_h->id);
+    lua_pushboolean(L, 0);
+    lua_pushstring(L, perm == 0 ? "permission requested" : "permission denied");
+    return 2;
+  }
+  const uint32_t now = millis();
+  if (const uint32_t wait_s = s_mesh_data_budget.waitS(now)) {
+    lua_pushboolean(L, 0); lua_pushstring(L, "rate limited"); lua_pushinteger(L, (lua_Integer)wait_s); return 3;
+  }
+  uint8_t buf[160];
+  const uint16_t tag = appDataTag(s_h->id);
+  buf[0] = 'w'; buf[1] = 'A'; buf[2] = (uint8_t)(tag >> 8); buf[3] = (uint8_t)tag;
+  memcpy(buf + 4, data, len);
+  const bool ok = luaHostMeshSendData(chan, buf, len + 4);
+  if (ok) s_mesh_data_budget.spend();
+  lua_pushboolean(L, ok);
+  if (!ok) { lua_pushstring(L, "no such channel"); return 2; }
+  return 1;
 }
 
 // wada.mesh.repeats(fp) -> n
@@ -4067,6 +4109,7 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, meshRepeats);  lua_setfield(L, -2, "repeats");   // repeaters heard rebroadcasting a send
   lua_pushcfunction(L, meshPing);     lua_setfield(L, -2, "ping");      // consent-gated (transmits)
   lua_pushcfunction(L, meshTrace);    lua_setfield(L, -2, "trace");     // consent-gated (transmits)
+  lua_pushcfunction(L, meshSendData); lua_setfield(L, -2, "send_data"); // consent-gated (transmits)
   lua_pushcfunction(L, meshSendDm);   lua_setfield(L, -2, "send_dm");   // consent-gated (DMs + rooms)
   lua_pushcfunction(L, meshChannels); lua_setfield(L, -2, "channels");  // names only, no secrets
   lua_pushcfunction(L, meshDiscover); lua_setfield(L, -2, "discover");  // consent-gated (transmits)
@@ -4293,6 +4336,25 @@ bool luaAppKey(int key) {
 }
 
 #if CAP_LUA_SDK_EXT
+// Channel datagrams (beta_117). On air: "wA", then a tag from the app's id, then the
+// app's bytes, in MeshCore's developer data type, so apps only ever see their own and
+// the phone apps see an ordinary datagram. Received ones go to app.on_channel_data
+// under the same read permission as channel messages.
+void luaAppChannelData(const char* chan, const uint8_t* d, size_t n, int8_t snr_q4, uint8_t hops) {
+  if (!s_h || !s_h->L || n < 4) return;
+  const uint16_t tag = appDataTag(s_h->id);
+  if (d[2] != (uint8_t)(tag >> 8) || d[3] != (uint8_t)tag) return;
+  if (!luaHostReadPerm(s_h->id)) return;
+  if (!pushCallback(s_h, "on_channel_data")) return;
+  lua_State* L = s_h->L;
+  lua_createtable(L, 0, 4);
+  lua_pushstring(L, chan ? chan : "");                   lua_setfield(L, -2, "channel");
+  lua_pushlstring(L, (const char*)d + 4, n - 4);         lua_setfield(L, -2, "data");
+  lua_pushnumber(L, (double)snr_q4 / 4.0);               lua_setfield(L, -2, "snr");
+  lua_pushinteger(L, hops);                              lua_setfield(L, -2, "hops");
+  guardedCall(s_h, 1);
+  serviceDeferredClose();
+}
 void luaAppMessage(const char* kind, const char* channel, const char* sender, const char* text,
                    int hops, const uint8_t* path, uint8_t path_bytes, uint8_t path_hash_sz) {
   deliverMessage(kind, channel, sender, text, hops, path, path_bytes, path_hash_sz);

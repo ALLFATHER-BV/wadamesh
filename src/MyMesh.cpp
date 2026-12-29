@@ -3661,6 +3661,19 @@ void MyMesh::onChannelDataRecv(const mesh::GroupChannel &channel, mesh::Packet *
                        (uint32_t)data_len, (uint32_t)MAX_CHANNEL_DATA_LENGTH);
     return;
   }
+#if defined(DISPLAY_CLASS) && defined(HAS_TOUCH_UI)
+  // An app's channel datagram (beta_117, wada.mesh.send_data): the developer namespace
+  // with wadamesh's "wA" marker. The running app gets its own; the phone app still gets
+  // every datagram below, as before.
+  if (data_type == DATA_TYPE_DEV && data_len >= 4 && data[0] == 'w' && data[1] == 'A') {
+    extern void uiAppChannelData(const char* chan, const uint8_t* d, size_t n, int8_t snr_q4, uint8_t hops);
+    ChannelDetails cd;
+    const uint8_t idx = findChannelIdx(channel);
+    if (getChannel(idx, cd) && cd.name[0])
+      uiAppChannelData(cd.name, data, data_len, (int8_t)(pkt->getSNR() * 4),
+                       pkt->isRouteFlood() ? (uint8_t)(pkt->path_len & 63) : 0);
+  }
+#endif
 
   int i = 0;
   out_frame[i++] = RESP_CODE_CHANNEL_DATA_RECV;

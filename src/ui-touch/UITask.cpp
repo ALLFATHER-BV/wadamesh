@@ -85252,6 +85252,28 @@ void luaHostRequestDmSendPerm(const char* app_id, const char* app_name) {
   showConfirm(msg, TR("Allow"), +[]() { luaPermSetBit(s_lua_perm_target, LUA_PERM_DM_SEND, true); });
 }
 
+// wada.mesh.send_data (beta_117): a datagram on a channel the device has, as a flood.
+bool luaHostMeshSendData(const char* chan_name, const uint8_t* data, size_t len) {
+  if (!chan_name || !*chan_name || !data || !len || len > MAX_GROUP_DATA_LENGTH) return false;
+  for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+    ChannelDetails cd;
+    if (!the_mesh.getChannel(i, cd) || !cd.name[0] || strcmp(cd.name, chan_name) != 0) continue;
+    uint8_t path[1];
+    return the_mesh.sendGroupData(cd.channel, path, OUT_PATH_UNKNOWN, DATA_TYPE_DEV, data, (int)len);
+  }
+  return false;
+}
+// From MyMesh::onChannelDataRecv: an app datagram, for the running app.
+#if CAP_LUA_SDK_EXT
+extern void luaAppChannelData(const char* chan, const uint8_t* d, size_t n, int8_t snr_q4, uint8_t hops);
+#endif
+void uiAppChannelData(const char* chan, const uint8_t* d, size_t n, int8_t snr_q4, uint8_t hops) {
+#if CAP_LUA_SDK_EXT
+  luaAppChannelData(chan, d, n, snr_q4, hops);
+#else
+  (void)chan; (void)d; (void)n; (void)snr_q4; (void)hops;
+#endif
+}
 bool luaHostMeshSendChannel(const char* chan_name, const char* text) {
   if (!chan_name || !*chan_name || !text || !*text) return false;
   char unshaped[MAX_TEXT_LEN + 1];   // an app's text field shapes Arabic too (#582)
