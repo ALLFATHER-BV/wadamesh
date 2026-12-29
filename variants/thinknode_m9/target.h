@@ -25,8 +25,11 @@
 #include "M9Imu.h"
 #endif
 
+#include <LightSleepRadio.h>
+
+using TargetRadioWrapper = LightSleepRadio<WRAPPER_CLASS, P_LORA_DIO_1>;
 extern ThinkNodeM9Board board;
-extern WRAPPER_CLASS radio_driver;
+extern TargetRadioWrapper radio_driver;
 extern RADIO_CLASS radio;
 extern HardwareRtcClock hw_rtc;   // the board's PCF8563; ClockFloorRTC's fallback
 extern ClockFloorRTC rtc_clock;
