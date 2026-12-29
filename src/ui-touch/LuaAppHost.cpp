@@ -308,6 +308,14 @@ struct Host {
   AppTimer    timers[kMaxTimers];
   bool        in_lua = false;        // re-entrancy guard (dismiss from inside a callback)
   bool        want_close = false;
+  bool        error_close = false;   // the close came from an error: never into the background
+  // Service mode (beta_117): wada.sys.background(true) lets the app keep running when its
+  // page is closed -- no UI, timers at most every 10 s, packets, messages and channel
+  // data still delivered -- until the user opens it again (the page comes back with the
+  // state intact) or opens another app (the service ends). One at a time.
+  bool        bg_allowed = false;
+  bool        background = false;
+  uint32_t    tick_period = 0;       // the on_tick period to restore when the page returns
   uint32_t    generation = 0;      // resource ownership across close/reopen
   char        id[24]    = "";
   char        title[32] = "";
@@ -394,6 +402,7 @@ bool guardedCall(Host* h, int nargs) {
     luaHostToast(msg, 2600);
     lua_pop(L, 1);
     h->want_close = true;                       // unwind AFTER we leave Lua
+    h->error_close = true;                      // an error never sends the app to the background
     return false;
   }
   return true;
@@ -1271,6 +1280,7 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "i2c");        // wada.i2c (permission: hardware)
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "gps_nmea");   // wada.gps.nmea (same permission)
   lua_pushboolean(L, CAP_LUA_HW && CAP_RADIO_TOOLS); lua_setfield(L, -2, "radio_scan");   // wada.radio.scan (same permission)
+  lua_pushboolean(L, 1);                lua_setfield(L, -2, "background"); // wada.sys.background / in_background
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "ping");       // wada.mesh.ping + app.on_ping
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "measure");    // ui.text_w / text_lines
   lua_pushboolean(L, CAP_SENSORS);      lua_setfield(L, -2, "sensors");    // wada.sys.env
@@ -1449,6 +1459,19 @@ int geoCardinal(lua_State* L) {
 // wada.sys.keep_awake(on) — for an app that is measuring rather than showing:
 // holds the screen on and keeps on_tick running. Cleared automatically when the
 // app closes. Use it around a calibration or a capture, not for the whole app.
+// wada.sys.background(on) (beta_117): keep running when the page is closed (Host::bg_allowed).
+// Returns the previous setting. wada.sys.in_background() -> true while the page is closed.
+int sysBackground(lua_State* L) {
+  if (!s_h) return 0;
+  const bool prev = s_h->bg_allowed;
+  if (lua_gettop(L) >= 1) s_h->bg_allowed = lua_toboolean(L, 1) != 0;
+  lua_pushboolean(L, prev);
+  return 1;
+}
+int sysInBackground(lua_State* L) {
+  lua_pushboolean(L, s_h && s_h->background);
+  return 1;
+}
 int sysKeepAwake(lua_State* L) {
   const bool on = lua_isnoneornil(L, 1) ? true : lua_toboolean(L, 1);
   luaHostKeepAwake(on);
@@ -4039,6 +4062,8 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, sysToast);  lua_setfield(L, -2, "toast");
   lua_pushcfunction(L, sysLock);   lua_setfield(L, -2, "lock");
   lua_pushcfunction(L, sysKeepAwake); lua_setfield(L, -2, "keep_awake");
+  lua_pushcfunction(L, sysBackground);   lua_setfield(L, -2, "background");
+  lua_pushcfunction(L, sysInBackground); lua_setfield(L, -2, "in_background");
   lua_pushcfunction(L, sysBoard);  lua_setfield(L, -2, "board");
   lua_pushcfunction(L, sysTr);     lua_setfield(L, -2, "tr");      // #257
   lua_pushcfunction(L, sysRandom); lua_setfield(L, -2, "random");
@@ -4296,7 +4321,7 @@ void hostTeardown();   // fwd
 // 3) lifecycle
 // ---------------------------------------------------------------------------
 lv_obj_t* luaAppBody() { return s_h ? s_h->body : nullptr; }
-bool luaAppIsOpen() { return s_h != nullptr; }
+bool luaAppIsOpen() { return s_h != nullptr && !s_h->background; }   // a background service has no page
 
 // Both write the store from the UI thread, where a SPIFFS garbage collection can stall
 // for seconds: under the watchdog guard, like the 30 s flush in the tick.
@@ -4367,7 +4392,7 @@ static void deliverMessage(const char* kind, const char* channel, const char* se
 #endif
 
 bool luaAppKey(int key) {
-  if (!s_h || !s_h->L || key <= 0) return false;
+  if (!s_h || !s_h->L || s_h->background || key <= 0) return false;
   sendKey(key);
   return true;
 }
@@ -4399,7 +4424,7 @@ void luaAppMessage(const char* kind, const char* channel, const char* sender, co
 #endif
 
 void luaAppSteer(int dx, int dy) {
-  if (!s_h) return;
+  if (!s_h || s_h->background) return;
   const char* dir = (dy < 0) ? "up" : (dy > 0) ? "down" : (dx < 0) ? "left" : (dx > 0) ? "right" : nullptr;
   if (dir) sendInput("swipe", dir, 0, 0);
 }
@@ -4420,7 +4445,7 @@ void luaAppPress() {
 // display-only apps (Airtime, RF Monitor) otherwise ate every key into a
 // callback that doesn't exist.
 bool luaAppHasOnInput() {
-  if (!s_h || !s_h->L) return false;
+  if (!s_h || !s_h->L || s_h->background) return false;
   if (!pushCallback(s_h, "on_input")) return false;
   lua_pop(s_h->L, 1);
   return true;
@@ -4447,6 +4472,59 @@ static void luaAppRootDeletedCb(lv_event_t* e) {
   // Root died (async delete completed) — the lv objects are gone; the Lua
   // state was already closed in hostTeardown().
 }
+
+static void buildPage(Host* h) {
+  // UI scaffold: full-screen overlay + a slim "< title" bar. The title identifies
+  // the app briefly, then collapses to Back-only so it cannot cover app content.
+  h->root = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(h->root);
+  lv_obj_set_size(h->root, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
+  // The app's logical ground is black, the same ground the rest of the night
+  // firmware paints (COLOR_BG in UITask.cpp) — an app page must not read as a
+  // lighter panel floating over the UI. luaInkColor() maps it to paper-white on
+  // the 1-bit e-paper boards and leaves it black everywhere else. Apps that want
+  // a raised surface draw one (wada.ui.colors.panel).
+  lv_obj_set_style_bg_color(h->root, lv_color_hex(luaInkColor(0x000000)), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(h->root, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_clear_flag(h->root, LV_OBJ_FLAG_SCROLLABLE);
+  // A plain lv_obj is CLICKABLE by default, and it has to stay so (it is the
+  // overlay that keeps touches off the screen underneath) — but it must not be
+  // a keyboard-nav focus target either: with only the body excluded, navCollect
+  // simply promoted the root and drew a cursor around the whole app (seen on the M9).
+  lv_obj_add_flag(h->root, NAV_PASSTHRU_FLAG);
+  lv_obj_add_event_cb(h->root, luaAppRootDeletedCb, LV_EVENT_DELETE, nullptr);
+
+  h->body = lv_obj_create(h->root);
+  lv_obj_remove_style_all(h->body);
+  // Install the page chrome BEFORE measuring it. appPageBeginSlim is what puts
+  // the bar into its slim state, so reading the height first measured the
+  // OUTGOING page's bar: launching an app from a tall-bar page sized the body
+  // for a tall bar and left a dead strip under the slim one (and the reverse
+  // overlapped). Same #236 reasoning, one step earlier.
+  snprintf(s_bar_title, sizeof s_bar_title, "%s", h->title);
+  appPageBeginSlim(s_bar_title, &luaAppDismiss);
+  // Ask for the bar's real height rather than assuming the 44 it happens to be
+  // at the default status-bar size and 100% UI scale (#236).
+  const int bar_h = (int)luaHostAppBarH();
+  h->body_w = lv_disp_get_hor_res(nullptr);
+  h->body_h = lv_disp_get_ver_res(nullptr) - bar_h;
+  lv_obj_set_pos(h->body, 0, bar_h);
+  lv_obj_set_size(h->body, h->body_w, h->body_h);
+  lv_obj_clear_flag(h->body, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(h->body, LV_OBJ_FLAG_CLICKABLE);
+  // Clickable for touch, but never a keyboard-nav focus target: on the M9 the
+  // nav collector harvested this body as a leaf and outlined the whole app.
+  // The flag leaves the app's own buttons reachable (see AppPage.h).
+  lv_obj_add_flag(h->body, NAV_PASSTHRU_FLAG);
+  lv_obj_add_event_cb(h->body, gestureCb, LV_EVENT_GESTURE, nullptr);
+  lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_PRESSED, nullptr);
+  lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_RELEASED, nullptr);
+  for (lv_event_code_t c : { LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_PRESS_LOST,
+                             LV_EVENT_LONG_PRESSED, LV_EVENT_RELEASED })
+    lv_obj_add_event_cb(h->body, tapCb, c, nullptr);
+
+}
+
 
 namespace {
 void hostTeardown() {
@@ -4534,13 +4612,74 @@ bool luaWidgetGet(const char* app_id, LuaWidgetSnap* out) {
 }
 #endif
 
+// Service mode: the page goes, the state stays (see Host::bg_allowed).
+static void hostBackground() {
+  Host* h = s_h;
+  if (!h || h->background) return;
+#if CAP_LUA_AUDIO
+  luaHostAudioStop(h->generation, true);
+#endif
+  luaHostTextPromptDismiss();
+  if (h->L && h->prompt_cb != LUA_NOREF) luaL_unref(h->L, LUA_REGISTRYINDEX, h->prompt_cb);
+  h->prompt_cb = LUA_NOREF;
+  luaHostKeepAwake(false);
+  if (h->title_timer) { lv_timer_del(h->title_timer); h->title_timer = nullptr; }
+#if CAP_LUA_SDK_EXT
+  destroyLiveMapView();
+#endif
+  s_ui_gen++;                       // every widget handle the app still holds goes inert
+  if (pushCallback(h, "on_background")) guardedCall(h, 0);
+  if (h->root) appPageDeleteRootAsync(h->root);
+  h->root = nullptr; h->body = nullptr;
+  appPageEnd(&luaAppDismiss);
+  h->background = true;
+  // Slow timers only: a service must not keep the processor busy.
+  if (h->timer) {
+    h->tick_period = h->timer->period;
+    if (h->timer->period < 10000) lv_timer_set_period(h->timer, 10000);
+  }
+  for (int i = 0; i < Host::kMaxTimers; i++)
+    if (h->timers[i].t && h->timers[i].t->period < 10000) lv_timer_set_period(h->timers[i].t, 10000);
+  char msg[72];
+  snprintf(msg, sizeof msg, "%s keeps running in the background", h->title);
+  luaHostToast(msg, 1800);
+  Serial.printf("[LUAAPP] %s in the background\n", h->id);
+}
+// The service's page comes back: same state, on_open again to build the UI.
+static void hostResume() {
+  Host* h = s_h;
+  if (!h || !h->background) return;
+  h->background = false;
+  buildPage(h);
+  h->title_timer = lv_timer_create(titleTimerCb, kAppTitleMs, nullptr);
+  if (h->title_timer) lv_timer_set_repeat_count(h->title_timer, 1);
+  if (h->timer && h->tick_period) lv_timer_set_period(h->timer, h->tick_period);
+  // Named timers keep the 10 s floor; the app sets them again from on_open if it wants.
+  if (pushCallback(h, "on_open")) {
+    lua_pushinteger(h->L, h->body_w);
+    lua_pushinteger(h->L, h->body_h);
+    guardedCall(h, 2);
+  }
+  serviceDeferredClose();
+}
+bool luaAppInBackground(const char* id) { return s_h && s_h->background && (!id || !strcmp(s_h->id, id)); }
+
 void luaAppDismiss() {
   if (!s_h) return;
   if (s_h->in_lua) { s_h->want_close = true; return; }   // unwind first
+  if (s_h->bg_allowed && !s_h->background && !s_h->error_close) {
+    s_h->want_close = false;
+    hostBackground();
+    return;
+  }
   hostTeardown();
 }
 
 bool luaAppLaunch(const char* id, const char* title, const char* src, size_t len) {
+  if (s_h && s_h->background) {
+    if (id && !strcmp(s_h->id, id)) { hostResume(); return true; }   // its page again, state intact
+    hostTeardown();                                                    // another app ends the service
+  }
   if (s_h || !id || !src || len == 0 || len > kMaxSrc) return false;
 
   Host* h = new Host();
@@ -4556,55 +4695,7 @@ bool luaAppLaunch(const char* id, const char* title, const char* src, size_t len
   openSandbox(h->L);
   openWada(h->L);
 
-  // UI scaffold: full-screen overlay + a slim "< title" bar. The title identifies
-  // the app briefly, then collapses to Back-only so it cannot cover app content.
-  h->root = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(h->root);
-  lv_obj_set_size(h->root, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
-  // The app's logical ground is black, the same ground the rest of the night
-  // firmware paints (COLOR_BG in UITask.cpp) — an app page must not read as a
-  // lighter panel floating over the UI. luaInkColor() maps it to paper-white on
-  // the 1-bit e-paper boards and leaves it black everywhere else. Apps that want
-  // a raised surface draw one (wada.ui.colors.panel).
-  lv_obj_set_style_bg_color(h->root, lv_color_hex(luaInkColor(0x000000)), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(h->root, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_clear_flag(h->root, LV_OBJ_FLAG_SCROLLABLE);
-  // A plain lv_obj is CLICKABLE by default, and it has to stay so (it is the
-  // overlay that keeps touches off the screen underneath) — but it must not be
-  // a keyboard-nav focus target either: with only the body excluded, navCollect
-  // simply promoted the root and drew a cursor around the whole app (seen on the M9).
-  lv_obj_add_flag(h->root, NAV_PASSTHRU_FLAG);
-  lv_obj_add_event_cb(h->root, luaAppRootDeletedCb, LV_EVENT_DELETE, nullptr);
-
-  h->body = lv_obj_create(h->root);
-  lv_obj_remove_style_all(h->body);
-  // Install the page chrome BEFORE measuring it. appPageBeginSlim is what puts
-  // the bar into its slim state, so reading the height first measured the
-  // OUTGOING page's bar: launching an app from a tall-bar page sized the body
-  // for a tall bar and left a dead strip under the slim one (and the reverse
-  // overlapped). Same #236 reasoning, one step earlier.
-  snprintf(s_bar_title, sizeof s_bar_title, "%s", h->title);
-  appPageBeginSlim(s_bar_title, &luaAppDismiss);
-  // Ask for the bar's real height rather than assuming the 44 it happens to be
-  // at the default status-bar size and 100% UI scale (#236).
-  const int bar_h = (int)luaHostAppBarH();
-  h->body_w = lv_disp_get_hor_res(nullptr);
-  h->body_h = lv_disp_get_ver_res(nullptr) - bar_h;
-  lv_obj_set_pos(h->body, 0, bar_h);
-  lv_obj_set_size(h->body, h->body_w, h->body_h);
-  lv_obj_clear_flag(h->body, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(h->body, LV_OBJ_FLAG_CLICKABLE);
-  // Clickable for touch, but never a keyboard-nav focus target: on the M9 the
-  // nav collector harvested this body as a leaf and outlined the whole app.
-  // The flag leaves the app's own buttons reachable (see AppPage.h).
-  lv_obj_add_flag(h->body, NAV_PASSTHRU_FLAG);
-  lv_obj_add_event_cb(h->body, gestureCb, LV_EVENT_GESTURE, nullptr);
-  lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_PRESSED, nullptr);
-  lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_RELEASED, nullptr);
-  for (lv_event_code_t c : { LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_PRESS_LOST,
-                             LV_EVENT_LONG_PRESSED, LV_EVENT_RELEASED })
-    lv_obj_add_event_cb(h->body, tapCb, c, nullptr);
-
+  buildPage(h);
   s_h = h;
   h->title_timer = lv_timer_create(titleTimerCb, kAppTitleMs, nullptr);
   if (h->title_timer) lv_timer_set_repeat_count(h->title_timer, 1);
