@@ -45,6 +45,7 @@ public:
     void setObserverIdentity(const char*, const char*, const char*) {}
     void publishRaw(const uint8_t*, int, float, int, const char*, uint8_t, char, int) {}
     static void saveObserver(bool, const char*) {}
+    bool observerOn() const { return false; }
     bool enabled() const { return false; }
     void getStatus(MqttBridgeStatus& out) const { out = MqttBridgeStatus{}; }
     static void saveConfig(const char*, uint16_t, const char*, const char*,
