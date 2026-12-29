@@ -1016,6 +1016,18 @@
       "desc": "Where your messages went: every observer on a CoreScope server that heard a packet, with the route to it on the map, and who hears this radio. You choose the server.",
       "icon": "radio",
       "seed": false
+    },
+    {
+      "id": "waypoints",
+      "name": "Waypoints",
+      "ver": "1.0",
+      "cat": "outdoor",
+      "sub": "mapping",
+      "released": "2026-12-29",
+      "requires": "sdk_ext",
+      "desc": "Mark places on the map and share them on a channel with others who run Waypoints: hold the map to drop one, see distance and direction, receive theirs.",
+      "icon": "gps",
+      "seed": false
     }
   ]
 }

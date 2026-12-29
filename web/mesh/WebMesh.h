@@ -151,6 +151,11 @@ public:
 
   // ---- channels -----------------------------------------------------------------
   bool getChannel(int idx, ChannelDetails& dest);
+  // Channel datagrams (wada.mesh.send_data): the browser board has no air to put them on.
+  bool sendGroupData(mesh::GroupChannel& channel, uint8_t* path, uint8_t path_len, uint16_t data_type,
+                     const uint8_t* data, int data_len) {
+    (void)channel; (void)path; (void)path_len; (void)data_type; (void)data; (void)data_len; return false;
+  }
   int findFirstEmptyChannelSlot();
   bool uiAddOrUpdateChannel(int idx, const char* name, const uint8_t secret16[16]);
   bool uiDeleteChannel(int idx);

@@ -18,6 +18,8 @@ The GPS saver is on by default: the receiver rests 5 minutes between position ch
 # --- Packet Trail ---
 Packet Trail, new in the Store (Mesh, Routing): where your messages went. It asks a CoreScope server which observers heard a message you sent, or a packet you received, and draws the route to each of them on the map, coloured by how well the observer heard it. Who hears me lists the nodes that hear this radio and the ones it hears, and which links work both ways. Look up takes a packet hash or a node's key. You choose the server: none is built in.
 
+Waypoints, new in the Store (Outdoor, Mapping): hold the map to drop a waypoint or press Here for your position, see how far and in which direction each one is, and share one on a channel. Others who run Waypoints get it in their list, marked with who sent it; nothing shows in the chat.
+
 # --- Trace route on the map ---
 A trace route names every repeater on the way with how it heard the trace and how the one before it heard it come back, and Show on map draws the route with each link coloured by its weaker direction: green from 0 dB up, amber to -5 dB, red below.
 
@@ -38,4 +40,4 @@ wada.mesh.contacts() and self() carry the whole public key, and contacts() each 
 The app map can draw a line through many points, short labels and see-through lines, and map:hit() finds the marker under a tap. A map view keeps six tiles, so a wide one has no gap at the side.
 wada.mesh.send_data() and app.on_channel_data: datagrams of up to 150 bytes between copies of the same app on a channel, for sharing a position or a status without filling the chat.
 wada.sys.notify() alerts the user like a message would: the chime, a buzz, the screen woken, the text as a notice.
-App https verifies more servers: Google Trust Services (most hosts behind Cloudflare), and except on the T-LoRa Pager DigiCert, Sectigo and Amazon, beside Let's Encrypt. Replies can be up to 96 KB on the boards with the extended SDK.
+App https verifies more servers: Google Trust Services (most hosts behind Cloudflare), and except on the T-LoRa Pager and the Tanmatsu DigiCert, Sectigo and Amazon, beside Let's Encrypt. Replies can be up to 96 KB on the boards with the extended SDK.

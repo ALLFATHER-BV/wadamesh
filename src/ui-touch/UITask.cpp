@@ -41083,7 +41083,7 @@ static const char kLuaTlsRoots[] =
     "-----END CERTIFICATE-----\n"
     // beta_117: more roots, so a server the user types in (a CoreScope instance, their own
     // API) verifies too. GTS Root R1/R4: Google Trust Services, which issues for most
-    // Cloudflare-fronted hosts. Then, except on the Pagers (flash), DigiCert Global Root G2,
+    // Cloudflare-fronted hosts. Then, except on the Pagers and the Tanmatsu (flash), DigiCert Global Root G2,
     // USERTrust RSA (Sectigo) and Amazon Root CA 1. From the macOS system root store.
     "-----BEGIN CERTIFICATE-----\n"
     "MIIFVzCCAz+gAwIBAgINAgPlk28xsBNJiGuiFzANBgkqhkiG9w0BAQwFADBHMQsw\n"
@@ -41129,7 +41129,7 @@ static const char kLuaTlsRoots[] =
     "9J+uHXqnLrmvT/aDHQ4thQEd0dlq7A/Cr8deVl5c1RxYIigL9zC2L7F8AjEA8GE8\n"
     "p/SgguMh1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD\n"
     "-----END CERTIFICATE-----\n"
-#if !defined(TLORA_PAGER)
+#if !defined(TLORA_PAGER) && !defined(HAS_TANMATSU)   // flash: the Pager's slot, the Tanmatsu's AppFS ceiling
     "-----BEGIN CERTIFICATE-----\n"
     "MIIDjjCCAnagAwIBAgIQAzrx5qcRqaC7KGSxHQn65TANBgkqhkiG9w0BAQsFADBh\n"
     "MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3\n"
@@ -44309,6 +44309,9 @@ void* luaHostMapCreate(int x, int y, int w, int h) {
   lv_obj_set_style_bg_opa(v->cont, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(v->cont, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(v->cont, LV_OBJ_FLAG_CLICKABLE);
+  // Presses on the map still reach the app's on_tap and on_input (beta_117): the page
+  // body listens for them, and a clickable view would otherwise keep them to itself.
+  lv_obj_add_flag(v->cont, LV_OBJ_FLAG_EVENT_BUBBLE);
   // Two layers so overlays can never be painted over by a tile that happens to
   // be created later -- the exact bug the map tab fixes with move_background.
   v->tiles = lv_obj_create(v->cont);
@@ -44316,11 +44319,13 @@ void* luaHostMapCreate(int x, int y, int w, int h) {
   lv_obj_set_pos(v->tiles, 0, 0);
   lv_obj_set_size(v->tiles, (lv_coord_t)w, (lv_coord_t)h);
   lv_obj_clear_flag(v->tiles, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(v->tiles, LV_OBJ_FLAG_CLICKABLE);   // presses go to the view (and bubble on)
   v->ovl = lv_obj_create(v->cont);
   lv_obj_remove_style_all(v->ovl);
   lv_obj_set_pos(v->ovl, 0, 0);
   lv_obj_set_size(v->ovl, (lv_coord_t)w, (lv_coord_t)h);
   lv_obj_clear_flag(v->ovl, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(v->ovl, LV_OBJ_FLAG_CLICKABLE);
   return v;
 }
 
