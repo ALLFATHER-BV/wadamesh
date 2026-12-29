@@ -5115,6 +5115,8 @@ struct SettingsModalState {
   lv_obj_t* mqtt_ch_sw;
   lv_obj_t* mqtt_dm_sw;
   lv_obj_t* mqtt_psk_ta;
+  lv_obj_t* mqtt_obs_sw;
+  lv_obj_t* mqtt_iata_ta;
   lv_obj_t* mqtt_consent_cb;
 };
 static SettingsModalState g_set_modal = {};
@@ -25435,6 +25437,9 @@ static void mqttSaveCb(lv_event_t* e) {
   bool pub_ch = !g_set_modal.mqtt_ch_sw || lv_obj_has_state(g_set_modal.mqtt_ch_sw, LV_STATE_CHECKED);
   bool pub_dm = g_set_modal.mqtt_dm_sw && lv_obj_has_state(g_set_modal.mqtt_dm_sw, LV_STATE_CHECKED);
   MqttBridge::saveConfig(host, port, user, pwd, pub_dm, pub_ch, psk, en);
+  if (g_set_modal.mqtt_obs_sw && g_set_modal.mqtt_iata_ta)
+    MqttBridge::saveObserver(lv_obj_has_state(g_set_modal.mqtt_obs_sw, LV_STATE_CHECKED),
+                             lv_textarea_get_text(g_set_modal.mqtt_iata_ta));
   { SdNvsPrefs p; if (p.begin("mqtt", false)) { p.putBool("consent", consent); p.end(); } }   // file-backed, not NVS (GH #128)
   mqtt_bridge.reloadConfig();
   // The page stays open, and a second Save must still find its fields:
@@ -25485,11 +25490,21 @@ static void buildMqttSettings() {
     m9AttachSymbolButton(g_set_modal.mqtt_psk_ta);
   }
 
+  // Observer upload (beta_117): the raw packets, for a CoreScope or LetsMesh server.
+  {
+    lv_obj_t* c = setCard("Observer");
+    setNote(c, "Uploads every packet this radio hears, the raw bytes with their signal, as the MeshCore observers do, so a CoreScope server can map your region. Messages in channels the server knows are readable there. No position is sent: meant for a radio in a fixed place. The server's operator gives you the broker and a login.");
+    g_set_modal.mqtt_obs_sw = setSwitchRow(c, "Upload packets as an observer", nullptr, false, nullptr);
+    g_set_modal.mqtt_iata_ta = setField(c, "Region code", "The server's code for your area, often an airport code such as BRU", 7);
+    taSetPlaceholder(g_set_modal.mqtt_iata_ta, "BRU");
+  }
+
   // The current config.
   {
     SdNvsPrefs p;   // file-backed, matches MqttBridge (GH #128)
     bool cur_en = false, cur_dm = false, cur_ch = true, cur_consent = false;
     char cur_host[64] = {}, cur_port_s[8] = "1883", cur_user[32] = {}, cur_pwd[32] = {}, cur_psk[33] = {};
+    bool cur_obs = false; char cur_iata[8] = {};
     if (p.begin("mqtt", true)) {
       cur_en = p.getBool("en", false);
       cur_dm = p.getBool("dm", false);
@@ -25501,8 +25516,12 @@ static void buildMqttSettings() {
       if (p.isKey("user")) p.getString("user", cur_user, sizeof(cur_user));
       if (p.isKey("pwd"))  p.getString("pwd",  cur_pwd,  sizeof(cur_pwd));
       if (p.isKey("psk"))  p.getString("psk",  cur_psk,  sizeof(cur_psk));
+      cur_obs = p.getBool("obs", false);
+      if (p.isKey("iata")) p.getString("iata", cur_iata, sizeof(cur_iata));
       p.end();
     }
+    if (cur_obs) lv_obj_add_state(g_set_modal.mqtt_obs_sw, LV_STATE_CHECKED);
+    lv_textarea_set_text(g_set_modal.mqtt_iata_ta, cur_iata);
     if (cur_consent) {
       lv_obj_add_state(g_set_modal.mqtt_consent_cb, LV_STATE_CHECKED);
       setSwitchEnable(g_set_modal.mqtt_en_sw, true);   // consent already given: unlock

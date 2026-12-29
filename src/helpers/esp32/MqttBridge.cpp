@@ -12,6 +12,8 @@ MqttBridge mqtt_bridge;
 #include <WiFi.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
+#include <math.h>
 #include <lwip/sockets.h>
 #include "esp_random.h"
 #include "mbedtls/gcm.h"
@@ -78,6 +80,7 @@ void MqttBridge::loadConfig() {
     _requestedEnabled = false; _enabled = false; _pubDm = false; _pubChannel = true;
     _host[0] = _user[0] = _pwd[0] = _psk[0] = '\0';
     _port = 1883;
+    _observer = false;
 
     SdNvsPrefs p;
     if (p.begin("mqtt", true)) {
@@ -89,8 +92,12 @@ void MqttBridge::loadConfig() {
         if (p.isKey("user")) p.getString("user", _user, sizeof(_user));
         if (p.isKey("pwd"))  p.getString("pwd",  _pwd,  sizeof(_pwd));
         if (p.isKey("psk"))  p.getString("psk",  _psk,  sizeof(_psk));
+        _observer = p.getBool("obs", false);
+        _iata[0] = '\0';
+        if (p.isKey("iata")) p.getString("iata", _iata, sizeof(_iata));
         p.end();
     }
+    if (!_iata[0]) _observer = false;   // no region, no topic to publish under
     deriveKey();
     _enabled = _requestedEnabled && _host[0] != '\0';
     MqttBridgePhase phase = MqttBridgePhase::Disabled;
@@ -123,7 +130,7 @@ void MqttBridge::begin(const char* nodeHex) {
     _mqtt.setServer(_host, _port);
     _mqtt.setKeepAlive(60);
     _mqtt.setSocketTimeout(2);                  // bound connect/read — a dead broker must not stall loop()
-    _mqtt.setBufferSize(_encOn ? 1024 : 512);   // sealed base64 needs the bigger buffer
+    _mqtt.setBufferSize((_encOn || _observer) ? 1024 : 512);   // sealed base64 / raw packets need the bigger buffer
     Serial.printf("[MQTT] configured -> %s:%u dm=%d ch=%d enc=%d\n",
                   _host, _port, (int)_pubDm, (int)_pubChannel, (int)_encOn);
 }
@@ -136,19 +143,36 @@ bool MqttBridge::reconnect() {
         return false;
     }
 
-    char clientId[32], lwtTopic[80];
+    char clientId[32], lwtTopic[120];
     snprintf(clientId, sizeof(clientId), "wadamesh-%s", _nodeHex);
     snprintf(lwtTopic, sizeof(lwtTopic), "wadamesh/%s/status", _nodeHex);
+    // An observer's will is the observer status the servers watch (one will per connection).
+    const bool obs = _observer && _obsPub[0];
+    char obsStatus[120], willMsg[200];
+    snprintf(obsStatus, sizeof(obsStatus), "meshcore/%s/%s/status", _iata, _obsPub);
+    if (obs) snprintf(willMsg, sizeof(willMsg),
+                      "{\"status\":\"offline\",\"origin\":\"%s\",\"origin_id\":\"%s\"}", _obsName, _obsPub);
+    const char* willTopic = obs ? obsStatus : lwtTopic;
+    const char* will = obs ? willMsg : "offline";
+    const bool willRetain = !obs;
 
     bool ok = _user[0]
-        ? _mqtt.connect(clientId, _user, _pwd, lwtTopic, 0, true, "offline")
-        : _mqtt.connect(clientId, nullptr, nullptr, lwtTopic, 0, true, "offline");
+        ? _mqtt.connect(clientId, _user, _pwd, willTopic, 0, willRetain, will)
+        : _mqtt.connect(clientId, nullptr, nullptr, willTopic, 0, willRetain, will);
 
     const uint32_t now = millis();
     const int result = _mqtt.state();
     if (ok) {
         setStatusPhase(MqttBridgePhase::Connected, result, now, true);
         _mqtt.publish(lwtTopic, "online", true);
+        if (obs) {
+            char on[260];
+            snprintf(on, sizeof(on),
+                     "{\"status\":\"online\",\"origin\":\"%s\",\"origin_id\":\"%s\","
+                     "\"model\":\"wadamesh\",\"firmware_version\":\"%s\",\"client_version\":\"wadamesh\"}",
+                     _obsName, _obsPub, _obsFw);
+            _mqtt.publish(obsStatus, on);
+        }
         Serial.printf("[MQTT] connected as %s\n", clientId);
     } else {
         MqttBridgeStatus current;
@@ -252,6 +276,59 @@ void MqttBridge::pub(const char* subtopic, const char* json) {
     }
 }
 
+void MqttBridge::setObserverIdentity(const char* pubHex64, const char* name, const char* fw) {
+    escapeJson(fw ? fw : "", _obsFw, sizeof(_obsFw));
+    snprintf(_obsPub, sizeof(_obsPub), "%s", pubHex64 ? pubHex64 : "");
+    for (char* c = _obsPub; *c; ++c) if (*c >= 'a' && *c <= 'f') *c = (char)(*c - 32);   // upper-case hex, as observers send
+    escapeJson(name ? name : "", _obsName, sizeof(_obsName));
+}
+
+void MqttBridge::publishRaw(const uint8_t* raw, int len, float snr, int rssi, const char* hash16,
+                            uint8_t ptype, char route, int payloadLen) {
+    if (!_enabled || !_observer || !_obsPub[0] || _connecting || !_mqtt.connected() || !raw || len <= 0) return;
+    if (len > 255) len = 255;
+    static const char* H = "0123456789ABCDEF";
+    char hex[511];
+    for (int i = 0; i < len; ++i) { hex[i * 2] = H[raw[i] >> 4]; hex[i * 2 + 1] = H[raw[i] & 15]; }
+    hex[len * 2] = '\0';
+    char hashU[17] = "";
+    if (hash16) { for (int i = 0; i < 16 && hash16[i]; ++i) { char c = hash16[i]; hashU[i] = (c >= 'a' && c <= 'f') ? (char)(c - 32) : c; hashU[i + 1] = '\0'; } }
+    const time_t t = time(nullptr);
+    struct tm g;
+    gmtime_r(&t, &g);
+    char iso[32], hms[12], dmy[16];
+    strftime(iso, sizeof(iso), "%Y-%m-%dT%H:%M:%S+00:00", &g);
+    strftime(hms, sizeof(hms), "%H:%M:%S", &g);
+    snprintf(dmy, sizeof(dmy), "%d/%d/%d", g.tm_mday, g.tm_mon + 1, g.tm_year + 1900);
+    char json[900];
+    const int n = snprintf(json, sizeof(json),
+        "{\"origin\":\"%s\",\"origin_id\":\"%s\",\"timestamp\":\"%s\",\"type\":\"PACKET\",\"direction\":\"rx\","
+        "\"time\":\"%s\",\"date\":\"%s\",\"len\":\"%d\",\"packet_type\":\"%u\",\"route\":\"%c\",\"payload_len\":\"%d\","
+        "\"raw\":\"%s\",\"SNR\":\"%d\",\"RSSI\":\"%d\",\"score\":\"1000\",\"duration\":\"0\",\"hash\":\"%s\"}",
+        _obsName, _obsPub, iso, hms, dmy, len, (unsigned)ptype, route, payloadLen, hex,
+        (int)lroundf(snr), rssi, hashU);
+    if (n <= 0 || n >= (int)sizeof(json)) return;
+    char topic[120];
+    snprintf(topic, sizeof(topic), "meshcore/%s/%s/packets", _iata, _obsPub);
+    _mqtt.publish(topic, json);
+}
+
+void MqttBridge::saveObserver(bool on, const char* iata) {
+    char code[8] = "";
+    int n = 0;
+    for (const char* c = iata ? iata : ""; *c && n < 7; ++c) {
+        char ch = *c;
+        if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) code[n++] = ch;
+    }
+    code[n] = '\0';
+    SdNvsPrefs p;
+    if (!p.begin("mqtt", false)) return;
+    p.putBool("obs", on && code[0]);
+    p.putString("iata", code);
+    p.end();
+}
+
 void MqttBridge::escapeJson(const char* src, char* dst, size_t dstLen) {
     static const char* hexd = "0123456789abcdef";
     size_t j = 0;
@@ -327,7 +404,7 @@ void MqttBridge::reloadConfig() {
     _mqtt.setServer(_host, _port);
     _mqtt.setKeepAlive(60);
     _mqtt.setSocketTimeout(2);
-    _mqtt.setBufferSize(_encOn ? 1024 : 512);
+    _mqtt.setBufferSize((_encOn || _observer) ? 1024 : 512);
     _lastReconnectMs = 0;   // reconnect on next loop() tick
     Serial.printf("[MQTT] reloaded -> %s:%u en=%d dm=%d ch=%d enc=%d\n",
                   _host, _port, (int)_enabled, (int)_pubDm, (int)_pubChannel, (int)_encOn);

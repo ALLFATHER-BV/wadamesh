@@ -2444,6 +2444,20 @@ void MyMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
                 (uint8_t)((raw[0] >> 2) & 0x0F), rt, hops,
                 (uint8_t)(len > 255 ? 255 : len), org_kind, org,
                 flood_path, flood_path_bytes, flood_path_sz, ph);
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+    // Observer upload (beta_117, MqttBridge::publishRaw): the frame as heard, with its signal.
+    if (mqtt_bridge.observerOn()) {
+      char hx[17] = "";
+      if (ph) for (int b = 0; b < 8; ++b) snprintf(hx + b * 2, 3, "%02x", ph[b]);
+      const bool xp = (rt == ROUTE_TYPE_TRANSPORT_FLOOD || rt == ROUTE_TYPE_TRANSPORT_DIRECT);
+      const int ps = 1 + (xp ? 4 : 0);
+      const uint8_t plb = ps < len ? raw[ps] : 0;
+      const int pay = ps + 1 + (int)(plb & 0x3F) * (int)(((plb >> 6) & 0x03) + 1);
+      const bool direct = (rt == ROUTE_TYPE_DIRECT || rt == ROUTE_TYPE_TRANSPORT_DIRECT);
+      mqtt_bridge.publishRaw(raw, len, (float)snr_q4 / 4.0f, (int)rssi, ph ? hx : nullptr,
+                             (uint8_t)((raw[0] >> 2) & 0x0F), direct ? 'D' : 'F', pay <= len ? len - pay : 0);
+    }
+#endif
   }
 #if defined(DISPLAY_CLASS)
   // Diagnostic: log EVERY received frame so we can prove what reaches the
