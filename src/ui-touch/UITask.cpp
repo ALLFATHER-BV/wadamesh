@@ -36235,18 +36235,25 @@ static void spectrumRestoreRadio() {
     radio_driver.setTxPower(p->tx_power_dbm);
     radio_driver.setRxBoostedGainMode(p->rx_boosted_gain != 0);
   }
-#if defined(RADIO_CLASS) && !defined(WADA_RX_POWER_SAVING)
+#if defined(RADIO_CLASS)
   // CRITICAL: the sweep drove the modem directly, so the wrapper's internal RX-state
   // is stale (it still thinks STATE_RX) while the chip is actually parked in standby on
   // the last swept frequency. If we just hand back, the mesh's recvRaw() sees STATE_RX,
   // skips startReceive(), and the node goes DEAF. Re-arm RX here on the mesh channel so
   // the chip's reality matches the wrapper state and packets flow again immediately.
-  radio.startReceive();
+  // With RX power saving active the suspend put the wrapper in idle instead, and the
+  // mesh's next recvRaw() starts the duty-cycled receive itself.
+#if defined(WADA_RX_POWER_SAVING)
+  if (!radio_driver.rxDutyCycleActive())
+#endif
+  {
+    radio.startReceive();
 #if defined(HAS_THINKNODE_M9)
-  (void)radio_driver.isInRecvMode();  // drain any stale DIO1 flag latched during sweep
+    (void)radio_driver.isInRecvMode();  // drain any stale DIO1 flag latched during sweep
 #endif
+  }
 #endif
-  radio_driver.rxQueueSuspend(false); // RX power-saving builds re-arm through the wrapper here
+  radio_driver.rxQueueSuspend(false); // resumes the buffered-receive drain (no-op if off)
   s_spectrum_active = false;
 }
 
