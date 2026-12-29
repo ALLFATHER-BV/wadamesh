@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: ro
-# ver: 41
+# ver: 42
 # name: Română
 # base: ro
 Connect to Wi-Fi to download the emoji pack.	Conectează-te la Wi-Fi pentru a descărca pachetul de emoji.
@@ -2973,3 +2973,70 @@ Extended app SDK	SDK extins pentru aplicații
 Speaker	Difuzor
 Internet (HTTPS)	Internet (HTTPS)
 LoRa radio	Radio LoRa
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d în ambele sensuri, %d într-un sens, auzit direct de %d observatori (3 zile)
+%d h ago	acum %d h
+%d min ago	acum %d min
+%d repeats	%d repetări
+%ds ago	acum %d s
+Alerts	Alerte
+Asking the server	Se interoghează serverul
+Bluetooth off when no phone	Bluetooth oprit fără telefon
+Bluetooth on/off	Bluetooth pornit/oprit
+Buttons	Butoane
+CoreScope server	Server CoreScope
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Serverul nu poate fi accesat: Wi-Fi oprit sau certificatul nu este de încredere.
+First reminder after	Primul memento după
+GPS on/off	GPS pornit/oprit
+Green: both ways. Amber: hears you.	Verde: ambele sensuri. Chihlimbar: te aude.
+Green: both ways. Amber: hears you. Grey: you hear it.	Verde: ambele sensuri. Chihlimbar: te aude. Gri: tu îl auzi.
+Heard by %d observers, best %s, through %d repeaters on the map	Auzit de %d observatori, cel mai bine %s, prin %d repetoare pe hartă
+IO button, hold	Buton IO, ținut apăsat
+IO button, press	Buton IO, apăsare
+Look up	Caută
+Looked up	Căutat
+Low battery switch-off	Oprire la baterie descărcată
+Me	Eu
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Nicio legătură în ultimele 3 zile. Observatorii nu au auzit acest radio sau cheia lui nu este unică pe server.
+No observer has reported this packet.	Niciun observator nu a raportat acest pachet.
+Nothing	Nimic
+Nothing heard yet.	Nimic auzit încă.
+Nothing sent since the radio started. Send a channel message first.	Nimic trimis de la pornire. Trimite mai întâi un mesaj pe un canal.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Oprit: cu ecranul stins, atingerile sunt ignorate și îl trezește un buton sau o tastă, ca să nu se trezească în buzunar.
+Out and back, per hop	Dus și întors, pe salt
+Packet hash or node key	Hash de pachet sau cheie de nod
+Persistent	Persistent
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Alertele persistente îți reamintesc după acest timp, apoi la intervale dublate de până la 15 minute, cam o oră sau până când chatul e citit.
+Pick a frame to see where else it was heard.	Alege un cadru ca să vezi unde a mai fost auzit.
+Pick a message to see who heard it.	Alege un mesaj ca să vezi cine l-a auzit.
+Post	Publică
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Publici un link în Public? Îl primesc toți din rețeaua din jurul tău, iar linkurile acolo sunt adesea nedorite.
+Silent	Silențios
+Single	O dată
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Încetinește procesorul cât ecranul e stins (Bluetooth, Wi-Fi și aplicația de pe telefon funcționează în continuare), lasă GPS-ul să se odihnească între verificările de poziție și oprește fundalul în mișcare.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Oprește dispozitivul când bateria scade la 3,4 V, ca să nu se descarce niciodată complet.
+Tap a dot for its name.	Atinge un punct pentru nume.
+Tap a dot for its name. Faint: an uncertain hop.	Atinge un punct pentru nume. Estompat: un salt nesigur.
+The answer was too big for this device.	Răspunsul a fost prea mare pentru acest dispozitiv.
+The server answered with an error (%d).	Serverul a răspuns cu o eroare (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	Serverul nu cunoaște încă acest radio: trimite un anunț unde un observator îl poate auzi.
+The server has not seen it (yet).	Serverul nu l-a văzut (încă).
+The server is busy. Try again in a few seconds.	Serverul este ocupat. Încearcă din nou în câteva secunde.
+This app needs newer firmware (wada.net.request and wada.json).	Această aplicație necesită firmware mai nou (wada.net.request și wada.json).
+This firmware is too old for Who hears me.	Acest firmware este prea vechi pentru Cine mă aude.
+Too many channels with their own alerts	Prea multe canale cu alerte proprii
+Too many contacts with their own alerts	Prea multe contacte cu alerte proprii
+Touch wakes the screen	Atingerea trezește ecranul
+Two channels share this name: rename one first	Două canale au acest nume: redenumește mai întâi unul
+Type a packet hash (16 hex digits) or a node key (64).	Scrie un hash de pachet (16 cifre hex) sau o cheie de nod (64).
+Who hears me	Cine mă aude
+Wi-Fi on/off	Wi-Fi pornit/oprit
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	Cu ecranul stins și fără telefon conectat, Bluetooth se oprește după acest timp. Trezirea ecranului îl repornește, ca aplicația să se poată reconecta.
+app busy	aplicația e ocupată
+both ways	ambele sensuri
+hears you	te aude
+you hear it	tu îl auzi
+Channel messages	Mesaje de canal
+A mention has its own level and sound, so it can get through when its channel is quiet.	O mențiune are propriul nivel și sunet, ca să ajungă și când canalul e silențios.
+Set server	Setează serverul
+Set a CoreScope server first (Set server).	Setează mai întâi un server CoreScope (Setează serverul).

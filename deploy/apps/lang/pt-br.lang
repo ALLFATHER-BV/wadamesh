@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: pt-br
-# ver: 41
+# ver: 42
 # name: Português (BR)
 # base: pt-br
 Connect to Wi-Fi to download the emoji pack.	Conecte-se ao Wi-Fi para baixar o pacote de emojis.
@@ -2974,3 +2974,70 @@ Extended app SDK	SDK de apps estendido
 Speaker	Alto-falante
 Internet (HTTPS)	Internet (HTTPS)
 LoRa radio	Rádio LoRa
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d nos dois sentidos, %d em um, ouvido diretamente por %d observadores (3 dias)
+%d h ago	há %d h
+%d min ago	há %d min
+%d repeats	%d repetições
+%ds ago	há %d s
+Alerts	Alertas
+Asking the server	Consultando o servidor
+Bluetooth off when no phone	Bluetooth desligado sem telefone
+Bluetooth on/off	Bluetooth liga/desliga
+Buttons	Botões
+CoreScope server	Servidor CoreScope
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Não foi possível acessar o servidor: Wi-Fi desligado ou o certificado não é confiável.
+First reminder after	Primeiro lembrete após
+GPS on/off	GPS liga/desliga
+Green: both ways. Amber: hears you.	Verde: nos dois sentidos. Âmbar: ouve você.
+Green: both ways. Amber: hears you. Grey: you hear it.	Verde: nos dois sentidos. Âmbar: ouve você. Cinza: você o ouve.
+Heard by %d observers, best %s, through %d repeaters on the map	Ouvido por %d observadores, melhor %s, por %d repetidores no mapa
+IO button, hold	Botão IO, segurar
+IO button, press	Botão IO, pressionar
+Look up	Consultar
+Looked up	Consultado
+Low battery switch-off	Desligar com bateria fraca
+Me	Eu
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Sem ligações nos últimos 3 dias. Os observadores não ouviram este rádio ou a chave dele não é única no servidor.
+No observer has reported this packet.	Nenhum observador relatou este pacote.
+Nothing	Nada
+Nothing heard yet.	Nada ouvido ainda.
+Nothing sent since the radio started. Send a channel message first.	Nada enviado desde que o rádio ligou. Envie primeiro uma mensagem num canal.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Desligado: com a tela escura, os toques são ignorados e um botão ou tecla a acorda, para não acordar no bolso.
+Out and back, per hop	Ida e volta, por salto
+Packet hash or node key	Hash do pacote ou chave do nó
+Persistent	Persistente
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Alertas persistentes lembram você de novo após isso, depois em intervalos que dobram até 15 minutos, por cerca de uma hora ou até o chat ser lido.
+Pick a frame to see where else it was heard.	Escolha um quadro para ver onde mais foi ouvido.
+Pick a message to see who heard it.	Escolha uma mensagem para ver quem a ouviu.
+Post	Publicar
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Publicar um link no Public? Todos na rede ao seu redor o recebem, e links ali costumam ser malvistos.
+Silent	Silencioso
+Single	Uma vez
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Desacelera o processador com a tela desligada (Bluetooth, Wi-Fi e o app do telefone continuam funcionando), deixa o GPS descansar entre verificações de posição e para um fundo animado.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Desliga o dispositivo quando a bateria cai para 3,4 V, para que nunca descarregue totalmente.
+Tap a dot for its name.	Toque num ponto para ver o nome.
+Tap a dot for its name. Faint: an uncertain hop.	Toque num ponto para ver o nome. Claro: um salto incerto.
+The answer was too big for this device.	A resposta era grande demais para este dispositivo.
+The server answered with an error (%d).	O servidor respondeu com um erro (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	O servidor ainda não conhece este rádio: envie um anúncio onde um observador possa ouvi-lo.
+The server has not seen it (yet).	O servidor não o viu (ainda).
+The server is busy. Try again in a few seconds.	O servidor está ocupado. Tente de novo em alguns segundos.
+This app needs newer firmware (wada.net.request and wada.json).	Este app precisa de um firmware mais novo (wada.net.request e wada.json).
+This firmware is too old for Who hears me.	Este firmware é antigo demais para Quem me ouve.
+Too many channels with their own alerts	Canais demais com alertas próprios
+Too many contacts with their own alerts	Contatos demais com alertas próprios
+Touch wakes the screen	Toque acorda a tela
+Two channels share this name: rename one first	Dois canais têm este nome: renomeie um primeiro
+Type a packet hash (16 hex digits) or a node key (64).	Digite um hash de pacote (16 dígitos hex) ou uma chave de nó (64).
+Who hears me	Quem me ouve
+Wi-Fi on/off	Wi-Fi liga/desliga
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	Com a tela escura e nenhum telefone conectado, o Bluetooth para após esse tempo. Acordar a tela o liga de novo, para o app poder reconectar.
+app busy	app ocupado
+both ways	nos dois sentidos
+hears you	ouve você
+you hear it	você o ouve
+Channel messages	Mensagens de canal
+A mention has its own level and sound, so it can get through when its channel is quiet.	Uma menção tem nível e som próprios, para passar quando o canal está em silêncio.
+Set server	Definir servidor
+Set a CoreScope server first (Set server).	Defina primeiro um servidor CoreScope (Definir servidor).

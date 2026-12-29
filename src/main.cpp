@@ -918,12 +918,7 @@ void setup() {
     {
       const int mx = (display.width()  - WADAMESH_MARK_W) / 2;
       const int my = (display.height() - WADAMESH_MARK_H) / 2;
-      uint16_t row[WADAMESH_MARK_W];
-      for (int y = 0; y < WADAMESH_MARK_H; ++y) {
-        const uint16_t* src = &WADAMESH_MARK_RGB565[(size_t)y * WADAMESH_MARK_W];
-        for (int x = 0; x < WADAMESH_MARK_W; ++x) row[x] = (uint16_t)~src[x];
-        display.writePixelsRGB565(mx, my + y, WADAMESH_MARK_W, 1, row);
-      }
+      wadamesh_mark_draw(display, mx, my, true);
     }
     display.setColor((ColorVal)0x0000);
     display.setTextSize(2);
@@ -941,9 +936,8 @@ void setup() {
     // whose DISPLAY_CLASS is a core driver the 1.17 core's palette makes that WHITE
     // (the boot logo grew a white border). Graphical pre-LVGL screens stay dark.
     display.startFrame((ColorVal)0x0000);
-    display.writePixelsRGB565((display.width()  - WADAMESH_MARK_W) / 2,
-                              (display.height() - WADAMESH_MARK_H) / 2,
-                              WADAMESH_MARK_W, WADAMESH_MARK_H, WADAMESH_MARK_RGB565);
+    wadamesh_mark_draw(display, (display.width()  - WADAMESH_MARK_W) / 2,
+                       (display.height() - WADAMESH_MARK_H) / 2);
     display.endFrame();
 #endif
   }

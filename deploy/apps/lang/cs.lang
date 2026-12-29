@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: cs
-# ver: 41
+# ver: 42
 # name: Čeština
 # base: cs
 Connect to Wi-Fi to download the emoji pack.	Připojte se k Wi-Fi a stáhněte balíček emoji.
@@ -2986,3 +2986,70 @@ Extended app SDK	Rozšířené SDK aplikací
 Speaker	Reproduktor
 Internet (HTTPS)	Internet (HTTPS)
 LoRa radio	LoRa rádio
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d obousměrně, %d jednosměrně, přímo slyšeno %d pozorovateli (3 dny)
+%d h ago	před %d h
+%d min ago	před %d min
+%d repeats	%d opakování
+%ds ago	před %d s
+Alerts	Upozornění
+Asking the server	Dotaz na server
+Bluetooth off when no phone	Bluetooth vyp. bez telefonu
+Bluetooth on/off	Bluetooth zap./vyp.
+Buttons	Tlačítka
+CoreScope server	Server CoreScope
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Server je nedostupný: Wi-Fi je vypnuté nebo jeho certifikát není důvěryhodný.
+First reminder after	První připomenutí za
+GPS on/off	GPS zap./vyp.
+Green: both ways. Amber: hears you.	Zelená: obousměrně. Oranžová: slyší vás.
+Green: both ways. Amber: hears you. Grey: you hear it.	Zelená: obousměrně. Oranžová: slyší vás. Šedá: slyšíte ho vy.
+Heard by %d observers, best %s, through %d repeaters on the map	Slyšeno %d pozorovateli, nejlépe %s, přes %d opakovačů na mapě
+IO button, hold	Tlačítko IO, podržení
+IO button, press	Tlačítko IO, stisk
+Look up	Vyhledat
+Looked up	Vyhledáno
+Low battery switch-off	Vypnutí při slabé baterii
+Me	Já
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Žádná spojení za poslední 3 dny. Pozorovatelé toto rádio neslyšeli, nebo jeho klíč není na serveru jedinečný.
+No observer has reported this packet.	Žádný pozorovatel tento paket nenahlásil.
+Nothing	Nic
+Nothing heard yet.	Zatím nic neslyšeno.
+Nothing sent since the radio started. Send a channel message first.	Od spuštění nic neodesláno. Nejdřív pošlete zprávu do kanálu.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Vyp.: při zhasnuté obrazovce se dotyky ignorují a probouzí ji tlačítko nebo klávesa, takže se neprobudí v kapse.
+Out and back, per hop	Tam a zpět, po skocích
+Packet hash or node key	Hash paketu nebo klíč uzlu
+Persistent	Trvalé
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Trvalá upozornění vám po této době znovu připomenou, pak ve zdvojnásobovaných intervalech až 15 minut, asi hodinu nebo než si chat přečtete.
+Pick a frame to see where else it was heard.	Vyberte rámec a uvidíte, kde jinde byl slyšen.
+Pick a message to see who heard it.	Vyberte zprávu a uvidíte, kdo ji slyšel.
+Post	Odeslat
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Odeslat odkaz do Public? Dostane ho každý v síti kolem vás a odkazy tam často nejsou vítány.
+Silent	Tiché
+Single	Jednou
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Zpomalí procesor, když je obrazovka vypnutá (Bluetooth, Wi-Fi a aplikace v telefonu dál fungují), nechá GPS odpočívat mezi kontrolami polohy a zastaví pohyblivé pozadí.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Vypne zařízení, když baterie klesne na 3,4 V, aby se nikdy úplně nevybila.
+Tap a dot for its name.	Klepněte na tečku pro její název.
+Tap a dot for its name. Faint: an uncertain hop.	Klepněte na tečku pro její název. Bledé: nejistý skok.
+The answer was too big for this device.	Odpověď je pro toto zařízení příliš velká.
+The server answered with an error (%d).	Server odpověděl chybou (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	Server toto rádio ještě nezná: pošlete ohlášení tam, kde ho pozorovatel uslyší.
+The server has not seen it (yet).	Server ho (zatím) neviděl.
+The server is busy. Try again in a few seconds.	Server je zaneprázdněný. Zkuste to za pár sekund.
+This app needs newer firmware (wada.net.request and wada.json).	Tato aplikace potřebuje novější firmware (wada.net.request a wada.json).
+This firmware is too old for Who hears me.	Tento firmware je pro Kdo mě slyší příliš starý.
+Too many channels with their own alerts	Příliš mnoho kanálů s vlastními upozorněními
+Too many contacts with their own alerts	Příliš mnoho kontaktů s vlastními upozorněními
+Touch wakes the screen	Dotyk probouzí obrazovku
+Two channels share this name: rename one first	Dva kanály mají stejný název: nejdřív jeden přejmenujte
+Type a packet hash (16 hex digits) or a node key (64).	Zadejte hash paketu (16 hex číslic) nebo klíč uzlu (64).
+Who hears me	Kdo mě slyší
+Wi-Fi on/off	Wi-Fi zap./vyp.
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	Při zhasnuté obrazovce a bez připojeného telefonu se Bluetooth po této době zastaví. Probuzení obrazovky ho znovu zapne, aby se aplikace mohla připojit.
+app busy	aplikace je zaneprázdněná
+both ways	obousměrně
+hears you	slyší vás
+you hear it	slyšíte ho vy
+Channel messages	Zprávy v kanálech
+A mention has its own level and sound, so it can get through when its channel is quiet.	Zmínka má vlastní úroveň a zvuk, takže projde, i když je kanál ztišený.
+Set server	Nastavit server
+Set a CoreScope server first (Set server).	Nejdřív nastavte server CoreScope (Nastavit server).

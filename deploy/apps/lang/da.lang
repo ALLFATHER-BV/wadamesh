@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: da
-# ver: 41
+# ver: 42
 # name: Dansk
 # base: en
 # translators: chmadkk (GitHub)
@@ -3009,3 +3009,70 @@ Extended app SDK	Udvidet app-SDK
 Speaker	Højttaler
 Internet (HTTPS)	Internet (HTTPS)
 LoRa radio	LoRa-radio
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d begge veje, %d én vej, hørt direkte af %d observatører (3 dage)
+%d h ago	for %d t siden
+%d min ago	for %d min siden
+%d repeats	%d gentagelser
+%ds ago	for %d s siden
+Alerts	Alarmer
+Asking the server	Spørger serveren
+Bluetooth off when no phone	Bluetooth fra uden telefon
+Bluetooth on/off	Bluetooth til/fra
+Buttons	Knapper
+CoreScope server	CoreScope-server
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Kunne ikke nå serveren: Wi-Fi er slukket, eller dens certifikat er ikke betroet.
+First reminder after	Første påmindelse efter
+GPS on/off	GPS til/fra
+Green: both ways. Amber: hears you.	Grøn: begge veje. Orange: hører dig.
+Green: both ways. Amber: hears you. Grey: you hear it.	Grøn: begge veje. Orange: hører dig. Grå: du hører den.
+Heard by %d observers, best %s, through %d repeaters on the map	Hørt af %d observatører, bedst %s, via %d repeatere på kortet
+IO button, hold	IO-knap, hold
+IO button, press	IO-knap, tryk
+Look up	Slå op
+Looked up	Slået op
+Low battery switch-off	Sluk ved lavt batteri
+Me	Mig
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Ingen forbindelser de sidste 3 dage. Observatørerne har ikke hørt denne radio, eller dens nøgle er ikke unik på serveren.
+No observer has reported this packet.	Ingen observatør har rapporteret denne pakke.
+Nothing	Intet
+Nothing heard yet.	Intet hørt endnu.
+Nothing sent since the radio started. Send a channel message first.	Intet sendt siden radioen startede. Send først en kanalbesked.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Fra: med mørk skærm ignoreres berøringer, og en knap eller tast vækker den, så den ikke vågner i lommen.
+Out and back, per hop	Ud og tilbage, pr. hop
+Packet hash or node key	Pakke-hash eller nodenøgle
+Persistent	Vedvarende
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Vedvarende alarmer minder dig om det igen efter dette, derefter med fordoblede intervaller op til 15 minutter, i cirka en time eller til chatten er læst.
+Pick a frame to see where else it was heard.	Vælg en ramme for at se, hvor ellers den blev hørt.
+Pick a message to see who heard it.	Vælg en besked for at se, hvem der hørte den.
+Post	Send
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Send et link til Public? Alle på meshen omkring dig får det, og links er ofte uvelkomne der.
+Silent	Lydløs
+Single	Én gang
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Sænker processoren mens skærmen er slukket (Bluetooth, Wi-Fi og telefonappen virker stadig), lader GPS'en hvile mellem positionstjek og holder en bevægelig baggrund stille.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Slukker enheden, når batteriet falder til 3,4 V, så det aldrig løber helt tomt.
+Tap a dot for its name.	Tryk på en prik for dens navn.
+Tap a dot for its name. Faint: an uncertain hop.	Tryk på en prik for dens navn. Svag: et usikkert hop.
+The answer was too big for this device.	Svaret var for stort til denne enhed.
+The server answered with an error (%d).	Serveren svarede med en fejl (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	Serveren kender ikke denne radio endnu: send en annonce, hvor en observatør kan høre den.
+The server has not seen it (yet).	Serveren har ikke set den (endnu).
+The server is busy. Try again in a few seconds.	Serveren har travlt. Prøv igen om et par sekunder.
+This app needs newer firmware (wada.net.request and wada.json).	Denne app kræver nyere firmware (wada.net.request og wada.json).
+This firmware is too old for Who hears me.	Denne firmware er for gammel til Hvem hører mig.
+Too many channels with their own alerts	For mange kanaler med egne alarmer
+Too many contacts with their own alerts	For mange kontakter med egne alarmer
+Touch wakes the screen	Berøring vækker skærmen
+Two channels share this name: rename one first	To kanaler har dette navn: omdøb først den ene
+Type a packet hash (16 hex digits) or a node key (64).	Skriv en pakke-hash (16 hex-cifre) eller en nodenøgle (64).
+Who hears me	Hvem hører mig
+Wi-Fi on/off	Wi-Fi til/fra
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	Med mørk skærm og ingen telefon tilsluttet stopper Bluetooth efter denne tid. Når skærmen vækkes, tændes det igen, så appen kan genoprette forbindelsen.
+app busy	appen er optaget
+both ways	begge veje
+hears you	hører dig
+you hear it	du hører den
+Channel messages	Kanalbeskeder
+A mention has its own level and sound, so it can get through when its channel is quiet.	En omtale har sit eget niveau og lyd, så den kan komme igennem, når kanalen er stille.
+Set server	Angiv server
+Set a CoreScope server first (Set server).	Angiv først en CoreScope-server (Angiv server).

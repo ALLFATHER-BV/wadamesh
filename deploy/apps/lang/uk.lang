@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: uk
-# ver: 41
+# ver: 42
 # name: Українська
 # base: uk
 Connect to Wi-Fi to download the emoji pack.	Під’єднайтеся до Wi-Fi, щоб завантажити пакет емодзі.
@@ -2972,3 +2972,70 @@ Extended app SDK	Розширений SDK застосунків
 Speaker	Динамік
 Internet (HTTPS)	Інтернет (HTTPS)
 LoRa radio	Радіо LoRa
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d в обидва боки, %d в один, почуто напряму %d спостерігачами (3 дні)
+%d h ago	%d год тому
+%d min ago	%d хв тому
+%d repeats	%d повторів
+%ds ago	%d с тому
+Alerts	Сповіщення
+Asking the server	Запит до сервера
+Bluetooth off when no phone	Bluetooth вимк. без телефону
+Bluetooth on/off	Bluetooth увімк./вимк.
+Buttons	Кнопки
+CoreScope server	Сервер CoreScope
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Сервер недоступний: Wi-Fi вимкнено або його сертифікат не довірений.
+First reminder after	Перше нагадування через
+GPS on/off	GPS увімк./вимк.
+Green: both ways. Amber: hears you.	Зелений: в обидва боки. Жовтий: чує вас.
+Green: both ways. Amber: hears you. Grey: you hear it.	Зелений: в обидва боки. Жовтий: чує вас. Сірий: ви чуєте його.
+Heard by %d observers, best %s, through %d repeaters on the map	Почуто %d спостерігачами, найкраще %s, через %d ретрансляторів на мапі
+IO button, hold	Кнопка IO, утримання
+IO button, press	Кнопка IO, натискання
+Look up	Знайти
+Looked up	Знайдено
+Low battery switch-off	Вимкнення при низькому заряді
+Me	Я
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Немає зв'язків за останні 3 дні. Спостерігачі не чули це радіо, або його ключ не унікальний на сервері.
+No observer has reported this packet.	Жоден спостерігач не повідомив про цей пакет.
+Nothing	Нічого
+Nothing heard yet.	Поки нічого не чути.
+Nothing sent since the radio started. Send a channel message first.	Від запуску нічого не надіслано. Спершу надішліть повідомлення в канал.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Вимк.: при темному екрані дотики ігноруються, а будить його кнопка чи клавіша, щоб він не прокидався в кишені.
+Out and back, per hop	Туди і назад, за стрибками
+Packet hash or node key	Хеш пакета або ключ вузла
+Persistent	Наполегливо
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Наполегливі сповіщення нагадають знову через цей час, далі з подвоєнням інтервалу до 15 хвилин, близько години або доки чат не прочитано.
+Pick a frame to see where else it was heard.	Виберіть кадр, щоб побачити, де ще його чули.
+Pick a message to see who heard it.	Виберіть повідомлення, щоб побачити, хто його чув.
+Post	Надіслати
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Опублікувати посилання в Public? Його отримають усі в мережі навколо вас, а посилання там часто небажані.
+Silent	Тихо
+Single	Один раз
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Сповільнює процесор, поки екран вимкнено (Bluetooth, Wi-Fi і застосунок на телефоні працюють далі), дає GPS відпочивати між перевірками позиції та зупиняє рухомий фон.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Вимикає пристрій, коли батарея падає до 3,4 В, щоб вона ніколи не розряджалася повністю.
+Tap a dot for its name.	Торкніться точки, щоб побачити назву.
+Tap a dot for its name. Faint: an uncertain hop.	Торкніться точки, щоб побачити назву. Бліде: непевний стрибок.
+The answer was too big for this device.	Відповідь завелика для цього пристрою.
+The server answered with an error (%d).	Сервер відповів помилкою (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	Сервер ще не знає це радіо: надішліть оголошення там, де його почує спостерігач.
+The server has not seen it (yet).	Сервер його (ще) не бачив.
+The server is busy. Try again in a few seconds.	Сервер зайнятий. Спробуйте за кілька секунд.
+This app needs newer firmware (wada.net.request and wada.json).	Цьому застосунку потрібна новіша прошивка (wada.net.request і wada.json).
+This firmware is too old for Who hears me.	Ця прошивка застара для Хто мене чує.
+Too many channels with their own alerts	Забагато каналів із власними сповіщеннями
+Too many contacts with their own alerts	Забагато контактів із власними сповіщеннями
+Touch wakes the screen	Дотик будить екран
+Two channels share this name: rename one first	Два канали мають цю назву: спершу перейменуйте один
+Type a packet hash (16 hex digits) or a node key (64).	Введіть хеш пакета (16 шістнадцяткових цифр) або ключ вузла (64).
+Who hears me	Хто мене чує
+Wi-Fi on/off	Wi-Fi увімк./вимк.
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	При темному екрані й без під'єднаного телефону Bluetooth зупиняється через цей час. Пробудження екрана знову вмикає його, щоб застосунок міг перепід'єднатися.
+app busy	застосунок зайнятий
+both ways	в обидва боки
+hears you	чує вас
+you hear it	ви чуєте його
+Channel messages	Повідомлення каналів
+A mention has its own level and sound, so it can get through when its channel is quiet.	Згадка має власний рівень і звук, тож пройде, коли канал тихий.
+Set server	Вказати сервер
+Set a CoreScope server first (Set server).	Спершу вкажіть сервер CoreScope (Вказати сервер).

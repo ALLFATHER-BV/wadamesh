@@ -308,7 +308,7 @@ def src_files(root):
 # what the V4 lacks. "sdk_ext" apps need 8 MB of PSRAM; "audio" apps need a speaker.
 # Keeping every version of every app cost the V4 the flash the Music app's 16
 # texts x 14 languages took (2026-10-15). An unknown "requires" is kept, to be safe.
-V4_UNMET = {"sdk_ext", "audio"}
+V4_UNMET = {"sdk_ext", "audio", "https"}   # https: the V4 has no app TLS (Packet Trail, beta_117)
 # Apps the V4 runs in English: their texts in 14 languages cost more flash than it has.
 # The radio diagnostic set (#936) alone was ~32 KB of the table and overflowed the V4
 # by 31 KB in the tagged build (2026-12-03). The apps work there; every other board
@@ -323,6 +323,9 @@ V4_ENGLISH_ONLY = {
     "chanstats", "msgpaths", "homereps", "repcheck", "linktest", "echotest",
     "interfere", "flooders", "fixscatter", "dxlog", "netlog", "snrdist", "rfscatter",
     "snrhisto",
+    # Packet Trail (beta_117): the V4 cannot run it (https), and with its texts the Polish
+    # file was 1.2 KB over the 128 KB download buffer.
+    "trail",
 }
 
 

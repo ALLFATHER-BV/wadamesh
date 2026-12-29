@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: nl
-# ver: 41
+# ver: 42
 # name: Nederlands
 # base: nl
 Connect to Wi-Fi to download the emoji pack.	Maak verbinding met wifi om het emoji-pakket te downloaden.
@@ -2972,3 +2972,70 @@ Extended app SDK	Uitgebreide app-SDK
 Speaker	Luidspreker
 Internet (HTTPS)	Internet (HTTPS)
 LoRa radio	LoRa-radio
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d in beide richtingen, %d in één, direct gehoord door %d waarnemers (3 dagen)
+%d h ago	%d u geleden
+%d min ago	%d min geleden
+%d repeats	%d herhalingen
+%ds ago	%d s geleden
+Alerts	Meldingen
+Asking the server	Server wordt gevraagd
+Bluetooth off when no phone	Bluetooth uit zonder telefoon
+Bluetooth on/off	Bluetooth aan/uit
+Buttons	Knoppen
+CoreScope server	CoreScope-server
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Server niet bereikbaar: wifi uit, of het certificaat wordt niet vertrouwd.
+First reminder after	Eerste herinnering na
+GPS on/off	GPS aan/uit
+Green: both ways. Amber: hears you.	Groen: beide kanten. Oranje: hoort jou.
+Green: both ways. Amber: hears you. Grey: you hear it.	Groen: beide kanten. Oranje: hoort jou. Grijs: jij hoort hem.
+Heard by %d observers, best %s, through %d repeaters on the map	Gehoord door %d waarnemers, beste %s, via %d repeaters op de kaart
+IO button, hold	IO-knop, vasthouden
+IO button, press	IO-knop, indrukken
+Look up	Opzoeken
+Looked up	Opgezocht
+Low battery switch-off	Uitschakelen bij lege batterij
+Me	Ik
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Geen verbindingen in de laatste 3 dagen. Waarnemers hebben deze radio niet gehoord, of de sleutel is niet uniek op de server.
+No observer has reported this packet.	Geen enkele waarnemer heeft dit pakket gemeld.
+Nothing	Niets
+Nothing heard yet.	Nog niets gehoord.
+Nothing sent since the radio started. Send a channel message first.	Niets verzonden sinds de start. Stuur eerst een kanaalbericht.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Uit: bij een donker scherm worden aanrakingen genegeerd en wekt een knop of toets het, zodat het niet in je zak wakker wordt.
+Out and back, per hop	Heen en terug, per hop
+Packet hash or node key	Pakket-hash of knooppuntsleutel
+Persistent	Blijvend
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Blijvende meldingen herinneren je hierna opnieuw, daarna met verdubbelende tussenpozen tot 15 minuten, ongeveer een uur of tot de chat gelezen is.
+Pick a frame to see where else it was heard.	Kies een frame om te zien waar het nog meer gehoord is.
+Pick a message to see who heard it.	Kies een bericht om te zien wie het hoorde.
+Post	Plaatsen
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Een link in Public plaatsen? Iedereen in het mesh om je heen krijgt hem, en links zijn daar vaak ongewenst.
+Silent	Stil
+Single	Eenmalig
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Vertraagt de processor als het scherm uit is (bluetooth, wifi en de telefoonapp blijven werken), laat de gps rusten tussen positiecontroles en houdt een bewegende achtergrond stil.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Zet het apparaat uit als de batterij tot 3,4 V zakt, zodat hij nooit helemaal leegloopt.
+Tap a dot for its name.	Tik op een punt voor de naam.
+Tap a dot for its name. Faint: an uncertain hop.	Tik op een punt voor de naam. Vaag: een onzekere hop.
+The answer was too big for this device.	Het antwoord was te groot voor dit apparaat.
+The server answered with an error (%d).	De server antwoordde met een fout (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	De server kent deze radio nog niet: stuur een advert waar een waarnemer het kan horen.
+The server has not seen it (yet).	De server heeft het (nog) niet gezien.
+The server is busy. Try again in a few seconds.	De server is bezig. Probeer het over een paar seconden opnieuw.
+This app needs newer firmware (wada.net.request and wada.json).	Deze app heeft nieuwere firmware nodig (wada.net.request en wada.json).
+This firmware is too old for Who hears me.	Deze firmware is te oud voor Wie hoort mij.
+Too many channels with their own alerts	Te veel kanalen met eigen meldingen
+Too many contacts with their own alerts	Te veel contacten met eigen meldingen
+Touch wakes the screen	Aanraken wekt het scherm
+Two channels share this name: rename one first	Twee kanalen hebben deze naam: hernoem er eerst een
+Type a packet hash (16 hex digits) or a node key (64).	Typ een pakket-hash (16 hex-tekens) of een knooppuntsleutel (64).
+Who hears me	Wie hoort mij
+Wi-Fi on/off	Wifi aan/uit
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	Met een donker scherm en geen telefoon verbonden stopt bluetooth na deze tijd. Het scherm wekken zet het weer aan, zodat de app opnieuw kan verbinden.
+app busy	app bezig
+both ways	beide kanten
+hears you	hoort jou
+you hear it	jij hoort hem
+Channel messages	Kanaalberichten
+A mention has its own level and sound, so it can get through when its channel is quiet.	Een vermelding heeft een eigen niveau en geluid, zodat die doorkomt als het kanaal stil is.
+Set server	Server instellen
+Set a CoreScope server first (Set server).	Stel eerst een CoreScope-server in (Server instellen).

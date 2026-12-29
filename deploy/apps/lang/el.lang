@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: el
-# ver: 41
+# ver: 42
 # name: Ελληνικά
 # base: el
 Connect to Wi-Fi to download the emoji pack.	Συνδεθείτε σε Wi-Fi για λήψη του πακέτου emoji.
@@ -2972,3 +2972,70 @@ Extended app SDK	Εκτεταμένο SDK εφαρμογών
 Speaker	Ηχείο
 Internet (HTTPS)	Διαδίκτυο (HTTPS)
 LoRa radio	Ασύρματος LoRa
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d αμφίδρομα, %d μονόδρομα, ακούστηκε απευθείας από %d παρατηρητές (3 ημέρες)
+%d h ago	πριν %d ώ
+%d min ago	πριν %d λεπ.
+%d repeats	%d επαναλήψεις
+%ds ago	πριν %d δ
+Alerts	Ειδοποιήσεις
+Asking the server	Ερώτηση στον διακομιστή
+Bluetooth off when no phone	Bluetooth κλειστό χωρίς τηλέφωνο
+Bluetooth on/off	Bluetooth ενεργό/ανενεργό
+Buttons	Κουμπιά
+CoreScope server	Διακομιστής CoreScope
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Ο διακομιστής δεν είναι προσβάσιμος: Wi-Fi κλειστό ή το πιστοποιητικό του δεν είναι έμπιστο.
+First reminder after	Πρώτη υπενθύμιση μετά από
+GPS on/off	GPS ενεργό/ανενεργό
+Green: both ways. Amber: hears you.	Πράσινο: αμφίδρομα. Πορτοκαλί: σας ακούει.
+Green: both ways. Amber: hears you. Grey: you hear it.	Πράσινο: αμφίδρομα. Πορτοκαλί: σας ακούει. Γκρι: το ακούτε εσείς.
+Heard by %d observers, best %s, through %d repeaters on the map	Ακούστηκε από %d παρατηρητές, καλύτερα %s, μέσω %d αναμεταδοτών στον χάρτη
+IO button, hold	Κουμπί IO, κράτημα
+IO button, press	Κουμπί IO, πάτημα
+Look up	Αναζήτηση
+Looked up	Αναζητήθηκε
+Low battery switch-off	Απενεργοποίηση σε χαμηλή μπαταρία
+Me	Εγώ
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Καμία σύνδεση τις τελευταίες 3 ημέρες. Οι παρατηρητές δεν άκουσαν αυτόν τον ασύρματο ή το κλειδί του δεν είναι μοναδικό στον διακομιστή.
+No observer has reported this packet.	Κανένας παρατηρητής δεν ανέφερε αυτό το πακέτο.
+Nothing	Τίποτα
+Nothing heard yet.	Τίποτα δεν ακούστηκε ακόμα.
+Nothing sent since the radio started. Send a channel message first.	Τίποτα δεν στάλθηκε από την εκκίνηση. Στείλτε πρώτα ένα μήνυμα σε κανάλι.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Ανενεργό: με σβηστή οθόνη τα αγγίγματα αγνοούνται και την ξυπνά ένα κουμπί ή πλήκτρο, για να μην ξυπνά στην τσέπη.
+Out and back, per hop	Μετάβαση και επιστροφή, ανά βήμα
+Packet hash or node key	Hash πακέτου ή κλειδί κόμβου
+Persistent	Επίμονο
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Οι επίμονες ειδοποιήσεις σας υπενθυμίζουν ξανά μετά από αυτό, έπειτα σε διπλασιαζόμενα διαστήματα έως 15 λεπτά, για περίπου μία ώρα ή μέχρι να διαβαστεί η συνομιλία.
+Pick a frame to see where else it was heard.	Επιλέξτε ένα πλαίσιο για να δείτε πού αλλού ακούστηκε.
+Pick a message to see who heard it.	Επιλέξτε ένα μήνυμα για να δείτε ποιος το άκουσε.
+Post	Δημοσίευση
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Δημοσίευση συνδέσμου στο Public; Τον λαμβάνουν όλοι στο δίκτυο γύρω σας και οι σύνδεσμοι εκεί συχνά δεν είναι ευπρόσδεκτοι.
+Silent	Σίγαση
+Single	Μία φορά
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Επιβραδύνει τον επεξεργαστή όσο η οθόνη είναι σβηστή (Bluetooth, Wi-Fi και η εφαρμογή τηλεφώνου συνεχίζουν να λειτουργούν), αφήνει το GPS να ξεκουράζεται μεταξύ ελέγχων θέσης και κρατά ακίνητο ένα κινούμενο φόντο.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Απενεργοποιεί τη συσκευή όταν η μπαταρία πέσει στα 3,4 V, ώστε να μην αδειάσει ποτέ εντελώς.
+Tap a dot for its name.	Πατήστε μια κουκκίδα για το όνομά της.
+Tap a dot for its name. Faint: an uncertain hop.	Πατήστε μια κουκκίδα για το όνομά της. Αχνό: αβέβαιο βήμα.
+The answer was too big for this device.	Η απάντηση ήταν πολύ μεγάλη για αυτή τη συσκευή.
+The server answered with an error (%d).	Ο διακομιστής απάντησε με σφάλμα (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	Ο διακομιστής δεν γνωρίζει ακόμα αυτόν τον ασύρματο: στείλτε μια διαφήμιση εκεί όπου μπορεί να την ακούσει παρατηρητής.
+The server has not seen it (yet).	Ο διακομιστής δεν το έχει δει (ακόμα).
+The server is busy. Try again in a few seconds.	Ο διακομιστής είναι απασχολημένος. Δοκιμάστε ξανά σε λίγα δευτερόλεπτα.
+This app needs newer firmware (wada.net.request and wada.json).	Αυτή η εφαρμογή χρειάζεται νεότερο υλικολογισμικό (wada.net.request και wada.json).
+This firmware is too old for Who hears me.	Αυτό το υλικολογισμικό είναι πολύ παλιό για το Ποιος με ακούει.
+Too many channels with their own alerts	Πάρα πολλά κανάλια με δικές τους ειδοποιήσεις
+Too many contacts with their own alerts	Πάρα πολλές επαφές με δικές τους ειδοποιήσεις
+Touch wakes the screen	Το άγγιγμα ξυπνά την οθόνη
+Two channels share this name: rename one first	Δύο κανάλια έχουν αυτό το όνομα: μετονομάστε πρώτα το ένα
+Type a packet hash (16 hex digits) or a node key (64).	Πληκτρολογήστε hash πακέτου (16 δεκαεξαδικά ψηφία) ή κλειδί κόμβου (64).
+Who hears me	Ποιος με ακούει
+Wi-Fi on/off	Wi-Fi ενεργό/ανενεργό
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	Με σβηστή οθόνη και χωρίς συνδεδεμένο τηλέφωνο, το Bluetooth σταματά μετά από αυτό το διάστημα. Το ξύπνημα της οθόνης το ενεργοποιεί ξανά, ώστε η εφαρμογή να επανασυνδεθεί.
+app busy	η εφαρμογή είναι απασχολημένη
+both ways	αμφίδρομα
+hears you	σας ακούει
+you hear it	το ακούτε εσείς
+Channel messages	Μηνύματα καναλιών
+A mention has its own level and sound, so it can get through when its channel is quiet.	Μια αναφορά έχει δικό της επίπεδο και ήχο, ώστε να περνά όταν το κανάλι της είναι σε σίγαση.
+Set server	Ορισμός διακομιστή
+Set a CoreScope server first (Set server).	Ορίστε πρώτα διακομιστή CoreScope (Ορισμός διακομιστή).

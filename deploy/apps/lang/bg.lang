@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: bg
-# ver: 41
+# ver: 42
 # name: Български
 # base: bg
 Connect to Wi-Fi to download the emoji pack.	Свържете се с Wi-Fi, за да изтеглите пакета с емоджита.
@@ -2972,3 +2972,70 @@ Extended app SDK	Разширен SDK за приложения
 Speaker	Високоговорител
 Internet (HTTPS)	Интернет (HTTPS)
 LoRa radio	LoRa радио
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d в двете посоки, %d в една, чути директно от %d наблюдатели (3 дни)
+%d h ago	преди %d ч
+%d min ago	преди %d мин
+%d repeats	%d повторения
+%ds ago	преди %d с
+Alerts	Известия
+Asking the server	Питане на сървъра
+Bluetooth off when no phone	Bluetooth изкл. без телефон
+Bluetooth on/off	Bluetooth вкл./изкл.
+Buttons	Бутони
+CoreScope server	CoreScope сървър
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Сървърът е недостъпен: Wi-Fi е изключен или сертификатът му не е доверен.
+First reminder after	Първо напомняне след
+GPS on/off	GPS вкл./изкл.
+Green: both ways. Amber: hears you.	Зелено: в двете посоки. Жълто: чува ви.
+Green: both ways. Amber: hears you. Grey: you hear it.	Зелено: в двете посоки. Жълто: чува ви. Сиво: вие го чувате.
+Heard by %d observers, best %s, through %d repeaters on the map	Чуто от %d наблюдатели, най-добре %s, през %d ретранслатора на картата
+IO button, hold	Бутон IO, задържане
+IO button, press	Бутон IO, натискане
+Look up	Търсене
+Looked up	Потърсено
+Low battery switch-off	Изключване при слаба батерия
+Me	Аз
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Няма връзки през последните 3 дни. Наблюдателите не са чули това радио или ключът му не е уникален на сървъра.
+No observer has reported this packet.	Нито един наблюдател не е докладвал този пакет.
+Nothing	Нищо
+Nothing heard yet.	Още нищо не е чуто.
+Nothing sent since the radio started. Send a channel message first.	Нищо не е изпратено от стартирането. Първо изпратете съобщение в канал.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Изкл.: при тъмен екран докосванията се игнорират и го будят бутон или клавиш, за да не се събужда в джоба.
+Out and back, per hop	Натам и обратно, по прехвърляне
+Packet hash or node key	Хеш на пакет или ключ на възел
+Persistent	Настойчиво
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Настойчивите известия ви напомнят отново след това, после през удвояващи се интервали до 15 минути, около час или докато чатът бъде прочетен.
+Pick a frame to see where else it was heard.	Изберете кадър, за да видите къде още е чут.
+Pick a message to see who heard it.	Изберете съобщение, за да видите кой го е чул.
+Post	Публикувай
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Да публикувате връзка в Public? Всички в мрежата около вас я получават, а връзките там често не са желани.
+Silent	Тихо
+Single	Еднократно
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Забавя процесора, докато екранът е изключен (Bluetooth, Wi-Fi и приложението на телефона продължават да работят), оставя GPS да почива между проверките на позицията и спира движещия се фон.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Изключва устройството, когато батерията падне до 3,4 V, за да не се изтощи напълно.
+Tap a dot for its name.	Докоснете точка за името ѝ.
+Tap a dot for its name. Faint: an uncertain hop.	Докоснете точка за името ѝ. Бледо: несигурен скок.
+The answer was too big for this device.	Отговорът е твърде голям за това устройство.
+The server answered with an error (%d).	Сървърът отговори с грешка (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	Сървърът още не познава това радио: изпратете обява там, където наблюдател може да я чуе.
+The server has not seen it (yet).	Сървърът (още) не го е видял.
+The server is busy. Try again in a few seconds.	Сървърът е зает. Опитайте отново след няколко секунди.
+This app needs newer firmware (wada.net.request and wada.json).	Това приложение изисква по-нов фърмуер (wada.net.request и wada.json).
+This firmware is too old for Who hears me.	Този фърмуер е твърде стар за Кой ме чува.
+Too many channels with their own alerts	Твърде много канали със собствени известия
+Too many contacts with their own alerts	Твърде много контакти със собствени известия
+Touch wakes the screen	Докосване събужда екрана
+Two channels share this name: rename one first	Два канала имат това име: първо преименувайте единия
+Type a packet hash (16 hex digits) or a node key (64).	Въведете хеш на пакет (16 шестнадесетични цифри) или ключ на възел (64).
+Who hears me	Кой ме чува
+Wi-Fi on/off	Wi-Fi вкл./изкл.
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	При тъмен екран и без свързан телефон Bluetooth спира след това време. Събуждането на екрана го включва отново, за да се свърже приложението.
+app busy	приложението е заето
+both ways	в двете посоки
+hears you	чува ви
+you hear it	вие го чувате
+Channel messages	Съобщения в канали
+A mention has its own level and sound, so it can get through when its channel is quiet.	Споменаването има собствено ниво и звук, за да мине и когато каналът е тих.
+Set server	Задай сървър
+Set a CoreScope server first (Set server).	Първо задайте CoreScope сървър (Задай сървър).

@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: hu
-# ver: 41
+# ver: 42
 # name: Magyar
 # base: hu
 Connect to Wi-Fi to download the emoji pack.	Csatlakozz a Wi-Fi-hálózathoz az emoji-csomag letöltéséhez.
@@ -2980,3 +2980,70 @@ Extended app SDK	Bővített alkalmazás-SDK
 Speaker	Hangszóró
 Internet (HTTPS)	Internet (HTTPS)
 LoRa radio	LoRa rádió
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d kétirányú, %d egyirányú, közvetlenül %d megfigyelő hallotta (3 nap)
+%d h ago	%d órája
+%d min ago	%d perce
+%d repeats	%d ismétlés
+%ds ago	%d mp-e
+Alerts	Értesítések
+Asking the server	Kérdés a szervertől
+Bluetooth off when no phone	Bluetooth ki telefon nélkül
+Bluetooth on/off	Bluetooth be/ki
+Buttons	Gombok
+CoreScope server	CoreScope szerver
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	A szerver nem érhető el: a Wi-Fi ki van kapcsolva, vagy a tanúsítványa nem megbízható.
+First reminder after	Első emlékeztető ennyi után
+GPS on/off	GPS be/ki
+Green: both ways. Amber: hears you.	Zöld: kétirányú. Sárga: hall téged.
+Green: both ways. Amber: hears you. Grey: you hear it.	Zöld: kétirányú. Sárga: hall téged. Szürke: te hallod.
+Heard by %d observers, best %s, through %d repeaters on the map	%d megfigyelő hallotta, legjobb %s, %d átjátszón át a térképen
+IO button, hold	IO gomb, nyomva tartás
+IO button, press	IO gomb, megnyomás
+Look up	Keresés
+Looked up	Keresett
+Low battery switch-off	Kikapcsolás alacsony akkunál
+Me	Én
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Nincs kapcsolat az elmúlt 3 napban. A megfigyelők nem hallották ezt a rádiót, vagy a kulcsa nem egyedi a szerveren.
+No observer has reported this packet.	Egy megfigyelő sem jelentette ezt a csomagot.
+Nothing	Semmi
+Nothing heard yet.	Még semmi sem hallatszott.
+Nothing sent since the radio started. Send a channel message first.	Indulás óta semmi sem ment el. Először küldj egy csatornaüzenetet.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Ki: sötét képernyőnél az érintések nem számítanak, gomb vagy billentyű ébreszti, így a zsebben nem ébred fel.
+Out and back, per hop	Oda és vissza, ugrásonként
+Packet hash or node key	Csomag hash vagy csomópont kulcs
+Persistent	Ismétlődő
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Az ismétlődő értesítések ennyi után újra emlékeztetnek, majd duplázódó időközönként 15 percig, nagyjából egy óráig vagy amíg el nem olvasod a csevegést.
+Pick a frame to see where else it was heard.	Válassz egy keretet, hogy lásd, hol hallották még.
+Pick a message to see who heard it.	Válassz egy üzenetet, hogy lásd, ki hallotta.
+Post	Közzététel
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Hivatkozást teszel a Public csatornába? Mindenki megkapja a hálózatban körülötted, és ott a linkek gyakran nem kívánatosak.
+Silent	Néma
+Single	Egyszer
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Lelassítja a processzort, amíg a képernyő ki van kapcsolva (a Bluetooth, a Wi-Fi és a telefonos app tovább működik), pihenteti a GPS-t a helymeghatározások között, és megállítja a mozgó hátteret.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Kikapcsolja az eszközt, ha az akku 3,4 V-ra esik, így sosem merül le teljesen.
+Tap a dot for its name.	Koppints egy pontra a nevéért.
+Tap a dot for its name. Faint: an uncertain hop.	Koppints egy pontra a nevéért. Halvány: bizonytalan ugrás.
+The answer was too big for this device.	A válasz túl nagy volt ehhez az eszközhöz.
+The server answered with an error (%d).	A szerver hibával válaszolt (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	A szerver még nem ismeri ezt a rádiót: küldj hirdetést olyan helyen, ahol egy megfigyelő hallja.
+The server has not seen it (yet).	A szerver (még) nem látta.
+The server is busy. Try again in a few seconds.	A szerver foglalt. Próbáld újra pár másodperc múlva.
+This app needs newer firmware (wada.net.request and wada.json).	Ehhez az apphoz újabb firmware kell (wada.net.request és wada.json).
+This firmware is too old for Who hears me.	Ez a firmware túl régi a Ki hall engem funkcióhoz.
+Too many channels with their own alerts	Túl sok csatornának van saját értesítése
+Too many contacts with their own alerts	Túl sok kontaktnak van saját értesítése
+Touch wakes the screen	Érintés ébreszti a képernyőt
+Two channels share this name: rename one first	Két csatorna neve azonos: előbb nevezd át az egyiket
+Type a packet hash (16 hex digits) or a node key (64).	Írj be egy csomag hasht (16 hex számjegy) vagy csomópont kulcsot (64).
+Who hears me	Ki hall engem
+Wi-Fi on/off	Wi-Fi be/ki
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	Sötét képernyőnél és csatlakoztatott telefon nélkül a Bluetooth ennyi idő után leáll. A képernyő felébresztése újra bekapcsolja, hogy az app újra csatlakozhasson.
+app busy	az app foglalt
+both ways	kétirányú
+hears you	hall téged
+you hear it	te hallod
+Channel messages	Csatornaüzenetek
+A mention has its own level and sound, so it can get through when its channel is quiet.	Az említésnek saját szintje és hangja van, így átjut, ha a csatornája néma.
+Set server	Szerver megadása
+Set a CoreScope server first (Set server).	Először adj meg egy CoreScope szervert (Szerver megadása).

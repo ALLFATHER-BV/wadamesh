@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: sr
-# ver: 41
+# ver: 42
 # name: Српски
 # base: sr
 Connect to Wi-Fi to download the emoji pack.	Повежите се на Wi-Fi да бисте преузели пакет емоџија.
@@ -2972,3 +2972,70 @@ Extended app SDK	Проширени SDK за апликације
 Speaker	Звучник
 Internet (HTTPS)	Интернет (HTTPS)
 LoRa radio	LoRa радио
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d у оба смера, %d у једном, директно чуло %d посматрача (3 дана)
+%d h ago	пре %d ч
+%d min ago	пре %d мин
+%d repeats	%d понављања
+%ds ago	пре %d с
+Alerts	Обавештења
+Asking the server	Упит серверу
+Bluetooth off when no phone	Bluetooth искључен без телефона
+Bluetooth on/off	Bluetooth укљ./искљ.
+Buttons	Тастери
+CoreScope server	CoreScope сервер
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Сервер није доступан: Wi-Fi је искључен или његов сертификат није поуздан.
+First reminder after	Први подсетник након
+GPS on/off	GPS укљ./искљ.
+Green: both ways. Amber: hears you.	Зелено: у оба смера. Жуто: чује вас.
+Green: both ways. Amber: hears you. Grey: you hear it.	Зелено: у оба смера. Жуто: чује вас. Сиво: ви га чујете.
+Heard by %d observers, best %s, through %d repeaters on the map	Чуло %d посматрача, најбоље %s, преко %d репетитора на мапи
+IO button, hold	Тастер IO, држање
+IO button, press	Тастер IO, притисак
+Look up	Потражи
+Looked up	Потражено
+Low battery switch-off	Искључење при слабој батерији
+Me	Ја
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Нема веза у последња 3 дана. Посматрачи нису чули овај радио или његов кључ није јединствен на серверу.
+No observer has reported this packet.	Ниједан посматрач није пријавио овај пакет.
+Nothing	Ништа
+Nothing heard yet.	Још ништа није чуто.
+Nothing sent since the radio started. Send a channel message first.	Ништа није послато од покретања. Прво пошаљите поруку на канал.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Искљ.: при тамном екрану додири се занемарују, а буди га тастер, па се не буди у џепу.
+Out and back, per hop	Тамо и назад, по скоку
+Packet hash or node key	Хеш пакета или кључ чвора
+Persistent	Упорно
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Упорна обавештења вас поново подсете након овог, затим у двоструко дужим размацима до 15 минута, око сат времена или док не прочитате ћаскање.
+Pick a frame to see where else it was heard.	Изаберите оквир да видите где је још чут.
+Pick a message to see who heard it.	Изаберите поруку да видите ко ју је чуо.
+Post	Објави
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Објавити линк у Public? Добиће га сви у мрежи око вас, а линкови тамо често нису пожељни.
+Silent	Тихо
+Single	Једном
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Успорава процесор док је екран искључен (Bluetooth, Wi-Fi и апликација на телефону и даље раде), пушта GPS да одмара између провера положаја и зауставља покретну позадину.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Искључује уређај када батерија падне на 3,4 V, да се никад потпуно не испразни.
+Tap a dot for its name.	Додирните тачку за њено име.
+Tap a dot for its name. Faint: an uncertain hop.	Додирните тачку за њено име. Бледо: несигуран скок.
+The answer was too big for this device.	Одговор је превелик за овај уређај.
+The server answered with an error (%d).	Сервер је одговорио грешком (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	Сервер још не зна овај радио: пошаљите оглас тамо где га посматрач може чути.
+The server has not seen it (yet).	Сервер га (још) није видео.
+The server is busy. Try again in a few seconds.	Сервер је заузет. Покушајте поново за неколико секунди.
+This app needs newer firmware (wada.net.request and wada.json).	Овој апликацији треба новији фирмвер (wada.net.request и wada.json).
+This firmware is too old for Who hears me.	Овај фирмвер је превише стар за Ко ме чује.
+Too many channels with their own alerts	Превише канала са сопственим обавештењима
+Too many contacts with their own alerts	Превише контаката са сопственим обавештењима
+Touch wakes the screen	Додир буди екран
+Two channels share this name: rename one first	Два канала имају ово име: прво преименујте један
+Type a packet hash (16 hex digits) or a node key (64).	Унесите хеш пакета (16 хекс цифара) или кључ чвора (64).
+Who hears me	Ко ме чује
+Wi-Fi on/off	Wi-Fi укљ./искљ.
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	Са тамним екраном и без повезаног телефона Bluetooth се зауставља након овог времена. Буђење екрана га поново укључује, да би се апликација поново повезала.
+app busy	апликација је заузета
+both ways	у оба смера
+hears you	чује вас
+you hear it	ви га чујете
+Channel messages	Поруке канала
+A mention has its own level and sound, so it can get through when its channel is quiet.	Помињање има сопствени ниво и звук, па стиже и кад је канал утишан.
+Set server	Подеси сервер
+Set a CoreScope server first (Set server).	Прво подесите CoreScope сервер (Подеси сервер).

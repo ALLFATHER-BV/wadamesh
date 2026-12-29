@@ -81,7 +81,7 @@ end
 -- One request at a time; the answer is decoded JSON, or nil with the reason.
 local function get(path, max, cb)
   if busy then return end
-  if server == "" then say(tr("Set a CoreScope server first (Server)."), WARN); return end
+  if server == "" then say(tr("Set a CoreScope server first (Set server)."), WARN); return end
   busy = true
   local ok, e = pcall(net.request, {
     method = "GET", url = server .. path, headers = { Accept = "application/json" },
@@ -122,7 +122,7 @@ local show_list, show_trail, show_me
 local function tabs(y)
   local wide = W >= 600
   local labels = { { "sent", tr("Sent") }, { "heard", tr("Heard") }, { "me", wide and tr("Who hears me") or tr("Me") },
-                   { "find", wide and tr("Look up") or tr("Find") }, { "server", W < 360 and tr("Set") or tr("Server") } }
+                   { "find", wide and tr("Look up") or tr("Find") }, { "server", W < 360 and tr("Set") or tr("Set server") } }
   local n = #labels
   local bw = (W - 8 - G * (n - 1)) // n
   local bh = LH + 14
@@ -160,7 +160,7 @@ show_list = function(which)
   status = ui.label("", 4, y, 12, C.sub); status:width(W - 8)
   y = y + LH * 2 + G
   list = ui.list(4, y, W - 8, H - y - 4)
-  if server == "" then say(tr("Set a CoreScope server first (Server)."), WARN) end
+  if server == "" then say(tr("Set a CoreScope server first (Set server)."), WARN) end
   if which == "sent" then
     local s = mesh.sent and mesh.sent() or {}
     for _, m in ipairs(s) do
