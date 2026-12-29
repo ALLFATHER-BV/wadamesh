@@ -1,0 +1,81 @@
+# beta_116 - stable: the MeshPager X2, the Store redesign, automatic LNA, SD card and https fixes
+# beta_116 promoted to STABLE - cumulative over beta_113..beta_116 (previous stable: beta_112)
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# Assembled from the four beta notes: per-build framing dropped.
+
+# --- from beta_113 ---
+An https request no longer closes a file the firmware has open. The TLS library forgot its socket number after closing it, so closing it a second time shut whatever file was open at that moment: the contacts, the chat history or the settings. Every page in the Reader and every app that uses https (Weather, Cyberspace) did this, and it could crash the device or lose a save. It was found in the crash file of #982 (reported by JackCortines).
+Holding the contact name at the top of a chat opens the chat's settings, the same as tapping it. It only showed a "Chat settings" label, which looked like a button that did nothing (reported by lp_2002165).
+Message info lists the whole route. With 3-byte hashes it stopped at 10 hops, and Replay on the map at 9 (reported by playthatb3at and benanderson).
+T-Deck: putting in an SD card later brings the chat history and the installed apps along. They are kept on the card whenever one is in, so a device set up without a card seemed to have lost them (reported by medievalmaker).
+Heltec V4: Wi-Fi connects with Bluetooth on again. The screen's draw buffer took the internal memory the Wi-Fi login needs (#989 by tekk).
+The Wi-Fi page opened from Home's Links tile shows the connection instead of "Loading..." (#981 by oumike, #978 reported by ofnabua).
+T-Display P4: Auto-rotate follows the way the screen is held, and tapping Restart now no longer brings the question back. Full is now called All sides (#994 by oumike, #988 reported by wb6zsu).
+T-Display P4: the charging bolt goes away when the cable does. It is read from the battery gauge now instead of guessed from the voltage (#993 by oumike, #990 reported by booksearchers219).
+"Chat history is NOT saving" stays on screen until it is dismissed (#979 by feraudet, #363).
+The Slovakia (Narrow) preset is SF7 CR5, as that network uses since August (#991 by tekk).
+Settings buttons with a long name, such as "Copy internal data to SD" on a 240 px screen, take a second line instead of ending in dots, and the strip above the on-screen keyboard names the field you are editing.
+The map's credit line shows its copyright sign on narrow screens, where it was an empty box.
+Map: traffic is drawn as a comet with a tail that runs the whole way a packet came, with a shockwave at every repeater it passed and a burst where it ends. Each overheard route has a colour of its own, channel posts are sonar rings, and what you send, receive and get acknowledged is cyan, green and gold. Replaying a message's route ends in one too. Now also on the T-LoRa Pager (asked for by gubbinsgalore, #827).
+Settings > Radio & Mesh > Saved setups: keep frequencies of your own under a name, with everything that goes with them, and switch between them (asked for by noble_dolphin).
+Settings > Radio & Mesh > Receiver reset (AGC): recalibrates the receiver every so often, for a device that has gone deaf to weak signals next to a strong one. Off by default, also as "set agc.reset.interval" (#996 by FortWorthMadScientist).
+Attaky Mesh Deck Pager 1W 6X (v1.9): a new board, with its 1 W radio, microSD, buzzer, vibration and battery gauge. Use this image and not the Attaky Core one, which does not start its radio. Contributed by halflive-743 (#987).
+Heltec V4 and V4-R8: the on-screen keyboard is bigger, with larger letters and fewer other keys. Punctuation is under 1#, and Settings > Keyboard > Large keys switches back to the old one (asked for by bertuk).
+T-LoRa Pager: the Store has its search field and sort button, a contact shared in a chat is a card, replies show the line they answer, apps can draw pictures, and the browser access code can be a fixed one.
+Nine Store apps work with the D-pad on boards without a touchscreen, such as the ThinkNode M9: Weather 1.1, HomeBase 1.2, Calc+ 1.1, Mesh Chess 1.1, Battleship 1.1, Link Calc 1.1, Mesh Cache 1.1, Trip Odometer 1.2 and ToDo+ 1.1 (reported by benanderson).
+GPS Tracker: records a track with a live map and speed, and saves it as GPX in the transfer folder (#985 by ViVSoft).
+Fix Scatter, DX Log and Net Log are new, Packet Log, Link Meter and Advert Log reach 1.2, and one tap opens a row in 18 radio apps (#957 by thepacket).
+MECP 1.2 follows MECP 1.5.0: 12 more codes and stricter reading of what comes in (#992 by Blake-Latchford).
+ToDo+ 1.1 holds five times as much and has longer group names. It takes over the list of 1.0 (#995 by hamm-spec).
+Apps get twice the memory on boards with 8 MB or more, which gives Ebook room for larger books (reported by benanderson).
+wada.fs.export copies one of an app's files to the transfer folder, and app.on_tap reports a tap or a long press (asked for by ViVSoft and ge0rg).
+
+# --- from beta_114 ---
+SD cards that cannot read several sectors at once work again. On those cards every file of 1 KB or more read back empty, so a restore said the backup was corrupt, the contact list came up empty and a later save wrote it over with only the nodes heard since. Such a card is now read one sector at a time, and a contact list that could not be read in full is not saved over until a restart reads it. Found and fixed by PaulTimmins (#822).
+The repeater admin's clock card shows both clocks in your own time zone, as the status bar does. They were in UTC and looked an hour or more apart while they agreed (#1002 by oumike, reported by Buko84 in #999 and by martin_hb3ydm).
+T-Deck Max: power off now also switches off the radio, GPS, speaker, e-paper and keyboard light, so a switched-off Max draws about 6 mA instead of 40 (#1016 by Ender436).
+Contacts: Set path routes a contact through repeaters you pick, written as their hashes, such as a1,3f,7c. It sits next to Reset path in the contact's options and in the chat's settings, and an empty path goes back to flood (#1003 by oumike, asked for by Wolfgang52 in #1000 and dreimal8 in #170).
+Store: apps are grouped in seven categories, Mesh, Network, Radio, Outdoor, Comms, Utilities and Games, each with its own subjects, and a category button next to search picks one. The website's app list follows the same groups (#1009 by oumike, categories proposed by hamm-spec in #1006 and #977).
+Settings > Lock screen > Lock at startup: the device starts locked after a reset or power-on, so a reset button pressed in a pocket does not leave it open (#1012 by oumike, asked for by Jamesp141 in #1010).
+Discovered: a filter next to the sort shows only repeaters, rooms, peers or sensors (#998 by feraudet, #59).
+Heltec V4.3 and V4-R8: the high-gain receiver (FEM LNA) has an Automatic setting. Every few minutes it reads the noise floor with the amplifier on and off: where the floor rises by about as much as the amplifier's gain, the noise comes from outside and the amplifier only makes it louder, so it goes off; where the floor rises less, the amplifier adds gain to signals and stays on. Settings > Radio & Mesh shows what it measured (asked for by jedrasiu).
+Settings > Display > New messages > Screen flash: the screen flashes once, twice or three times when a message arrives, in a colour, speed and brightness of your choice, also on a dark or locked screen, which stays dark and locked afterwards. For a device kept silent (asked for by oversight8488).
+Map options > Traffic animations switches the pulses on the map off (asked for by marshalserna).
+ThinkNode M9: in map pan mode I or + zooms in and O or - zooms out (reported by leetnightshade).
+Wio Tracker L2: plays music and sounds from apps through its speaker, so the Music app installs there (#1015 by oumike, #1014).
+Music 1.1 plays internet radio over Wi-Fi: four stations to start with, add your own http:// address, and the song title shows as it plays. On the T-Deck, T-Deck Max, T-LoRa Pagers, T-Display P4 and Wio Tracker L2 (#1013 by oumike, #823).
+Calendar, Shared Calendar, Period tracker, Maidenhead Map, Mesh Turf and Mesh Pet are new. Shared Calendar sends single events to your group on a private channel, Mesh Turf is a capture-the-zones game for a small group, and the Period tracker keeps everything on the device (#1007 by Wey2shop).
+SNR Dist, RF Scatter and SNR Histo are new: SNR against distance to find a link that does worse than others, SNR against RSSI to tell interference from a weak signal, and how often each SNR occurs (#1001 by thepacket).
+Editor+ is new: a text editor with search and Lua colouring for files in its own folder (#1011 by hamm-spec).
+Pong is new: you against the device, first to five (#1005 by JackCortines).
+Calc+ 1.2 adds variables and stored formulas (IN, OUT, CALC), and keeps the D-pad control of 1.1 (#1008 by hamm-spec).
+wada.audio.play() takes http:// MP3 streams, from Icecast and Shoutcast and through .pls and .m3u playlists, and wada.audio.status() reports the stream's title. Look for caps().audio_stream (#1013 by oumike).
+Every Store app has a category and a subject: "cat" and "sub" in apps.json, with the list in deploy/apps/README.md. A submission without them is not published (#1009).
+
+# --- from beta_115 ---
+Seeed MeshPager X2: a pager with no touchscreen, so the D-pad does everything. It moves through the screens, and on a text field OK brings up the on-screen keyboard: the arrows pick a key, OK types it, hold OK for a space, Back deletes and hold Back finishes. Hold Down for the tab bar, hold Up for the control panel, hold Left or Right to change tabs, and the map has a pan button for moving it with the arrows. Press the power key twice quickly to lock, and twice again to unlock; with the power menu open (hold the power key), one press locks. LoRa (LR2021), GPS, the speaker, the battery and Bluetooth keyboards work, and it starts in orange to match the unit. On the web flasher under Seeed Studio.
+Wio Tracker L2, CrowPanel Advance 3.5 and 5.0: direct messages and room posts went out dated 2039 or 2091 on about half of all restarts, and a room server that keeps the newest time per client then refused that device's logins. The fix the other boards already had was missing from these three builds (found by guthip, #1040).
+The clock no longer runs an hour behind after a Wi-Fi sync when the Custom UTC offset was set under another time zone: changing the offset now switches the zone to Custom, and says so (#1032 by oumike, reported by HB3YDM in #1019).
+Turning Wi-Fi on after Bluetooth was switched off no longer asks you to turn Bluetooth off first: the idle Bluetooth stack is freed to make room, unless a Bluetooth keyboard is using it (#1026 by oumike, reported by shadowpanther in #1021).
+T-Deck: with the screensaver always on while charging, a screen flash for a new message no longer leaves the display black (#1023 by oumike, reported by mhackling in #1022).
+Web console on an iPhone: tapping the message box no longer zooms the page past the edges of the screen (reported by brenofthemtn).
+The power menu has Lock where Download mode was. Download mode often left a USB port that the flasher could not open, and the web flasher puts a board in download mode by itself.
+Channels: a channel can be sent unscoped while a default region is set. The region picker has an Unscoped entry, written as * (#1027 by oumike, asked for by shadowpanther in #1020).
+In a channel, typing @ suggests the people who post there first, then the nodes heard recently (#1030 by oumike, reported by TerryTel93 in #1028).
+The Store lists up to 160 apps, so the next batches of apps keep showing up.
+MeshReach 1.2 is new: it watches which repeaters you can still reach while you travel, with GPS coverage logs and optional trip reports (by Ryan Easte, #1017, packaged by oumike in #1018).
+MECP 1.3 follows MECP v1.6.0: codes for sending and asking for police, firefighters and ambulance, and messages with extra spaces or app tags are read (#1035 by Blake-Latchford).
+Meshlog is new: a log book for working stations on #qrz, with a grid map to colour in. Calendar, Shared Calendar, Period tracker, Maidenhead Map, Mesh Turf and Mesh Pet use far less memory when you move between their screens (#1031 by Wey2shop).
+Enigma is new: a chat on a private channel, enciphered on a simulated Enigma M3, for fun rather than security (#1036 by Wey2shop).
+Sudoku, Word search, Minesweeper and Four in a row are new (#1037 by Wey2shop).
+Nine 3D games are new: Dot Chase, Maze, Crypt, Road Race, Star Patrol, Block Drop, Lucky Reels, Penny Pusher and Smack a Node (#1039 by Wey2shop).
+
+# --- from beta_116 ---
+The Store opens on a home page instead of one long list: the search field, the updates waiting for your installed apps, the categories as tiles with how many apps each holds, and the four newest apps.
+A category lists one line per app under its subcategory headings: the icon, the name, a line of description, and on the right whether it is installed or has an update. A 320 by 240 screen now shows three or four apps at a time instead of one.
+Every app has its own page: Get, or Open and Remove once it is installed, the full description, and the details: category, version, release date, status and what it needs (an SD card, a speaker, the extended app SDK, https or the LoRa radio).
+Apps your board cannot run are tucked away under "Show N apps this board cannot run" at the end of a list, instead of filling it with N/A buttons.
+Search looks through every category at once. Back climbs one level at a time: from an app to its list, from a list to the Store home, then out.
+Long-press an app in the app drawer to open its Store page (on the MeshPager X2, hold OK on the tile). Remove lives there now, next to the details.
+On 240 pixel wide screens the categories stand one per row and the status shows as a symbol, so names stay readable. On the big screens the categories sit four to a row.
+With the D-pad or a keyboard, every app is one stop: OK opens its page, and Back brings you back to the row you came from.
