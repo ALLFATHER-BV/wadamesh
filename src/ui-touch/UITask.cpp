@@ -43409,6 +43409,22 @@ static bool loadPmTilesTile(uint8_t z, int32_t x, int32_t y,
 // 0x47 (PNG) is auto-routed to SJPG or lv_png respectively. So this
 // function just reads bytes — decode happens later in
 // decodeJpegToRgb565 (which is a misnomer now; it handles both).
+#if CAP_MICROSD
+// The SD layouts a tile can be in, in the order they were always tried: /MAPS and
+// /maps osm packs (png, PNG), a PNG pack in /tiles, then the writable .jpg cache
+// (index 6, `jpg_path`). Each miss is a FAT lookup over SPI, and a card holding only
+// the .jpg cache paid six of them per tile before its hit (#108), so the layout the
+// last tile came from is tried first.
+static uint8_t s_sd_tile_layout = 0;
+static const uint8_t kSdTileLayouts = 7;
+static void sdTileCandidate(uint8_t i, char* out, size_t cap, uint8_t z, long x, long y, const char* jpg_path) {
+  static const char* const kRoots[2] = { "/MAPS", "/maps" };
+  static const char* const kExt[2]   = { "png", "PNG" };
+  if (i < 4)       snprintf(out, cap, "%s/osm/%u/%ld/%ld.%s", kRoots[i >> 1], (unsigned)z, x, y, kExt[i & 1]);
+  else if (i < 6)  snprintf(out, cap, "/tiles/%u/%ld/%ld.%s", (unsigned)z, x, y, kExt[i & 1]);
+  else             snprintf(out, cap, "%s", jpg_path);
+}
+#endif
 static bool loadTileJpeg(uint8_t z, int32_t x, int32_t y,
                          uint8_t** out_data, size_t* out_len,
                          bool* out_repairable_cache) {
@@ -43455,35 +43471,15 @@ static bool loadTileJpeg(uint8_t z, int32_t x, int32_t y,
     // difference rather than a wrong path.
     //
     // Ask for both spellings, upper first since that is the one we create.
+    // All of them, upper-case directory first since that is the one we create (#286),
+    // the last layout that answered first (#108).
     File fsd;
-    static const char* const kMapRoots[2] = { "/MAPS", "/maps" };
-    static const char* const kPngExt[2]   = { "png", "PNG" };
-    for (int r = 0; r < 2 && !fsd; ++r) {
-      for (int e = 0; e < 2 && !fsd; ++e) {
-        snprintf(ppath, sizeof(ppath), "%s/osm/%u/%ld/%ld.%s",
-                 kMapRoots[r], (unsigned)z, (long)x, (long)y, kPngExt[e]);
-        fsd = map_sd->open(ppath, FILE_READ);
-      }
-    }
-    // Plain /tiles/<z>/<x>/<y>.{png,PNG} — a PNG pack dropped straight into /tiles/
-    // (OSM's native format), not the /maps/osm layout. Decoded via lodepng like the
-    // /maps/osm PNGs above; the .jpg fallback below covers JPEG /tiles/ packs.
-    if (!fsd) {
-      snprintf(ppath, sizeof(ppath), "/tiles/%u/%ld/%ld.png", (unsigned)z, (long)x, (long)y);
-      fsd = map_sd->open(ppath, FILE_READ);
-    }
-    if (!fsd) {
-      snprintf(ppath, sizeof(ppath), "/tiles/%u/%ld/%ld.PNG", (unsigned)z, (long)x, (long)y);
-      fsd = map_sd->open(ppath, FILE_READ);
-    }
-    // /tiles/<z>/<x>/<y>.jpg is the WRITABLE download cache (where the fetcher
-    // merges Wi-Fi tiles into the library), not a read-only pack — track that so
-    // a corrupt one can be dropped and re-fetched below. The /maps/osm and PNG
-    // legs above are user-supplied packs and must never be removed.
     bool sd_writable_cache = false;
-    if (!fsd) {
-      fsd = map_sd->open(path, FILE_READ);
-      sd_writable_cache = (bool)fsd;
+    for (uint8_t k = 0; k < kSdTileLayouts && !fsd; ++k) {
+      const uint8_t i = (k == 0) ? s_sd_tile_layout : (uint8_t)(k <= s_sd_tile_layout ? k - 1 : k);
+      sdTileCandidate(i, ppath, sizeof ppath, z, (long)x, (long)y, path);
+      fsd = map_sd->open(ppath, FILE_READ);
+      if (fsd) { s_sd_tile_layout = i; sd_writable_cache = (i == 6); }
     }
     if (!fsd) { mapSdReadFailed(); return false; }   // missing tile (cheap, silent) vs dead card (stamp + short-circuit)
     const size_t szsd = fsd.size();
@@ -43747,22 +43743,15 @@ static bool tileExistsAt(uint8_t z, long x, long y) {
 #if CAP_MAP_PMTILES
     if (pmTilesHasTile(z, static_cast<int32_t>(x), static_cast<int32_t>(y))) return true;
 #endif
-    char p[56];
-    // Both directory spellings, upper first: our own card bootstrap creates "/MAPS"
-    // while this only ever probed "/maps" (#286). Must stay in step with the loader in
-    // tileFromSd(), or zoom levels would advertise as reachable and then not draw.
-    for (const char* root : { "/MAPS", "/maps" }) {
-      for (const char* ext : { "png", "PNG" }) {
-        snprintf(p, sizeof p, "%s/osm/%u/%ld/%ld.%s", root, (unsigned)z, x, y, ext);
-        if (map_sd->exists(p)) return true;
-      }
+    char p[56], jp[48];
+    // Same layouts and order as the loader (sdTileCandidate), or zoom levels would
+    // advertise as reachable and then not draw (#286), last answering layout first (#108).
+    snprintf(jp, sizeof jp, "/tiles/%u/%ld/%ld.jpg", (unsigned)z, x, y);
+    for (uint8_t k = 0; k < kSdTileLayouts; ++k) {
+      const uint8_t i = (k == 0) ? s_sd_tile_layout : (uint8_t)(k <= s_sd_tile_layout ? k - 1 : k);
+      sdTileCandidate(i, p, sizeof p, z, x, y, jp);
+      if (map_sd->exists(p)) { s_sd_tile_layout = i; return true; }
     }
-    snprintf(p, sizeof p, "/tiles/%u/%ld/%ld.png", (unsigned)z, x, y);      // PNG pack in /tiles/
-    if (map_sd->exists(p)) return true;
-    snprintf(p, sizeof p, "/tiles/%u/%ld/%ld.PNG", (unsigned)z, x, y);
-    if (map_sd->exists(p)) return true;
-    snprintf(p, sizeof p, "/tiles/%u/%ld/%ld.jpg", (unsigned)z, x, y);
-    if (map_sd->exists(p)) return true;
     mapSdReadFailed();   // all sources missing: either past the pack edge or the card died
     return false;
   }
