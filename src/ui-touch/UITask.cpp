@@ -51139,6 +51139,39 @@ static void msgInfoBackdropCb(lv_event_t* e) {
   closeMsgInfoPopup();
 }
 
+// A channel post's sender is only a name on the wire. When exactly one node in the
+// Discovered list (heard advertising, not a contact yet) is a companion of that name,
+// the message menu offers to add it. Two of the same name: no guess.
+static int s_msg_menu_disc = -1;
+static int discoveredBySenderName(const char* name) {
+  if (!s_discovered || !name || !name[0]) return -1;
+  int hit = -1;
+  for (int i = 0; i < DISCOVERED_MAX; ++i) {
+    const LvDiscoveredEntry& d = s_discovered[i];
+    if (!d.used || d.in_contacts || d.ci.type != ADV_TYPE_CHAT || strcmp(d.ci.name, name) != 0) continue;
+    if (hit >= 0) return -1;
+    hit = i;
+  }
+  if (hit >= 0 && the_mesh.lookupContactByPubKey(s_discovered[hit].ci.id.pub_key, PUB_KEY_SIZE)) return -1;
+  return hit;
+}
+static void closeMsgActionMenu();
+static void msgMenuAddSenderCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int i = s_msg_menu_disc;
+  closeMsgActionMenu();
+  if (!s_discovered || i < 0 || i >= DISCOVERED_MAX || !s_discovered[i].used || s_discovered[i].in_contacts) return;
+  if (the_mesh.getNumContacts() >= MAX_CONTACTS) { if (g_lv.task) g_lv.task->showAlert(TR("Contacts full"), 1400); return; }
+  if (the_mesh.addContact(s_discovered[i].ci)) {   // the Discovered list's own "Add" path
+    the_mesh.uiPersistContacts();
+    s_discovered[i].in_contacts = true;
+    markDiscoveredDirty();
+    refreshContactsList();
+    if (g_lv.task) g_lv.task->showAlert(TR("Contact added"), 1200);
+  } else if (g_lv.task) {
+    g_lv.task->showAlert(TR("Could not add contact"), 1400);
+  }
+}
 static void msgMenuBlockCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task) return;
   const bool ok = g_lv.task->ignoreSenderInActiveThread(s_msg_menu_sender);
@@ -51290,6 +51323,8 @@ static void openMessageActionMenu(int msg_idx) {
   const bool can_channel = messageMenuLinkCount(s_msg_menu_text, CHAT_LINK_HASHTAG) > 0;
   const bool can_map = messageMenuLinkCount(s_msg_menu_text, CHAT_LINK_COORD) > 0;
   const bool can_contact = CAP_CHAT_CONTACT_CARDS && messageMenuLinkCount(s_msg_menu_text, CHAT_LINK_CONTACT) > 0;
+  s_msg_menu_disc = (m.channel && !m.outgoing) ? discoveredBySenderName(m.sender) : -1;
+  const bool can_add_sender = s_msg_menu_disc >= 0;
 
   const bool fixed = fixedNavigationEnabled();
   lv_coord_t sw = lv_disp_get_hor_res(nullptr);
@@ -51337,7 +51372,7 @@ static void openMessageActionMenu(int msg_idx) {
   const int hdr_h = fixed ? 28 : normal_hdr_h;
   const int pad = fixed ? 8 : normal_pad;
   const int gap = fixed ? 6 : normal_gap;
-  const int nbtn   = (can_ack ? 1 : 0) + (can_mention ? 1 : 0) + (can_web ? 1 : 0) + (can_channel ? 1 : 0) + (can_map ? 1 : 0) + (can_contact ? 1 : 0) + 3 /*Copy+Info+Delete*/ + (can_block ? 1 : 0) + (can_resend ? 1 : 0);
+  const int nbtn   = (can_ack ? 1 : 0) + (can_mention ? 1 : 0) + (can_web ? 1 : 0) + (can_channel ? 1 : 0) + (can_map ? 1 : 0) + (can_contact ? 1 : 0) + (can_add_sender ? 1 : 0) + 3 /*Copy+Info+Delete*/ + (can_block ? 1 : 0) + (can_resend ? 1 : 0);
   const int nrows  = (nbtn + 1) / 2;
   const int frame = 2 * pad + (fixed ? 2 : 0);
   int card_h = hdr_h + nrows * btn_h + (nrows - 1) * gap + frame;
@@ -51423,6 +51458,7 @@ static void openMessageActionMenu(int msg_idx) {
   if (can_web) mk_link_btn(LV_SYMBOL_WIFI, TR("Web"), CHAT_LINK_URL);
   if (can_channel) mk_link_btn("#", TR("Channel"), CHAT_LINK_HASHTAG);
   if (can_contact) mk_link_btn(LV_SYMBOL_PLUS, TR("Contact"), CHAT_LINK_CONTACT);
+  if (can_add_sender) mk_btn(LV_SYMBOL_PLUS, TR(LV_SYMBOL_PLUS "  Add contact"), msgMenuAddSenderCb);
   mk_btn(LV_SYMBOL_LIST, TR(LV_SYMBOL_LIST "  Info"), msgMenuInfoCb);
   if (can_block)  mk_btn(LV_SYMBOL_CLOSE, TR(LV_SYMBOL_CLOSE "  Block"), msgMenuBlockCb);
   if (can_resend) mk_btn(LV_SYMBOL_REFRESH, TR(LV_SYMBOL_REFRESH "  Resend"), msgMenuResendCb);
