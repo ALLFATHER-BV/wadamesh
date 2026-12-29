@@ -1,7 +1,8 @@
-# beta_117 - battery life, Packet Trail, notification levels, the app SDK grows. TEST BUILD.
+# beta_117 - a big change: battery life, new radio power saving, Packet Trail, Site check, Team,
+# notification levels, the app SDK grows, MeshCore core 1.19.1. TEST BUILD.
 # One user-facing note per non-blank, non-# line; # lines are section comments.
-# DRAFT: written as the work lands; finish before the release.
 
+A big change: this beta touches power management, the radio, the core and the app SDK on every board, more than any build before it. Expect rough edges, keep a copy of your settings (Settings > Backups) before updating, and stay on the stable build (beta_112) if the device has to just work.
 Test build, on top of beta_116. The stable build stays beta_112.
 
 # --- Battery ---
