@@ -1965,6 +1965,11 @@ void loop() {
     if (wifi_screen_was_off && !off) wifi_rejoin.noteWake();
     wifi_screen_was_off = off;
   }
+#if defined(BLE_PIN_CODE) && defined(HAS_TOUCH_UI)
+  // Bluetooth power: slow advertising after the first 30 s, and the Battery profile's
+  // idle-off (MultiTransportCompanionInterface::tickBlePower).
+  serial_interface.tickBlePower(ui_task.isScreenOff(), (uint32_t)touchPrefsGetBleIdleMin() * 60000u);
+#endif
 #endif
   /* Run the saved Wi-Fi state machine whenever its radio preference is on.
    * Pager setup separately guarantees that Wi-Fi claims its coexistence
@@ -2173,8 +2178,11 @@ void loop() {
     // "0 networks" bug), repeated failures back off, and waking the screen asks for one
     // prompt attempt.
     {
-      const WifiRejoinPolicy::Inputs rejoin_in = {
+      WifiRejoinPolicy::Inputs rejoin_in = {
         true, wifiConfigHasRuntime(), WiFi.status() == WL_CONNECTED, wifiScanIsActive() };
+#ifdef DISPLAY_CLASS
+      rejoin_in.dark = ui_task.isScreenOff();
+#endif
       uint32_t now = millis();
       if (wifi_rejoin.shouldRejoin(rejoin_in, now)) {
         last_wifi_retry_ms = now;

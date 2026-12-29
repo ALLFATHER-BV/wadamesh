@@ -6663,6 +6663,7 @@ void MyMesh::checkSerialInterface() {
     handled_cmd = true;
     handleCmdFrame(len);
   }
+  if (handled_cmd || _iter_started) _last_client_io_ms = _ms->getMillis();
   if (!handled_cmd && _iter_started              // check if our ContactsIterator is 'running'
              && !_serial->isWriteBusy() // don't spam the Serial Interface too quickly!
   ) {

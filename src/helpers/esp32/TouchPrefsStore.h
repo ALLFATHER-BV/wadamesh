@@ -724,9 +724,11 @@ void     touchPrefsSetBattDayMah(uint32_t v); // (0xFFFF = not known). Not in th
 uint32_t touchPrefsGetBattUse();             // average draw on battery: 0.1 mA low 16 bits, minutes seen high
 void     touchPrefsSetBattUse(uint32_t v);
 #endif
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_M9_IMU)
-bool     touchPrefsGetLowBattWarn();         // warn at 20 / 10 %, switch off at 3 % (default on)
+// Low battery warning / switch-off (default on): Pager and M9 by state of charge, and
+// since beta_117 the T-Deck and V4 by voltage (CAP_LOWBATT_GUARD).
+bool     touchPrefsGetLowBattWarn();
 void     touchPrefsSetLowBattWarn(bool on);
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_M9_IMU)
 bool     touchPrefsGetFaceDownQuiet();       // lying face down: screen off, no sound or vibration (default off)
 void     touchPrefsSetFaceDownQuiet(bool on);
 bool     touchPrefsGetPickupWake();          // lifting it off a table lights the screen (default off)
@@ -866,6 +868,10 @@ enum : uint8_t { TOUCH_BG_AURORA = 0, TOUCH_BG_AURORA_MOVING = 1, TOUCH_BG_COLOR
                  TOUCH_BG_NONE = 4 };   // NONE: the plain theme (black by night, its light grey-white by day)
 // Settings > GPS > Save battery: the receiver rests between position checks, this
 // often (index into 2 / 5 / 15 / 30 minutes). The battery saver implies it.
+// Bluetooth idle-off (beta_117, the Battery profile): minutes of dark screen with no phone
+// connected before advertising stops; it resumes when the screen wakes. 0 = never.
+uint8_t touchPrefsGetBleIdleMin();
+void    touchPrefsSetBleIdleMin(uint8_t min);
 bool    touchPrefsGetGpsSaver();
 void    touchPrefsSetGpsSaver(bool on);
 uint8_t touchPrefsGetGpsSaverEvery();

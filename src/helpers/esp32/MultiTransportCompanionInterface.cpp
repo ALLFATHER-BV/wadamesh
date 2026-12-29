@@ -239,7 +239,7 @@ void MultiTransportCompanionInterface::beginBle(const char* prefix, char* name, 
   _ble_enabled = true;
   _ota_ble_released = false;
   _ota_ble_was_enabled = false;
-  if (!_ble_phone_paused) _ble.enable();
+  if (!_ble_phone_paused && !_ble_idle_paused) _ble.enable();
 }
 
 #if (defined(HAS_TDISPLAY_P4) && defined(TDP4_C6_HOSTED) && TDP4_C6_HOSTED) || defined(HAS_CROWPANEL_P4_101)
@@ -303,7 +303,7 @@ void MultiTransportCompanionInterface::enableBle() {
   }
   _ble_enabled = true;
   wifiConfigSetBleEnabled(true);    // persist so it survives reboot
-  if (!_ble_phone_paused) _ble.enable();
+  if (!_ble_phone_paused && !_ble_idle_paused) _ble.enable();
 #if CAP_BLE_KEYBOARD
   BleKbd::suspend(false);           // back from a Pager Wi-Fi handoff, if it was one
 #endif
@@ -339,6 +339,71 @@ void MultiTransportCompanionInterface::setBlePhoneLinkPaused(bool paused) {
   if (!_ble_begun || !_ble_enabled) return;   // nothing advertising; enable paths check the flag
   if (paused) _ble.disable();   // stop advertising and drop the phone
   else        _ble.enable();
+}
+
+// ---- Bluetooth power (tickBlePower) ----
+// Units of 0.625 ms. Fast = NimBLE's own default window (30-60 ms), what phones expect
+// for a quick first connect. Slow = about 1 s, one of Apple's recommended intervals,
+// so an iPhone still finds the radio, just a second or two later.
+static const uint16_t BLE_ADV_FAST_MIN = 48, BLE_ADV_FAST_MAX = 96;
+static const uint16_t BLE_ADV_SLOW_MIN = 1636, BLE_ADV_SLOW_MAX = 1700;
+static const uint32_t BLE_ADV_FAST_MS = 30000;
+
+static void bleSetAdvInterval(bool slow) {
+  NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+  if (!adv) return;
+  const bool was = adv->isAdvertising();
+  if (was) adv->stop();
+  adv->setMinInterval(slow ? BLE_ADV_SLOW_MIN : BLE_ADV_FAST_MIN);
+  adv->setMaxInterval(slow ? BLE_ADV_SLOW_MAX : BLE_ADV_FAST_MAX);
+  if (was) adv->start();
+}
+
+void MultiTransportCompanionInterface::tickBlePower(bool screen_dark, uint32_t idle_off_ms) {
+  const uint32_t now = millis();
+  if ((uint32_t)(now - _ble_pw_tick) < 250) return;
+  _ble_pw_tick = now;
+  const bool woke = _ble_pw_was_dark && !screen_dark;
+  _ble_pw_was_dark = screen_dark;
+  if (!_ble_begun || !_ble_enabled || _ble_phone_paused) {
+    _ble_idle_paused = false;          // nothing of ours to undo: the stack is off or the keyboard owns it
+    _ble_noconn_since = now;
+    return;
+  }
+  NimBLEServer* server = NimBLEDevice::getServer();
+  if (server && server->getConnectedCount() > 0) {
+    _ble_noconn_since = now;
+    if (_ble_adv_slow) { bleSetAdvInterval(false); _ble_adv_slow = false; }   // the restart after a disconnect is fast
+    _ble_adv_fast_since = now;
+    return;
+  }
+  if (_ble_idle_paused) {
+    if (!screen_dark || idle_off_ms == 0) {
+      _ble_idle_paused = false;
+      if (_ble_adv_slow) { bleSetAdvInterval(false); _ble_adv_slow = false; }
+      _ble.enable();
+      _ble_adv_fast_since = now;
+      _ble_noconn_since = now;
+      Serial.println("[ble] advertising resumed");
+    }
+    return;
+  }
+  if (idle_off_ms && screen_dark && (uint32_t)(now - _ble_noconn_since) >= idle_off_ms) {
+    _ble_idle_paused = true;
+    _ble.disable();
+    Serial.println("[ble] no phone for a while with the screen dark: advertising stopped");
+    return;
+  }
+  if (woke && _ble_adv_slow) {
+    bleSetAdvInterval(false);
+    _ble_adv_slow = false;
+    _ble_adv_fast_since = now;
+    return;
+  }
+  if (!_ble_adv_slow && (uint32_t)(now - _ble_adv_fast_since) >= BLE_ADV_FAST_MS) {
+    bleSetAdvInterval(true);
+    _ble_adv_slow = true;
+  }
 }
 
 void MultiTransportCompanionInterface::disableBle() {
@@ -536,7 +601,7 @@ void MultiTransportCompanionInterface::restoreAfterHttpOta() {
     _ble.begin(_ble_prefix, ble_name, _ble_pin_code);
     _ble_begun = true;
     _ble_enabled = _ota_ble_was_enabled;
-    if (_ble_enabled && !_ble_phone_paused) _ble.enable();
+    if (_ble_enabled && !_ble_phone_paused && !_ble_idle_paused) _ble.enable();
     _ota_ble_released = false;
     _ota_ble_was_enabled = false;
     meshcoreRepeaterTcpOtaEmitLine("OTA: restored BLE stack");

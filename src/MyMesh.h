@@ -1475,6 +1475,10 @@ public:
   // Used by the idle light-sleep gate (TouchSleep) to confirm no one is
   // actively talking to us before the node parks in light sleep.
   int getProtoNumClients() const { return proto_num_clients; }
+  // Milliseconds since a companion client last sent a command or a contact sync
+  // last ran. The battery saver parks with a client connected only once the link
+  // has been quiet for a while, so an app sync runs at full speed.
+  uint32_t msSinceClientActivity() const { return _ms->getMillis() - _last_client_io_ms; }
 
   // True if the radio is currently mid-receive of a packet (preamble→RxDone).
   // _radio is the protected Dispatcher::Radio pointer; isReceiving() returns false
@@ -1621,6 +1625,7 @@ private:
   int _contact_list_reply_target;  // reply target for this contact list (so CONTACT/END go to same client as START)
   uint32_t _active_ble_pin;
   bool _iter_started;
+  uint32_t _last_client_io_ms = 0;   // last companion command or contact-sync step (msSinceClientActivity)
   bool _cli_rescue;
   bool send_unscoped;   // force un-scoped flood (instead of using send_scope)
   bool scope_direct_floods = false;  // opt-in (#64): tag direct/login/admin floods with the default region scope

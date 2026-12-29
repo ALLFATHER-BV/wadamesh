@@ -257,8 +257,13 @@ static_assert(ChannelSenderSplit::kMaxWireName >= (size_t)UITask::MAX_SENDER_NAM
   #if defined(HAS_PAGER_KEYBOARD)
     #include "../helpers/input/PagerKeyboard.h"
   #endif
-  #if (defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)) && !defined(WADA_WEB)
+  // Deeper Wi-Fi modem sleep while dark (pagerWifiPsUpdate): every S3 board since beta_117
+  // (first the Pager and the M9). Not the P4s: their Wi-Fi is the C6 over esp-hosted.
+  #if defined(ESP32) && !defined(CONFIG_IDF_TARGET_ESP32P4) && !defined(WADA_WEB)
+    #define WADA_WIFI_PS_DARK 1
     #include <esp_wifi.h>              // esp_wifi_set_ps: deeper modem sleep while the screen is off
+  #else
+    #define WADA_WIFI_PS_DARK 0
   #endif
   #if defined(TLORA_PAGER)
     #include "PagerHaptics.h"          // DRV2605 vibration motor (variants/lilygo_tlora_pager)
@@ -6657,6 +6662,24 @@ template <typename W>
 static inline typename std::enable_if<!RadioRearmable<W>::value>::type radioRearmAfterTx(W&) {}
 
 static void lvglFlushImpl(lv_disp_drv_t* disp_drv, const lv_area_t* area, lv_color_t* color_p);
+// True while the screen is dark and nothing needs its pixels (darkRenderUpdate, beta_117):
+// LVGL then lays out about once a second and the flush skips the panel write. The
+// wake invalidates the whole screen, so the panel never shows what it missed.
+static bool s_dark_render = false;
+// Back to normal drawing: full refresh period, the whole screen invalidated, a refresh
+// due now. Called by darkRenderUpdate and by touchScreenBacklight(true) itself, since
+// some wake paths (the Pager) repaint with lv_refr_now before lighting the panel, and
+// that repaint must reach the glass.
+static void darkRenderLeave() {
+  if (!s_dark_render) return;
+  s_dark_render = false;
+  lv_disp_t* d = lv_disp_get_default();
+  if (d && d->refr_timer) {
+    lv_timer_set_period(d->refr_timer, LV_DISP_DEF_REFR_PERIOD);
+    lv_timer_ready(d->refr_timer);
+  }
+  if (lv_scr_act()) lv_obj_invalidate(lv_scr_act());
+}
 static void lvglFlush(lv_disp_drv_t* disp_drv, const lv_area_t* area, lv_color_t* color_p) {
   radioRearmAfterTx(radio_driver);
 #if defined(DOC_CAPTURE)
@@ -6673,6 +6696,7 @@ static void lvglFlush(lv_disp_drv_t* disp_drv, const lv_area_t* area, lv_color_t
 static void lvglFlushImpl(lv_disp_drv_t* disp_drv, const lv_area_t* area, lv_color_t* color_p) {
   (void)disp_drv;
   if (!color_p) { lv_disp_flush_ready(disp_drv); return; }   // never deref a NULL draw buffer (OOM at boot)
+  if (s_dark_render && !g_shot_buf) { lv_disp_flush_ready(disp_drv); return; }   // dark: nobody sees it
   int32_t w = area->x2 - area->x1 + 1;
   int32_t h = area->y2 - area->y1 + 1;
 #if CAP_REMOTE_MODE
@@ -22803,7 +22827,7 @@ static void buildBatteryPage() {
   {
     lv_obj_t* c = setCard("Power");
     const char* reason = tsBlockReason();
-    setSwitchRow(c, "Battery saver", reason ? reason : "Experimental. Slows the processor while the screen is off (Bluetooth and Wi-Fi keep "
+    setSwitchRow(c, "Battery saver", reason ? reason : "Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep "
                  "working), lets the GPS rest between position checks and keeps a moving background still.",
 #if defined(ESP32)
                  touchPrefsGetSleepIdle(),
@@ -22811,6 +22835,27 @@ static void buildBatteryPage() {
                  false,
 #endif
                  sleepIdleToggleCb);
+#if defined(ESP32) && defined(BLE_PIN_CODE) && !defined(WADA_WEB)
+    // Bluetooth idle-off (beta_117): see MultiTransportCompanionInterface::tickBlePower.
+    if (g_lv.task && g_lv.task->hasBleCapability()) {
+      static const uint8_t kMins[] = { 0, 5, 15, 30, 60 };
+      const char* after[] = { TR("Never"), "5 min", "15 min", "30 min", "1 h" };
+      const uint8_t cur = touchPrefsGetBleIdleMin();
+      int picked = 0;
+      for (int i = 0; i < 5; ++i) if (kMins[i] == cur) picked = i;
+      setChoiceRow(c, "Bluetooth off when no phone",
+                   "With the screen dark and no phone connected, Bluetooth stops after this long. "
+                   "Waking the screen turns it back on, so the app can reconnect.",
+                   after, 5, picked, +[](lv_event_t* e) {
+                     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+                     static const uint8_t kM[] = { 0, 5, 15, 30, 60 };
+                     const int i = setChoiceIndex(e);
+                     if (i < 0 || i > 4) return;
+                     touchPrefsSetBleIdleMin(kM[i]);
+                     setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
+                   });
+    }
+#endif
 #if defined(TLORA_PAGER)
     // The percentage is the fuel gauge's own state of charge, not a voltage curve:
     // nothing to calibrate (and "hold to reset" has no key equivalent here).
@@ -22841,6 +22886,13 @@ static void buildBatteryPage() {
                      setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
                    });
     }
+#endif
+#if CAP_LOWBATT_GUARD
+    setSwitchRow(c, "Low battery switch-off", "Switches the device off when the battery drops to 3.4 V, so it is never run flat.",
+                 touchPrefsGetLowBattWarn(), +[](lv_event_t* e) {
+                   if (lv_event_get_code(e) == LV_EVENT_VALUE_CHANGED)
+                     touchPrefsSetLowBattWarn(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+                 });
 #endif
 #if defined(HAS_THINKNODE_M9)
     setSwitchRow(c, "Low battery warning", "Warns at 20%, again at 10%, and enters deep sleep at 3% so the battery is never run flat.",
@@ -64237,6 +64289,21 @@ static void powerOffNow() {
   gpio_hold_en((gpio_num_t)PIN_TFT_LEDA_CTL);
   gpio_deep_sleep_hold_en();                      // released in HeltecV4Board::begin on wake
 #endif
+#if (defined(HAS_TDECK_GT911) && !defined(HAS_TDECK_PRO)) || \
+    (!defined(HELTEC_LORA_V4_R8) && (defined(HELTEC_LORA_V4_TFT) || defined(HELTEC_LORA_V4)))
+  // Plain T-Deck / T-Deck Plus and the Heltec V4 TFT (beta_117): power-off used to reach
+  // deep sleep with the SX1262 still in continuous receive (about 5 mA, and the V4.3's
+  // FEM on top) although only the button can wake the board. Sleep the radio, keep its
+  // select HIGH so a floating line cannot wake it, and on the V4 park the FEM. The board's
+  // begin() releases the NSS hold on the deep-sleep wake; a reset or the power switch
+  // clears it anyway.
+  radio_driver.powerOff();
+#if !defined(HAS_TDECK_GT911)
+  board.loRaFEMControl.setSleepModeEnable();
+#endif
+  digitalWrite(P_LORA_NSS, HIGH);
+  rtc_gpio_hold_en((gpio_num_t)P_LORA_NSS);
+#endif
 #if defined(HAS_TDECK_MAX)
   // The Max is not the Pro: its peripheral power enables live behind the
   // XL9555, which stays powered in deep sleep and keeps its output latches.
@@ -64291,6 +64358,46 @@ static void powerOffNow() {
 #endif
 }
 #endif  // directly wakeable PIN_USER_BTN (powerOffCb)
+
+// ---- Low battery switch-off, T-Deck / T-Deck Plus and Heltec V4 (beta_117) ----------
+// The Pager, M9 and X2 already switch themselves off before the cell runs flat (a LiPo
+// left empty for long can be damaged for good). These boards read the cell through a
+// divider only, so the guard is careful: it acts only after this boot has seen the cell
+// at a healthy voltage on battery (so a board with no battery, or a misreading divider,
+// never switches itself off), and only after 30 s of readings at or below 3.4 V. Then
+// the screen wakes, a 10 s countdown runs, and plugging in cancels it. Settings >
+// Battery > Low battery switch-off turns it off.
+#if CAP_LOWBATT_GUARD
+static void lowBatteryGuardTick(uint32_t now) {
+  static uint32_t s_ms = 0;
+  static bool     s_seen_healthy = false;
+  static uint8_t  s_low_reads = 0;
+  static uint32_t s_off_at = 0;
+  if (now < 30000 || now - s_ms < 5000) return;   // let the boot and the divider settle
+  s_ms = now;
+  if (!g_lv.task) return;
+  const uint16_t mv = batteryMvSampled();
+  const bool on_usb = batteryOnExternalPower(batteryMvSmoothed());
+  if (on_usb || mv < 2800 || !touchPrefsGetLowBattWarn()) {   // < 2.8 V: no cell, or nonsense
+    if (s_off_at && on_usb) g_lv.task->showAlert(TR("Charging: switch-off cancelled"), 2500);
+    s_off_at = 0;
+    s_low_reads = 0;
+    return;
+  }
+  if (mv >= 3700 && mv <= 4300) s_seen_healthy = true;
+  if (!s_seen_healthy || mv > 3400) { s_low_reads = 0; s_off_at = 0; return; }
+  if (++s_low_reads < 6) return;                   // 6 readings, 30 s: not a transmit dip
+  if (!s_off_at) {
+    s_off_at = now + 10000;
+    if (g_lv.task->isManualLock()) g_lv.task->lockscreenReveal();
+    else                           g_lv.task->wakeScreen();
+    g_lv.task->showAlert(TR("Battery empty: switching off in 10 s to protect it. Plug in to cancel."), 9500);
+  } else if ((int32_t)(now - s_off_at) >= 0) {
+    s_off_at = 0;
+    powerOffNow();
+  }
+}
+#endif
 
 // Power menu > Lock (replaces Download mode, which forced the ROM bootloader on the next
 // reset: on native-USB boards it often left a port esptool could not open, and the web
@@ -69729,7 +69836,17 @@ static void docCaptureTour() {
 // Not while the screensaver is up: it reports the screen as off (for input), but it
 // is lit and animating, and light-sleeping would freeze it mid-frame.
 static bool tsScreenOff()  { return g_lv.task && g_lv.task->isScreenOff() && !s_ssaver_on; }
-static bool tsNoClient()   { return the_mesh.getProtoNumClients() == 0 && !g_usb_files_owns_serial; }   // public accessor (proto_num_clients is private)
+// A connected phone app no longer keeps the saver off for good (beta_117): the phone
+// in a pocket is the normal case. The gate opens once the link has been quiet for a
+// few seconds, so a sync or a burst of commands runs at full speed, and the park is
+// kept short while a client is connected (tsNextWakeForcingDueMs). USB Files still
+// holds it shut: a transfer wants every loop.
+static constexpr uint32_t TS_CLIENT_QUIET_MS = 3000;
+static constexpr uint32_t TS_CLIENT_PARK_MS  = 15;
+static bool tsNoClient() {
+  if (g_usb_files_owns_serial) return false;
+  return the_mesh.getProtoNumClients() == 0 || the_mesh.msSinceClientActivity() >= TS_CLIENT_QUIET_MS;
+}
 // tsWifiOff: true only when the WiFi radio is actually powered off. The question
 // the gate is asking is "is the modem drawing power", and WiFi.getMode() answers
 // exactly that — WIFI_OFF means esp_wifi is stopped. (WiFi.status() != WL_CONNECTED,
@@ -69776,6 +69893,8 @@ static uint32_t tsNextWakeForcingDueMs(uint32_t now_ms) {
       && retry_delay < next_delay) {
     next_delay = retry_delay;
   }
+  // A connected app gets an answer within about one Bluetooth connection interval.
+  if (the_mesh.getProtoNumClients() > 0 && next_delay > TS_CLIENT_PARK_MS) next_delay = TS_CLIENT_PARK_MS;
   return next_delay;
 }
 static uint32_t tsEpochNow() { return (uint32_t)time(nullptr); }
@@ -69788,7 +69907,7 @@ static const char* tsBlockReason() {
   if (!touchSleep::enabled())  return nullptr;          // hidden, not blocked
   if (!tsOnBattery())          return TR("USB powered");
   if (!tsWifiOff())            return TR("remote view open");
-  if (!tsNoClient())           return TR("client connected");
+  if (!tsNoClient())           return TR("app busy");
   if (!tsMeshIdle())           return TR("mesh busy");
   return nullptr;   // ready — only screen-off remains for the gate to pass
 }
@@ -90183,6 +90302,19 @@ static void touchPanelSleep(bool slp) {
   s_asleep = slp;
   display.panelSleep(slp);
 }
+#elif defined(HAS_MESHPAGER_X2)
+// ---- MeshPager X2 panel sleep (beta_117) ----------------------------------
+// The same as the ST7789 boards: backlight-off alone left the panel refreshing
+// behind the dark backlight. The X2 driver sends SLPIN/SLPOUT through its own bus
+// object; the panel keeps its frame memory. The driver does not wait, so wait the
+// datasheet's 5 ms here before anything else goes to the panel.
+static void touchPanelSleep(bool slp) {
+  static bool s_asleep = false;
+  if (slp == s_asleep) return;
+  s_asleep = slp;
+  display.panelSleep(slp);
+  delay(slp ? 5 : 6);
+}
 #else
 static inline void touchPanelSleep(bool) {}
 #endif
@@ -90221,6 +90353,7 @@ static void maxSleepBannerShow(bool show) {
  * Panel RAM survives SLPIN, so wake is near-instant and the previous image is
  * still on the glass when the LED lights back up — no partial re-render. */
 static inline void touchScreenBacklight(bool on) {
+  if (on) darkRenderLeave();   // the wake's own repaint below must reach the panel
 #if defined(TLORA_PAGER)
   // Also has TFT_BL defined (=-1, disabling TFT_eSPI's own backlight pin
   // support), which would otherwise fall into the #elif defined(TFT_BL) branch
@@ -90334,7 +90467,7 @@ static inline void touchScreenBacklight(bool on) {
 // stops listening to the mesh — we just stop burning 240 MHz to render nothing.
 // Restored to 240 MHz on wake so tile decode / rendering stays fast. Only
 // switches when the target changes (the call is a hard DFS switch).
-#if (defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)) && !defined(WADA_WEB)
+#if WADA_WIFI_PS_DARK
 // A joined Wi-Fi is the largest draw after the backlight: with the screen
 // dark and no app connected, let the modem sleep through more beacons (maximum
 // modem sleep: it wakes every listen interval instead of every DTIM). Still
@@ -90366,7 +90499,7 @@ static void setCpuForScreen(bool screen_on) {
   setCpuFrequencyMhz(want);
   s_cur_mhz = want;
 #endif
-#if (defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)) && !defined(WADA_WEB)
+#if WADA_WIFI_PS_DARK
   pagerWifiPsUpdate(screen_on);
 #endif
 }
@@ -93408,6 +93541,34 @@ static void sdHealthTick() {
 }
 #endif
 
+// Dark-screen rendering (beta_117). With the backlight off, LVGL kept drawing every
+// status-bar tick and redrawing the drawer at the full 16 ms refresh period, and the
+// flush pushed it all over SPI to a panel nobody could see. While the screen is dark,
+// and nothing else wants its pixels (the screensaver, the at-a-glance message, the web
+// mirror, remote mode), the refresh timer slows to once a second: layout still
+// happens, so geometry reads stay right, but the flush skips the panel. Waking
+// restores the period and invalidates the whole screen. The T-Deck Pro's e-paper
+// shows its lock screen while "off", so it keeps rendering.
+static void darkRenderUpdate(bool screen_off) {
+#if defined(ESP32) && !defined(WADA_WEB) && !defined(HAS_TDECK_PRO) && !defined(DOC_CAPTURE)
+  bool dark = screen_off && !s_ssaver_on && s_glance_lit_ms == 0;
+#if CAP_REMOTE_ACCESS
+  if (g_web_mirror.active()) dark = false;
+#endif
+#if CAP_REMOTE_MODE
+  if (s_remote_mode) dark = false;
+#endif
+  if (dark == s_dark_render) return;
+  if (!dark) { darkRenderLeave(); return; }
+  lv_disp_t* d = lv_disp_get_default();
+  if (!d || !d->refr_timer) return;
+  s_dark_render = true;
+  lv_timer_set_period(d->refr_timer, 1000);
+#else
+  (void)screen_off;
+#endif
+}
+
 void UITask::loop() {
   unsigned long now = millis();
 #if defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2)
@@ -94205,6 +94366,32 @@ void UITask::loop() {
   // The clock stands still while the boot splash is up: a boot slower than the
   // timeout locked the T-Deck Pro on its first pass with the splash still on the
   // glass (#762). ScreenIdleClock.h, host-tested.
+#if defined(HAS_CC_BRIGHTNESS) && !defined(HAS_TDECK_PRO) && !defined(WADA_WEB)
+  // Dim stage (beta_117): 10 s before the screen goes off it drops to a quarter of the
+  // set brightness, as phones do, so the last seconds cost little and a glance tells you
+  // it is about to sleep. Any input restores it; the screensaver, when it takes over, sets
+  // its own level. Skipped for short timeouts. s_brightness_pct keeps the user's
+  // level throughout, so the wake and the next timeout start from it.
+  {
+    static int16_t s_dim_saved = -1;
+    const uint32_t idle = (uint32_t)now - (uint32_t)_last_input_ms;
+    const bool want_dim = !_screen_off && _screen_timeout_ms >= 20000 &&
+                          (int32_t)((uint32_t)now - (uint32_t)_last_input_ms) >= 0 &&
+                          idle + 10000u >= _screen_timeout_ms && !s_glance_lit_ms;
+    if (want_dim && s_dim_saved < 0) {
+      s_dim_saved = s_brightness_pct;
+      uint8_t low = (uint8_t)(s_brightness_pct / 4);
+      if (low < 5) low = 5;
+      if (low < s_brightness_pct) applyBrightness(low);
+      s_brightness_pct = (uint8_t)s_dim_saved;   // the stored level stays the user's
+    } else if (!want_dim && s_dim_saved >= 0) {
+      // Input came back. Gone dark: the wake lights it at s_brightness_pct. The
+      // screensaver: it set its own 40 % from s_brightness_pct (the user's level).
+      if (!_screen_off) applyBrightness((uint8_t)s_dim_saved);
+      s_dim_saved = -1;
+    }
+  }
+#endif
   ScreenIdleClock::holdWhileSplash(_last_input_ms, (uint32_t)now, s_splash_root != nullptr);
   if (!_screen_off &&
       ScreenIdleClock::due((uint32_t)now, (uint32_t)_last_input_ms, _screen_timeout_ms)) {
@@ -94835,12 +95022,6 @@ void UITask::loop() {
 #if defined(TLORA_PAGER)
   pagerHapticsIdleTick();   // vibration motor back to standby once its pattern has run out
   pagerImuIdleTick();       // and the accelerometer off once no app is reading it
-#if !defined(WADA_WEB)
-  {
-    static uint32_t s_wifi_ps_ms = 0;
-    if (now - s_wifi_ps_ms >= 1000) { s_wifi_ps_ms = now; pagerWifiPsUpdate(-1); }
-  }
-#endif
   {
     // The stored charging limits (Settings > Battery > Charging), once, as soon as
     // the loop runs: TLoraPagerBoard::begin() starts at the safe defaults.
@@ -94907,12 +95088,6 @@ void UITask::loop() {
 #if defined(HAS_THINKNODE_M9)
   pagerLowBatteryTick(now);
 #endif
-#if defined(ESP32) && defined(HAS_THINKNODE_M9) && !defined(WADA_WEB)
-  {
-    static uint32_t s_wifi_ps_ms = 0;
-    if (now - s_wifi_ps_ms >= 1000) { s_wifi_ps_ms = now; pagerWifiPsUpdate(-1); }
-  }
-#endif
   uiCp("ui:keys");
   for (int kbi = 0; kbi < 12; ++kbi) {
     int key = m9KeyboardReadKey();
@@ -94967,6 +95142,15 @@ void UITask::loop() {
   serviceLockscreen();
 #endif
   serviceLockingCountdown(now);
+#endif
+#if WADA_WIFI_PS_DARK
+  {   // catch app clients coming and going for the dark-screen modem sleep (all S3 boards)
+    static uint32_t s_wifi_ps_ms = 0;
+    if (now - s_wifi_ps_ms >= 1000) { s_wifi_ps_ms = now; pagerWifiPsUpdate(-1); }
+  }
+#endif
+#if CAP_LOWBATT_GUARD
+  lowBatteryGuardTick(now);
 #endif
 #if CAP_EXT_KEYBOARD
   bleKbdUiTick();   // external Bluetooth/CardKB/P4 clip-on keyboards: update presence and route keys
@@ -95417,10 +95601,12 @@ void UITask::loop() {
     lv_obj_invalidate(lv_scr_act());
 #endif
   uiCp("ui:lvgl");
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9)
+  darkRenderUpdate(_screen_off);
+#if defined(ESP32) && !defined(WADA_WEB)
   const uint32_t lv_next_ms = lv_timer_handler();
   // When LVGL has nothing due for a couple of ms, yield 1 ms back to FreeRTOS
-  // instead of spinning Core 1 at 100%.
+  // instead of spinning the core at 100%: the idle task then halts the CPU until
+  // the next tick. First on the Pager and the M9; every board since beta_117.
   if (lv_next_ms >= 2) vTaskDelay(1);
 #else
   lv_timer_handler();

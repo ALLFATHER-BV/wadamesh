@@ -119,6 +119,21 @@ int main() {
     assert(p.failures() == 0);
   }
 
+  // ---- 6b. the same night with the screen dark: retries stretch to RETRY_DARK_MS ----
+  {
+    P p;
+    p.noteAttempt(0);
+    run(p, up, 0, 600 * S, 50);
+    P::Inputs dark_down = down; dark_down.dark = true;
+    const uint32_t lost = 600 * S, wake = lost + 8 * 3600 * S;
+    auto at = run(p, dark_down, lost, wake, 50);
+    printf("overnight 8 h, screen dark: %zu rejoins\n", at.size());
+    assert(at.size() >= 40 && at.size() <= 60);           // about one every 10 min
+    for (size_t i = P::FAST_ATTEMPTS; i < at.size(); i++) assert(at[i] - at[i - 1] == P::RETRY_DARK_MS);
+    p.noteWake();                                          // the wake still gets a prompt attempt
+    assert(p.shouldRejoin(down, wake + 50));
+  }
+
   // ---- 7. a wake right after an attempt does not cut it short ----
   {
     P p;

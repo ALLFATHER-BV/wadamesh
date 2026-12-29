@@ -600,6 +600,15 @@
 // depending on the unit, newer ThinkNode M9s 115200. The speed it locks on is kept
 // apart from the user's choice (touchPrefsSetGpsBaudFound), and a picked speed is
 // used as it is, never probed past.
+// Low battery switch-off from the voltage divider (beta_117, lowBatteryGuardTick in
+// UITask.cpp): the boards that have power-off but no fuel gauge or board-level guard of
+// their own. The Pager, M9 and X2 have their own.
+#if !defined(WADA_WEB) && ((defined(HAS_TDECK_GT911) && !defined(HAS_TDECK_PRO)) || defined(HELTEC_LORA_V4_TFT) || defined(HELTEC_LORA_V4))
+  #define CAP_LOWBATT_GUARD 1
+#else
+  #define CAP_LOWBATT_GUARD 0
+#endif
+
 #if (defined(HAS_TDECK_GT911) && !defined(HAS_TDECK_PRO)) || defined(HAS_THINKNODE_M9)
   #define CAP_GPS_BAUD_FIND 1
 #else

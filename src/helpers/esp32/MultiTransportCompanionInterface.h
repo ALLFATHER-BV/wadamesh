@@ -64,6 +64,14 @@ public:
   // touched, so switching back resumes the phone link as it was.
   void setBlePhoneLinkPaused(bool paused);
   bool isBlePhoneLinkPaused() const { return _ble_phone_paused; }
+  // Bluetooth power (beta_117), called from the main loop. Advertising runs at the fast
+  // default for BLE_ADV_FAST_MS after it starts, after a phone disconnects and after the
+  // screen wakes, then slows to about once a second. With idle_off_ms > 0 (the Battery
+  // profile), advertising stops altogether once the screen has been dark and no phone
+  // connected for that long, and comes back when the screen wakes. The saved on/off
+  // preference is never touched.
+  void tickBlePower(bool screen_dark, uint32_t idle_off_ms);
+  bool isBleIdlePaused() const { return _ble_idle_paused; }
 #if defined(HAS_TDISPLAY_P4) && !TDP4_C6_HOSTED
   // T-Display P4: the factory C6 ESP-AT firmware has its BLE advertising commands stubbed
   // (BLEADVDATA/ADVSTART all ERROR — Meck-P4 hit the same wall and ships Wi-Fi companion), and
@@ -178,6 +186,12 @@ private:
   SerialBLEInterface _ble;
   bool _ble_begun;    // beginBle() was called
   bool _ble_phone_paused = false;   // keyboard mode: no phone link, stack still up
+  bool _ble_idle_paused = false;    // tickBlePower: advertising stopped, screen dark, no phone
+  bool _ble_adv_slow = false;       // tickBlePower: slow advertising interval in effect
+  bool _ble_pw_was_dark = false;
+  uint32_t _ble_adv_fast_since = 0; // when the fast advertising window last (re)started
+  uint32_t _ble_noconn_since = 0;   // since when no phone has been connected
+  uint32_t _ble_pw_tick = 0;
   bool _ble_enabled;  // user has BLE on (toggle via UI)
   bool _ota_ble_released;
   bool _ota_ble_was_enabled;

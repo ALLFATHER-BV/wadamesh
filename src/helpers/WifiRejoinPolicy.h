@@ -14,8 +14,8 @@
 //     a rejoin then would only abort that work;
 //   - a rejoin is a plain disconnect + begin on the running driver, never an erase of the stored
 //     network (the caller's side of this; the policy only decides WHEN);
-//   - attempts that keep failing back off from RETRY_FAST_MS to RETRY_SLOW_MS, so an AP that is
-//     gone overnight is not re-searched every 10 s;
+//   - attempts that keep failing back off from RETRY_FAST_MS to RETRY_SLOW_MS (RETRY_DARK_MS while
+//     the screen is dark), so an AP that is gone overnight is not re-searched every 10 s;
 //   - waking the screen asks for one prompt attempt (after WAKE_MIN_GAP_MS since the last one),
 //     so a device picked up after sleeping is not waiting out a long back-off before it joins.
 #include <stdint.h>
@@ -25,6 +25,9 @@ public:
   static constexpr uint32_t LOSS_GRACE_MS    = 10000;  // the driver's own reconnect goes first
   static constexpr uint32_t RETRY_FAST_MS    = 10000;  // the first attempts, as before
   static constexpr uint32_t RETRY_SLOW_MS    = 30000;  // after FAST_ATTEMPTS failed in a row
+  static constexpr uint32_t RETRY_DARK_MS    = 600000; // the same, while the screen is dark (beta_117):
+                                                       // each attempt is a scan + join at ~100 mA, and
+                                                       // the wake still asks for a prompt one
   static constexpr uint8_t  FAST_ATTEMPTS    = 6;      // about a minute of fast tries
   static constexpr uint32_t WAKE_MIN_GAP_MS  = 3000;   // a wake never cuts a fresh attempt short
 
@@ -33,6 +36,7 @@ public:
     bool has_creds;     // a saved network to join
     bool connected;     // the station has its link (and address)
     bool radio_busy;    // a scan, a join in flight, or a C6 reset owns the radio right now
+    bool dark;          // the screen is off: slow retries stretch to RETRY_DARK_MS (left out = false)
   };
 
   // A join the caller started outside the policy (the first begin() after switching on, or a
@@ -87,7 +91,7 @@ public:
     _wake = false;
     _last_ms = now_ms;
     if (_failures < 255) _failures++;
-    _gap_ms = (_failures >= FAST_ATTEMPTS) ? RETRY_SLOW_MS : RETRY_FAST_MS;
+    _gap_ms = (_failures >= FAST_ATTEMPTS) ? (in.dark ? RETRY_DARK_MS : RETRY_SLOW_MS) : RETRY_FAST_MS;
     return true;
   }
 
