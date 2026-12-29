@@ -40968,7 +40968,134 @@ static const char kLuaTlsRoots[] =
     "zj0EAwMDaAAwZQIwe3lORlCEwkSHRhtFcP9Ymd70/aTSVaYgLXTWNLxBo1BfASdW\n"
     "tL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1\n"
     "/q4AaOeMSQ+2b1tbFfLn\n"
-    "-----END CERTIFICATE-----\n";
+    "-----END CERTIFICATE-----\n"
+    // beta_117: more roots, so a server the user types in (a CoreScope instance, their own
+    // API) verifies too. GTS Root R1/R4: Google Trust Services, which issues for most
+    // Cloudflare-fronted hosts. Then, except on the Pagers (flash), DigiCert Global Root G2,
+    // USERTrust RSA (Sectigo) and Amazon Root CA 1. From the macOS system root store.
+    "-----BEGIN CERTIFICATE-----\n"
+    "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\n"
+    "bP6MvPJwNQzcmRk13NfIRmPVNnGuV/u3gm3c\n"
+    "-----END CERTIFICATE-----\n"
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIICCTCCAY6gAwIBAgINAgPlwGjvYxqccpBQUjAKBggqhkjOPQQDAzBHMQswCQYD\n"
+    "VQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2VzIExMQzEUMBIG\n"
+    "A1UEAxMLR1RTIFJvb3QgUjQwHhcNMTYwNjIyMDAwMDAwWhcNMzYwNjIyMDAwMDAw\n"
+    "WjBHMQswCQYDVQQGEwJVUzEiMCAGA1UEChMZR29vZ2xlIFRydXN0IFNlcnZpY2Vz\n"
+    "IExMQzEUMBIGA1UEAxMLR1RTIFJvb3QgUjQwdjAQBgcqhkjOPQIBBgUrgQQAIgNi\n"
+    "AATzdHOnaItgrkO4NcWBMHtLSZ37wWHO5t5GvWvVYRg1rkDdc/eJkTBa6zzuhXyi\n"
+    "QHY7qca4R9gq55KRanPpsXI5nymfopjTX15YhmUPoYRlBtHci8nHc8iMai/lxKvR\n"
+    "HYqjQjBAMA4GA1UdDwEB/wQEAwIBhjAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQW\n"
+    "BBSATNbrdP9JNqPV2Py1PsVq8JQdjDAKBggqhkjOPQQDAwNpADBmAjEA6ED/g94D\n"
+    "9J+uHXqnLrmvT/aDHQ4thQEd0dlq7A/Cr8deVl5c1RxYIigL9zC2L7F8AjEA8GE8\n"
+    "p/SgguMh1YQdc4acLa/KNJvxn7kjNuK8YAOdgLOaVsjh4rsUecrNIdSUtUlD\n"
+    "-----END CERTIFICATE-----\n"
+#if !defined(TLORA_PAGER)
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIIDjjCCAnagAwIBAgIQAzrx5qcRqaC7KGSxHQn65TANBgkqhkiG9w0BAQsFADBh\n"
+    "MQswCQYDVQQGEwJVUzEVMBMGA1UEChMMRGlnaUNlcnQgSW5jMRkwFwYDVQQLExB3\n"
+    "d3cuZGlnaWNlcnQuY29tMSAwHgYDVQQDExdEaWdpQ2VydCBHbG9iYWwgUm9vdCBH\n"
+    "MjAeFw0xMzA4MDExMjAwMDBaFw0zODAxMTUxMjAwMDBaMGExCzAJBgNVBAYTAlVT\n"
+    "MRUwEwYDVQQKEwxEaWdpQ2VydCBJbmMxGTAXBgNVBAsTEHd3dy5kaWdpY2VydC5j\n"
+    "b20xIDAeBgNVBAMTF0RpZ2lDZXJ0IEdsb2JhbCBSb290IEcyMIIBIjANBgkqhkiG\n"
+    "9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuzfNNNx7a8myaJCtSnX/RrohCgiN9RlUyfuI\n"
+    "2/Ou8jqJkTx65qsGGmvPrC3oXgkkRLpimn7Wo6h+4FR1IAWsULecYxpsMNzaHxmx\n"
+    "1x7e/dfgy5SDN67sH0NO3Xss0r0upS/kqbitOtSZpLYl6ZtrAGCSYP9PIUkY92eQ\n"
+    "q2EGnI/yuum06ZIya7XzV+hdG82MHauVBJVJ8zUtluNJbd134/tJS7SsVQepj5Wz\n"
+    "tCO7TG1F8PapspUwtP1MVYwnSlcUfIKdzXOS0xZKBgyMUNGPHgm+F6HmIcr9g+UQ\n"
+    "vIOlCsRnKPZzFBQ9RnbDhxSJITRNrw9FDKZJobq7nMWxM4MphQIDAQABo0IwQDAP\n"
+    "BgNVHRMBAf8EBTADAQH/MA4GA1UdDwEB/wQEAwIBhjAdBgNVHQ4EFgQUTiJUIBiV\n"
+    "5uNu5g/6+rkS7QYXjzkwDQYJKoZIhvcNAQELBQADggEBAGBnKJRvDkhj6zHd6mcY\n"
+    "1Yl9PMWLSn/pvtsrF9+wX3N3KjITOYFnQoQj8kVnNeyIv/iPsGEMNKSuIEyExtv4\n"
+    "NeF22d+mQrvHRAiGfzZ0JFrabA0UWTW98kndth/Jsw1HKj2ZL7tcu7XUIOGZX1NG\n"
+    "Fdtom/DzMNU+MeKNhJ7jitralj41E6Vf8PlwUHBHQRFXGU7Aj64GxJUTFy8bJZ91\n"
+    "8rGOmaFvE7FBcf6IKshPECBV1/MUReXgRPTqh5Uykw7+U0b6LJ3/iyK5S9kJRaTe\n"
+    "pLiaWN0bfVKfjllDiIGknibVb63dDcY3fe0Dkhvld1927jyNxF1WW6LZZm6zNTfl\n"
+    "MrY=\n"
+    "-----END CERTIFICATE-----\n"
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIIF3jCCA8agAwIBAgIQAf1tMPyjylGoG7xkDjUDLTANBgkqhkiG9w0BAQwFADCB\n"
+    "iDELMAkGA1UEBhMCVVMxEzARBgNVBAgTCk5ldyBKZXJzZXkxFDASBgNVBAcTC0pl\n"
+    "cnNleSBDaXR5MR4wHAYDVQQKExVUaGUgVVNFUlRSVVNUIE5ldHdvcmsxLjAsBgNV\n"
+    "BAMTJVVTRVJUcnVzdCBSU0EgQ2VydGlmaWNhdGlvbiBBdXRob3JpdHkwHhcNMTAw\n"
+    "MjAxMDAwMDAwWhcNMzgwMTE4MjM1OTU5WjCBiDELMAkGA1UEBhMCVVMxEzARBgNV\n"
+    "BAgTCk5ldyBKZXJzZXkxFDASBgNVBAcTC0plcnNleSBDaXR5MR4wHAYDVQQKExVU\n"
+    "aGUgVVNFUlRSVVNUIE5ldHdvcmsxLjAsBgNVBAMTJVVTRVJUcnVzdCBSU0EgQ2Vy\n"
+    "dGlmaWNhdGlvbiBBdXRob3JpdHkwggIiMA0GCSqGSIb3DQEBAQUAA4ICDwAwggIK\n"
+    "AoICAQCAEmUXNg7D2wiz0KxXDXbtzSfTTK1Qg2HiqiBNCS1kCdzOiZ/MPans9s/B\n"
+    "3PHTsdZ7NygRK0faOca8Ohm0X6a9fZ2jY0K2dvKpOyuR+OJv0OwWIJAJPuLodMkY\n"
+    "tJHUYmTbf6MG8YgYapAiPLz+E/CHFHv25B+O1ORRxhFnRghRy4YUVD+8M/5+bJz/\n"
+    "Fp0YvVGONaanZshyZ9shZrHUm3gDwFA66Mzw3LyeTP6vBZY1H1dat//O+T23LLb2\n"
+    "VN3I5xI6Ta5MirdcmrS3ID3KfyI0rn47aGYBROcBTkZTmzNg95S+UzeQc0PzMsNT\n"
+    "79uq/nROacdrjGCT3sTHDN/hMq7MkztReJVni+49Vv4M0GkPGw/zJSZrM233bkf6\n"
+    "c0Plfg6lZrEpfDKEY1WJxA3Bk1QwGROs0303p+tdOmw1XNtB1xLaqUkL39iAigmT\n"
+    "Yo61Zs8liM2EuLE/pDkP2QKe6xJMlXzzawWpXhaDzLhn4ugTncxbgtNMs+1b/97l\n"
+    "c6wjOy0AvzVVdAlJ2ElYGn+SNuZRkg7zJn0cTRe8yexDJtC/QV9AqURE9JnnV4ee\n"
+    "UB9XVKg+/XRjL7FQZQnmWEIuQxpMtPAlR1n6BB6T1CZGSlCBst6+eLf8ZxXhyVeE\n"
+    "Hg9j1uliutZfVS7qXMYoCAQlObgOK6nyTJccBz8NUvXt7y+CDwIDAQABo0IwQDAd\n"
+    "BgNVHQ4EFgQUU3m/WqorSs9UgOHYm8Cd8rIDZsswDgYDVR0PAQH/BAQDAgEGMA8G\n"
+    "A1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQEMBQADggIBAFzUfA3P9wF9QZllDHPF\n"
+    "Up/L+M+ZBn8b2kMVn54CVVeWFPFSPCeHlCjtHzoBN6J2/FNQwISbxmtOuowhT6KO\n"
+    "VWKR82kV2LyI48SqC/3vqOlLVSoGIG1VeCkZ7l8wXEskEVX/JJpuXior7gtNn3/3\n"
+    "ATiUFJVDBwn7YKnuHKsSjKCaXqeYalltiz8I+8jRRa8YFWSQEg9zKC7F4iRO/Fjs\n"
+    "8PRF/iKz6y+O0tlFYQXBl2+odnKPi4w2r78NBc5xjeambx9spnFixdjQg3IM8WcR\n"
+    "iQycE0xyNN+81XHfqnHd4blsjDwSXWXavVcStkNr/+XeTWYRUc+ZruwXtuhxkYze\n"
+    "Sf7dNXGiFSeUHM9h4ya7b6NnJSFd5t0dCy5oGzuCr+yDZ4XUmFF0sbmZgIn/f3gZ\n"
+    "XHlKYC6SQK5MNyosycdiyA5d9zZbyuAlJQG03RoHnHcAP9Dc1ew91Pq7P8yF1m9/\n"
+    "qS3fuQL39ZeatTXaw2ewh0qpKJ4jjv9cJ2vhsE/zB+4ALtRZh8tSQZXq9EfX7mRB\n"
+    "VXyNWQKV3WKdwrnuWih0hKWbt5DHDAff9Yk2dDLWKMGwsAvgnEzDHNb842m1R0aB\n"
+    "L6KCq9NjRHDEjf8tM7qtj3u1cIiuPhnPQCjY/MiQu12ZIvVS5ljFH4gxQ+6IHdfG\n"
+    "jjxDah2nGN59PRbxYvnKkKj9\n"
+    "-----END CERTIFICATE-----\n"
+    "-----BEGIN CERTIFICATE-----\n"
+    "MIIDQTCCAimgAwIBAgITBmyfz5m/jAo54vB4ikPmljZbyjANBgkqhkiG9w0BAQsF\n"
+    "ADA5MQswCQYDVQQGEwJVUzEPMA0GA1UEChMGQW1hem9uMRkwFwYDVQQDExBBbWF6\n"
+    "b24gUm9vdCBDQSAxMB4XDTE1MDUyNjAwMDAwMFoXDTM4MDExNzAwMDAwMFowOTEL\n"
+    "MAkGA1UEBhMCVVMxDzANBgNVBAoTBkFtYXpvbjEZMBcGA1UEAxMQQW1hem9uIFJv\n"
+    "b3QgQ0EgMTCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALJ4gHHKeNXj\n"
+    "ca9HgFB0fW7Y14h29Jlo91ghYPl0hAEvrAIthtOgQ3pOsqTQNroBvo3bSMgHFzZM\n"
+    "9O6II8c+6zf1tRn4SWiw3te5djgdYZ6k/oI2peVKVuRF4fn9tBb6dNqcmzU5L/qw\n"
+    "IFAGbHrQgLKm+a/sRxmPUDgH3KKHOVj4utWp+UhnMJbulHheb4mjUcAwhmahRWa6\n"
+    "VOujw5H5SNz/0egwLX0tdHA114gk957EWW67c4cX8jJGKLhD+rcdqsq08p8kDi1L\n"
+    "93FcXmn/6pUCyziKrlA4b9v7LWIbxcceVOF34GfID5yHI9Y/QCB/IIDEgEw+OyQm\n"
+    "jgSubJrIqg0CAwEAAaNCMEAwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMC\n"
+    "AYYwHQYDVR0OBBYEFIQYzIU07LwMlJQuCFmcx7IQTgoIMA0GCSqGSIb3DQEBCwUA\n"
+    "A4IBAQCY8jdaQZChGsV2USggNiMOruYou6r4lK5IpDB/G/wkjUu0yKGX9rbxenDI\n"
+    "U5PMCCjjmCXPI6T53iHTfIUJrU6adTrCC2qJeHZERxhlbI1Bjjt/msv0tadQ1wUs\n"
+    "N+gDS63pYaACbvXy8MWy7Vu33PqUXHeeE6V/Uq2V8viTO96LXFvKWlJbYK8U90vv\n"
+    "o/ufQJVtMVT8QtPHRh8jrdkPSHCa2XV4cdFyQzR1bldZwgJcJmApzyMZFo6IQ6XU\n"
+    "5MsI+yMRQ+hDKXJioaldXgjUkK642M4UwtBV8ob2xJNDd2ZhwLnoQdeXeGADbkpy\n"
+    "rqXRfboQnoZsG4q5WTP468SQvvG5\n"
+    "-----END CERTIFICATE-----\n"
+#endif
+    ;
 
 // The handshake needs a deeper stack than the tile worker's 8 KB (sized for plain
 // HTTP), so each https request gets this one-shot task, as the Reader does.
@@ -44039,7 +44166,14 @@ struct AppMapView {
   uint8_t   zoom = 13;
   int       placed = 0;         // tiles actually drawn at the last render
   AppMapTile pool[kAppMapTilesMax];
+  // Markers that carry an app id, for map:hit() (beta_117): where they were drawn.
+  struct Mark { int16_t x, y; uint8_t r; int32_t id; };
+  static const int kMarksMax = 160;
+  Mark      marks[kMarksMax];
+  int       n_marks = 0;
+  int       n_ovl = 0;          // overlay objects drawn since the last clear (capped)
 };
+static const int kAppMapOvlMax = 400;   // an app drawing in a loop must not exhaust LVGL's heap
 
 static void appMapFreeTile(AppMapTile& t) {
   if (t.img) { lv_obj_del(t.img); t.img = nullptr; }
@@ -44124,11 +44258,12 @@ void luaHostMapToLatLon(void* vp, int px, int py, double* lat, double* lon) {
 void luaHostMapClearOverlay(void* vp) {
   AppMapView* v = (AppMapView*)vp;
   if (v && v->ovl) lv_obj_clean(v->ovl);
+  if (v) { v->n_marks = 0; v->n_ovl = 0; }
 }
 
-int luaHostMapMarker(void* vp, double lat, double lon, uint32_t color, int size) {
+int luaHostMapMarker(void* vp, double lat, double lon, uint32_t color, int size, int32_t id) {
   AppMapView* v = (AppMapView*)vp;
-  if (!v || !v->ovl) return 0;
+  if (!v || !v->ovl || v->n_ovl >= kAppMapOvlMax) return 0;
   int px, py;
   luaHostMapToScreen(vp, lat, lon, &px, &py);
   if (size < 3) size = 3;
@@ -44146,28 +44281,56 @@ int luaHostMapMarker(void* vp, double lat, double lon, uint32_t color, int size)
   lv_obj_set_style_border_width(d, 1, LV_PART_MAIN);
   lv_obj_set_style_border_color(d, lv_color_hex(0x0E1216), LV_PART_MAIN);
   lv_obj_clear_flag(d, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(d, LV_OBJ_FLAG_CLICKABLE);
+  v->n_ovl++;
+  if (id && v->n_marks < AppMapView::kMarksMax)
+    v->marks[v->n_marks++] = { (int16_t)px, (int16_t)py, (uint8_t)(size / 2), id };
   return 1;
 }
 
-int luaHostMapLine(void* vp, double la1, double lo1, double la2, double lo2,
-                   uint32_t color, int width) {
+// map:hit(x, y [, radius]) -> the id of the marker drawn nearest (x, y) within radius
+// pixels (default 14), or nil. Coordinates are view-local.
+int luaHostMapHit(void* vp, int x, int y, int radius, int32_t* id) {
   AppMapView* v = (AppMapView*)vp;
-  if (!v || !v->ovl) return 0;
-  int x1, y1, x2, y2;
-  luaHostMapToScreen(vp, la1, lo1, &x1, &y1);
-  luaHostMapToScreen(vp, la2, lo2, &x2, &y2);
-  // Both ends off the same side means the segment cannot cross the view.
-  if ((x1 < 0 && x2 < 0) || (y1 < 0 && y2 < 0) ||
-      (x1 > v->w && x2 > v->w) || (y1 > v->h && y2 > v->h)) return 0;
+  if (!v) return 0;
+  int best = -1; long best_d = 0;
+  for (int i = 0; i < v->n_marks; i++) {
+    const long dx = v->marks[i].x - x, dy = v->marks[i].y - y;
+    const long rr = (long)(radius + v->marks[i].r);
+    const long d = dx * dx + dy * dy;
+    if (d <= rr * rr && (best < 0 || d < best_d)) { best = i; best_d = d; }
+  }
+  if (best < 0) return 0;
+  *id = v->marks[best].id;
+  return 1;
+}
+
+// One lv_line through n points (beta_117: routes, tracks). Points far off the view
+// are clamped to a box around it, so they stay inside lv_coord_t and keep their
+// direction; a run wholly off one side is skipped. opa < 255 draws it see-through,
+// the way an app marks an uncertain hop (LVGL 8 draws no dashes on a diagonal).
+static int appMapLineObj(AppMapView* v, const int* xs, const int* ys, int n,
+                         uint32_t color, int width, uint8_t opa) {
+  if (n < 2 || v->n_ovl >= kAppMapOvlMax) return 0;
+  bool all_l = true, all_r = true, all_t = true, all_b = true;
+  for (int i = 0; i < n; i++) {
+    all_l &= xs[i] < 0; all_r &= xs[i] > v->w; all_t &= ys[i] < 0; all_b &= ys[i] > v->h;
+  }
+  if (all_l || all_r || all_t || all_b) return 0;
   // LVGL does not copy a line's point array, so it has to outlive the object.
   // Attaching it as the object's user_data and freeing it on DELETE keeps the
   // lifetime tied to the widget instead of to a fixed slot table.
-  lv_point_t* pts = (lv_point_t*)lv_mem_alloc(sizeof(lv_point_t) * 2);
+  lv_point_t* pts = (lv_point_t*)lv_mem_alloc(sizeof(lv_point_t) * n);
   if (!pts) return 0;
-  pts[0].x = (lv_coord_t)x1; pts[0].y = (lv_coord_t)y1;
-  pts[1].x = (lv_coord_t)x2; pts[1].y = (lv_coord_t)y2;
+  const int lim = 4 * (v->w > v->h ? v->w : v->h) + 64;
+  for (int i = 0; i < n; i++) {
+    int x = xs[i], y = ys[i];
+    if (x < -lim) x = -lim; else if (x > lim) x = lim;
+    if (y < -lim) y = -lim; else if (y > lim) y = lim;
+    pts[i].x = (lv_coord_t)x; pts[i].y = (lv_coord_t)y;
+  }
   lv_obj_t* ln = lv_line_create(v->ovl);
-  lv_line_set_points(ln, pts, 2);
+  lv_line_set_points(ln, pts, (uint16_t)n);
   lv_obj_set_user_data(ln, pts);
   lv_obj_add_event_cb(ln, [](lv_event_t* e) {
     void* p = lv_obj_get_user_data(lv_event_get_target(e));
@@ -44175,8 +44338,58 @@ int luaHostMapLine(void* vp, double la1, double lo1, double la2, double lo2,
   }, LV_EVENT_DELETE, nullptr);
   lv_obj_set_style_line_color(ln, lv_color_hex(color), LV_PART_MAIN);
   lv_obj_set_style_line_width(ln, width < 1 ? 1 : (width > 8 ? 8 : width), LV_PART_MAIN);
-  lv_obj_set_style_line_opa(ln, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_line_opa(ln, opa, LV_PART_MAIN);
+  lv_obj_set_style_line_rounded(ln, true, LV_PART_MAIN);
+  lv_obj_clear_flag(ln, LV_OBJ_FLAG_CLICKABLE);
+  v->n_ovl++;
   return 1;
+}
+
+int luaHostMapPolyline(void* vp, const double* lat, const double* lon, int n,
+                       uint32_t color, int width, uint8_t opa) {
+  AppMapView* v = (AppMapView*)vp;
+  if (!v || !v->ovl || n < 2) return 0;
+  if (n > 256) n = 256;
+  int* xs = (int*)lv_mem_alloc(sizeof(int) * 2 * n);
+  if (!xs) return 0;
+  int* ys = xs + n;
+  for (int i = 0; i < n; i++) luaHostMapToScreen(vp, lat[i], lon[i], &xs[i], &ys[i]);
+  const int r = appMapLineObj(v, xs, ys, n, color, width, opa);
+  lv_mem_free(xs);
+  return r;
+}
+
+// map:label(lat, lon, text [, color]): a short text tag beside a point.
+int luaHostMapLabel(void* vp, double lat, double lon, const char* text, uint32_t color) {
+  AppMapView* v = (AppMapView*)vp;
+  if (!v || !v->ovl || !text || !text[0] || v->n_ovl >= kAppMapOvlMax) return 0;
+  int px, py;
+  luaHostMapToScreen(vp, lat, lon, &px, &py);
+  if (px < -40 || py < -20 || px > v->w + 40 || py > v->h + 20) return 0;
+  lv_obj_t* l = lv_label_create(v->ovl);
+  lv_label_set_text(l, text);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
+  lv_obj_set_style_max_width(l, 120, LV_PART_MAIN);
+  lv_obj_set_style_text_font(l, &g_font_12, LV_PART_MAIN);
+  lv_obj_set_style_text_color(l, lv_color_hex(color), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(l, lv_color_hex(0x0E1216), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(l, LV_OPA_70, LV_PART_MAIN);
+  lv_obj_set_style_pad_hor(l, 3, LV_PART_MAIN);
+  lv_obj_set_style_radius(l, 3, LV_PART_MAIN);
+  lv_obj_set_pos(l, (lv_coord_t)(px + 6), (lv_coord_t)(py - 7));
+  lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
+  v->n_ovl++;
+  return 1;
+}
+
+int luaHostMapLine(void* vp, double la1, double lo1, double la2, double lo2,
+                   uint32_t color, int width, uint8_t opa) {
+  AppMapView* v = (AppMapView*)vp;
+  if (!v || !v->ovl) return 0;
+  int xs[2], ys[2];
+  luaHostMapToScreen(vp, la1, lo1, &xs[0], &ys[0]);
+  luaHostMapToScreen(vp, la2, lo2, &xs[1], &ys[1]);
+  return appMapLineObj(v, xs, ys, 2, color, width, opa);
 }
 
 // Render the tiles covering the view. Same slot-reuse idea as the map tab: a
@@ -84445,6 +84658,22 @@ int luaHostContactAt(int idx, char* name, size_t name_cap, int* type, uint32_t* 
                   ? now - ci.last_advert_timestamp : 0;
   return 1;
 }
+// The MeshCore packet hash as 16 hex digits (the key CoreScope indexes packets by).
+static void luaHashHex(const uint8_t* h, char* out) {
+  static const char* hx = "0123456789abcdef";
+  for (int i = 0; i < 8; i++) { out[i * 2] = hx[h[i] >> 4]; out[i * 2 + 1] = hx[h[i] & 15]; }
+  out[16] = '\0';
+}
+bool luaHostRxLogHash(int idx, char* out17) {
+  MyMesh::UiRxRec r;
+  out17[0] = '\0';
+  if (idx < 0 || !the_mesh.uiRxLogGet((uint8_t)idx, r)) return false;
+  bool any = false;
+  for (uint8_t b : r.hash) any |= b != 0;
+  if (!any) return false;
+  luaHashHex(r.hash, out17);
+  return true;
+}
 int luaHostRxLogAt(int idx, uint32_t* ms_ago, int* ptype, int* rssi, float* snr, int* hops,
                    int* route, int* len, int* org_kind, char* org_hex, size_t org_cap,
                    uint32_t* at_ms, uint8_t* path, uint8_t* path_bytes, uint8_t* path_hash_sz,
@@ -84749,26 +84978,10 @@ bool luaHostMeshSendChannel(const char* chan_name, const char* text) {
 lv_coord_t luaHostAppBarH() { return statusBarCurH(); }
 
 uint32_t luaHostLastSentFp() { return the_mesh.uiLastSentFp(); }
-// The MeshCore packet hash as 16 hex digits (the key CoreScope indexes packets by).
-static void luaHashHex(const uint8_t* h, char* out) {
-  static const char* hx = "0123456789abcdef";
-  for (int i = 0; i < 8; i++) { out[i * 2] = hx[h[i] >> 4]; out[i * 2 + 1] = hx[h[i] & 15]; }
-  out[16] = '\0';
-}
 bool luaHostLastSentHash(char* out17) {
   uint8_t h[8];
   if (!the_mesh.uiLastSentHash(h)) { out17[0] = '\0'; return false; }
   luaHashHex(h, out17);
-  return true;
-}
-bool luaHostRxLogHash(int idx, char* out17) {
-  MyMesh::UiRxRec r;
-  out17[0] = '\0';
-  if (idx < 0 || !the_mesh.uiRxLogGet((uint8_t)idx, r)) return false;
-  bool any = false;
-  for (uint8_t b : r.hash) any |= b != 0;
-  if (!any) return false;
-  luaHashHex(r.hash, out17);
   return true;
 }
 uint8_t  luaHostRepeatsForFp(uint32_t fp) { return fp ? the_mesh.uiRepeatsForFp(fp) : 0; }
@@ -85209,6 +85422,27 @@ bool luaHostPingTakeResult(int8_t* their_snr, int8_t* our_snr, uint8_t* extra_ho
   return true;
 }
 void luaHostPingCancel() { s_lua_ping_tag = 0; s_lua_ping_done = false; }
+// The route of the last trace, hop by hop as hex (beta_117): what on_ping's `route`
+// lists beside hop_snr. Returns the hop count; out[i] holds up to 8 hex digits.
+int luaHostPingRoute(char (*out)[9], int max) {
+  const uint8_t* r = nullptr; uint8_t sz = 1;
+  const uint8_t bytes = the_mesh.uiLastTraceRoute(&r, &sz);
+  int n = sz ? bytes / sz : 0;
+  if (n > max) n = max;
+  for (int i = 0; i < n; i++) luaPubkeyHex(r + i * sz, sz, out[i], sizeof out[i]);
+  return n;
+}
+// wada.mesh.trace(hops): a trace along hops the app gives (hex, 1, 2 or 4 bytes each, all
+// the same size). It ends at whoever hears its last forwarder, so an app routes it out and
+// back for the answer to reach us. Same one-at-a-time slot as luaHostMeshPing.
+uint32_t luaHostMeshTrace(const uint8_t* route, uint8_t bytes, uint8_t hop_sz, const char** err) {
+  if (s_lua_ping_tag || s_ui_ping_deadline_ms != 0 || s_trace_route_pending) { *err = "radio busy"; return 0; }
+  const uint32_t tag = the_mesh.uiSendTraceAlong(route, bytes, hop_sz);
+  if (!tag) { *err = "bad route"; return 0; }
+  s_lua_ping_tag = tag;
+  s_lua_ping_done = false;
+  return tag;
+}
 
 // type_filter is a bitmask over ADV_TYPE_*; 0 means every node type.
 // Returns the scan tag (non-zero) if the probe went out.
@@ -85225,6 +85459,28 @@ void luaHostSelfInfo(char* name, size_t name_cap, double* lat, double* lon,
   if (lat_e6) *lat_e6 = (int32_t)llround(*lat * 1.0e6);
   if (lon_e6) *lon_e6 = (int32_t)llround(*lon * 1.0e6);
   if (pk_hex && pk_cap) luaPubkeyHex(the_mesh.self_id.pub_key, 4, pk_hex, pk_cap);
+}
+
+// Full 32-byte public keys, 64 hex digits (beta_117): CoreScope's node lookups
+// (/api/nodes/<key>/reach) take the whole key; the 8-hex `pubkey` is only a prefix.
+// Public keys are public by design: every advert carries one.
+bool luaHostContactKey(int idx, char* out65) {
+  ContactInfo ci;
+  out65[0] = '\0';
+  if (idx < 0 || !the_mesh.getContactByIdx((uint32_t)idx, ci)) return false;
+  luaPubkeyHex(ci.id.pub_key, PUB_KEY_SIZE, out65, 65);
+  return true;
+}
+void luaHostSelfKey(char* out65) { luaPubkeyHex(the_mesh.self_id.pub_key, PUB_KEY_SIZE, out65, 65); }
+// A contact's stored route (beta_117), hop by hop as hex; -1 = none known (flood).
+int luaHostContactPath(int idx, char (*out)[9], int max) {
+  ContactInfo ci;
+  if (idx < 0 || !the_mesh.getContactByIdx((uint32_t)idx, ci)) return -1;
+  if (ci.out_path_len == OUT_PATH_UNKNOWN || !mesh::Packet::isValidPathLen(ci.out_path_len)) return -1;
+  const int hops = ci.out_path_len & 63, sz = (ci.out_path_len >> 6) + 1;
+  int n = hops < max ? hops : max;
+  for (int i = 0; i < n; i++) luaPubkeyHex(&ci.out_path[i * sz], sz, out[i], sizeof out[i]);
+  return n;
 }
 
 // ---- Discovery results (read side) -----------------------------------------

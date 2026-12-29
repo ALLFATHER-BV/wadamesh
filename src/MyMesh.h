@@ -1015,7 +1015,40 @@ public:
     _ui_trace_ping_tag = tag;
     mesh::Packet* pkt = createTrace(tag, 0, flags);
     if (!pkt) { _ui_trace_ping_tag = 0; return 0; }
+    uiNoteTraceRoute(pub_key, hash_sz, hash_sz);
     sendDirect(pkt, pub_key, hash_sz);
+    return tag;
+  }
+
+  /** The route the last trace was sent along (beta_117): hop i's hash is
+   *  route[i * hop_sz ..]; an app's on_ping lists it beside hop_snr. */
+  uint8_t _ui_trace_route[MAX_PATH_SIZE];
+  uint8_t _ui_trace_route_bytes = 0, _ui_trace_hop_sz = 1;
+  void uiNoteTraceRoute(const uint8_t* route, uint8_t bytes, uint8_t hop_sz) {
+    if (bytes > sizeof _ui_trace_route) bytes = 0;
+    if (bytes) memcpy(_ui_trace_route, route, bytes);
+    _ui_trace_route_bytes = bytes;
+    _ui_trace_hop_sz = hop_sz ? hop_sz : 1;
+  }
+  uint8_t uiLastTraceRoute(const uint8_t** route, uint8_t* hop_sz) const {
+    *route = _ui_trace_route; *hop_sz = _ui_trace_hop_sz; return _ui_trace_route_bytes;
+  }
+
+  /** A trace along a route the caller gives (an app's wada.mesh.trace): `route` is
+   *  bytes long, hop_sz 1, 2 or 4 bytes per hop. It ends at whoever hears its last
+   *  forwarder, so a caller wanting the answer back routes it out and back. */
+  uint32_t uiSendTraceAlong(const uint8_t* route, uint8_t bytes, uint8_t hop_sz) {
+    if (!route || !bytes || bytes > MAX_PATH_SIZE) return 0;
+    const uint8_t flags = hop_sz == 4 ? 2 : (hop_sz == 2 ? 1 : 0);
+    if ((uint8_t)(1 << flags) != hop_sz || bytes % hop_sz) return 0;
+    uint32_t tag = 0;
+    getRNG()->random((uint8_t*)&tag, sizeof(tag));
+    if (tag == 0) tag = 1;
+    _ui_trace_ping_tag = tag;
+    mesh::Packet* pkt = createTrace(tag, 0, flags);
+    if (!pkt) { _ui_trace_ping_tag = 0; return 0; }
+    uiNoteTraceRoute(route, bytes, hop_sz);
+    sendDirect(pkt, route, bytes);
     return tag;
   }
 
@@ -1055,8 +1088,10 @@ public:
       n += hop_sz;
       for (uint8_t i = hops; i > 0; --i, n += hop_sz)
         memcpy(&route[n], &c.out_path[(i - 1) * path_hash], hop_sz);
+      uiNoteTraceRoute(route, n, hop_sz);
       sendDirect(pkt, route, n);
     } else {
+      uiNoteTraceRoute(c.id.pub_key, hop_sz, hop_sz);
       sendDirect(pkt, c.id.pub_key, hop_sz);   // unknown path: single hop
     }
     return tag;

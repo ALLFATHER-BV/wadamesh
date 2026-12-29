@@ -220,6 +220,8 @@ public:
   bool hasUIRequestPending() const { return _ui_pending_kind != UiReqKind::None; }
   uint32_t uiSendTracePing(const uint8_t pub_key[32]);
   uint32_t uiSendTraceRoute(const ContactInfo& c);
+  uint32_t uiSendTraceAlong(const uint8_t* route, uint8_t bytes, uint8_t hop_sz) { (void)route; (void)bytes; (void)hop_sz; return 0; }
+  uint8_t uiLastTraceRoute(const uint8_t** route, uint8_t* hop_sz) const { static uint8_t z[1]; *route = z; *hop_sz = 1; return 0; }
   uint32_t uiSendSignalProbe() { return 0; }             // [unavailable] no own radio to probe with
 
   // ---- Discover app (active node discovery) --------------------------------------------

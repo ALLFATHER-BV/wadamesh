@@ -88,6 +88,10 @@ extern int  luaHostContactAt(int idx, char* name, size_t name_cap, int* type, ui
                              double* lat, double* lon, char* pk_hex, size_t pk_cap,
                              int32_t* lat_e6, int32_t* lon_e6);
 #define LUA_RX_PATH_MAX 64   // MyMesh::UI_RXLOG_PATH_MAX
+extern bool luaHostRxLogHash(int idx, char* out17);
+extern bool luaHostContactKey(int idx, char* out65);
+extern void luaHostSelfKey(char* out65);
+extern int  luaHostContactPath(int idx, char (*out)[9], int max);
 extern int  luaHostRxLogAt(int idx, uint32_t* ms_ago, int* ptype, int* rssi, float* snr, int* hops,
                            int* route, int* len, int* org_kind, char* org_hex, size_t org_cap,
                            uint32_t* at_ms = nullptr, uint8_t* path = nullptr,
@@ -131,13 +135,14 @@ extern void luaHostRequestSendPerm(const char* app_id, const char* app_name); //
 extern bool luaHostMeshSendChannel(const char* chan_name, const char* text);
 extern uint32_t luaHostLastSentFp();
 extern bool luaHostLastSentHash(char* out17);
-extern bool luaHostRxLogHash(int idx, char* out17);
 extern uint8_t  luaHostRepeatsForFp(uint32_t fp);
 extern uint8_t  luaHostRepeatHop(uint32_t fp, uint8_t idx, uint8_t* out, uint8_t cap);
 #define LUA_PING_MAX_HOPS 63
 extern uint32_t luaHostMeshPing(const char* who, const char** err);
 extern bool luaHostPingTakeResult(int8_t* their_snr, int8_t* our_snr, uint8_t* extra_hops, int8_t* extra);
 extern void luaHostPingCancel();
+extern int  luaHostPingRoute(char (*out)[9], int max);
+extern uint32_t luaHostMeshTrace(const uint8_t* route, uint8_t bytes, uint8_t hop_sz, const char** err);
 extern bool luaHostMeshSendDM(const char* to_name, const char* text, bool* was_room);
 extern int  luaHostMeshChannelNames(char out[][32], int max_n);
 extern int  luaHostDmSendPerm(const char* app_id);
@@ -153,9 +158,13 @@ extern int   luaHostMapPlaced(void* v);
 extern void  luaHostMapToScreen(void* v, double lat, double lon, int* px, int* py);
 extern void  luaHostMapToLatLon(void* v, int px, int py, double* lat, double* lon);
 extern void  luaHostMapClearOverlay(void* v);
-extern int   luaHostMapMarker(void* v, double lat, double lon, uint32_t color, int size);
+extern int   luaHostMapMarker(void* v, double lat, double lon, uint32_t color, int size, int32_t id);
 extern int   luaHostMapLine(void* v, double la1, double lo1, double la2, double lo2,
-                            uint32_t color, int width);
+                            uint32_t color, int width, uint8_t opa);
+extern int   luaHostMapPolyline(void* v, const double* lat, const double* lon, int n,
+                                uint32_t color, int width, uint8_t opa);
+extern int   luaHostMapLabel(void* v, double lat, double lon, const char* text, uint32_t color);
+extern int   luaHostMapHit(void* v, int x, int y, int radius, int32_t* id);
 extern int      luaHostProbePerm(const char* app_id);
 extern void     luaHostRequestProbePerm(const char* app_id, const char* app_name);
 #if CAP_LUA_HW
@@ -1953,6 +1962,15 @@ static void pingPollCb(lv_timer_t* t) {
     lua_pushnumber(L, (double)their / 4.0);     lua_rawseti(L, -2, 1);
     for (int i = 0; i < extra_n; i++) { lua_pushnumber(L, (double)extra[i] / 4.0); lua_rawseti(L, -2, i + 2); }
     lua_setfield(L, -2, "hop_snr");
+    // beta_117: the repeater at each step, as hex, in the same order as hop_snr (the
+    // route out, the target, and back). hop_snr[i] is how well route[i] heard the trace.
+    {
+      static char hops[LUA_PING_MAX_HOPS + 1][9];
+      const int rn = luaHostPingRoute(hops, LUA_PING_MAX_HOPS + 1);
+      lua_createtable(L, rn, 0);
+      for (int i = 0; i < rn; i++) { lua_pushstring(L, hops[i]); lua_rawseti(L, -2, i + 1); }
+      lua_setfield(L, -2, "route");
+    }
   } else {
     lua_pushstring(L, "no reply"); lua_setfield(L, -2, "err");
   }
@@ -1977,6 +1995,56 @@ int meshPing(lua_State* L) {
   if (s_ping_poll) { lua_pushnil(L); lua_pushstring(L, "radio busy"); return 2; }
   const char* err = nullptr;
   const uint32_t tag = luaHostMeshPing(who, &err);
+  if (!tag) { lua_pushnil(L); lua_pushstring(L, err ? err : "radio busy"); return 2; }
+  s_h->mesh_last_probe_ms = now;
+  s_ping_tag = tag;
+  s_ping_sent_ms = now;
+  s_ping_poll = lv_timer_create(pingPollCb, 100, nullptr);
+  lua_pushinteger(L, (lua_Integer)tag);
+  return 1;
+}
+
+// wada.mesh.trace({"a4", "3e", ...}) -> tag | nil, reason   (beta_117)
+// A trace along the hops given, every one the same size (2, 4 or 8 hex digits). The
+// trace ends where its last forwarder is heard, so for the answer to come back list
+// the route out and back again ({"a4", "3e", "a4"}). Same permission, pacing and
+// app.on_ping as ping().
+int meshTrace(lua_State* L) {
+  luaL_checktype(L, 1, LUA_TTABLE);
+  if (!s_h) { lua_pushnil(L); lua_pushstring(L, "no app"); return 2; }
+  const int perm = luaHostProbePerm(s_h->id);
+  if (perm != 1) {
+    if (perm == 0) luaHostRequestProbePerm(s_h->id, s_h->id);
+    lua_pushnil(L);
+    lua_pushstring(L, perm == 0 ? "permission requested" : "permission denied");
+    return 2;
+  }
+  const uint32_t now = millis();
+  if (s_h->mesh_last_probe_ms && (uint32_t)(now - s_h->mesh_last_probe_ms) < kMeshProbeMinGapMs) {
+    lua_pushnil(L); lua_pushstring(L, "too fast"); return 2;
+  }
+  if (s_ping_poll) { lua_pushnil(L); lua_pushstring(L, "radio busy"); return 2; }
+  uint8_t route[64]; uint8_t bytes = 0, hop_sz = 0;
+  const int n = (int)lua_rawlen(L, 1);
+  for (int i = 1; i <= n; i++) {
+    lua_rawgeti(L, 1, i);
+    size_t hl = 0;
+    const char* hx = lua_tolstring(L, -1, &hl);
+    const uint8_t sz = (uint8_t)(hl / 2);
+    bool good = hx && hl % 2 == 0 && (sz == 1 || sz == 2 || sz == 4) && (!hop_sz || sz == hop_sz) &&
+                bytes + sz <= sizeof route;
+    for (size_t k = 0; good && k < hl; k++) good = isxdigit((unsigned char)hx[k]) != 0;
+    if (!good) { lua_pop(L, 1); lua_pushnil(L); lua_pushstring(L, "bad route"); return 2; }
+    hop_sz = sz;
+    for (uint8_t b = 0; b < sz; b++) {
+      char two[3] = { hx[b * 2], hx[b * 2 + 1], 0 };
+      route[bytes++] = (uint8_t)strtoul(two, nullptr, 16);
+    }
+    lua_pop(L, 1);
+  }
+  if (!bytes) { lua_pushnil(L); lua_pushstring(L, "bad route"); return 2; }
+  const char* err = nullptr;
+  const uint32_t tag = luaHostMeshTrace(route, bytes, hop_sz, &err);
   if (!tag) { lua_pushnil(L); lua_pushstring(L, err ? err : "radio busy"); return 2; }
   s_h->mesh_last_probe_ms = now;
   s_ping_tag = tag;
@@ -2042,21 +2110,69 @@ int mpZoom(lua_State* L) {
   lua_pushinteger(L, luaHostMapZoom(u->v));
   return 1;
 }
+// map:marker(lat, lon [, color [, size [, id]]]) -> drawn
+// `id` (beta_117, a non-zero integer) makes the marker findable with map:hit().
 int mpMarker(lua_State* L) {
   MapUd* u = checkMap(L);
   if (!u->v) return 0;
   lua_pushboolean(L, luaHostMapMarker(u->v, luaL_checknumber(L, 2), luaL_checknumber(L, 3),
                                       (uint32_t)luaL_optinteger(L, 4, 0x15B6A6),
-                                      (int)luaL_optinteger(L, 5, 8)));
+                                      (int)luaL_optinteger(L, 5, 8),
+                                      (int32_t)luaL_optinteger(L, 6, 0)));
   return 1;   // false = the point is outside the view, so nothing was drawn
 }
+static uint8_t mapOpaArg(lua_State* L, int idx) {
+  const lua_Integer o = luaL_optinteger(L, idx, 255);
+  return (uint8_t)(o < 30 ? 30 : (o > 255 ? 255 : o));
+}
+// map:line(lat1, lon1, lat2, lon2 [, color [, width [, opacity 30..255]]]) -> drawn
 int mpLine(lua_State* L) {
   MapUd* u = checkMap(L);
   if (!u->v) return 0;
   lua_pushboolean(L, luaHostMapLine(u->v, luaL_checknumber(L, 2), luaL_checknumber(L, 3),
                                     luaL_checknumber(L, 4), luaL_checknumber(L, 5),
                                     (uint32_t)luaL_optinteger(L, 6, 0x15B6A6),
-                                    (int)luaL_optinteger(L, 7, 2)));
+                                    (int)luaL_optinteger(L, 7, 2), mapOpaArg(L, 8)));
+  return 1;
+}
+// map:polyline({lat1, lon1, lat2, lon2, ...} [, color [, width [, opacity]]]) -> drawn
+// (beta_117) One object for a whole route or track, up to 256 points.
+int mpPolyline(lua_State* L) {
+  MapUd* u = checkMap(L);
+  if (!u->v) return 0;
+  luaL_checktype(L, 2, LUA_TTABLE);
+  int n = (int)(lua_rawlen(L, 2) / 2);
+  if (n > 256) n = 256;
+  if (n < 2) { lua_pushboolean(L, 0); return 1; }
+  double* lat = (double*)lua_newuserdatauv(L, sizeof(double) * 2 * n, 0);   // freed by the GC
+  double* lon = lat + n;
+  for (int i = 0; i < n; i++) {
+    lua_rawgeti(L, 2, 2 * i + 1); lat[i] = lua_tonumber(L, -1); lua_pop(L, 1);
+    lua_rawgeti(L, 2, 2 * i + 2); lon[i] = lua_tonumber(L, -1); lua_pop(L, 1);
+  }
+  lua_pushboolean(L, luaHostMapPolyline(u->v, lat, lon, n,
+                                        (uint32_t)luaL_optinteger(L, 3, 0x15B6A6),
+                                        (int)luaL_optinteger(L, 4, 2), mapOpaArg(L, 5)));
+  return 1;
+}
+// map:label(lat, lon, text [, color]) -> drawn (beta_117)
+int mpLabel(lua_State* L) {
+  MapUd* u = checkMap(L);
+  if (!u->v) return 0;
+  lua_pushboolean(L, luaHostMapLabel(u->v, luaL_checknumber(L, 2), luaL_checknumber(L, 3),
+                                     luaL_checkstring(L, 4), (uint32_t)luaL_optinteger(L, 5, 0xE6EDF3)));
+  return 1;
+}
+// map:hit(x, y [, radius]) -> id | nil (beta_117). x, y inside the view.
+int mpHit(lua_State* L) {
+  MapUd* u = checkMap(L);
+  int32_t id = 0;
+  if (u->v && luaHostMapHit(u->v, (int)luaL_checkinteger(L, 2), (int)luaL_checkinteger(L, 3),
+                            (int)luaL_optinteger(L, 4, 14), &id)) {
+    lua_pushinteger(L, id);
+    return 1;
+  }
+  lua_pushnil(L);
   return 1;
 }
 int mpClear(lua_State* L) { MapUd* u = checkMap(L); if (u->v) luaHostMapClearOverlay(u->v); return 0; }
@@ -3092,9 +3208,22 @@ int meshContacts(lua_State* L) {
   for (int i = (offset > 0 ? offset : 0), out = 0; out < limit; i++) {
     if (!luaHostContactAt(i, name, sizeof name, &type, &ago, &lat, &lon, pk, sizeof pk,
                           &lat6, &lon6)) break;
-    lua_createtable(L, 0, 10);
+    lua_createtable(L, 0, 12);
     lua_pushstring(L, name);          lua_setfield(L, -2, "name");
     lua_pushstring(L, pk);            lua_setfield(L, -2, "pubkey");
+    {   // `key`: the whole public key, 64 hex digits (beta_117)
+      char key[65];
+      if (luaHostContactKey(i, key)) { lua_pushstring(L, key); lua_setfield(L, -2, "key"); }
+    }
+    {   // `path`: the stored route to it, first repeater first (beta_117); absent = flood
+      static char hops[64][9];
+      const int pn = luaHostContactPath(i, hops, 64);
+      if (pn >= 0) {
+        lua_createtable(L, pn, 0);
+        for (int k = 0; k < pn; k++) { lua_pushstring(L, hops[k]); lua_rawseti(L, -2, k + 1); }
+        lua_setfield(L, -2, "path");
+      }
+    }
     lua_pushinteger(L, type);         lua_setfield(L, -2, "type");
     lua_pushinteger(L, (lua_Integer)ago); lua_setfield(L, -2, "ago_s");
     lua_pushnumber(L, lat);           lua_setfield(L, -2, "lat");
@@ -3282,9 +3411,10 @@ int meshStats(lua_State* L) {
 int meshSelf(lua_State* L) {
   char name[36], pk[12]; double lat, lon; int32_t lat6, lon6;
   luaHostSelfInfo(name, sizeof name, &lat, &lon, pk, sizeof pk, &lat6, &lon6);
-  lua_createtable(L, 0, 6);
+  lua_createtable(L, 0, 7);
   lua_pushstring(L, name);  lua_setfield(L, -2, "name");
   lua_pushstring(L, pk);    lua_setfield(L, -2, "pubkey");
+  { char key[65]; luaHostSelfKey(key); lua_pushstring(L, key); lua_setfield(L, -2, "key"); }
   lua_pushnumber(L, lat);   lua_setfield(L, -2, "lat");
   lua_pushnumber(L, lon);   lua_setfield(L, -2, "lon");
   lua_pushinteger(L, lat6); lua_setfield(L, -2, "lat_e6");
@@ -3876,6 +4006,7 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, meshSend);     lua_setfield(L, -2, "send");      // consent-gated (channels)
   lua_pushcfunction(L, meshRepeats);  lua_setfield(L, -2, "repeats");   // repeaters heard rebroadcasting a send
   lua_pushcfunction(L, meshPing);     lua_setfield(L, -2, "ping");      // consent-gated (transmits)
+  lua_pushcfunction(L, meshTrace);    lua_setfield(L, -2, "trace");     // consent-gated (transmits)
   lua_pushcfunction(L, meshSendDm);   lua_setfield(L, -2, "send_dm");   // consent-gated (DMs + rooms)
   lua_pushcfunction(L, meshChannels); lua_setfield(L, -2, "channels");  // names only, no secrets
   lua_pushcfunction(L, meshDiscover); lua_setfield(L, -2, "discover");  // consent-gated (transmits)
@@ -3925,6 +4056,9 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, mpZoom);     lua_setfield(L, -2, "zoom");
   lua_pushcfunction(L, mpMarker);   lua_setfield(L, -2, "marker");
   lua_pushcfunction(L, mpLine);     lua_setfield(L, -2, "line");
+  lua_pushcfunction(L, mpPolyline); lua_setfield(L, -2, "polyline");
+  lua_pushcfunction(L, mpLabel);    lua_setfield(L, -2, "label");
+  lua_pushcfunction(L, mpHit);      lua_setfield(L, -2, "hit");
   lua_pushcfunction(L, mpClear);    lua_setfield(L, -2, "clear");
   lua_pushcfunction(L, mpRedraw);   lua_setfield(L, -2, "redraw");
   lua_pushcfunction(L, mpTiles);    lua_setfield(L, -2, "tiles");
