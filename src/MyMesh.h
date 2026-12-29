@@ -6,7 +6,8 @@
 #include <helpers/MeshTouchTxTrace.h>
 #include "helpers/UiRequestSlot.h"
 #include "AbstractUITask.h"
-#include "ui-touch/RepeaterAdminProto.h"   // isPingCmd / formatPongStatus (DM "ping" to a repeater)
+#include "ui-touch/RepeaterAdminProto.h"
+#include "ui-touch/device_caps.h"       // CAP_RX_ALT_PATHS   // isPingCmd / formatPongStatus (DM "ping" to a repeater)
 
 // Node-discovery control packet (standard MeshCore — matches examples/simple_repeater
 // + simple_sensor): a zero-hop CTL_TYPE_NODE_DISCOVER_REQ that neighbouring repeaters
@@ -906,10 +907,84 @@ public:
    *  history replay carries old send-times; without this the UI stamps "now").
    *  Returns 0 when nothing was stashed -> the caller keeps the delivery time. */
   uint32_t uiConsumeLastSenderTs() { uint32_t t = _last_sender_ts; _last_sender_ts = 0; return t; }
+#if CAP_RX_ALT_PATHS
+  // #1042: every path a received flood message arrived by, for the last RX_ALT_MSGS
+  // messages. uiStashRxMeta opens an entry with the first copy's path (keyed by the
+  // first 4 bytes of the packet hash), and logRxRaw adds each later copy that came by
+  // a different path. Entry 0 is the message's own path.
+  static const int RX_ALT_MSGS = 8, RX_ALT_PATHS = 6, RX_ALT_PATH_BYTES = 24;
+  struct RxAltPaths {
+    uint32_t fp;
+    uint8_t  n;
+    uint8_t  len[RX_ALT_PATHS];      // path bytes kept (whole hops, capped)
+    uint8_t  hops[RX_ALT_PATHS];     // true hop count
+    uint8_t  hsz[RX_ALT_PATHS];      // bytes per hop hash
+    int8_t   snr_q4[RX_ALT_PATHS];
+    uint8_t  path[RX_ALT_PATHS][RX_ALT_PATH_BYTES];
+  };
+  RxAltPaths _rx_alt[RX_ALT_MSGS] = {};
+  uint8_t    _rx_alt_next = 0;
+  int8_t     _last_rx_snr_q4 = 0;
+  uint32_t   _last_rx_fp = 0;
+  int rxAltFind(uint32_t fp) const {
+    if (!fp) return -1;
+    for (int i = 0; i < RX_ALT_MSGS; ++i) if (_rx_alt[i].fp == fp) return i;
+    return -1;
+  }
+  // Returns true when this copy's path was new and was added.
+  bool rxAltAdd(int e, const uint8_t* path, uint8_t bytes, uint8_t hsz, uint8_t hops, int8_t snr_q4) {
+    RxAltPaths& a = _rx_alt[e];
+    if (hsz == 0) hsz = 1;
+    if (bytes > RX_ALT_PATH_BYTES) bytes = (uint8_t)(RX_ALT_PATH_BYTES / hsz * hsz);
+    for (uint8_t i = 0; i < a.n; ++i)
+      if (a.hops[i] == hops && a.len[i] == bytes && (!bytes || memcmp(a.path[i], path, bytes) == 0)) return false;
+    if (a.n >= RX_ALT_PATHS) return false;
+    a.len[a.n] = bytes; a.hops[a.n] = hops; a.hsz[a.n] = hsz; a.snr_q4[a.n] = snr_q4;
+    if (bytes) memcpy(a.path[a.n], path, bytes);
+    ++a.n;
+    return true;
+  }
+public:
+  uint32_t uiLastRxFp() const { return _last_rx_fp; }
+  uint8_t  uiRxAltCount(uint32_t fp) const { const int e = rxAltFind(fp); return e < 0 ? 0 : _rx_alt[e].n; }
+  // Path i of a received message: its bytes (up to max), hop count, hash size, SNR x4.
+  uint8_t  uiRxAlt(uint32_t fp, uint8_t i, uint8_t* buf, uint8_t max, uint8_t* hops, uint8_t* hsz, int8_t* snr_q4) const {
+    const int e = rxAltFind(fp);
+    if (e < 0 || i >= _rx_alt[e].n) return 0;
+    const RxAltPaths& a = _rx_alt[e];
+    const uint8_t n = a.len[i] < max ? a.len[i] : max;
+    if (buf && n) memcpy(buf, a.path[i], n);
+    if (hops) *hops = a.hops[i];
+    if (hsz) *hsz = a.hsz[i];
+    if (snr_q4) *snr_q4 = a.snr_q4[i];
+    return n ? n : 0xFF;   // 0xFF: a valid entry heard straight from the sender (no path)
+  }
+#endif
   /** Capture route + scope of a just-received flood for the Info popup. Call
    *  synchronously right before the newMsg* notification. */
   void uiStashRxMeta(mesh::Packet* pkt) {
     _last_rx_path_n = 0;
+#if CAP_RX_ALT_PATHS
+    _last_rx_fp = 0;
+    if (pkt && pkt->isRouteFlood()) {
+      uint8_t h[MAX_HASH_SIZE];
+      pkt->calculatePacketHash(h);
+      uint32_t fp; memcpy(&fp, h, 4);
+      if (!fp) fp = 1;
+      _last_rx_fp = fp;
+      int e = rxAltFind(fp);
+      if (e < 0) {
+        e = _rx_alt_next;
+        _rx_alt_next = (uint8_t)((_rx_alt_next + 1) % RX_ALT_MSGS);
+        memset(&_rx_alt[e], 0, sizeof(_rx_alt[e]));
+        _rx_alt[e].fp = fp;
+      }
+      int nb = (int)pkt->getPathHashCount() * (int)pkt->getPathHashSize();
+      if (nb < 0) nb = 0;
+      rxAltAdd(e, pkt->path, (uint8_t)(nb > 255 ? 255 : nb), (uint8_t)pkt->getPathHashSize(),
+               (uint8_t)pkt->getPathHashCount(), _last_rx_snr_q4);
+    }
+#endif
     if (pkt && pkt->isRouteFlood()) {
       int nb = (int)pkt->getPathHashCount() * (int)pkt->getPathHashSize();
       if (nb > (int)sizeof(_last_rx_path)) nb = (int)sizeof(_last_rx_path);

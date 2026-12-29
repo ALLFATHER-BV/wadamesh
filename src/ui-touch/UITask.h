@@ -111,6 +111,7 @@ public:
     // session. sent_fp links an outgoing flood to MyMesh's "repeats heard" ring;
     // in_path[] holds the repeater hashes an inbound flood traversed.
     uint32_t sent_fp;
+    uint32_t rx_fp;          // incoming flood: MyMesh's alternate-paths key (#1042), 0 = none
     uint16_t in_scope;       // transport scope (transport_codes[0]); valid iff MSG_META_HAS_SCOPE
     uint8_t  in_path_n;
     uint8_t  in_path[MAX_UI_PATH];

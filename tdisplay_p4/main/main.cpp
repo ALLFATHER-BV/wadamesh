@@ -550,12 +550,21 @@ static void p4StatusLine() {
   if ((int32_t)(now - s_next) < 0) return;
   s_next = now + 60000;
   const bool wl = WiFi.status() == WL_CONNECTED;
-  Serial.printf("[STAT] up %lus rx %lu evt %lu err %lu tx %lu rx_quiet %lus busy %lums | wifi %s st %d rssi %d | heap %u psram %u\n",
+#if !TDP4_C6_HOSTED
+  const char* c6 = c6at_is_dead() ? "dead" : c6at_is_recovering() ? "recovering" : c6at_is_up() ? "up" : "down";
+  const unsigned c6_resets = c6at_reset_total();
+#else
+  const char* c6 = "hosted";
+  const unsigned c6_resets = 0;
+#endif
+  Serial.printf("[STAT] up %lus rx %lu evt %lu err %lu tx %lu rx_quiet %lus busy %lums | wifi %s st %d rssi %d c6 %s resets %u | heap %u min %u dma %u psram %u\n",
                 (unsigned long)(now / 1000), (unsigned long)rx, (unsigned long)radio_driver.getRxEvents(),
                 (unsigned long)radio_driver.getPacketsRecvErrors(), (unsigned long)radio_driver.getPacketsSent(),
                 (unsigned long)((now - s_last_rx_ms) / 1000), (unsigned long)tdisplayP4RadioBusyStuckMs(),
-                wl ? "up" : "down", (int)WiFi.status(), wl ? (int)WiFi.RSSI() : 0,
+                wl ? "up" : "down", (int)WiFi.status(), wl ? (int)WiFi.RSSI() : 0, c6, c6_resets,
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 

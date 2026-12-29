@@ -2364,6 +2364,7 @@ void MyMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
 
   const int8_t   snr_q4 = (int8_t)(snr * 4.0f);
   const uint32_t now_ms = millis();
+  bool rx_alt_new = false;   // #1042: a known message heard again by a new path
   // Parse route + path length (hop count). Header byte layout is
   //   [version:2][payload_type:4][route_type:2]
   // with 4 transport-code bytes following iff route is a TRANSPORT_* one; the
@@ -2444,6 +2445,17 @@ void MyMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
                 (uint8_t)((raw[0] >> 2) & 0x0F), rt, hops,
                 (uint8_t)(len > 255 ? 255 : len), org_kind, org,
                 flood_path, flood_path_bytes, flood_path_sz, ph);
+#if CAP_RX_ALT_PATHS
+    // #1042: this frame's SNR for uiStashRxMeta (first copy), and later copies of a
+    // message we already took join its entry when they came by another path.
+    _last_rx_snr_q4 = snr_q4;
+    if (ph && flood_path) {
+      uint32_t fp; memcpy(&fp, ph, 4);
+      if (!fp) fp = 1;
+      const int e = rxAltFind(fp);
+      if (e >= 0) rx_alt_new = rxAltAdd(e, flood_path, flood_path_bytes, flood_path_sz, hops, snr_q4);
+    }
+#endif
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
     // Observer upload (beta_117, MqttBridge::publishRaw): the frame as heard, with its signal.
     if (mqtt_bridge.observerOn()) {
@@ -2581,6 +2593,10 @@ void MyMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
         const uint32_t fp = fnv1a32(raw + pay, len - pay);
         bool seen = false;
         for (uint32_t f : s_ble_msg_fp) if (f == fp) { seen = true; break; }
+        // #1042: a copy that came by a new path also reaches the app (at most
+        // RX_ALT_PATHS per message), so it can list every path as stock firmware's
+        // apps do; identical repeats stay off Bluetooth.
+        if (seen && rx_alt_new) MultiTransportCompanionInterface::bleAllowNextRxLog();
         if (!seen) {
           s_ble_msg_fp[s_ble_msg_fp_next] = fp;
           s_ble_msg_fp_next = (uint8_t)((s_ble_msg_fp_next + 1) % 8);

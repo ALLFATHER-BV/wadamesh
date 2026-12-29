@@ -51668,6 +51668,39 @@ static void openMessageInfoPopup(int msg_idx) {
         }
       }
     }
+#if CAP_RX_ALT_PATHS
+    // #1042: the other paths this message arrived by, as copies kept coming in.
+    const uint8_t alt_n = m.rx_fp ? the_mesh.uiRxAltCount(m.rx_fp) : 0;
+    if (alt_n > 1) {
+      blen += snprintf(body + blen, kBodyCap - blen, "\n%s", TR("Also heard via"));
+      for (uint8_t a = 1; a < alt_n; ++a) {
+        if (blen >= (int)kBodyCap - 256) break;
+        uint8_t ap[24], ahops = 0, ahsz = 1; int8_t asnr = 0;
+        const uint8_t an = the_mesh.uiRxAlt(m.rx_fp, a, ap, sizeof ap, &ahops, &ahsz, &asnr);
+        if (!an) continue;
+        blen += snprintf(body + blen, kBodyCap - blen, "\n %u. %u %s, %.1f dB", (unsigned)a,
+                         (unsigned)ahops, ahops == 1 ? TR("hop") : TR("hops"), (double)asnr / 4.0);
+        if (an == 0xFF) continue;
+        int off = 0;
+        for (uint8_t h = 0; h < ahops && off + (int)ahsz <= (int)an; ++h, off += ahsz) {
+          if (blen >= (int)kBodyCap - 128) break;
+          char hashstr[9] = {0};
+          for (uint8_t b = 0; b < ahsz && b < 4; ++b)
+            snprintf(hashstr + b * 2, sizeof(hashstr) - b * 2, "%02X", ap[off + b]);
+          char nm[33];
+          blen += snprintf(body + blen, kBodyCap - blen, "\n    ");
+          if (the_mesh.uiHopName(&ap[off], ahsz, nm, sizeof(nm))) {
+            char nm_c[33], words[48];
+            copyUtf8ReplacingMissingGlyphs(nullptr, nm_c, sizeof nm_c, nm);
+            snprintf(words, sizeof words, "%s %s", hashstr, nm_c);
+            blen = recolorWords(body, blen, (int)kBodyCap, nodeSigColorHex(nm), words, &g_font_12, card_w - 28);
+          } else {
+            blen = recolorWords(body, blen, (int)kBodyCap, nodeSigColorHex(hashstr), hashstr, &g_font_12, card_w - 28);
+          }
+        }
+      }
+    }
+#endif
   } else if (!m.outgoing) {
     blen += snprintf(body + blen, kBodyCap - blen,
                      "\nPath   \xe2\x80\x94"
@@ -88141,6 +88174,7 @@ int UITask::appendMessage(const char* thread, const char* sender, const char* te
   m.snr_q4      = snr_q4;
   m.rssi        = rssi;
   m.sent_fp     = sent_fp;
+  m.rx_fp       = 0;
   m.in_scope    = in_scope;
   m.in_path_n   = (in_path && in_path_n) ? (in_path_n > MAX_UI_PATH ? (uint8_t)MAX_UI_PATH : in_path_n) : 0;
   if (m.in_path_n) memcpy(m.in_path, in_path, m.in_path_n);
@@ -93704,10 +93738,15 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
     }
   }
   const int msg_slot = _ui_msg_head;   // appendMessage writes _ui_msgs[head], then advances head
-  appendMessage(thread, sender, body, channel, false, true,
+  const int appended = appendMessage(thread, sender, body, channel, false, true,
                 0 /*ack_hash*/, DELIV_NONE,
                 meta_flags, path_len, snr_q4, rssi,
                 in_path_n ? in_path : nullptr, in_path_n, 0 /*sent_fp*/, in_scope);
+#if CAP_RX_ALT_PATHS
+  if (appended >= 0 && (meta_flags & MSG_META_IS_FLOOD)) _ui_msgs[msg_slot].rx_fp = the_mesh.uiLastRxFp();
+#else
+  (void)appended;
+#endif
   if (s_look_rainbow) { s_rb_flash_slot = msg_slot; s_rb_flash_at = millis(); }   // its bubble lands with a flash
   // Stamp the bubble with the sender's embedded send-time (stashed by MyMesh::
   // queueMessage) instead of "now" — fixes room-server history replay showing the

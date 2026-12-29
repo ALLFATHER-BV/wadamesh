@@ -943,6 +943,16 @@
   #endif
 #endif
 
+// Every path a received message arrived by (#1042): the Message info popup lists them
+// and the Bluetooth app gets each new one. ~1.4 KB of RAM; not on the 2 MB V4.
+#ifndef CAP_RX_ALT_PATHS
+  #if defined(WADA_LOW_RESOURCE_BOARD) || (defined(HELTEC_LORA_V4_TFT) && !defined(HELTEC_LORA_V4_R8))
+    #define CAP_RX_ALT_PATHS 0
+  #else
+    #define CAP_RX_ALT_PATHS 1
+  #endif
+#endif
+
 // Observer upload over the MQTT bridge (Settings > MQTT bridge > Observer, beta_117):
 // every received packet as meshcoretomqtt JSON for CoreScope / LetsMesh. An internet
 // tool, so the weak boards are left out (the 2 MB V4 has no flash for it).
