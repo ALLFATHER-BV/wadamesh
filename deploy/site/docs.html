@@ -309,6 +309,8 @@
           <p>An OpenStreetMap or OpenTopoMap view with your position and your contacts plotted as markers, plus link lines from you to each node. Tiles are fetched over Wi-Fi through the wadamesh proxy and cached to flash (or microSD), so areas you have viewed work offline. The map's options can leave only your favourite contacts on it (<b>Favorites only</b>) or only the ones heard directly. From zoom 15 in, each contact's dot carries its name (or the nickname you gave it); <b>Names at zoom 15+</b> in the map's options turns that off. Coloured dots along a route you have walked or driven come from <a href="#discover">wardriving</a>.</p>
           <p>While the map is open, traffic shows as it happens: each packet is a comet that runs the way it came, with a shockwave at every repeater it passed and a burst where it ends. What you send is cyan, what reaches you green and an acknowledgement gold. Traffic you only overhear has a colour per route, and a channel post spreads out in rings. Only stops whose position is known can be drawn. Map options &rarr; <b>Traffic animations</b> turns them off.</p>
           <p>It also has a line-of-sight analyzer: pick a contact and it uses SRTM elevation to show whether terrain blocks the path.</p>
+          <p><b>A route on the map.</b> A message's Info (hold it in the chat) has <b>Replay route on map</b>: the repeaters it came through, one at a time, or for a message you sent the repeaters heard passing it on. <b>Trace route</b>, for a direct chat, sends a trace along the stored route and back. The result names every repeater with two readings, how it heard the trace and how the one before it heard it come back, and <b>Show on map</b> draws it with each link coloured by its weaker direction: green from 0&nbsp;dB, amber to &minus;5&nbsp;dB, red below. <span class="tag">beta_117</span></p>
+          <p><b>Where did it go beyond your own radio?</b> The <b>Packet Trail</b> app in the Store asks a CoreScope server, the community packet map of your region, which of its observers heard a message you sent, and draws the route to each. Its <b>Who hears me</b> shows which nodes hear this radio and which it hears. You choose the server; none is built in. <span class="tag">beta_117</span></p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/map.png?v=92" alt="Map"></div><div class="cap">Map</div></div>
       </div>
@@ -415,6 +417,23 @@
       <div class="gallery">
         <div class="mini"><img src="docs-img/glance_lock.png?v=92" alt="A new message over the lock screen"><div class="cap">Over the lock screen</div></div>
         <div class="mini"><img src="docs-img/glance_screensaver.png?v=92" alt="A new message over the screensaver"><div class="cap">Over the screensaver</div></div>
+      </div>
+    </section>
+
+    <section class="doc" id="notif-levels">
+      <h2><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span> Notification levels <span class="tag">beta_117</span></h2>
+      <div class="row">
+        <div class="prose">
+          <p>How insistently a message is announced, set per chat. A level never hides a message: it is stored and counts as unread whatever the level.</p>
+          <ul>
+            <li><b>Silent</b>: the unread badge only. No sound, no buzz, no glance and no screen flash.</li>
+            <li><b>Single</b>: one alert when the message arrives, as before.</li>
+            <li><b>Persistent</b>: the alert, then a reminder after a few minutes, then at doubling intervals up to 15 minutes, until you read the chat. The reminders stop after about an hour, and after a restart; Do Not Disturb holds them.</li>
+            <li><b>Default</b>: whatever Settings &rarr; Sound &rarr; Alerts says for that kind of message.</li>
+          </ul>
+          <p><b>Hold a chat</b> in the chat list to set it. A channel has two: <b>Messages</b> and <b>Mentions</b>, so a busy channel can stay quiet while an @-mention of you still gets through. A direct chat or a room has <b>Alerts</b>. Each tap moves to the next level, and a note says which one it is now.</p>
+          <p><b>Settings &rarr; Sound &rarr; Alerts</b> holds the defaults for channel messages, direct messages and @mentions, and when a Persistent alert first reminds you (1 to 10 minutes). A channel keeps its level when it is renamed. Channel mutes from earlier versions carry over as Silent.</p>
+        </div>
       </div>
     </section>
 
@@ -889,7 +908,9 @@
           <div class="lede">How the screen looks and when it sleeps.</div>
           <ul>
             <li><b>Brightness</b>, the same level as the Control Center slider, on boards that can dim their screen</li>
-            <li><b>Screen timeout</b> before the screen sleeps</li>
+            <li><b>Screen timeout</b> before the screen sleeps. Ten seconds before, the screen dims to a quarter of its brightness; a touch or a key brings it back</li>
+            <li><b>Touch wakes the screen</b>: switched off, touches are ignored while the screen is dark, so it does not wake in a pocket, and a button or key wakes it. Not on the CrowPanels and the Attaky, where touch is the only way to wake</li>
+            <li><b>Buttons</b>, on the Heltec V4 with the Expansion Kit: what the IO button does on a press and on a hold. Back, Home, Lock, Send advert, GPS, Wi-Fi or Bluetooth on and off, Do Not Disturb, Chats, Map or nothing; Back and Home by default</li>
             <li><b>Screensaver</b>, how long it shows <b>on battery</b>, and <b>always on when connected to power</b>, its <b>Range</b> and <b>Favorites only</b>, with a preview (<a href="#screensaver">Screensaver</a>)</li>
             <li><b>Launcher layout</b>, <b>UI size</b> and <b>Condense Nav</b> (a navigation rail in landscape)</li>
             <li><b>Orientation</b>, portrait or landscape, on boards that can turn. On the Heltec V4-R8 the first start in a new landscape asks <b>Keep this orientation?</b> with one button in the corner. Leave it and it goes back to portrait by itself after 15 seconds, so a screen whose touch does not line up can never leave you stuck.</li>
@@ -926,7 +947,7 @@
           <h3>Sound</h3>
           <div class="lede">Notification audio.</div>
           <ul>
-            <li>Master sound plus separate switches for <b>messages</b>, <b>direct messages</b> and <b>@mentions</b></li>
+            <li>Master sound, and <b>Alerts</b>: the default level for <b>channel messages</b>, <b>direct messages</b> and <b>@mentions</b>, each <b>Silent</b>, <b>Single</b> or <b>Persistent</b>, and when a Persistent alert first reminds you (<a href="#notif-levels">Notification levels</a>)</li>
             <li>Custom <b>sound files</b> from microSD where supported</li>
             <li><b>Volume</b> on the boards with a speaker, and on the ThinkNode M9's buzzer</li>
             <li><b>Do Not Disturb</b>: a daily window (22:00 to 06:00 unless you change it), and <b>Quiet now</b>, on until you switch it off. The DND tile in the control panel and the Home widget switch Quiet now. While either is on, messages arrive without a sound, a buzz, a glance or a lit screen</li>
@@ -976,8 +997,10 @@
             <li><b>Battery and power history</b> chart</li>
             <li><b>Calibrate</b>: tap to set 100% at the current voltage. It runs on battery only: plugged in, the charger's voltage would be stored as full</li>
             <li><b>Empty at</b> (3.3 to 3.6 V), for packs that shut down early, so the gauge reaches 0% where the battery really stops</li>
-            <li><b>Battery saver</b>, also a tile in the control panel: slows the processor while the screen is off, lets the GPS rest between position checks and keeps a moving background still</li>
+            <li><b>Battery saver</b>, also a tile in the control panel, on by default: slows the processor while the screen is off, lets the GPS rest between position checks and keeps a moving background still. Bluetooth, Wi-Fi and a connected phone app keep working</li>
+            <li><b>Bluetooth off when no phone</b>: after 5 minutes to an hour with the screen dark and no phone connected, Bluetooth stops; waking the screen turns it back on so the app can reconnect. Never by default</li>
             <li><b>Low battery warning</b> on the T-LoRa Pager and ThinkNode M9: warns at 20% and again at 10%, and switches the device off at 3% so the battery is never run flat. On by default</li>
+            <li><b>Low battery switch-off</b> on the T-Deck, T-Deck Plus, Heltec V4 and V4-R8: switches the device off at 3.4 V, after a 10 second warning that plugging in cancels. It acts only once the battery has read healthy since the device started. On by default</li>
           </ul>
         </div>
       </div>

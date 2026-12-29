@@ -1,0 +1,41 @@
+# beta_117 - battery life, Packet Trail, notification levels, the app SDK grows. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# DRAFT: written as the work lands; finish before the release.
+
+Test build, on top of beta_116. The stable build stays beta_112.
+
+# --- Battery ---
+With the screen dark the processor now rests between tasks on every board instead of running flat out (only the Pager and the M9 did before), and the screen is no longer redrawn every 16 ms for a panel nobody sees. Waking redraws it at once.
+The battery saver is on by default, and it now also works while the phone app is connected: once the app has been quiet for 3 seconds the device parks for at most 15 ms at a time, so a sync still runs at full speed. It can be turned off in Settings > Battery.
+Bluetooth advertises quickly for the first 30 seconds, after a phone disconnects and after the screen wakes, then about once a second. Settings > Battery > Bluetooth off when no phone stops it altogether after 5 minutes to an hour with the screen dark and no phone connected; waking the screen brings it back.
+Wi-Fi: with the screen dark, a network that is out of range is retried every 10 minutes instead of every 30 seconds (waking the screen still tries at once), and every S3 board uses the deeper modem sleep the Pager and the M9 had.
+The screen dims to a quarter of its brightness 10 seconds before it goes dark, and comes back with a touch or a key.
+T-Deck and Heltec V4: Power off now sleeps the LoRa radio too. It used to keep receiving, about 5 mA, while the device was off.
+T-Deck, T-Deck Plus, Heltec V4 and V4-R8: Settings > Battery > Low battery switch-off turns the device off at 3.4 V, so the battery is never run flat. It acts only after the battery has read healthy since the last start, gives 10 seconds of warning, and plugging in cancels it. The Pager, the M9 and the X2 already did this.
+MeshPager X2: the panel sleeps with its backlight, as on the other boards.
+The GPS saver is on by default: the receiver rests 5 minutes between position checks, and stays awake while the map, the GPS page, Discover, a GPS app or track recording needs it. New installs start at 70% brightness.
+
+# --- Packet Trail ---
+Packet Trail, new in the Store (Mesh, Routing): where your messages went. It asks a CoreScope server which observers heard a message you sent, or a packet you received, and draws the route to each of them on the map, coloured by how well the observer heard it. Who hears me lists the nodes that hear this radio and the ones it hears, and which links work both ways. Look up takes a packet hash or a node's key. You choose the server: none is built in.
+
+# --- Trace route on the map ---
+A trace route names every repeater on the way with how it heard the trace and how the one before it heard it come back, and Show on map draws the route with each link coloured by its weaker direction: green from 0 dB up, amber to -5 dB, red below.
+
+# --- Notifications ---
+Notification levels: a channel's messages and its @-mentions, and each contact or room, can be Silent, Single or Persistent, or follow the default. Hold a chat in the list to change it. Silent keeps the unread badge only. Persistent reminds you again after a few minutes, then at doubling intervals up to 15 minutes, until you read the chat (for about an hour at most; Do Not Disturb still applies). The defaults and the first reminder time are in Settings > Sound > Alerts. Existing channel mutes carry over (asked for by marshalserna on Discord, after the design oumike worked out in #295).
+Posting a link to the Public channel asks first: the busiest shared channel is where links are least welcome (#606, reported by TransientOddity).
+
+# --- Buttons and touch ---
+Heltec V4 Expansion Kit: Settings > Display > Buttons sets what the IO button does on a press and on a hold: Back, Home, Lock, Send advert, GPS, Wi-Fi or Bluetooth on and off, Do Not Disturb, Chats, Map or nothing. Back and Home stay the default (asked for by @pisti87 in #419).
+Settings > Display > Touch wakes the screen: switched off, touches are ignored while the screen is dark, so it does not wake in a pocket; a button or key still wakes it (asked for by loading11111 in #87 and VeniceInventors in #419).
+
+# --- Fixes ---
+A long node name scrolls on Home again. Names longer than 23 characters sat still (#1045, reported by wildview).
+
+# --- App SDK ---
+Apps get the MeshCore packet hash: the third value of wada.mesh.send(), a hash field on rx_log() and app.on_packet frames, and wada.mesh.sent(), the last messages this radio sent from any screen. It is the key a CoreScope server looks a packet up by.
+wada.mesh.contacts() and self() carry the whole public key, and contacts() each contact's stored route. app.on_ping lists the route beside each hop's SNR, and wada.mesh.trace() traces a route the app gives.
+The app map can draw a line through many points, short labels and see-through lines, and map:hit() finds the marker under a tap. A map view keeps six tiles, so a wide one has no gap at the side.
+wada.mesh.send_data() and app.on_channel_data: datagrams of up to 150 bytes between copies of the same app on a channel, for sharing a position or a status without filling the chat.
+wada.sys.notify() alerts the user like a message would: the chime, a buzz, the screen woken, the text as a notice.
+App https verifies more servers: Google Trust Services (most hosts behind Cloudflare), and except on the T-LoRa Pager DigiCert, Sectigo and Amazon, beside Let's Encrypt. Replies can be up to 96 KB on the boards with the extended SDK.
