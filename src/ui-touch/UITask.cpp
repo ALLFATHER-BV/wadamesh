@@ -44588,7 +44588,10 @@ static void applyMapTextVis() {
 // STAR mode (our own sent floods) links each repeater that echoed us back to
 // "me". All overlay widgets live on the map pan layer and are freed by
 // freeMapMarkers() at the start of the next render.
-struct RouteNode { double lat, lon; bool has_pos; char tag[6]; char name[36]; char id[9]; };
+// has_snr (beta_117, a trace shown on the map): snr_out is how this node heard the trace
+// from the node before it, snr_back how that node heard this one on the way back (dB x 4).
+struct RouteNode { double lat, lon; bool has_pos; char tag[6]; char name[36]; char id[9];
+                   bool has_snr; int8_t snr_out, snr_back; };
 static constexpr int k_route_max = 22;   // 21 hops (a full path of 3-byte hashes) + this node
 static RouteNode*  s_route = (RouteNode*)psAlloc(sizeof(RouteNode) * k_route_max);   // PSRAM (0.7 KB off internal .bss)
 static int         s_route_n      = 0;       // nodes captured
@@ -45463,7 +45466,14 @@ static void drawRouteOverlay(lv_obj_t* parent, double cwx, double cwy) {
     lv_obj_t* ln = lv_line_create(parent);
     lv_line_set_points(ln, s_route_seg_pts[seg], 2);
     lv_obj_set_style_line_width(ln, 5, LV_PART_MAIN);
-    lv_obj_set_style_line_color(ln, lv_color_hex(0xFFC233), LV_PART_MAIN);
+    // A traced link takes the colour of its weaker direction: green from 0 dB up,
+    // amber to -5 dB, red below (LoRa still decodes there, with little margin).
+    uint32_t seg_col = 0xFFC233;
+    if (s_route[b].has_snr) {
+      const int w = s_route[b].snr_out < s_route[b].snr_back ? s_route[b].snr_out : s_route[b].snr_back;
+      seg_col = w >= 0 ? 0x3DD68C : (w >= -20 ? 0xFFC233 : 0xFF5A5A);
+    }
+    lv_obj_set_style_line_color(ln, lv_color_hex(seg_col), LV_PART_MAIN);
     lv_obj_set_style_line_opa(ln, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_line_rounded(ln, true, LV_PART_MAIN);
     lv_obj_clear_flag(ln, LV_OBJ_FLAG_CLICKABLE);
@@ -45601,6 +45611,7 @@ static void routeFillId(RouteNode& nd, const uint8_t* hash, uint8_t hsz) {
 // Build s_route[] from a message's repeater hops. Returns how many nodes have a
 // known position (the button is only offered when >= 2).
 static int buildRouteFromMessage(const UITask::UIMessage& m) {
+  if (s_route) memset(s_route, 0, sizeof(RouteNode) * k_route_max);
   s_route_n = 0;
   s_route_mode = 0;
   const double self_lat = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
@@ -45670,12 +45681,58 @@ static int buildRouteFromMessage(const UITask::UIMessage& m) {
   return plottable;
 }
 
+// Build s_route[] from the trace that just came back (beta_117): this node, then the
+// route out as far as its target, each hop with the SNR both ways. The trace went
+// out along route[0..k] and came back along route[k-1..0]; snr[i] is how route[i]
+// heard it, and `ours` how we heard the last forwarder. Returns the nodes with a
+// position (the map is offered from 2).
+static int buildRouteFromTrace(int8_t their, int8_t ours, uint8_t extra_n, const int8_t* extra) {
+  if (!s_route) return 0;
+  memset(s_route, 0, sizeof(RouteNode) * k_route_max);
+  s_route_n = 0;
+  s_route_mode = 0;
+  const uint8_t* r = nullptr; uint8_t hsz = 1;
+  const uint8_t bytes = the_mesh.uiLastTraceRoute(&r, &hsz);
+  const int total = hsz ? bytes / hsz : 0;
+  if (total < 1) return 0;
+  const int k = total / 2;                       // the target: out along 0..k, back along k-1..0
+  auto S = [&](int i) -> int8_t { return i == 0 ? their : ((i - 1) < extra_n && extra ? extra[i - 1] : (int8_t)-128); };
+  const double self_lat = g_lv.task ? g_lv.task->getNodeLat() : 0.0;
+  const double self_lon = g_lv.task ? g_lv.task->getNodeLon() : 0.0;
+  if (self_lat != 0.0 || self_lon != 0.0) {
+    RouteNode& me = s_route[s_route_n++];
+    me.has_pos = true; me.lat = self_lat; me.lon = self_lon;
+    strncpy(me.tag, "ME", sizeof me.tag - 1);
+    strncpy(me.name, "You", sizeof me.name - 1);
+  }
+  for (int i = 0; i <= k && s_route_n < k_route_max; ++i) {
+    RouteNode& nd = s_route[s_route_n++];
+    double lat = 0, lon = 0;
+    nd.has_pos = the_mesh.uiHopPos(r + i * hsz, hsz, &lat, &lon);
+    nd.lat = lat; nd.lon = lon;
+    snprintf(nd.tag, sizeof nd.tag, "%d", i + 1);
+    routeFillId(nd, r + i * hsz, hsz);
+    nd.has_snr = true;
+    nd.snr_out = S(i);
+    nd.snr_back = i == 0 ? ours : S(2 * k - i + 1);
+  }
+  int plottable = 0;
+  for (int i = 0; i < s_route_n; ++i) if (s_route[i].has_pos) ++plottable;
+  return plottable;
+}
+
 // ---- Route-replay HUD: a top banner with the current hop's repeater name +
 // identifier, and a replay button to re-run the reveal animation. ----
 static void routeBannerText(int i, char* buf, size_t n) {
   if (!buf || !n) return;
   if (i < 0 || i >= s_route_n) { buf[0] = '\0'; return; }
   const RouteNode& nd = s_route[i];
+  if (nd.has_snr) {   // a traced hop: both directions of the link that reaches it
+    const char* who = nd.name[0] ? nd.name : (nd.id[0] ? nd.id : nd.tag);
+    snprintf(buf, n, "%s  \xE2\x86\x91%+.1f \xE2\x86\x93%+.1f dB", who,
+             (double)nd.snr_out / 4.0, (double)nd.snr_back / 4.0);
+    return;
+  }
   if (nd.name[0] && nd.id[0])  snprintf(buf, n, "%s  \xC2\xB7  %s", nd.name, nd.id);  // name · identifier
   else if (nd.name[0])         snprintf(buf, n, "%s", nd.name);                       // e.g. "You"
   else if (nd.id[0])           snprintf(buf, n, "Repeater %s", nd.id);                // unknown name -> hash only
@@ -50698,7 +50755,13 @@ static void traceResultBackdropCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   closeTraceResultPopup();
 }
-static void openTraceResultPopup(const char* title, const char* body) {
+static void startRouteReplay();   // fwd: the map side of a trace result (beta_117)
+static void traceResultMapCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  closeTraceResultPopup();
+  startRouteReplay();
+}
+static void openTraceResultPopup(const char* title, const char* body, bool map_btn = false) {
   closeTraceResultPopup();
   lv_coord_t sw = lv_disp_get_hor_res(nullptr);
   lv_coord_t sh = lv_disp_get_ver_res(nullptr);
@@ -50749,6 +50812,20 @@ static void openTraceResultPopup(const char* title, const char* body) {
   lv_obj_add_flag(lbl, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(lbl, copyLabelLongPressCb, LV_EVENT_LONG_PRESSED,
                       const_cast<char*>("info"));
+  if (map_btn) {   // the hops with a known position, on the map, each link coloured by its SNR
+    lv_obj_update_layout(lbl);
+    lv_obj_t* b = lv_btn_create(card);
+    lv_obj_set_size(b, card_w - 20, PSC(32));
+    lv_obj_set_pos(b, 0, PSC(32) + lv_obj_get_height(lbl) + PSC(8));
+    lv_obj_set_style_radius(b, 8, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, lv_color_hex(COLOR_ACCENT), LV_PART_MAIN);
+    lv_obj_add_event_cb(b, traceResultMapCb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* bl = lv_label_create(b);
+    useChainedFont(bl);
+    lv_label_set_text(bl, TR("Show on map"));
+    lv_obj_set_style_text_color(bl, lv_color_hex(COLOR_ON_ACCENT), LV_PART_MAIN);
+    lv_obj_center(bl);
+  }
 }
 
 static void msgMenuCopyCb(lv_event_t* e) {
@@ -87766,16 +87843,22 @@ void UITask::onTracePingResult(uint32_t tag, int8_t their_snr, int8_t our_snr,
   // dismissable popup, one line per hop's RX SNR, instead of the compact toast.
   if (s_trace_route_pending) {
     s_trace_route_pending = false;
-    char body[256];
+    // beta_117: name each hop and give both directions of its link (out = how it
+    // heard the trace, back = how the hop before it heard it return), and offer the
+    // map when two or more hops have a position.
+    const int plottable = buildRouteFromTrace(their_snr, our_snr, extra_hops, extra_snrs);
+    char body[512];
     int p = 0;
-    p += snprintf(body + p, sizeof(body) - p, "Per-hop RX SNR\n");
-    p += snprintf(body + p, sizeof(body) - p, "Hop 1   %+.1f dB", (double)their_dB);
-    for (int i = 0; i < extra_hops && extra_snrs && p < (int)sizeof(body); ++i) {
-      const float dB = ((float)extra_snrs[i]) / 4.0f;
-      p += snprintf(body + p, sizeof(body) - p, "\nHop %d   %+.1f dB", i + 2, (double)dB);
+    p += snprintf(body + p, sizeof(body) - p, "%s", TR("Out and back, per hop"));
+    for (int i = 0; i < s_route_n && p < (int)sizeof(body) - 1; ++i) {
+      const RouteNode& nd = s_route[i];
+      if (!nd.has_snr) continue;
+      const char* who = nd.name[0] ? nd.name : (nd.id[0] ? nd.id : nd.tag);
+      p += snprintf(body + p, sizeof(body) - p, "\n%s  %+.1f / %+.1f dB", who,
+                    (double)nd.snr_out / 4.0, (double)nd.snr_back / 4.0);
     }
-    snprintf(body + p, sizeof(body) - p, "\nReturn  %+.1f dB  (us)", (double)our_dB);
-    openTraceResultPopup("Trace route", body);
+    if (s_route_n == 0) snprintf(body + p, sizeof(body) - p, "\n%+.1f / %+.1f dB", (double)their_dB, (double)our_dB);
+    openTraceResultPopup(TR("Trace route"), body, plottable >= 2);
     return;
   }
   char msg[96];
