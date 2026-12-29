@@ -30,6 +30,9 @@ public:
   bool getTouchPoint(uint16_t& x, uint16_t& y);
   uint8_t touchAddr();   // 0x5D / 0x14 the GT911 answers at, 0 while silent
   void writePixelsRGB565(int x, int y, int w, int h, const uint16_t* pixels);
+  // SLPIN/SLPOUT with the backlight (beta_117): the ILI9488 keeps refreshing behind a dark
+  // backlight otherwise. Frame memory is kept, so waking shows the last image at once.
+  void panelSleep(bool slp) { if (slp) _lcd.sleep(); else _lcd.wakeup(); }
 
 private:
   // Touch_GT911 keeps its init result to itself; this only reads it back.

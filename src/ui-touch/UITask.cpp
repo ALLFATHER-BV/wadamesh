@@ -91194,6 +91194,19 @@ static void touchPanelSleep(bool slp) {
   s_asleep = slp;
   display.panelSleep(slp);
 }
+#elif defined(HAS_CROWPANEL_35) || defined(HAS_RAK_TAP_V2)
+// ---- CrowPanel 3.5 (ILI9488) and RAK TAP (ST7789) panel sleep (beta_117) ----
+// Through LovyanGFX's own sleep()/wakeup() on the driver's device, so the commands
+// share its bus and lock. Same reason as above: backlight-off alone kept the panel
+// refreshing (power, burn-in). The 6 ms after SLPOUT is the datasheets' minimum
+// before the next command.
+static void touchPanelSleep(bool slp) {
+  static bool s_asleep = false;
+  if (slp == s_asleep) return;
+  s_asleep = slp;
+  display.panelSleep(slp);
+  delay(slp ? 5 : 6);
+}
 #elif defined(HAS_MESHPAGER_X2)
 // ---- MeshPager X2 panel sleep (beta_117) ----------------------------------
 // The same as the ST7789 boards: backlight-off alone left the panel refreshing

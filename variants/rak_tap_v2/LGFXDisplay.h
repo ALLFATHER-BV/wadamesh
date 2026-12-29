@@ -51,6 +51,8 @@ public:
   // ---- LVGL flush entry point ----
   // Mirrors ST7789LCDDisplay::writePixelsRGB565.
   void writePixelsRGB565(int x, int y, int w, int h, const uint16_t* pixels);
+  // SLPIN/SLPOUT with the backlight (beta_117), as on the other ST7789 boards.
+  void panelSleep(bool slp) { if (slp) _lcd.sleep(); else _lcd.wakeup(); }
 
   // ---- Hardware panel rotation ----
   void setDisplayRotation(uint8_t r);
