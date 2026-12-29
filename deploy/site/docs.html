@@ -164,6 +164,7 @@
     <a href="#size">Text size, trackball &amp; tooltips</a>
     <a href="#pager">T-LoRa Pager</a>
     <a href="#m9">ThinkNode M9</a>
+    <a href="#x2">MeshPager X2</a>
     <a href="#tdeck-keys">T-Deck keyboard</a>
     <a href="#tanmatsu">Tanmatsu</a>
     <a href="#theme">Colours &amp; theme</a>
@@ -177,7 +178,7 @@
     <div class="grp">Reference</div>
     <a href="#updates">Updates &amp; test builds</a>
     <a href="#settings-pages">Settings pages</a>
-    <a href="#apps">Apps</a>
+    <a href="#apps">Apps &amp; Store</a>
     <a href="#testing">Testing a beta</a>
     <a href="#translations">Translating WADAMESH</a>
   </nav>
@@ -185,7 +186,7 @@
   <main>
     <div class="hero" id="overview">
       <h1>WADAMESH user guide</h1>
-      <p>WADAMESH turns a LilyGo T-Deck, with its landscape screen, BlackBerry-style keyboard and trackball, into a complete front-end for your MeshCore radio: chats, channels, contacts, a live map and deep radio settings, all on the device. The same firmware runs on the Heltec V4 and V4-R8, the ThinkNode M9, the T-LoRa Pager, the T-Deck Pro and Max, the RAK WisMesh Tap V2, the Wio Tracker L2, the Attaky Mesh Deck, the CrowPanel Advance 3.5 and 5.0, the CrowPanel Advanced 10.1, the SenseCAP Indicator D1L, the T-Watch S3, the T-Display P4, the Tanmatsu and the Cardputer Zero. Every screen below is a real screenshot from a T-Deck.</p>
+      <p>WADAMESH turns a LilyGo T-Deck, with its landscape screen, BlackBerry-style keyboard and trackball, into a complete front-end for your MeshCore radio: chats, channels, contacts, a live map and deep radio settings, all on the device. The same firmware runs on the Heltec V4 and V4-R8, the ThinkNode M9, the T-LoRa Pager, the Seeed MeshPager X2, the T-Deck Pro and Max, the RAK WisMesh Tap V2, the Wio Tracker L2, the Attaky Mesh Deck, the CrowPanel Advance 3.5 and 5.0, the CrowPanel Advanced 10.1, the SenseCAP Indicator D1L, the T-Watch S3, the T-Display P4, the Tanmatsu and the Cardputer Zero. Every screen below is a real screenshot from a T-Deck.</p>
       <div class="meta">
         <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg> No phone required</span>
         <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14 0"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><line x1="12" y1="20" x2="12" y2="20"/></svg> LoRa + Wi-Fi + Bluetooth</span>
@@ -195,7 +196,7 @@
         <span class="cico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6l-5 3.6 1.9-5.8L4 8.8h6.1z"/></svg></span>
         <div>
           <b>This guide shows the current interface.</b>
-          <p>Every screen was redesigned in beta_89, a test build, and several features moved; beta_90 brought the colour back with a choice of looks, and beta_91 put the aurora behind every screen (<a href="#theme">Colours &amp; theme</a>). The pictures show the defaults: the Regular look on the aurora. The stable build (beta_85) keeps the previous look until the redesign has been tested and promoted. <a href="#updates">Updates &amp; test builds</a> explains how to switch.</p>
+          <p>Every screen was redesigned in beta_89, a test build, and several features moved; beta_90 brought the colour back with a choice of looks, and beta_91 put the aurora behind every screen (<a href="#theme">Colours &amp; theme</a>). The pictures show the defaults: the Regular look on the aurora. The stable build has this interface too. New features reach the test builds first, so a few described here are only there until the next stable release; <a href="#updates">Updates &amp; test builds</a> explains how to switch.</p>
         </div>
       </div>
       <div class="callout">
@@ -219,7 +220,7 @@
           <p><b>Hold any widget</b>, or an empty part of Home, to arrange. Drag a widget to another place (the others step aside), tap the minus to remove it, tap an empty cell to add one, and tap a widget for its sizes and what it shows. <b>Done</b> saves. With keys, open <b>Settings &rarr; Display &rarr; Home &rarr; Arrange Home</b>: Enter on a widget gives the same choices, and Move shows where it can go. Boards that turn keep a layout for each way up.</p>
           <p><b>Settings &rarr; Display &rarr; Home</b> also starts you over from a preset: <b>Glance</b> (the default), <b>Commander</b> (the old status page, rebuilt from widgets), <b>Radio</b>, <b>Minimal</b> (a big clock) and, with the V4 Expansion Kit, <b>Sensors</b>.</p>
           <h3>App drawer</h3>
-          <p>A tile for everything on the device, in rows by kind: talking to people (Chats, Contacts, Mentions, Map), the radio tools in amber (Advertise, Signal, Discover, Spectrum), and the system (Terminal, Remote, Settings, then Files, Store, Home and Power further down). Unread messages show as a count on the Chats tile, and apps you install from the Store get a tile here too. Tap the Home button again (<b>H</b> on the T-LoRa Pager), or the <b>Home</b> tile, to go back to your widgets.</p>
+          <p>A tile for everything on the device, in rows by kind: talking to people (Chats, Contacts, Mentions, Map), the radio tools in amber (Advertise, Signal, Discover, Spectrum), and the system (Terminal, Remote, Settings, then Files, Store, Home and Power further down). Unread messages show as a count on the Chats tile, and apps you install from the Store get a tile here too. <b>Hold an app's tile</b> to open its page in the <a href="#store">Store</a>, with its details, Update and Remove (on the MeshPager X2, hold OK on the tile). Tap the Home button again (<b>H</b> on the T-LoRa Pager), or the <b>Home</b> tile, to go back to your widgets.</p>
           <h3>Choosing between them</h3>
           <p><b>Hold the Home tab</b> for the launcher settings: whether the Home button opens your widgets or the App drawer, and whether the app icons are compact or large. The same sheet is under <b>Settings &rarr; Display &rarr; Launcher layout</b>. On the T-LoRa Pager, hold its Home key, <b>H</b>.</p>
           <h3>The status bar</h3>
@@ -247,16 +248,17 @@
           <h3>Along the top</h3>
           <ul>
             <li>The dropdown filters the list to <b>All</b>, <b>Channels</b> or <b>Direct</b>.</li>
-            <li>The <b>U</b> chip beside it hides every chat with nothing unread. The two work together, so U plus Channels lists only the channels with unread messages, and both are kept over a restart.</li>
+            <li>The chip beside it steps through <b>A</b> (all chats), <b>U</b> (only chats with something unread) and <b>U | UR</b>: the unread ones plus the chats waiting on your reply, which are direct chats whose last message is theirs and channels or rooms that mentioned you since you last posted. The two work together, so U plus Channels lists only the channels with unread messages, and both are kept over a restart.</li>
             <li><b>+</b> adds a channel.</li>
             <li><b>&middot;&middot;&middot;</b> has Add a channel, Mark all as read, and Share my contact (a QR code someone else scans to add you).</li>
           </ul>
           <h3>On each row</h3>
           <ul>
             <li><b>Tap</b> to open the conversation.</li>
-            <li><b>Hold</b> for everything else about that chat: mark as read, region &amp; scope, mute messages, mute mentions, share the channel's secret, blocked users, a chat icon (any emoji you like; a contact's chat without one uses the first emoji in its name, and the contact shows the same icon in Contacts), delete history, and remove the channel or delete the chat. A room adds Log in again; a direct chat adds Reset path and Set path.</li>
+            <li><b>Hold</b> for everything else about that chat: mark as read, region &amp; scope, mute messages, mute mentions, share the channel's secret, blocked users, a chat icon (any emoji you like; a contact's chat without one uses the first emoji in its name, and the contact shows the same icon in Contacts), delete history, and remove the channel or delete the chat. A room adds Log in again; a direct chat adds Reset path and Set path. <b>Dismiss</b> drops a chat from the U | UR list until a newer message waits.</li>
           </ul>
           <p>Muting messages silences a channel's chatter while an @-mention of you still gets through; mute mentions too and the channel is quiet altogether.</p>
+          <p><b>Region &amp; scope</b> picks the region a channel's messages are sent with; left empty, the channel uses the default region from Radio &amp; Mesh. The region picker's <b>Unscoped</b> entry, written as <code>*</code>, sends that channel unscoped even while a default region is set.</p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/chat.png?v=92" alt="The Chats list"></div><div class="cap">Chats: channels and direct messages</div></div>
       </div>
@@ -264,10 +266,17 @@
       <div class="subh">In a conversation</div>
       <div class="row">
         <div class="prose">
-          <p>The header shows the chat's avatar and name, and under it how the last message reached you: <i>Direct, no repeaters</i>, a number of hops, or for a channel how many different nodes it heard from today. The chevron on the left goes back.</p>
+          <p>The header shows the chat's avatar and name, and under it how the last message reached you: <i>Direct, no repeaters</i>, a number of hops, or for a channel how many different nodes it heard from today. The chevron on the left goes back, and tapping or holding the name opens the chat's settings.</p>
           <p>Other people's messages sit on the left with the sender's name in their own colour; yours sit on the right. Turn on <b>Colourful bubbles</b> on the <a href="#theme">Theme page</a> and the bubbles take a dark tint of each sender's colour too, yours included. Under each message is how many hops it came over (the dots count them) and the time. Under your own channel posts it reads <b>Heard by N repeaters</b>, counting the repeats of your message as they come back, so you can watch it spread.</p>
           <p>A direct message shows <b>Sent</b>, then <b>Delivered</b> once the other side confirms it. One that never arrived says <b>Not delivered, tap to resend</b>. A <b>NEW</b> line marks where your unread messages start.</p>
           <p>Along the bottom: quick replies, emoji (many more with the <a href="#emoji">emoji pack</a>), the message field and the send button. Type on the keyboard to reply; hold a message for its menu.</p>
+          <ul>
+            <li><b>Mentions</b>: type <b>@</b> for a list of names. In a channel the people who post there come first, then the nodes heard recently.</li>
+            <li><b>Reply quotes</b>: a message that starts with <code>@[Name]</code> shows a one-line quote of the message it answers, when Name has exactly one recent message in that chat. The text itself is not changed.</li>
+            <li><b>Contact cards</b>: a contact shared in a message as <code>&lt;key:type:name&gt;</code> shows as a card; tap it to add the contact.</li>
+            <li><b>Spell suggestions</b>: when you finish an English word the word list does not know, up to three corrections appear above the message box. <b>Settings &rarr; Keyboard &rarr; Spell suggestions</b> turns them off. Not on the Heltec V4 and the T-LoRa Pager.</li>
+            <li><b>Ping a repeater</b>: send <code>ping</code> in a repeater's chat and it answers with a PONG line with its signal, battery, uptime and hops. Replies to other commands typed there show in the chat too.</li>
+          </ul>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/conversation.png?v=92" alt="A channel conversation"></div><div class="cap">A channel, with hops and the composer</div></div>
       </div>
@@ -348,12 +357,13 @@
         <div class="prose">
           <p>The lock screen keeps the device from reacting to a pocket or a stray tap. It shows the wadamesh mark, a large clock and the date, a line of the mesh activity over the last 24 hours with how many packets were heard, up to two unread conversations, and along the bottom how to unlock and the battery. A wallpaper you chose shows dimmed behind it. The whole view moves a few pixels every minute so nothing burns into the screen.</p>
           <p>How you unlock depends on the board, and the bottom line says it: on the T-Deck you hold the trackball.</p>
+          <p>Besides the Lock tile in the <a href="#control">control panel</a>, the <b>power menu</b> (the Power tile in the app drawer, or holding the power key on boards that have one) has <b>Lock</b> next to Power off and Reboot, on every board with a lock screen. It took the place of Download mode: the web flasher puts a board in download mode by itself.</p>
           <p><b>Settings &rarr; Lock screen</b> has the wallpaper (with <b>Default wallpaper</b> to go back from a picture of your own) and the clock colour, <b>Lock when screen off</b>, <b>Lock at startup</b> (it starts locked after a reset or power-on, so a reset pressed in a pocket does not leave it open), <b>Message text on lock screen</b> (turn it off and the unread cards show who wrote, not what), and the PIN.</p>
           <h3>PIN lock</h3>
           <p>Turn on <b>PIN lock</b> and the device asks for a 4 character PIN to unlock: numbers, letters or a mix, and letters are not case sensitive. It locks at boot and every time the screen goes off.</p>
           <p>Before you choose one, it shows a warning that you have to accept: <b>a forgotten PIN cannot be recovered</b>. The only way back in is to reset the device, which erases everything on it: contacts, channels, messages and settings. Nobody can unlock it for you.</p>
           <ul>
-            <li>On a board with a keyboard you just type it. Touch-only boards show a pad. Boards without a touchscreen (ThinkNode M9, T-LoRa Pager, Tanmatsu) show a number pad you move through with the arrows, the d-pad or the wheel, and typing still works there.</li>
+            <li>On a board with a keyboard you just type it. Touch-only boards show a pad. Boards without a touchscreen (ThinkNode M9, T-LoRa Pager, MeshPager X2, Tanmatsu) show a number pad you move through with the arrows, the d-pad or the wheel, and typing still works there.</li>
             <li>The keyboard backlight comes on while you enter it.</li>
             <li>Wrong tries slow down: every fifth miss makes you wait, 30 seconds at first and doubling up to 4 minutes, and the count survives a reboot.</li>
             <li><b>Change PIN</b> asks for the current one first, and so does turning PIN lock off.</li>
@@ -379,6 +389,7 @@
             <li><b>On battery, show it for</b>: how long it stays up after the screen timeout before the screen goes dark, from off to a minute (15 seconds unless you change it).</li>
             <li><b>Always on when connected to power</b>: plugged in, it stays up for as long as the power does.</li>
           </ul>
+          <p>On the same page, <b>Range</b> sets how far out the constellation reaches (Auto, or 5, 20 or 50 km or miles), and <b>Favorites only</b> leaves only your favourite contacts on it.</p>
           <p>Any key or touch brings the device back. The screensaver does not run while the device is locked; the lock screen takes over then. The T-Deck Pro and Max, with their e-paper screens, have none.</p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/screensaver.png?v=92" alt="The Constellation screensaver"></div><div class="cap">Constellation</div></div>
@@ -412,7 +423,7 @@
       <div class="row">
         <div class="prose">
           <p>The quick switches, over whatever you are doing, as tiles in the launcher's style: Wi-Fi, Bluetooth, GPS, the day or night theme, the keyboard backlight (off, on or automatic), Lock, sound, Do Not Disturb and, on most boards with a battery, the <b>Battery saver</b>, plus screen brightness, and volume on the boards with a speaker. A tile takes the colour of its Settings group and fills while it is on. The ThinkNode M9 and T-LoRa Pager add a screenshot button with an optional timer. Which tiles appear depends on what the board has.</p>
-          <p>Open it by <b>tapping the status bar</b>, or by <b>holding the Settings tab</b>. Tap the bar again, or anywhere outside the panel, to close it. <b>Hold a tile</b> and a card says what it is; keep holding and its settings page opens. With keys, the selected tile shows the same card, and holding Enter on the T-LoRa Pager, or OK on the ThinkNode M9, opens its settings.</p>
+          <p>Open it by <b>tapping the status bar</b>, or by <b>holding the Settings tab</b>. Tap the bar again, or anywhere outside the panel, to close it. <b>Hold a tile</b> and a card says what it is; keep holding and its settings page opens. With keys, the selected tile shows the same card, and holding Enter on the T-LoRa Pager, or OK on the ThinkNode M9 and MeshPager X2, opens its settings. On the MeshPager X2, hold Up to open the panel.</p>
         </div>
         <div class="shot"><div class="device"><img class="screen" src="docs-img/control_center.png?v=93" alt="The control panel"></div><div class="cap">The control panel</div></div>
       </div>
@@ -464,7 +475,7 @@
           <li><b>MSG</b> opens Chats. In a conversation it goes back to the chat list, and on the chat list it opens <b>Contacts</b>.</li>
           <li><b>HOME</b> goes Home, and on Home switches between the app drawer and your widgets. It also closes an open app. <b>Press it twice quickly</b> for the launcher options.</li>
           <li><b>@</b> opens Mentions. <b>ADV</b> opens Send advert; <b>hold ADV</b> to switch GPS on or off.</li>
-          <li><b>MAP</b> opens the map. Press it again on the map and the arrows pan it, until you press MAP or BACK.</li>
+          <li><b>MAP</b> opens the map. Press it again on the map and the arrows pan it, until you press MAP or BACK. While it pans, <b>I</b> or <b>+</b> zooms in and <b>O</b> or <b>&minus;</b> zooms out.</li>
           <li><b>BACK</b> closes what is on top, one layer per press, then walks back through the screens you came from, and ends on Home.</li>
           <li><b>CTRL</b> opens the control panel. <b>Holding OK</b> on a tile opens its settings.</li>
           <li>The <b>d-pad centre</b> does what holding does on a touchscreen, like a right click: on a message it opens the message's actions, on a chat in the list that chat's menu, in a text field Cut, Copy and Paste. Holding OK does the same. BACK closes just that menu.</li>
@@ -474,6 +485,31 @@
         </ul>
         <p>Start typing in a conversation and the text field takes the letters. Left and Right move the caret, and at either end of the text they move on to the next control.</p>
         <p>The M9's motion sensor drives two switches, both off until you turn them on. <b>Settings &rarr; Display &rarr; Wake when picked up</b> lights the screen when you lift the M9 off the table. <b>Settings &rarr; Sound &rarr; Quiet when face down</b> turns the screen off and keeps the M9 silent while it lies face down. <b>Settings &rarr; Battery &rarr; Low battery warning</b> is on from the start: it warns at 20% and 10% and puts the M9 to sleep at 3%, before the cell runs flat.</p>
+      </div>
+    </section>
+
+    <section class="doc" id="x2">
+      <h2><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="6" y="7" width="12" height="6" rx="1"/><circle cx="12" cy="16.5" r="1.2"/></svg></span> MeshPager X2</h2>
+      <div class="prose" style="max-width:64ch">
+        <p>The Seeed MeshPager X2 has no touchscreen and no keyboard: the D-pad, with <b>OK</b> in its centre, and the <b>Back</b> key drive everything. The arrows move the amber cursor and OK selects. It starts in orange, to match the unit.</p>
+        <ul>
+          <li><b>OK</b> selects. On a message it opens the message's actions. <b>Holding OK</b> is a long press: a chat's menu in the list, a control panel tile's settings, and on an app tile in the drawer that app's page in the <a href="#store">Store</a>.</li>
+          <li><b>Back</b> closes what is on top, one layer per press, then walks back through the screens you came from. <b>Hold Back</b> to go straight Home.</li>
+          <li><b>Hold Down</b> for the tab bar (Down at the end of a page gets there too): Left and Right switch tabs, and Up, OK or Back go back into the page.</li>
+          <li><b>Hold Up</b> for the control panel.</li>
+          <li><b>Hold Left</b> or <b>hold Right</b> to change tabs, as a swipe does on a touchscreen. Hold Left also backs out of a chat or a settings page.</li>
+        </ul>
+        <h3>Typing</h3>
+        <p>Moving onto a text field does not start typing. Press <b>OK</b> on it and the on-screen keyboard comes up: the arrows pick a key (they wrap round at the edges), OK types it, <b>hold OK</b> for a space, <b>Back</b> deletes a character and <b>hold Back</b> finishes, so the rest of the page can be reached again. In a chat the keyboard's OK key sends the message. A Bluetooth keyboard types as well.</p>
+        <h3>The map</h3>
+        <p>The map has a <b>pan</b> button. Select it and the arrows move the map, OK zooms in and holding OK zooms out; <b>Back</b> leaves pan mode.</p>
+        <h3>The power key</h3>
+        <ul>
+          <li>One press switches the screen off or on.</li>
+          <li><b>Press it twice quickly</b> to lock, and twice again to unlock. With a PIN, the second pair opens the PIN pad.</li>
+          <li><b>Hold</b> it for the power menu. While the menu is open, one press locks.</li>
+        </ul>
+        <p>Apps from the Store that read the keys get the arrows and OK while they are open; Back always leaves the app.</p>
       </div>
     </section>
 
@@ -518,6 +554,7 @@
             <li><b>Colour</b>: <b>MORE COLORS!</b> with its style right under it, and <b>Taste the rainbow</b>.</li>
             <li><b>Chats</b>: the chat icons, colourful bubbles and compact messages.</li>
             <li><b>Background</b>: the aurora, still or moving, a colour, a picture or none (<a href="#background">Background</a>).</li>
+            <li><b>Navigation</b>, on the Heltec V4-R8: <b>Layout</b> is <b>Scrolling</b> (the default) or <b>Fixed</b>, which groups the launcher and the settings into tappable sections with short status summaries, easier to reach on the small screen.</li>
           </ul>
           <p>The mode, the accent, the colours and the background are used by everything on screen as it is built, so they wait for one <b>Apply and restart</b> button, which appears on the preview once something differs from what you have now. Scroll past the preview and the button stays in reach in a slim bar under the title, beside six dots in the colours you picked; tap the dots to go back up to the preview. The chat looks apply at once.</p>
         </div>
@@ -591,6 +628,7 @@
           <li>Put the card back and restart the device. The pack is read once, at start-up.</li>
           <li>Open the emoji picker in a conversation. Tabs along the top mean the pack is in.</li>
         </ol>
+        <p><b>Over Wi-Fi instead.</b> With Wi-Fi on, <b>Settings &rarr; Keyboard &rarr; Download emoji pack</b> fetches the colour pack straight onto the card. The download is checked before it replaces a pack that is already there, and it applies after a restart. On the T-Deck Pro and Max copy the black-and-white pack by hand as above.</p>
         <p>No card reader? On boards whose USB socket is the ESP32-S3's own (the T-Deck family and the Heltec V4-R8) you can also copy it over the USB cable with <a href="https://files.wadamesh.com">USB Files</a>: make the <code>emoji</code> folder there, upload the file into it, and restart.</p>
         <p>The card can be FAT32 or exFAT. exFAT, the format cards of 64&nbsp;GB and up come in, works since beta_103.</p>
         <div class="callout">
@@ -670,14 +708,16 @@
           <h3>The web console</h3>
           <ul>
             <li><b>Dashboard</b>: battery, signal, radio, packets, connections, memory, storage, contacts and recently heard nodes, kept up to date.</li>
-            <li><b>Mesh</b>: Chats, Contacts (including newly discovered nodes) and a Terminal for the MeshCore CLI, built for a phone screen.</li>
+            <li><b>Mesh</b>: Chats, Contacts (including newly discovered nodes) and a Terminal for the MeshCore CLI, built for a phone screen. A contact's menu can ask it for telemetry.</li>
             <li><b>Screen</b>: the device's live screen in the browser. Taps and key presses in the browser go back to the device, so you see and drive exactly what is on it.</li>
             <li><b>Files</b>: upload, back up and restore files on the device, on boards with File Transfer.</li>
-            <li><b>Settings</b>: every device setting, saved to the device.</li>
+            <li><b>Settings</b>: every device setting, saved to the device, and a settings page for every installed app that has settings of its own.</li>
           </ul>
+          <p>A switch in the console picks <b>Auto</b>, <b>Light</b> or <b>Dark</b> for the console itself. On the T-LoRa Pager the Settings and Dashboard tabs are left out for space.</p>
           <h3>Turning it on</h3>
           <p>Connect the device to Wi-Fi first, then open <b>Home &rarr; Remote</b> and switch on <b>Web console</b>. The page shows the address to type into your browser (like <code>http://192.168.1.42:8765</code>); the phone and the device must be on the same Wi-Fi network. No reboot is needed.</p>
           <p>The first time a browser connects, the device asks: <b>Allow</b>, <b>Always allow</b> or <b>Deny</b>. Browsers you always allow appear under <b>Trusted browsers</b> on the Remote page, where you can remove one, or use <b>Disconnect all browsers</b>. Actions that can't be undone from the browser, such as factory reset, power off, a firmware update, or formatting or restoring the SD card, wait for <b>Allow</b> on the device each time.</p>
+          <p><b>Access code.</b> Remote UI and the browser transfer page use a 6-digit access code instead, shown on the Remote page: a new random one each session. Switch on <b>Fixed code</b> and type a code of your own to keep the same one every time. Easy codes such as 123456 are refused, and wrong tries lock it for longer each time, up to an hour. The code crosses your Wi-Fi unencrypted, so anyone on that network who sees or guesses it can connect.</p>
           <h3>Other modes on the Remote page</h3>
           <ul>
             <li><b>Remote UI</b>: runs the whole interface at browser size, optionally as a wide landscape layout, for devices without a usable screen; the panel shows a placeholder. Switching it on or off reboots the device. For seeing the screen you don't need it: the console's Screen tab already does that.</li>
@@ -727,7 +767,7 @@
       <h2><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg></span> Updates &amp; test builds</h2>
       <div class="row">
         <div class="prose">
-          <p>WADAMESH checks for new firmware on its own. When one is available, <b>Settings &rarr; Device</b> shows it and you can flash it straight from the device with <b>Install update</b>, over Wi-Fi, with no computer needed. (A T-Deck running under Launcher updates through Launcher instead, and the Tanmatsu through its app store.)</p>
+          <p>WADAMESH checks for new firmware on its own. When one is available, <b>Settings &rarr; Device</b> shows it and you can flash it straight from the device with <b>Install update</b>, over Wi-Fi, with no computer needed. (A board installed through the Launcher with a single update slot updates through the Launcher or the SD card instead, and the Tanmatsu through its app store.)</p>
           <h3>Two channels: Stable and Test</h3>
           <ul>
             <li><b>Stable</b> is the default. It is the build that has been tested and is recommended for everyday use. Leave your device on this unless you want to help test.</li>
@@ -764,8 +804,9 @@
           <ul>
             <li><b>Radio</b>: preset, frequency, bandwidth, spreading factor, coding rate, TX power, with a live duty-cycle and airtime-per-packet readout</li>
             <li><b>Saved setups</b>: <b>Save current</b> keeps the radio settings of the moment under a name of your own, up to 8 of them, and tap one to switch to it or remove it</li>
-            <li><b>Mesh</b>: answer telemetry, path-hash size, region scope, scope direct messages</li>
+            <li><b>Mesh</b>: answer telemetry, path-hash size, region scope (the default region for channels), scope direct messages</li>
             <li><b>Signal</b>: high-gain receiver (Heltec V4.3), signal probe, and a shortcut to the Advertise app</li>
+            <li><b>Signal probe</b>: the automatic probe waits while the screen is off or locked, and a few seconds after it comes on, so it never wakes the device to send. <b>Only when moving (GPS)</b>, on by default, probes again only after you move about 250 m, or once an hour. It never probes when the airtime budget is low</li>
             <li><b>Receiver reset (AGC)</b>: recalibrates the receiver every 4 s, 32 s, 2 min or 10 min. A strong transmitter nearby can leave it deaf to weak signals; try 4 s if the device hears less than others beside it. Off by default, and <code>set agc.reset.interval</code> sets it in seconds from the Terminal</li>
             <li><b>High-gain receiver (FEM LNA)</b>, Heltec V4.3 and V4-R8: Off, On or Automatic. The amplifier helps in quiet places and not where noise from outside is what you hear. Automatic reads the noise floor with it on and off every few minutes and keeps it on only where it adds gain to signals; the row shows what it last measured</li>
             <li><b>Experimental</b>: multi-ACKs, client repeat, RX boost, duty meter</li>
@@ -803,7 +844,7 @@
             <li>On or off, with a live status line (IP, signal)</li>
             <li><b>Scan</b> and tap a network, or type one in by hand</li>
             <li><b>Save &amp; reconnect</b> applies live, without a reboot</li>
-            <li>Saved network slots for one-tap quick connect</li>
+            <li>Saved network slots for one-tap quick connect. When the network you last joined is not around, the device tries your other Auto-Join networks in turn, and the one that joins becomes the default</li>
           </ul>
         </div>
         <div class="scard">
@@ -813,7 +854,7 @@
           <ul>
             <li><b>Enable Bluetooth</b> with a live mode status line</li>
             <li>Set a 6-digit <b>pairing code</b> (applies after a reboot)</li>
-            <li>Use a Bluetooth <b>keyboard</b> instead of the phone app, with its layout</li>
+            <li>Use a Bluetooth <b>keyboard</b> instead of the phone app, with its layout. Any key wakes the screen, and <b>Ctrl+Shift</b> switches the keyboard language like the language key. With Bulgarian picked it types Bulgarian phonetic</li>
           </ul>
         </div>
         <div class="scard">
@@ -823,7 +864,8 @@
           <ul>
             <li>On or off with a live <b>fix status</b> (acquiring, 2D or 3D, age)</li>
             <li><b>Serial speed</b> (applies after a restart). The T-LoRa Pager, T-Deck Pro and Max and T-Display P4 find it themselves, and the setting is where they start</li>
-            <li><b>Save battery</b>: the GPS rests between position checks (every 2, 5, 15 or 30 minutes) and stays awake while the map, the GPS page or Discover is open</li>
+            <li><b>Save battery</b>: the GPS rests between position checks (every 2, 5, 15 or 30 minutes) and stays awake while the map, the GPS page, Discover or an app that reads the GPS is open</li>
+            <li><b>City on Home</b>, off by default: with a <code>cities.bin</code> boundary file on the SD card, Home shows the city you are in instead of the node name, and crossing into a new one shows "Now in" and its name. Nothing is transmitted. How to build the file is in <a href="https://github.com/ALLFATHER-BV/wadamesh/blob/main/CITY_LOCATOR.md">CITY_LOCATOR.md</a></li>
             <li>Reads "no GPS module" on devices without one</li>
           </ul>
         </div>
@@ -848,12 +890,11 @@
           <ul>
             <li><b>Brightness</b>, the same level as the Control Center slider, on boards that can dim their screen</li>
             <li><b>Screen timeout</b> before the screen sleeps</li>
-            <li><b>Screensaver</b>, how long it shows <b>on battery</b>, and <b>always on when connected to power</b>, with a preview (<a href="#screensaver">Screensaver</a>)</li>
+            <li><b>Screensaver</b>, how long it shows <b>on battery</b>, and <b>always on when connected to power</b>, its <b>Range</b> and <b>Favorites only</b>, with a preview (<a href="#screensaver">Screensaver</a>)</li>
             <li><b>Launcher layout</b>, <b>UI size</b> and <b>Condense Nav</b> (a navigation rail in landscape)</li>
             <li><b>Orientation</b>, portrait or landscape, on boards that can turn. On the Heltec V4-R8 the first start in a new landscape asks <b>Keep this orientation?</b> with one button in the corner. Leave it and it goes back to portrait by itself after 15 seconds, so a screen whose touch does not line up can never leave you stuck.</li>
             <li><b>Auto-rotate</b>, on the T-Display P4: <b>Flip only</b> turns the picture upside down as you turn the board, without a restart; <b>All sides</b> also offers to restart between portrait and landscape</li>
-            <li><b>At a glance</b> and <b>at a glance while locked</b> (<a href="#glance">New messages</a>)</li>
-            <li><b>Hide device name</b>, <b>distance in miles</b> and <b>temperature in Fahrenheit</b></li>
+            <li><b>At a glance</b>, <b>at a glance while locked</b> and <b>Screen flash</b> (<a href="#glance">New messages</a>)</li>            <li><b>Hide device name</b>, <b>distance in miles</b> and <b>temperature in Fahrenheit</b></li>
           </ul>
         </div>
         <div class="scard">
@@ -866,6 +907,7 @@
             <li><b>MORE COLORS!</b> in <b>Regular</b>, <b>Neon</b> or <b>Pastel</b>, and <b>Taste the rainbow</b></li>
             <li><b>Chat icons</b> (glyphs or initials), <b>colourful bubbles</b> and <b>compact messages</b></li>
             <li><b>Background</b>: the aurora (still or moving), a colour, a picture or none</li>
+            <li><b>Navigation layout</b> on the Heltec V4-R8: Scrolling or Fixed sections</li>
           </ul>
         </div>
         <div class="scard">
@@ -874,7 +916,7 @@
           <div class="lede">The lock screen and the PIN (<a href="#lock">Lock screen &amp; PIN</a>).</div>
           <ul>
             <li><b>Wallpaper</b>, <b>Default wallpaper</b> to go back, and <b>lock text colour</b></li>
-            <li><b>Lock when screen off</b></li>
+            <li><b>Lock when screen off</b> and <b>Lock at startup</b></li>
             <li><b>PIN lock</b> and <b>Change PIN</b></li>
             <li><b>Message text on lock screen</b></li>
           </ul>
@@ -899,7 +941,11 @@
             <li><b>Arabic on a built-in keyboard</b>: the letters follow the Arabic 101 layout. The seven that sit on punctuation keys there are on the digits: ج د ذ ز ط ظ و on 1 to 7 and ك on 8 (Alt+Q to Alt+I on the T-LoRa Pager). Shift gives أ (H), إ (Y), آ (N), لأ لإ لآ (G, T, B), ، (K), ؛ (P), the tashkeel (Q W E R A S X, shadda on Z) and ؟ on the question mark</li>
             <li><b>Accent popups</b>: long-press for accented letters</li>
             <li><b>Large keys</b>, on the Heltec V4 and V4-R8: bigger letters and fewer other keys, with punctuation under <b>1#</b>. On by default</li>
+            <li>On the on-screen keyboard the <b>language key</b> sits left of the space bar, and is left out while English is the only layout switched on</li>
             <li><b>Enter sends</b> the message, and a <b>flash</b> of the screen and keys on a new message</li>
+            <li><b>Spell suggestions</b> above the message box for English words the word list does not know</li>
+            <li><b>Download emoji pack</b> over Wi-Fi onto the SD card (<a href="#emoji">Emoji pack</a>)</li>
+            <li>With a Bluetooth, CardKB or clip-on keyboard, tapping a field no longer brings up the on-screen keys; hold the field and pick the keyboard to bring them up</li>
             <li><b>Keyboard navigation</b>, and on the T-Deck the <b>Trackball</b> mode: Scroll, Cursor or Navigate</li>
           </ul>
         </div>
@@ -917,7 +963,8 @@
           <div class="lede">Keep the clock right.</div>
           <ul>
             <li><b>Sync clock</b> from the network</li>
-            <li><b>Time zone</b> picker, or a custom UTC offset</li>
+            <li><b>Time zone</b> picker, or a custom UTC offset; changing the offset switches the zone to Custom</li>
+            <li>A board without a clock chip of its own takes the time from the mesh only when two different nodes agree within 15 minutes</li>
             <li><b>12-hour clock</b> switch</li>
           </ul>
         </div>
@@ -927,7 +974,8 @@
           <div class="lede">Power readouts and tuning.</div>
           <ul>
             <li><b>Battery and power history</b> chart</li>
-            <li><b>Calibrate</b>: tap to set 100% at the current voltage</li>
+            <li><b>Calibrate</b>: tap to set 100% at the current voltage. It runs on battery only: plugged in, the charger's voltage would be stored as full</li>
+            <li><b>Empty at</b> (3.3 to 3.6 V), for packs that shut down early, so the gauge reaches 0% where the battery really stops</li>
             <li><b>Battery saver</b>, also a tile in the control panel: slows the processor while the screen is off, lets the GPS rest between position checks and keeps a moving background still</li>
             <li><b>Low battery warning</b> on the T-LoRa Pager and ThinkNode M9: warns at 20% and again at 10%, and switches the device off at 3% so the battery is never run flat. On by default</li>
           </ul>
@@ -960,7 +1008,8 @@
           <h3>App permissions</h3>
           <div class="lede">What the apps you installed may do.</div>
           <ul>
-            <li>Per app: reading and sending on channels, and reading and sending private messages</li>
+            <li>Every installed app, each with how many permissions it has; tap one for its switches</li>
+            <li>Per app: posting to channels, reading channel messages, sending and reading private messages, sending discovery probes, and on boards that offer it the I2C bus and raw GPS data. The device's own keyboard, touch, power and audio chips stay off limits</li>
             <li>An app asks the first time it needs a permission; change your answer here</li>
           </ul>
         </div>
@@ -987,16 +1036,40 @@
       <h2><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span> Apps</h2>
       <div class="prose" style="max-width:64ch">
         <p>Tools from the home launcher. <b>Spectrum</b> sweeps the band so you can spot interference or find a clear frequency, <b>Signal</b> shows the live receive signal, and <b>Advertise</b> announces you to the mesh, by hand or on a timer. <b>RF Monitor</b> is a repeater-style view of recent packets and radio stats, from the Store.</p>
-        <h3>Cyberspace</h3>
-        <p><b>Cyberspace</b>, from the Store, is a client for <a href="https://cyberspace.online">cyberspace.online</a>: its cIRC rooms, C-Mail and the Feed, to read, page through and write. Sign in with your own cyberspace.online email and password. The password goes out once, over https, and is not stored; the app keeps only a sign-in token so the next open goes straight in, and <b>Stay signed in</b> on its home screen turns that off. It needs Wi-Fi and a board with 8&nbsp;MB of PSRAM that can open https connections, so not the Heltec V4 and not the ESP32-P4 boards. By oumike (#788).</p>
-        <h3>Writing your own</h3>
-        <p>The Apps drawer is open. Snake, RF Monitor and Airtime are ordinary Lua apps downloaded from the Store over Wi-Fi, and anyone can submit one; they get no privileges yours would not have. The Heltec V4 cannot use the Store's app list, so those three come built into its firmware instead. An app that transmits needs your permission first and shares one sending budget with every other app, so no app can flood the mesh (the numbers are in the <a href="sdk.html">SDK guide</a>). In the Store, apps are grouped by category (Mesh, Network, Radio, Outdoor, Comms, Utilities and Games); the button next to the search field shows one category at a time, sorted by subject.</p>
-        <p>An app is a single Lua file plus a one-line manifest, talking to the firmware through the <code>wada.*</code> API. Submit it as a pull request to <a href="https://github.com/ALLFATHER-BV/wadamesh">the repository</a>, or open an issue with the file attached if you would rather not use git. The full procedure (file layout, versioning, and what the review looks for) is in <a href="https://github.com/ALLFATHER-BV/wadamesh/blob/main/deploy/apps/README.md">deploy/apps/README.md</a>.</p>
-        <p><b>Every submission is reviewed and safety-checked before it is added.</b> An app runs on other people's radios, so each one is read for anything touching the node identity, keys or channel secrets, for flash-write patterns that can stall the device, and for anything that would block the interface or the mesh. If something needs changing we say what and why, and we would rather help you land it than turn it away.</p>
       </div>
       <div class="gallery">
         <div class="mini"><img src="docs-img/app_spectrum.png?v=92" alt="Spectrum analyzer"><div class="cap">Spectrum analyzer</div></div>
         <div class="mini"><img src="docs-img/app_rfmonitor.png?v=92" alt="RF Monitor"><div class="cap">RF Monitor (from the Store)</div></div>
+      </div>
+
+      <div class="subh" id="store">The Store</div>
+      <div class="row">
+        <div class="prose">
+          <p>The <b>Store</b> tile in the app drawer opens it. It has three tabs: <b>Apps</b>, the catalog of Lua apps, fetched over Wi-Fi; <b>Built-in</b>, which apps of the firmware's own show in the app drawer; and <b>Languages</b>, the interface languages to download.</p>
+          <p><b>The Store home.</b> The Apps tab opens on the search field and a sort button, the updates waiting for your installed apps, then the categories as tiles with how many apps each holds: <b>Installed</b> first, then Mesh, Network, Radio, Outdoor, Comms, Utilities and Games. Under them, <b>New</b> shows the four newest apps.</p>
+          <p><b>A category</b> lists one compact row per app under its subject headings, such as Trip tracking or GPS diagnostics: the icon, the name, a line of its description and, on the right, <b>Installed</b>, <b>Update</b> or nothing. Apps this board cannot run are left out of the list; <b>Show N apps this board cannot run</b> at the bottom brings them in. <b>Search</b> lists the matches from every category at once.</p>
+          <p><b>A page per app.</b> Tap a row for the app's own page: its category and subject, whether it is installed, and <b>Get</b>, or <b>Open</b> and <b>Remove</b> once it is installed, or <b>Update</b> and <b>Remove</b> when a newer version is out. Under that come the full description and the details: <b>Category</b>, <b>Version</b>, <b>Released</b>, <b>Status</b> and <b>Needs</b>, which names what the app requires, such as an SD card, a speaker, the extended app SDK, internet over HTTPS or the LoRa radio.</p>
+          <p><b>Back</b>, the arrow in the bar or the Back key, climbs one level at a time: from an app's page to its list, from search or a category to the Store home, and from there out of the Store. The title in the bar names where you are. <b>Hold an app's tile</b> in the app drawer to go straight to its page (on the MeshPager X2, hold OK on the tile); Back then returns to the drawer. Remove lives on that page, next to the details.</p>
+          <p>With keys or a d-pad every app is one stop: OK opens its page, and Back returns to the row you came from. The Heltec V4 cannot use the Store's app list; its apps come built into the firmware.</p>
+        </div>
+        <div class="shot"><div class="device"><img class="screen" src="docs-img/store_home.png?v=116" alt="The Store home: search, sort and the categories"></div><div class="cap">The Store home</div></div>
+      </div>
+      <div class="gallery">
+        <div class="mini"><img src="docs-img/store_new.png?v=116" alt="The New section on the Store home"><div class="cap">Further down: the newest apps</div></div>
+        <div class="mini"><img src="docs-img/store_category.png?v=116" alt="A category page with one row per app"><div class="cap">A category: one row per app</div></div>
+        <div class="mini"><img src="docs-img/store_search.png?v=116" alt="Search results from every category"><div class="cap">Search looks through every category</div></div>
+        <div class="mini"><img src="docs-img/store_app.png?v=116" alt="An app's page with the Get button"><div class="cap">An app's page: Get</div></div>
+        <div class="mini"><img src="docs-img/store_app_installed.png?v=116" alt="An installed app's page with Open and Remove"><div class="cap">Installed: Open and Remove</div></div>
+        <div class="mini"><img src="docs-img/store_app_info.png?v=116" alt="The details of an app"><div class="cap">The details, with what it needs</div></div>
+      </div>
+
+      <div class="prose" style="max-width:64ch">
+        <h3>Cyberspace</h3>
+        <p><b>Cyberspace</b>, from the Store, is a client for <a href="https://cyberspace.online">cyberspace.online</a>: its cIRC rooms, C-Mail and the Feed, to read, page through and write. Sign in with your own cyberspace.online email and password. The password goes out once, over https, and is not stored; the app keeps only a sign-in token so the next open goes straight in, and <b>Stay signed in</b> on its home screen turns that off. It needs Wi-Fi and a board with 8&nbsp;MB of PSRAM that can open https connections, so not the Heltec V4 and not the ESP32-P4 boards. By oumike (#788).</p>
+        <h3>Writing your own</h3>
+        <p>The Apps drawer is open. Snake, RF Monitor and Airtime are ordinary Lua apps downloaded from the Store over Wi-Fi, and anyone can submit one; they get no privileges yours would not have. The Heltec V4 cannot use the Store's app list, so those three come built into its firmware instead. An app that transmits needs your permission first and shares one sending budget with every other app, so no app can flood the mesh (the numbers are in the <a href="sdk.html">SDK guide</a>). Every Store app has a category and a subject, <code>cat</code> and <code>sub</code> in <code>apps.json</code>, and a submission without them is not published.</p>
+        <p>An app is a single Lua file plus a one-line manifest, talking to the firmware through the <code>wada.*</code> API. Submit it as a pull request to <a href="https://github.com/ALLFATHER-BV/wadamesh">the repository</a>, or open an issue with the file attached if you would rather not use git. The full procedure (file layout, versioning, and what the review looks for) is in <a href="https://github.com/ALLFATHER-BV/wadamesh/blob/main/deploy/apps/README.md">deploy/apps/README.md</a>.</p>
+        <p><b>Every submission is reviewed and safety-checked before it is added.</b> An app runs on other people's radios, so each one is read for anything touching the node identity, keys or channel secrets, for flash-write patterns that can stall the device, and for anything that would block the interface or the mesh. If something needs changing we say what and why, and we would rather help you land it than turn it away.</p>
       </div>
     </section>
 
@@ -1022,7 +1095,7 @@
     <section class="doc" id="translations">
       <h2><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg></span> Translating WADAMESH</h2>
       <div class="prose" style="max-width:64ch">
-        <p>The interface ships in fourteen languages besides English, and every one of them was written by somebody who uses the device. Corrections and new languages are welcome. This section is the whole procedure, because getting it wrong is easy and the failure is quiet.</p>
+        <p>The interface ships in sixteen languages besides English, and every one of them was written by somebody who uses the device. Corrections and new languages are welcome. This section is the whole procedure, because getting it wrong is easy and the failure is quiet.</p>
 
         <h3>Edit one file, and only that file</h3>
         <p>The canonical source for a language is:</p>
