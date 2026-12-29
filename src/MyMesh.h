@@ -694,6 +694,8 @@ public:
   uint8_t  _echo_hop_n[UI_ECHO_SLOTS]  = {0};                 // count, 0..ECHO_MAX_HOPS
   uint8_t  _echo_idx = 0;
   uint32_t _last_sent_fp = 0;
+  uint8_t  _last_sent_hash[8] = {0};
+  bool     _has_sent_hash = false;
   uint8_t  _last_rx_path[MAX_PATH_SIZE] = {0};
   uint8_t  _last_rx_path_n  = 0;
   uint16_t _last_rx_scope     = 0;     // transport_codes[0] of the last RX flood ("scope")
@@ -785,6 +787,9 @@ public:
     uint8_t  last_hop_sz;
     uint8_t  last_hop[4];
     uint8_t  path[UI_RXLOG_PATH_MAX];
+    // The packet's MeshCore hash (Packet::calculatePacketHash, 8 bytes): what CoreScope
+    // and the observers index a packet by (beta_117, wada.mesh rx_log/on_packet `hash`).
+    uint8_t  hash[8];
   };
   static const int UI_RXLOG_MAX = 16;
   UiRxRec  _ui_rxlog[UI_RXLOG_MAX];
@@ -803,8 +808,10 @@ public:
   void uiRxLogPush(uint32_t ms, int8_t rssi, int8_t snr_q4,
                    uint8_t ptype, uint8_t route, uint8_t hops, uint8_t len,
                    uint8_t org_kind = 0, const uint8_t* org = nullptr,
-                   const uint8_t* path = nullptr, uint8_t path_bytes = 0, uint8_t path_hash_sz = 1) {
+                   const uint8_t* path = nullptr, uint8_t path_bytes = 0, uint8_t path_hash_sz = 1,
+                   const uint8_t* hash = nullptr) {
     UiRxRec& r = _ui_rxlog[_ui_rxlog_head];
+    if (hash) memcpy(r.hash, hash, sizeof r.hash); else memset(r.hash, 0, sizeof r.hash);
     r.ms = ms; r.rssi = rssi; r.snr_q4 = snr_q4;
     r.ptype = ptype; r.route = route; r.hops = hops; r.len = len;
     r.org_kind = org ? org_kind : 0;
@@ -826,6 +833,10 @@ public:
 
   /** Fingerprint of the most-recently originated flood TXT payload (0 if none). */
   uint32_t uiLastSentFp() const { return _last_sent_fp; }
+  /** MeshCore packet hash (8 bytes) of the most recently originated flood TXT, the key
+   *  CoreScope looks a packet up by; false if none yet. */
+  bool uiLastSentHash(uint8_t out[8]) const { if (!_has_sent_hash) return false; memcpy(out, _last_sent_hash, 8); return true; }
+  void uiNoteSentHash(const mesh::Packet* pkt) { if (pkt) { pkt->calculatePacketHash(_last_sent_hash); _has_sent_hash = true; } }
 
   /** Echoes (repeater re-broadcasts) heard of the flood TXT with this payload
    *  fingerprint. 0 if unknown / evicted from the ring. */

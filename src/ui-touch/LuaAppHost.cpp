@@ -130,6 +130,8 @@ extern bool luaHostReadPerm(const char* app_id);                             // 
 extern void luaHostRequestSendPerm(const char* app_id, const char* app_name); // raises the consent prompt
 extern bool luaHostMeshSendChannel(const char* chan_name, const char* text);
 extern uint32_t luaHostLastSentFp();
+extern bool luaHostLastSentHash(char* out17);
+extern bool luaHostRxLogHash(int idx, char* out17);
 extern uint8_t  luaHostRepeatsForFp(uint32_t fp);
 extern uint8_t  luaHostRepeatHop(uint32_t fp, uint8_t idx, uint8_t* out, uint8_t cap);
 #define LUA_PING_MAX_HOPS 63
@@ -1698,9 +1700,12 @@ int meshSend(lua_State* L) {
   lua_pushboolean(L, ok);
   if (!ok) { lua_pushstring(L, "no such channel"); return 2; }
   // Second return: the fingerprint of what just went out, for wada.mesh.repeats().
+  // Third (beta_117): its MeshCore packet hash, 16 hex digits, for a CoreScope lookup.
   // Additive -- an app that only reads the first value is unaffected.
   lua_pushinteger(L, (lua_Integer)luaHostLastSentFp());
-  return 2;
+  char hash[17];
+  if (luaHostLastSentHash(hash)) lua_pushstring(L, hash); else lua_pushnil(L);
+  return 3;
 }
 
 // wada.mesh.repeats(fp) -> n
@@ -3118,14 +3123,19 @@ int meshContacts(lua_State* L) {
 // `last_hop` (floods with at least one hop) is the repeater our radio actually
 // heard: the last hash of the full path, kept even when `path` is capped. With
 // `snr`/`rssi` it gives a per-repeater link reading.
+// `hash` (beta_117) is the frame's MeshCore packet hash, 16 hex digits: the key a
+// CoreScope server looks a packet up by (/api/traces/<hash>).
 struct LuaRxRec {
   uint32_t at, ago; int ptype, rssi, hops, route, len, kind; float snr; char org[12];
   uint8_t path[LUA_RX_PATH_MAX], path_bytes, path_sz, last_hop[4], last_hop_sz;
+  char hash[17];
 };
 static bool luaRxGet(int idx, LuaRxRec& r) {
-  return luaHostRxLogAt(idx, &r.ago, &r.ptype, &r.rssi, &r.snr, &r.hops,
-                        &r.route, &r.len, &r.kind, r.org, sizeof r.org, &r.at,
-                        r.path, &r.path_bytes, &r.path_sz, r.last_hop, &r.last_hop_sz) != 0;
+  if (luaHostRxLogAt(idx, &r.ago, &r.ptype, &r.rssi, &r.snr, &r.hops,
+                     &r.route, &r.len, &r.kind, r.org, sizeof r.org, &r.at,
+                     r.path, &r.path_bytes, &r.path_sz, r.last_hop, &r.last_hop_sz) == 0) return false;
+  luaHostRxLogHash(idx, r.hash);
+  return true;
 }
 void pushPacketTable(lua_State* L, const LuaRxRec& r);
 int meshRxLog(lua_State* L) {
@@ -3159,7 +3169,7 @@ bool        s_pkt_primed = false;
 
 // One rx_log / on_packet entry (the same table for both).
 void pushPacketTable(lua_State* L, const LuaRxRec& r) {
-  lua_createtable(L, 0, 11);
+  lua_createtable(L, 0, 12);
   lua_pushinteger(L, (lua_Integer)r.ago);  lua_setfield(L, -2, "ago_ms");
   lua_pushinteger(L, r.ptype);             lua_setfield(L, -2, "type");
   lua_pushinteger(L, r.rssi);              lua_setfield(L, -2, "rssi");
@@ -3167,6 +3177,7 @@ void pushPacketTable(lua_State* L, const LuaRxRec& r) {
   lua_pushinteger(L, r.hops);              lua_setfield(L, -2, "hops");
   lua_pushinteger(L, r.route);             lua_setfield(L, -2, "route");
   lua_pushinteger(L, r.len);               lua_setfield(L, -2, "len");
+  if (r.hash[0]) { lua_pushstring(L, r.hash); lua_setfield(L, -2, "hash"); }
   if (r.kind == 1) {
     lua_pushstring(L, r.org); lua_setfield(L, -2, "pubkey");
   } else if (r.kind == 2 && strlen(r.org) >= 4) {

@@ -2419,10 +2419,31 @@ void MyMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
   // Recent-RX ring for the Monitor app (see UiRxRec): log THIS packet's actual
   // SNR/RSSI regardless of hop count, newest-first.
   if (len > 0) {
+    // The MeshCore packet hash, computed as Packet::calculatePacketHash does: the
+    // payload type, the raw path-length byte for a TRACE, then the payload.
+    uint8_t phash[8];
+    const uint8_t* ph = nullptr;
+    {
+      const bool xp = (rt == ROUTE_TYPE_TRANSPORT_FLOOD || rt == ROUTE_TYPE_TRANSPORT_DIRECT);
+      const int  ps = 1 + (xp ? 4 : 0);
+      if (ps < len) {
+        const uint8_t plb = raw[ps];
+        const int pay = ps + 1 + (int)(plb & 0x3F) * (int)(((plb >> 6) & 0x03) + 1);
+        if (pay <= len) {
+          SHA256 sha;
+          const uint8_t t = (uint8_t)((raw[0] >> 2) & 0x0F);
+          sha.update(&t, 1);
+          if (t == PAYLOAD_TYPE_TRACE) sha.update(&plb, 1);
+          sha.update(&raw[pay], len - pay);
+          sha.finalize(phash, sizeof phash);
+          ph = phash;
+        }
+      }
+    }
     uiRxLogPush(now_ms, (int8_t)rssi, snr_q4,
                 (uint8_t)((raw[0] >> 2) & 0x0F), rt, hops,
                 (uint8_t)(len > 255 ? 255 : len), org_kind, org,
-                flood_path, flood_path_bytes, flood_path_sz);
+                flood_path, flood_path_bytes, flood_path_sz, ph);
   }
 #if defined(DISPLAY_CLASS)
   // Diagnostic: log EVERY received frame so we can prove what reaches the
@@ -3437,6 +3458,7 @@ static inline uint32_t txtFloodFp(mesh::Packet* pkt) {
 
 void MyMesh::sendFloodScoped(const TransportKey& scope, mesh::Packet* pkt, uint32_t delay_millis) {
   uiTrackSentFp(txtFloodFp(pkt));
+  if (pkt && isMsgFloodType(pkt->getPayloadType())) uiNoteSentHash(pkt);   // CoreScope key (beta_117)
   const uint8_t phs = floodPathHashSize();
   if (scope.isNull()) {
     sendFlood(pkt, delay_millis, phs);
@@ -3450,6 +3472,7 @@ void MyMesh::sendFloodScoped(const TransportKey& scope, mesh::Packet* pkt, uint3
 
 void MyMesh::sendFloodScoped(const ContactInfo& recipient, mesh::Packet* pkt, uint32_t delay_millis) {
   uiTrackSentFp(txtFloodFp(pkt));
+  if (pkt && isMsgFloodType(pkt->getPayloadType())) uiNoteSentHash(pkt);   // CoreScope key (beta_117)
   // UNICAST floods (login, DM when out_path is unknown, status/telemetry reqs,
   // acks, path-returns) must be able to reach their specific target regardless of
   // our 'home' Region, so they are NOT tagged with the default region scope —
@@ -3476,6 +3499,7 @@ void MyMesh::sendFloodScoped(const ContactInfo& recipient, mesh::Packet* pkt, ui
 }
 void MyMesh::sendFloodScoped(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t delay_millis) {
   uiTrackSentFp(txtFloodFp(pkt));
+  if (pkt && isMsgFloodType(pkt->getPayloadType())) uiNoteSentHash(pkt);   // CoreScope key (beta_117)
   // TODO: have per-channel send_scope
   if (send_unscoped) {
     sendFlood(pkt, delay_millis, floodPathHashSize());  // app has explicitly requested un-scoped

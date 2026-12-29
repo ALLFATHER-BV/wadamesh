@@ -1076,6 +1076,7 @@ void MyMesh::beRxRaw(int8_t snr_q4, int8_t rssi, const uint8_t* raw, size_t len)
   r.len = (uint8_t)(len > 255 ? 255 : len);
   r.org_kind = org_kind;
   memcpy(r.org, org, 4);
+  memset(r.hash, 0, sizeof r.hash);
   r.path_hash_sz = v.hash_sz;
   r.path_bytes = 0;
   r.last_hop_sz = 0;

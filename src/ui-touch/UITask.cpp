@@ -84749,6 +84749,28 @@ bool luaHostMeshSendChannel(const char* chan_name, const char* text) {
 lv_coord_t luaHostAppBarH() { return statusBarCurH(); }
 
 uint32_t luaHostLastSentFp() { return the_mesh.uiLastSentFp(); }
+// The MeshCore packet hash as 16 hex digits (the key CoreScope indexes packets by).
+static void luaHashHex(const uint8_t* h, char* out) {
+  static const char* hx = "0123456789abcdef";
+  for (int i = 0; i < 8; i++) { out[i * 2] = hx[h[i] >> 4]; out[i * 2 + 1] = hx[h[i] & 15]; }
+  out[16] = '\0';
+}
+bool luaHostLastSentHash(char* out17) {
+  uint8_t h[8];
+  if (!the_mesh.uiLastSentHash(h)) { out17[0] = '\0'; return false; }
+  luaHashHex(h, out17);
+  return true;
+}
+bool luaHostRxLogHash(int idx, char* out17) {
+  MyMesh::UiRxRec r;
+  out17[0] = '\0';
+  if (idx < 0 || !the_mesh.uiRxLogGet((uint8_t)idx, r)) return false;
+  bool any = false;
+  for (uint8_t b : r.hash) any |= b != 0;
+  if (!any) return false;
+  luaHashHex(r.hash, out17);
+  return true;
+}
 uint8_t  luaHostRepeatsForFp(uint32_t fp) { return fp ? the_mesh.uiRepeatsForFp(fp) : 0; }
 uint8_t  luaHostRepeatHop(uint32_t fp, uint8_t idx, uint8_t* out, uint8_t cap) {
   return the_mesh.uiRepeatHop(fp, idx, out, cap);

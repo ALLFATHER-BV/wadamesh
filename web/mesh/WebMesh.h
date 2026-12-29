@@ -178,6 +178,7 @@ public:
 
   // ---- repeats heard + RX metadata -------------------------------------------------
   uint32_t uiLastSentFp() const { return _last_sent_fp; }
+  bool uiLastSentHash(uint8_t out[8]) const { (void)out; return false; }   // as MyMesh.h; the stand-in has no packet
   uint8_t uiRepeatsForFp(uint32_t fp) const;
   uint8_t uiRepeatHopCount(uint32_t fp) const;
   uint8_t uiRepeatHop(uint32_t fp, uint8_t idx, uint8_t* out, uint8_t out_sz) const;
@@ -256,6 +257,7 @@ public:
     uint8_t  last_hop_sz;   // the repeater heard: the flood path's last hash (0 = none)
     uint8_t  last_hop[4];
     uint8_t  path[UI_RXLOG_PATH_MAX];
+    uint8_t  hash[8];       // MeshCore packet hash, as MyMesh.h (left zero here: no raw hash yet)
   };
   static const int UI_RXLOG_MAX = 16;
   uint32_t uiRxLogSeq() const { return _rxlog_seq; }     // receptions pushed since start
@@ -276,6 +278,7 @@ public:
   unsigned long getRemainingTxBudget() const { return 0; }
   bool isRadioReceiving() const { return false; }
   int getProtoNumClients() const { return 0; }
+  uint32_t msSinceClientActivity() const { return 0xFFFFFFFFu; }
 
   // ---- on-device terminal -----------------------------------------------------------------
   static void setTerminalSink(void (*cb)(const char* line));
