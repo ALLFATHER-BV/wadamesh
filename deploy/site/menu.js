@@ -9,6 +9,7 @@
     ['index.html#install', 'Install', 'Flash a board from the browser', 'M12 3v12M7 11l5 5 5-5M5 21h14'],
     ['docs.html', 'User guide', 'Every screen, explained', 'M4 4h11l5 5v11H4zM15 4v5h5M8 13h8M8 17h6'],
     ['webclient.html', 'Web client', 'WADAMESH in your browser', 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20'],
+    ['dashboard.html', 'Live dashboard', 'Watch your mesh from the browser', 'M3 12h4l3-8 4 16 3-8h4'],
     ['apps.html', 'App Store', 'The Lua apps for the device', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6'],
     ['sdk.html', 'Lua SDK', 'Write your own app', 'M8 6l-6 6 6 6M16 6l6 6-6 6'],
     ['changelog.html', 'Changelog', 'What changed in every build', 'M4 6h16M4 12h16M4 18h10'],

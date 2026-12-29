@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en" data-sky="soft">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try{if(localStorage.getItem('wm-theme')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<meta name="theme-color" content="#000400">
+<title>WADAMESH · Live dashboard</title>
+<meta name="description" content="Connect a MeshCore companion over USB, Bluetooth or Wi-Fi and watch your mesh live: every packet the radio hears, the nodes around you and a map, in the browser.">
+<link rel="canonical" href="https://wadamesh.com/dashboard.html">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="wadamesh-badge.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  :root{
+    --bg:#ffffff; --bg2:#f4f6f2; --ink:#15181e; --mut:#5d6770;
+    --line:#e5e8e2; --teal:#15b6a6; --teal-ink:#0e8d80;
+    --green:#1b9e5a; --amber:#b7791f; --red:#c0392b; --blue:#2f6fb5;
+    color-scheme:light;
+  }
+  :root:not([data-theme="light"]){--green:#4CC38A; --amber:#F2A33A; --red:#F06A6E; --blue:#6FA8DA}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif; background:var(--bg); color:var(--ink); -webkit-font-smoothing:antialiased}
+  a{color:var(--teal-ink); text-decoration:none} a:hover{text-decoration:underline}
+  .top{position:sticky; top:0; z-index:1000; display:flex; align-items:center; gap:14px; padding:12px 22px;
+    background:var(--bar); -webkit-backdrop-filter:saturate(1.2) blur(10px); backdrop-filter:saturate(1.2) blur(10px); border-bottom:1px solid var(--line)}
+  .top .word{font-weight:700; letter-spacing:2px; font-size:1.05rem; color:var(--ink)} .top .word .t{color:var(--teal)}
+  .top .tag{font-family:'JetBrains Mono',monospace; font-size:.66rem; letter-spacing:.18em; text-transform:uppercase; color:var(--mut); border:1px solid var(--line); border-radius:100px; padding:4px 9px}
+  .top .sp{flex:1}
+  .top .home{display:inline-flex; align-items:center; gap:7px; color:var(--mut); font-size:.86rem; border:1px solid var(--line); border-radius:100px; padding:6px 13px; background:var(--control)}
+  .top .home svg{width:16px;height:16px}
+  .wrap{max-width:1200px; margin:0 auto; padding:0 22px 70px}
+  h1{font-size:1.7rem; line-height:1.2; margin:28px 0 6px; letter-spacing:-.01em}
+  .lede{color:var(--mut); max-width:75ch}
+  .conn{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:18px 0 8px}
+  .btn{border:1px solid var(--line); background:var(--control); color:var(--ink); border-radius:100px; padding:8px 16px; font:inherit; font-size:.9rem; cursor:pointer}
+  .btn:hover{border-color:var(--teal); color:var(--teal-ink)} .btn.pri{background:var(--teal); border-color:var(--teal); color:#fff}
+  .btn:disabled{opacity:.45; cursor:default}
+  input.ip{border:1px solid var(--line); background:var(--control); color:var(--ink); border-radius:100px; padding:8px 14px; font:inherit; font-size:.9rem; width:150px}
+  .status{font-size:.88rem; color:var(--mut)} .status b{color:var(--ink)}
+  .note{font-size:.82rem; color:var(--mut); margin:4px 0 0}
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin-top:18px}
+  .card{background:var(--panel, var(--bg2)); border:1px solid var(--line); border-radius:14px; padding:14px 16px; min-width:0}
+  .card h2{margin:0 0 8px; font-size:.7rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--mut)}
+  .big{font-size:1.6rem; font-weight:650; letter-spacing:-.02em; line-height:1.1} .big small{font-size:.8rem; font-weight:500; color:var(--mut); margin-left:4px}
+  .kv{display:grid; grid-template-columns:auto 1fr; gap:3px 12px; margin-top:8px; font-size:.84rem} .kv span{color:var(--mut)} .kv b{font-weight:500; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .wide{grid-column:1/-1}
+  svg.sp{width:100%; height:56px; margin-top:8px; display:block} svg.sp rect{fill:var(--teal)}
+  .tabs{display:flex; gap:6px; margin:22px 0 10px; flex-wrap:wrap}
+  .tab{border:1px solid var(--line); background:var(--control); color:var(--mut); border-radius:100px; padding:6px 14px; font:inherit; font-size:.85rem; cursor:pointer}
+  .tab.on{color:var(--teal-ink); border-color:var(--teal)}
+  .tw{overflow-x:auto; border:1px solid var(--line); border-radius:14px}
+  table{width:100%; border-collapse:collapse; font-size:.82rem}
+  th{text-align:left; font-weight:600; color:var(--mut); font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; padding:9px 10px; border-bottom:1px solid var(--line); white-space:nowrap; position:sticky; top:0; background:var(--bg)}
+  td{padding:7px 10px; border-top:1px solid var(--line); white-space:nowrap; font-variant-numeric:tabular-nums}
+  td.mono, .mono{font-family:'JetBrains Mono',ui-monospace,monospace; font-size:.76rem}
+  td.path{white-space:normal; overflow-wrap:anywhere; min-width:160px}
+  .pt{display:inline-block; padding:1px 8px; border-radius:100px; font-size:.72rem; font-weight:600; background:var(--bg2); color:var(--mut)}
+  .pt.adv{color:var(--teal-ink)} .pt.grp{color:var(--green)} .pt.dm{color:var(--blue)} .pt.ack{color:var(--amber)} .pt.trc{color:var(--red)}
+  .snr.g{color:var(--green)} .snr.a{color:var(--amber)} .snr.r{color:var(--red)}
+  #map{height:520px; border-radius:14px; border:1px solid var(--line)}
+  .hide{display:none!important}
+  .lk{background:none; border:0; color:var(--teal-ink); font:inherit; cursor:pointer; padding:0}
+  .empty{color:var(--mut); padding:14px}
+  .filters{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 10px; font-size:.84rem; color:var(--mut)}
+  .filters label{display:inline-flex; gap:5px; align-items:center}
+  @media (max-width:600px){ .wrap{padding:0 14px 60px} h1{font-size:1.4rem} .grid{grid-template-columns:1fr 1fr} #map{height:380px} }
+</style>
+<link rel="stylesheet" href="theme.css?v=2">
+<script src="theme.js?v=2" defer></script>
+<script src="menu.js?v=4" defer></script>
+</head>
+<body>
+<header class="top">
+  <span class="word">WADA<span class="t">MESH</span></span>
+  <span class="tag">live dashboard</span>
+  <span class="sp"></span>
+  <button type="button" class="wm-theme" data-theme-toggle aria-label="Switch to light mode" title="Switch to light mode"><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+  <a class="home" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Home</a>
+</header>
+
+<div class="wrap">
+  <h1>Live dashboard</h1>
+  <p class="lede">Connect your node and watch the mesh as its radio hears it: every packet with its signal, route and hash, the nodes around you, and a map. It works with WADAMESH and with any MeshCore companion firmware. Nothing leaves your browser.</p>
+
+  <div class="conn">
+    <button class="btn pri" id="bUsb">USB</button>
+    <button class="btn" id="bBle">Bluetooth</button>
+    <input class="ip" id="ip" placeholder="Node IP (Wi-Fi)" autocomplete="off">
+    <button class="btn" id="bWs">Wi-Fi</button>
+    <button class="btn hide" id="bOff">Disconnect</button>
+    <span class="status" id="st">Not connected.</span>
+  </div>
+  <p class="note" id="hint">USB and Bluetooth need Chrome or Edge on a computer or Android. Wi-Fi connects to the node's companion port (8765) and works from <a href="http://wifi.app.wadamesh.com/dashboard.html">wifi.app.wadamesh.com</a>, the plain-http copy of this page: a secure page may not open an unencrypted connection to your network.</p>
+
+  <div class="grid">
+    <div class="card"><h2>Node</h2><div class="big" id="nName">–</div><div class="kv" id="nKv"></div></div>
+    <div class="card"><h2>Packets heard</h2><div class="big" id="pTot">0</div><svg class="sp" id="spk" viewBox="0 0 60 40" preserveAspectRatio="none"></svg><div class="kv" id="pKv"></div></div>
+    <div class="card"><h2>Signal</h2><div class="big" id="sNow">–</div><div class="kv" id="sKv"></div></div>
+    <div class="card"><h2>Nodes</h2><div class="big" id="cTot">0</div><div class="kv" id="cKv"></div></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" data-v="live">Live packets</button>
+    <button class="tab" data-v="nodes">Nodes</button>
+    <button class="tab" data-v="map">Map</button>
+    <span class="sp" style="flex:1"></span>
+    <input class="ip" id="cs" placeholder="CoreScope server (optional)" style="width:250px" autocomplete="off">
+  </div>
+
+  <section id="v-live">
+    <div class="filters">
+      <label><input type="checkbox" id="fAdv" checked> adverts</label>
+      <label><input type="checkbox" id="fMsg" checked> messages</label>
+      <label><input type="checkbox" id="fOther" checked> other</label>
+      <button class="btn" id="bPause" style="padding:4px 12px">Pause</button>
+      <button class="btn" id="bCsv" style="padding:4px 12px">Save CSV</button>
+    </div>
+    <div class="tw" style="max-height:560px"><table><thead><tr><th>Time</th><th>Type</th><th>Route</th><th>Hops</th><th>SNR</th><th>RSSI</th><th>From</th><th>Path</th><th>Hash</th></tr></thead><tbody id="tLive"><tr><td colspan="9" class="empty">Connect a node to see what its radio hears.</td></tr></tbody></table></div>
+  </section>
+  <section id="v-nodes" class="hide">
+    <div class="tw"><table><thead><tr><th>Name</th><th>Kind</th><th>Heard</th><th>Hops</th><th>Last SNR</th><th>Position</th><th>Key</th></tr></thead><tbody id="tNodes"><tr><td colspan="7" class="empty">No nodes yet.</td></tr></tbody></table></div>
+  </section>
+  <section id="v-map" class="hide"><div id="map"></div><p class="note">Nodes with a position from their advert or your contacts. Map data &copy; OpenStreetMap contributors.</p></section>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+"use strict";
+// ---- MeshCore companion protocol (the subset a dashboard needs) -------------
+const CMD_APP_START = 1, CMD_GET_CONTACTS = 4, CMD_DEVICE_QUERY = 22, CMD_SET_CUSTOM_VAR = 41;
+const R_CONTACT = 3, R_CONTACTS_END = 4, R_SELF_INFO = 5, R_DEVICE_INFO = 13;
+const P_ADVERT = 0x80, P_LOG_RX = 0x88, P_NEW_ADVERT = 0x8A;
+const PTYPE = ["REQ","RESPONSE","TXT_MSG","ACK","ADVERT","GRP_TXT","GRP_DATA","ANON_REQ","PATH","TRACE","MULTIPART","CONTROL","T12","T13","T14","RAW"];
+const PCLS  = {4:"adv",5:"grp",6:"grp",2:"dm",3:"ack",8:"ack",9:"trc"};
+const ROUTE = ["T-FLOOD","FLOOD","DIRECT","T-DIRECT"];
+const KIND  = ["?","Companion","Repeater","Room","Sensor"];
+
+// SHA-256 in plain JS: crypto.subtle is missing on the plain-http (Wi-Fi) copy of the page.
+const SHA = (() => {
+  const K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+  return function (msg) {
+    const l = msg.length, nb = ((l + 9 + 63) >> 6) << 6, m = new Uint8Array(nb);
+    m.set(msg); m[l] = 0x80;
+    const bits = l * 8; for (let i = 0; i < 4; i++) m[nb - 1 - i] = (bits >>> (8 * i)) & 0xff;
+    const h = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+    const w = new Uint32Array(64), r = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let o = 0; o < nb; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = (m[o+4*i] << 24) | (m[o+4*i+1] << 16) | (m[o+4*i+2] << 8) | m[o+4*i+3];
+      for (let i = 16; i < 64; i++) { const s0 = r(w[i-15],7) ^ r(w[i-15],18) ^ (w[i-15] >>> 3), s1 = r(w[i-2],17) ^ r(w[i-2],19) ^ (w[i-2] >>> 10); w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0; }
+      let [a,b,c,d,e,f,g,hh] = h;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (hh + (r(e,6) ^ r(e,11) ^ r(e,25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        const t2 = ((r(a,2) ^ r(a,13) ^ r(a,22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h[0]+=a; h[1]+=b; h[2]+=c; h[3]+=d; h[4]+=e; h[5]+=f; h[6]+=g; h[7]+=hh;
+    }
+    const out = new Uint8Array(32); for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) out[4*i+j] = (h[i] >>> (24 - 8*j)) & 0xff;
+    return out;
+  };
+})();
+const hex = (b, n) => Array.from(n ? b.slice(0, n) : b, x => x.toString(16).padStart(2, "0")).join("").toUpperCase();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $ = id => document.getElementById(id);
+const u32 = (b, o) => (b[o] | (b[o+1] << 8) | (b[o+2] << 16) | (b[o+3] << 24)) >>> 0;
+const i32 = (b, o) => (b[o] | (b[o+1] << 8) | (b[o+2] << 16) | (b[o+3] << 24));
+const cstr = (b, o, n) => { let e = o; while (e < o + n && e < b.length && b[e]) e++; return new TextDecoder().decode(b.slice(o, e)); };
+
+// Parse one raw LoRa frame as heard (Packet layout, hash as Packet::calculatePacketHash).
+function parseRaw(raw) {
+  const p = { route: raw[0] & 3, ptype: (raw[0] >> 2) & 15 };
+  const xp = p.route === 0 || p.route === 3;
+  const ps = 1 + (xp ? 4 : 0);
+  if (ps >= raw.length) return p;
+  const plb = raw[ps];
+  p.hsz = ((plb >> 6) & 3) + 1; p.hops = plb & 63;
+  const pay = ps + 1 + p.hops * p.hsz;
+  if (pay > raw.length) return p;
+  p.path = []; for (let i = 0; i < p.hops; i++) p.path.push(hex(raw.slice(ps + 1 + i * p.hsz, ps + 1 + (i + 1) * p.hsz)));
+  const body = raw.slice(pay);
+  const pre = p.ptype === 9 ? [p.ptype, plb] : [p.ptype];
+  const hin = new Uint8Array(pre.length + body.length); hin.set(pre); hin.set(body, pre.length);
+  p.hash = hex(SHA(hin), 8);
+  if (p.ptype === 4 && body.length >= 101) {                 // advert: key, time, signature, app data
+    p.key = hex(body.slice(0, 32));
+    const fl = body[100]; let o = 101;
+    p.kind = fl & 15;
+    if (fl & 0x10 && body.length >= o + 8) { p.lat = i32(body, o) / 1e6; p.lon = i32(body, o + 4) / 1e6; o += 8; }
+    if (fl & 0x20) o += 2; if (fl & 0x40) o += 2;
+    if (fl & 0x80) p.name = new TextDecoder().decode(body.slice(o)).replace(/\0.*$/, "");
+  } else if ((p.ptype === 2 || p.ptype === 0 || p.ptype === 1 || p.ptype === 8) && body.length >= 2) {
+    p.src = hex(body.slice(1, 2));                            // one-byte source hash
+  }
+  return p;
+}
+
+// ---- state -----------------------------------------------------------------
+const S = { self: null, nodes: new Map(), live: [], counts: {}, total: 0, perMin: new Array(60).fill(0), minute: 0, paused: false,
+            lastSnr: null, lastRssi: null, snrSum: 0, snrN: 0, rssiMin: null, rssiMax: null };
+const node = key => { let n = S.nodes.get(key); if (!n) { n = { key, name: "", kind: 0 }; S.nodes.set(key, n); } return n; };
+function hopName(h) { for (const n of S.nodes.values()) if (n.key.startsWith(h) && n.name) return n.name; return null; }
+
+function onFrame(f) {
+  if (!f.length) return;
+  const c = f[0];
+  if (c === R_SELF_INFO && f.length >= 58) {
+    S.self = { key: hex(f.slice(4, 36)), tx: f[2], lat: i32(f, 36) / 1e6, lon: i32(f, 40) / 1e6,
+               freq: u32(f, 48) / 1000, bw: u32(f, 52) / 1000, sf: f[56], cr: f[57], name: cstr(f, 58, 64) };
+    send([CMD_GET_CONTACTS]);
+    send([CMD_DEVICE_QUERY, 3]);
+    // WADAMESH filters the per-packet log over Bluetooth unless the app asks for all of
+    // it (#256); stock firmware answers with an error and carries on.
+    send([CMD_SET_CUSTOM_VAR, ...new TextEncoder().encode("ble.rxlog:1")]);
+  } else if (c === R_DEVICE_INFO && f.length >= 80) {
+    S.fw = cstr(f, 60, 20) || S.fw; S.board = cstr(f, 20, 40);
+  } else if (c === R_CONTACT && f.length >= 148) {
+    const n = node(hex(f.slice(1, 33)));
+    n.kind = f[33]; n.name = cstr(f, 100, 32); n.contact = true;
+    const opl = f[35]; n.pathLen = opl === 255 ? null : (opl & 63);
+    n.advert = u32(f, 132); const la = i32(f, 136), lo = i32(f, 140);
+    if (la || lo) { n.lat = la / 1e6; n.lon = lo / 1e6; }
+  } else if (c === R_CONTACTS_END) {
+    status("Connected, " + S.nodes.size + " contacts loaded.");
+  } else if (c === P_NEW_ADVERT && f.length >= 148) {
+    onFrame(Uint8Array.of(R_CONTACT, ...f.slice(1)));
+  } else if (c === P_LOG_RX && f.length >= 4) {
+    const snr = ((f[1] << 24) >> 24) / 4, rssi = (f[2] << 24) >> 24, raw = f.slice(3);
+    const p = parseRaw(raw); p.t = new Date(); p.snr = snr; p.rssi = rssi;
+    S.total++; S.counts[p.ptype] = (S.counts[p.ptype] || 0) + 1;
+    S.lastSnr = snr; S.lastRssi = rssi; S.snrSum += snr; S.snrN++;
+    S.rssiMin = S.rssiMin === null ? rssi : Math.min(S.rssiMin, rssi); S.rssiMax = S.rssiMax === null ? rssi : Math.max(S.rssiMax, rssi);
+    bump();
+    if (p.key) {
+      const n = node(p.key); n.heard = p.t; n.snr = snr; n.hops = p.hops;
+      if (p.name) n.name = p.name; if (p.kind) n.kind = p.kind;
+      if (p.lat || p.lon) { n.lat = p.lat; n.lon = p.lon; }
+    }
+    if (p.hops === 0 && p.path && p.path.length === 0 && p.key) node(p.key).direct = true;
+    if (!S.paused) { S.live.unshift(p); if (S.live.length > 400) S.live.length = 400; }
+    dirty = true;
+  }
+}
+function bump() {
+  const m = Math.floor(Date.now() / 60000);
+  if (!S.minute) S.minute = m;
+  while (S.minute < m) { S.perMin.shift(); S.perMin.push(0); S.minute++; }
+  S.perMin[59]++;
+}
+
+// ---- transports ------------------------------------------------------------
+let link = null, rxBuf = new Uint8Array(0), dirty = true;
+function status(s) { $("st").innerHTML = s; }
+function frameOut(payload) { const b = new Uint8Array(3 + payload.length); b[0] = 0x3C; b[1] = payload.length & 255; b[2] = payload.length >> 8; b.set(payload, 3); return b; }
+function send(arr) { if (link) link.write(new Uint8Array(arr)).catch(e => status("Write failed: " + esc(e.message))); }
+function streamIn(chunk) {             // '>' len16 payload, as on USB serial and the companion WebSocket
+  const b = new Uint8Array(rxBuf.length + chunk.length); b.set(rxBuf); b.set(chunk, rxBuf.length); rxBuf = b;
+  for (;;) {
+    let s = rxBuf.indexOf(0x3E);
+    if (s < 0) { rxBuf = new Uint8Array(0); return; }
+    if (rxBuf.length < s + 3) { rxBuf = rxBuf.slice(s); return; }
+    const n = rxBuf[s + 1] | (rxBuf[s + 2] << 8);
+    if (n === 0 || n > 300) { rxBuf = rxBuf.slice(s + 1); continue; }
+    if (rxBuf.length < s + 3 + n) { rxBuf = rxBuf.slice(s); return; }
+    const f = rxBuf.slice(s + 3, s + 3 + n); rxBuf = rxBuf.slice(s + 3 + n);
+    try { onFrame(f); } catch (e) { console.warn(e); }
+  }
+}
+function started(name, l) {
+  link = l; rxBuf = new Uint8Array(0);
+  status("Connected over <b>" + name + "</b>, asking the node…");
+  $("bOff").classList.remove("hide");
+  ["bUsb","bBle","bWs"].forEach(i => $(i).disabled = true);
+  const nm = new TextEncoder().encode("wadamesh-dashboard");
+  const a = new Uint8Array(8 + nm.length); a[0] = CMD_APP_START; a.set(nm, 8);  // byte 1 = 0: stock app version / no client id
+  send(a);
+}
+function stopped(why) {
+  link = null; status(why || "Disconnected.");
+  $("bOff").classList.add("hide");
+  ["bUsb","bBle","bWs"].forEach(i => $(i).disabled = false);
+}
+$("bUsb").onclick = async () => {
+  if (!navigator.serial) return status("This browser has no Web Serial: use Chrome or Edge.");
+  try {
+    const port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    const writer = port.writable.getWriter(), reader = port.readable.getReader();
+    started("USB", { write: p => writer.write(frameOut(p)), close: async () => { try { await reader.cancel(); } catch (e) {} try { writer.releaseLock(); reader.releaseLock(); await port.close(); } catch (e) {} } });
+    (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (value) streamIn(value); } } catch (e) {} stopped("USB disconnected."); })();
+  } catch (e) { status("USB: " + esc(e.message)); }
+};
+$("bBle").onclick = async () => {
+  if (!navigator.bluetooth) return status("This browser has no Web Bluetooth: use Chrome or Edge.");
+  const SVC = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
+    const gatt = await dev.gatt.connect();
+    const svc = await gatt.getPrimaryService(SVC);
+    const rx = await svc.getCharacteristic("6e400002-b5a3-f393-e0a9-e50e24dcca9e");
+    const tx = await svc.getCharacteristic("6e400003-b5a3-f393-e0a9-e50e24dcca9e");
+    await tx.startNotifications();
+    tx.addEventListener("characteristicvaluechanged", e => { try { onFrame(new Uint8Array(e.target.value.buffer)); } catch (er) { console.warn(er); } });
+    dev.addEventListener("gattserverdisconnected", () => stopped("Bluetooth disconnected."));
+    started("Bluetooth (" + esc(dev.name || "node") + ")", { write: p => rx.writeValueWithResponse(p), close: async () => gatt.disconnect() });
+  } catch (e) { status("Bluetooth: " + esc(e.message)); }
+};
+$("bWs").onclick = () => {
+  const host = $("ip").value.trim();
+  if (!host) return status("Type the node's IP address first (Settings > Wi-Fi on the node).");
+  if (location.protocol === "https:") return status('A secure page cannot open ws:// to your network: use <a href="http://wifi.app.wadamesh.com/dashboard.html">the plain-http copy</a>.');
+  try { localStorage.setItem("wm-dash-ip", host); } catch (e) {}
+  const ws = new WebSocket("ws://" + host + (host.includes(":") ? "" : ":8765") + "/");
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => started("Wi-Fi", { write: async p => ws.send(frameOut(p)), close: async () => ws.close() });
+  ws.onmessage = e => streamIn(new Uint8Array(e.data));
+  ws.onclose = () => stopped("Wi-Fi connection closed.");
+  ws.onerror = () => status("Could not reach " + esc(host) + ":8765.");
+};
+$("bOff").onclick = () => { if (link) link.close(); stopped(); };
+
+// ---- views -------------------------------------------------------------------
+let view = "live", map = null, layer = null;
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  view = t.dataset.v;
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t));
+  ["live","nodes","map"].forEach(v => $("v-" + v).classList.toggle("hide", v !== view));
+  if (view === "map") { initMap(); setTimeout(() => map && map.invalidateSize(), 50); }
+  dirty = true;
+});
+$("bPause").onclick = () => { S.paused = !S.paused; $("bPause").textContent = S.paused ? "Resume" : "Pause"; };
+["fAdv","fMsg","fOther"].forEach(i => $(i).onchange = () => dirty = true);
+try { $("ip").value = localStorage.getItem("wm-dash-ip") || ""; $("cs").value = localStorage.getItem("wm-dash-cs") || ""; } catch (e) {}
+$("cs").onchange = () => { try { localStorage.setItem("wm-dash-cs", $("cs").value.trim()); } catch (e) {} dirty = true; };
+$("bCsv").onclick = () => {
+  const rows = [["time","type","route","hops","snr","rssi","from","path","hash"]];
+  for (const p of S.live) rows.push([p.t.toISOString(), PTYPE[p.ptype], ROUTE[p.route], p.hops ?? "", p.snr, p.rssi, p.name || p.src || "", (p.path || []).join(" "), p.hash || ""]);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }));
+  a.download = "mesh-packets.csv"; a.click();
+};
+function snrCls(v) { return v >= 0 ? "g" : v >= -5 ? "a" : "r"; }
+function ago(d) { if (!d) return "–"; const s = Math.round((Date.now() - d) / 1000); return s < 60 ? s + " s" : s < 3600 ? Math.round(s / 60) + " min" : Math.round(s / 3600) + " h"; }
+function csLink(h) {
+  const srv = $("cs").value.trim().replace(/\/$/, "");
+  if (!srv || !h) return esc(h || "");
+  return '<a target="_blank" rel="noopener" href="' + esc((/^https?:/.test(srv) ? srv : "https://" + srv) + "/api/packets?hash=" + h) + '">' + esc(h) + "</a>";
+}
+function renderLive() {
+  const a = $("fAdv").checked, m = $("fMsg").checked, o = $("fOther").checked, out = [];
+  for (const p of S.live) {
+    const isA = p.ptype === 4, isM = p.ptype === 2 || p.ptype === 5 || p.ptype === 6;
+    if ((isA && !a) || (isM && !m) || (!isA && !isM && !o)) continue;
+    const path = (p.path || []).map(h => { const n = hopName(h); return n ? esc(n) + ' <span class="mono" style="opacity:.6">' + h + "</span>" : '<span class="mono">' + h + "</span>"; }).join(" › ");
+    out.push("<tr><td>" + p.t.toLocaleTimeString() + '</td><td><span class="pt ' + (PCLS[p.ptype] || "") + '">' + PTYPE[p.ptype] + "</span></td><td>" + ROUTE[p.route] +
+      "</td><td>" + (p.hops ?? "–") + '</td><td class="snr ' + snrCls(p.snr) + '">' + p.snr.toFixed(1) + "</td><td>" + p.rssi + "</td><td>" +
+      esc(p.name || (p.src ? (hopName(p.src) || p.src) : "")) + '</td><td class="path">' + (path || '<span style="opacity:.5">direct</span>') + '</td><td class="mono">' + csLink(p.hash) + "</td></tr>");
+    if (out.length >= 250) break;
+  }
+  $("tLive").innerHTML = out.join("") || '<tr><td colspan="9" class="empty">' + (link ? "Listening…" : "Connect a node to see what its radio hears.") + "</td></tr>";
+}
+function renderNodes() {
+  const ns = [...S.nodes.values()].filter(n => n.name || n.heard).sort((x, y) => (y.heard || 0) - (x.heard || 0) || (y.advert || 0) - (x.advert || 0));
+  $("tNodes").innerHTML = ns.map(n => "<tr><td>" + esc(n.name || "(unnamed)") + (n.contact ? "" : ' <span class="pt">heard</span>') + "</td><td>" + (KIND[n.kind] || "?") +
+    "</td><td>" + (n.heard ? ago(n.heard) + " ago" : n.advert ? new Date(n.advert * 1000).toLocaleDateString() : "–") + "</td><td>" + (n.hops ?? n.pathLen ?? "–") +
+    '</td><td class="snr ' + (n.snr != null ? snrCls(n.snr) : "") + '">' + (n.snr != null ? n.snr.toFixed(1) : "–") + "</td><td>" + (n.lat || n.lon ? n.lat.toFixed(4) + ", " + n.lon.toFixed(4) : "–") +
+    '</td><td class="mono">' + n.key.slice(0, 8) + "</td></tr>").join("") || '<tr><td colspan="7" class="empty">No nodes yet.</td></tr>';
+}
+function initMap() {
+  if (map || !window.L) return;
+  map = L.map("map", { worldCopyJump: true }).setView([50.85, 4.35], 7);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+  layer = L.layerGroup().addTo(map);
+}
+let fitted = false;
+function renderMap() {
+  if (!map) return;
+  layer.clearLayers();
+  const pts = [];
+  for (const n of S.nodes.values()) {
+    if (!(n.lat || n.lon)) continue;
+    const col = n.kind === 2 ? "#F2A33A" : n.kind === 3 ? "#6FA8DA" : "#15b6a6";
+    L.circleMarker([n.lat, n.lon], { radius: n.heard ? 7 : 5, color: col, weight: 2, fillOpacity: n.heard ? .8 : .35 })
+      .bindTooltip(esc(n.name || n.key.slice(0, 8)) + (n.heard ? " · " + ago(n.heard) + " ago" + (n.snr != null ? ", " + n.snr.toFixed(1) + " dB" : "") : "")).addTo(layer);
+    pts.push([n.lat, n.lon]);
+  }
+  if (S.self && (S.self.lat || S.self.lon)) {
+    L.circleMarker([S.self.lat, S.self.lon], { radius: 9, color: "#ffffff", weight: 3, fillColor: "#15b6a6", fillOpacity: 1 }).bindTooltip(esc(S.self.name) + " (this node)").addTo(layer);
+    pts.push([S.self.lat, S.self.lon]);
+  }
+  if (!fitted && pts.length) { map.fitBounds(pts, { padding: [30, 30], maxZoom: 12 }); fitted = true; }
+}
+function kv(el, pairs) { $(el).innerHTML = pairs.filter(p => p[1] !== undefined && p[1] !== null && p[1] !== "").map(p => "<span>" + p[0] + "</span><b>" + esc(p[1]) + "</b>").join(""); }
+function render() {
+  bump(); S.perMin[59]--;            // roll the minute window without counting a packet
+  if (S.self) {
+    $("nName").textContent = S.self.name;
+    kv("nKv", [["Radio", S.self.freq.toFixed(3) + " MHz"], ["Bandwidth", S.self.bw + " kHz"], ["SF / CR", S.self.sf + " / " + S.self.cr], ["TX power", S.self.tx + " dBm"], ["Firmware", S.fw], ["Key", S.self.key.slice(0, 16)]]);
+  }
+  $("pTot").textContent = S.total;
+  const mx = Math.max(1, ...S.perMin);
+  $("spk").innerHTML = S.perMin.map((v, i) => '<rect x="' + i + '" y="' + (40 - v * 40 / mx) + '" width=".8" height="' + (v * 40 / mx) + '"/>').join("");
+  const top = Object.entries(S.counts).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  kv("pKv", [["Last minute", S.perMin[59] + " packets"], ...top.map(([t, n]) => [PTYPE[t], n])]);
+  $("sNow").innerHTML = S.lastSnr === null ? "–" : S.lastSnr.toFixed(1) + "<small>dB SNR</small>";
+  kv("sKv", S.lastSnr === null ? [] : [["Last RSSI", S.lastRssi + " dBm"], ["Average SNR", (S.snrSum / S.snrN).toFixed(1) + " dB"], ["RSSI range", S.rssiMin + " to " + S.rssiMax + " dBm"]]);
+  const vals = [...S.nodes.values()], heard = vals.filter(n => n.heard && Date.now() - n.heard < 3600e3);
+  $("cTot").textContent = vals.filter(n => n.name || n.heard).length;
+  kv("cKv", [["Contacts", vals.filter(n => n.contact).length], ["Heard, last hour", heard.length], ["Repeaters", vals.filter(n => n.kind === 2).length], ["With a position", vals.filter(n => n.lat || n.lon).length]]);
+  if (view === "live") renderLive(); else if (view === "nodes") renderNodes(); else renderMap();
+}
+setInterval(() => { if (dirty || view !== "live") { dirty = false; render(); } }, 700);
+render();
+</script>
+</body>
+</html>
