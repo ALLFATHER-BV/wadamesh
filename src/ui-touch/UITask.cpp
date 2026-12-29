@@ -71725,7 +71725,9 @@ static void updateGlobalStatusBar() {
   // actual name change — re-setting LONG_SCROLL each tick would restart the
   // marquee and it'd never advance.
   static bool s_left_home_cfg  = false;
-  static char s_left_home_name[24] = {0};
+  // Big enough for any node name (32) or city: a shorter copy never matched a longer name,
+  // so the window was reconfigured every tick and its marquee never moved (#1045).
+  static char s_left_home_name[48] = {0};
   {
     int htab = (g_lv.tabview) ? (int)lv_tabview_get_tab_act(g_lv.tabview) : -1;
     bool home_zone = (s_settings_open_cat < 0) && !s_apppage_title && (s_chat_title[0] == '\0') && (htab == HOME_TAB_INDEX);
