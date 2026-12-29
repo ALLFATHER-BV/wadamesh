@@ -3499,7 +3499,7 @@ void MyMesh::sendFloodScoped(const ContactInfo& recipient, mesh::Packet* pkt, ui
 }
 void MyMesh::sendFloodScoped(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t delay_millis) {
   uiTrackSentFp(txtFloodFp(pkt));
-  if (pkt && isMsgFloodType(pkt->getPayloadType())) uiNoteSentHash(pkt);   // CoreScope key (beta_117)
+  if (pkt && isMsgFloodType(pkt->getPayloadType())) uiNoteSentHash(pkt, channel.secret);   // CoreScope key (beta_117)
   // TODO: have per-channel send_scope
   if (send_unscoped) {
     sendFlood(pkt, delay_millis, floodPathHashSize());  // app has explicitly requested un-scoped

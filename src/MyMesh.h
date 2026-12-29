@@ -836,7 +836,31 @@ public:
   /** MeshCore packet hash (8 bytes) of the most recently originated flood TXT, the key
    *  CoreScope looks a packet up by; false if none yet. */
   bool uiLastSentHash(uint8_t out[8]) const { if (!_has_sent_hash) return false; memcpy(out, _last_sent_hash, 8); return true; }
-  void uiNoteSentHash(const mesh::Packet* pkt) { if (pkt) { pkt->calculatePacketHash(_last_sent_hash); _has_sent_hash = true; } }
+  void uiNoteSentHash(const mesh::Packet* pkt, const uint8_t* chan_secret = nullptr) {
+    if (!pkt) return;
+    pkt->calculatePacketHash(_last_sent_hash);
+    _has_sent_hash = true;
+    UiSentRec& r = _ui_sent[_ui_sent_head];
+    memcpy(r.hash, _last_sent_hash, 8);
+    r.fp = _last_sent_fp;
+    r.epoch = getRTCClock() ? getRTCClock()->getCurrentTime() : 0;
+    r.is_chan = chan_secret != nullptr;
+    if (chan_secret) memcpy(r.chan_id, chan_secret, sizeof r.chan_id); else memset(r.chan_id, 0, sizeof r.chan_id);
+    _ui_sent_head = (uint8_t)((_ui_sent_head + 1) % UI_SENT_MAX);
+    if (_ui_sent_n < UI_SENT_MAX) _ui_sent_n++;
+  }
+  /** The last few messages this node originated as floods (beta_117), newest first:
+   *  their packet hash for a CoreScope lookup, the echo fingerprint, when, and for a
+   *  channel message the first bytes of its secret, only to name the channel. */
+  struct UiSentRec { uint8_t hash[8]; uint32_t fp; uint32_t epoch; bool is_chan; uint8_t chan_id[8]; };
+  static const int UI_SENT_MAX = 8;
+  UiSentRec _ui_sent[UI_SENT_MAX];
+  uint8_t _ui_sent_head = 0, _ui_sent_n = 0;
+  bool uiSentGet(uint8_t i, UiSentRec& out) const {
+    if (i >= _ui_sent_n) return false;
+    out = _ui_sent[(uint8_t)((_ui_sent_head + UI_SENT_MAX - 1 - i) % UI_SENT_MAX)];
+    return true;
+  }
 
   /** Echoes (repeater re-broadcasts) heard of the flood TXT with this payload
    *  fingerprint. 0 if unknown / evicted from the ring. */

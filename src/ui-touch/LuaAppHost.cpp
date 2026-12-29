@@ -89,6 +89,7 @@ extern int  luaHostContactAt(int idx, char* name, size_t name_cap, int* type, ui
                              int32_t* lat_e6, int32_t* lon_e6);
 #define LUA_RX_PATH_MAX 64   // MyMesh::UI_RXLOG_PATH_MAX
 extern bool luaHostRxLogHash(int idx, char* out17);
+extern int  luaHostSentAt(int idx, char* hash17, uint32_t* fp, uint32_t* epoch, char* chan, size_t chan_cap);
 extern bool luaHostContactKey(int idx, char* out65);
 extern void luaHostSelfKey(char* out65);
 extern int  luaHostContactPath(int idx, char (*out)[9], int max);
@@ -2060,8 +2061,8 @@ int meshTrace(lua_State* L) {
 // projection, no tile cache. Now it gets the real thing -- the same OSM tiles,
 // the same Web Mercator projection and the same on-disk cache the Map tab uses.
 //
-// ONE view per app. Each one owns a pool of up to four decoded 256x256 tiles,
-// which is 512 KB of PSRAM; letting an app open them in a loop would be a
+// ONE view per app. Each one owns a pool of up to six decoded 256x256 tiles,
+// which is 768 KB of PSRAM; letting an app open them in a loop would be a
 // straightforward way to exhaust the board. :close() disposes of one early
 // rather than waiting for the collector.
 struct MapUd { void* v; uint32_t gen; };
@@ -3267,6 +3268,26 @@ static bool luaRxGet(int idx, LuaRxRec& r) {
   return true;
 }
 void pushPacketTable(lua_State* L, const LuaRxRec& r);
+// wada.mesh.sent() -> newest-first list of the messages this node sent as floods,
+// from any screen, not only this app (beta_117). Each: `hash` (the MeshCore packet
+// hash, for a CoreScope lookup), `fp` (for repeats()), `at` (epoch seconds), and
+// `channel` (its name) for a channel message or `dm = true`. No text.
+int meshSent(lua_State* L) {
+  lua_newtable(L);
+  char hash[17], chan[32]; uint32_t fp, at;
+  for (int i = 0, out = 0; i < 8; i++) {
+    const int k = luaHostSentAt(i, hash, &fp, &at, chan, sizeof chan);
+    if (!k) break;
+    lua_createtable(L, 0, 4);
+    lua_pushstring(L, hash);               lua_setfield(L, -2, "hash");
+    lua_pushinteger(L, (lua_Integer)fp);   lua_setfield(L, -2, "fp");
+    lua_pushinteger(L, (lua_Integer)at);   lua_setfield(L, -2, "at");
+    if (k == 1) { lua_pushstring(L, chan); lua_setfield(L, -2, "channel"); }
+    else        { lua_pushboolean(L, 1);   lua_setfield(L, -2, "dm"); }
+    lua_rawseti(L, -2, ++out);
+  }
+  return 1;
+}
 int meshRxLog(lua_State* L) {
   lua_newtable(L);
   LuaRxRec r;
@@ -3461,7 +3482,14 @@ int meshDiscovered(lua_State* L) {
 int meshDiscoverClear(lua_State* L) { (void)L; luaHostDiscoverClear(); return 0; }
 
 // ---- wada.net: one in-flight async http_get per app ----
+// The largest answer one request may take. 96 KB on the boards with the extended SDK
+// (8 MB PSRAM) since beta_117: a CoreScope observer list is about 42 KB. The buffer is
+// PSRAM, allocated per request and freed with it.
+#if CAP_LUA_SDK_EXT
+constexpr size_t kNetCapMax = 96 * 1024;
+#else
 constexpr size_t kNetCapMax = 32 * 1024;
+#endif
 constexpr size_t kNetHdrMax = 3 * 1024;   // a bearer JWT alone is over 1 KB
 char     s_net_url[320];
 char     s_net_method[8] = "";      // set = wada.net.request (real status); "" = http_get/post
@@ -3992,6 +4020,7 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, meshContacts); lua_setfield(L, -2, "contacts");
   lua_pushcfunction(L, meshContactCount); lua_setfield(L, -2, "contact_count");
   lua_pushcfunction(L, meshRxLog);    lua_setfield(L, -2, "rx_log");
+  lua_pushcfunction(L, meshSent);     lua_setfield(L, -2, "sent");
   lua_pushcfunction(L, meshStats);    lua_setfield(L, -2, "stats");
   lua_pushcfunction(L, meshSelf);     lua_setfield(L, -2, "self");
   lua_pushcfunction(L, meshDiscovered);    lua_setfield(L, -2, "discovered");

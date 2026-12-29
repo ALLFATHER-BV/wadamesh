@@ -179,6 +179,8 @@ public:
   // ---- repeats heard + RX metadata -------------------------------------------------
   uint32_t uiLastSentFp() const { return _last_sent_fp; }
   bool uiLastSentHash(uint8_t out[8]) const { (void)out; return false; }   // as MyMesh.h; the stand-in has no packet
+  struct UiSentRec { uint8_t hash[8]; uint32_t fp; uint32_t epoch; bool is_chan; uint8_t chan_id[8]; };
+  bool uiSentGet(uint8_t i, UiSentRec& out) const { (void)i; (void)out; return false; }
   uint8_t uiRepeatsForFp(uint32_t fp) const;
   uint8_t uiRepeatHopCount(uint32_t fp) const;
   uint8_t uiRepeatHop(uint32_t fp, uint8_t idx, uint8_t* out, uint8_t out_sz) const;

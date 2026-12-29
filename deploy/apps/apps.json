@@ -1004,6 +1004,18 @@
       "requires": "sdk_ext",
       "icon": "radio",
       "seed": false
+    },
+    {
+      "id": "trail",
+      "name": "Packet Trail",
+      "ver": "1.0",
+      "cat": "mesh",
+      "sub": "routing",
+      "released": "2026-12-29",
+      "requires": "https",
+      "desc": "Where your messages went: every observer on a CoreScope server that heard a packet, with the route to it on the map, and who hears this radio. You choose the server.",
+      "icon": "radio",
+      "seed": false
     }
   ]
 }

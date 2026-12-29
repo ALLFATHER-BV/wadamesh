@@ -40906,7 +40906,11 @@ int luaStoreHttpRequestOpaque(void* client, void* http, const char* method, cons
 // Bluetooth on never started lwIP, and a TLS connect there asserts in the TCP/IP
 // task instead of failing.
 bool luaHostWifiUp() {
+#if defined(WADA_WEB)
+  return WiFi.status() == WL_CONNECTED;   // the browser / simulator: online, but no address of its own
+#else
   return WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0;
+#endif
 }
 
 // Lua's http_get / http_post / request run on the tile worker, which only exists
@@ -44145,7 +44149,7 @@ struct MapMarker {
 // rate they happened to redraw. A view owns a small pool of its own instead,
 // capped at kAppMapTilesMax so the cost is bounded and predictable: 128 KB per
 // tile, exactly like the map tab, and freed the moment the view is collected.
-static const int    kAppMapTilesMax  = 4;
+static const int    kAppMapTilesMax  = 6;   // beta_117: 6 (was 4), so a wide, short view (3 x 2 tiles) has no gap
 static const size_t kAppMapTileBytes = 256u * 256u * sizeof(lv_color_t);
 
 struct AppMapTile {
@@ -84673,6 +84677,23 @@ bool luaHostRxLogHash(int idx, char* out17) {
   if (!any) return false;
   luaHashHex(r.hash, out17);
   return true;
+}
+// wada.mesh.sent() (beta_117): the last flood messages this node sent, from any screen.
+int luaHostSentAt(int idx, char* hash17, uint32_t* fp, uint32_t* epoch, char* chan, size_t chan_cap) {
+  MyMesh::UiSentRec r;
+  if (idx < 0 || !the_mesh.uiSentGet((uint8_t)idx, r)) return 0;
+  luaHashHex(r.hash, hash17);
+  *fp = r.fp;
+  *epoch = r.epoch;
+  chan[0] = '\0';
+  if (r.is_chan) {
+    for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+      ChannelDetails cd;
+      if (!the_mesh.getChannel(i, cd)) continue;
+      if (memcmp(cd.channel.secret, r.chan_id, sizeof r.chan_id) == 0) { snprintf(chan, chan_cap, "%s", cd.name); break; }
+    }
+  }
+  return r.is_chan ? 1 : 2;   // 1 = a channel message, 2 = a direct message sent as a flood
 }
 int luaHostRxLogAt(int idx, uint32_t* ms_ago, int* ptype, int* rssi, float* snr, int* hops,
                    int* route, int* len, int* org_kind, char* org_hex, size_t org_cap,
