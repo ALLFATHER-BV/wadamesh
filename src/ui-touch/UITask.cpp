@@ -91319,12 +91319,14 @@ static inline void touchScreenBacklight(bool on) {
   heltecV4CapTouchSetSlowPoll(!on);
 #endif
 #elif defined(TFT_BL)
+  if (on) touchPanelSleep(false);   // wake the panel before lighting it (a no-op where none is defined)
   pinMode(TFT_BL, OUTPUT);
   #ifdef TFT_BACKLIGHT_ON
     digitalWrite(TFT_BL, on ? TFT_BACKLIGHT_ON : !TFT_BACKLIGHT_ON);
   #else
     digitalWrite(TFT_BL, on ? HIGH : LOW);
   #endif
+  if (!on) touchPanelSleep(true);   // then stop it driving the crystals (RAK TAP)
 #elif defined(HAS_TANMATSU)
   // Tanmatsu: the screen backlight is the CH32-driven display backlight (not LEDC / TFT_BL). Off = a
   // true 0 duty; on = restore the saved brightness. Without this, idle-off + sleep set _screen_off
@@ -91351,9 +91353,9 @@ static inline void touchScreenBacklight(bool on) {
 #elif defined(HAS_WIO_TRACKER_L2) || defined(HAS_CROWPANEL_35) || defined(HAS_CROWPANEL_50) || defined(HAS_CROWPANEL_P4_101) || \
       defined(HAS_SENSECAP_INDICATOR)
   // The display owns its backlight (I2C on Wio and the CrowPanel 5.0, PWM on the 3.5,
-  // LEDC on the Indicator).
-  if (on) applyBrightness(s_brightness_pct);
-  else    display.setBrightness(0);
+  // LEDC on the Indicator). The 3.5's panel sleeps too (touchPanelSleep; a no-op on the others).
+  if (on) { touchPanelSleep(false); applyBrightness(s_brightness_pct); }
+  else    { display.setBrightness(0); touchPanelSleep(true); }
 #elif defined(HAS_TDISPLAY_P4)
   // T-Display P4: the RM69A10 AMOLED has no backlight pin — "brightness" is the panel's own DCS
   // 0x51 register. Off = 0 (blanks the AMOLED), on = restore the saved brightness. Without this
