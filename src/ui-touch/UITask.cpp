@@ -88059,6 +88059,34 @@ static void stampSentTs(UITask::UIMessage* ring, int slot, uint32_t ts) {
   if (ring && slot >= 0 && ts > 1700000000 && ts < 2000000000) ring[slot].ts = ts;
 }
 
+// Links on Public (#606): the busiest shared channel is where links are least
+// welcome, and many come from people trying the firmware out. A message with a link
+// posted to Public asks first; Post sends it as it is (linkPublicSend).
+static bool s_link_public_ok = false;
+static bool textHasLink(const char* t) {
+  for (const char* p = t; p && *p; ++p) {
+    if (strncasecmp(p, "http://", 7) == 0 || strncasecmp(p, "https://", 8) == 0 || strncasecmp(p, "www.", 4) == 0)
+      return true;
+  }
+  return false;
+}
+static bool channelIsPublic(const ChannelDetails& cd) {
+  static const uint8_t kPublic[16] = { 0x8b, 0x33, 0x87, 0xe9, 0xc5, 0xcd, 0xea, 0x6a,
+                                       0xc9, 0xe5, 0xed, 0xba, 0xa1, 0x15, 0xcd, 0x72 };
+  return memcmp(cd.channel.secret, kPublic, sizeof kPublic) == 0 || strcasecmp(cd.name, "Public") == 0;
+}
+static void linkPublicSend() {
+  if (!g_lv.task) return;
+  s_link_public_ok = true;
+  const bool sent = g_lv.task->composerSend();
+  s_link_public_ok = false;
+  if (sent) {
+    if (g_lv.ch.composer_ta) lv_textarea_set_text(g_lv.ch.composer_ta, "");
+    refreshChatDetailAsync(g_lv.ch);
+    g_lv.dirty_threads = true;
+  }
+}
+
 bool UITask::sendComposerToActiveThread(const char* override_text) {
   static uint32_t s_last_ui_tx_ts = 0;
   static uint8_t s_ui_tx_attempt = 4;
@@ -88094,6 +88122,11 @@ bool UITask::sendComposerToActiveThread(const char* override_text) {
     if (!ok) {
       showAlert(TR("Channel not found"), 1500);
       return false;
+    }
+    if (!s_link_public_ok && !override_text && channelIsPublic(cd) && textHasLink(truncated)) {
+      showConfirm(TR("Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome."),
+                  TR("Post"), linkPublicSend);
+      return false;   // the draft stays until Post
     }
     uint32_t ts = the_mesh.getRTCClock()->getCurrentTimeUnique();
     ts = core_clock_ratchets::nextSendTs(ts, s_last_ui_tx_ts);
