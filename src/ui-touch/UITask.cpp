@@ -9478,6 +9478,9 @@ static void webPointerRead(lv_indev_drv_t* drv, lv_indev_data_t* data) {
 
 static void touchScreenBacklight(bool on);   // fwd decl: defined further down (backlight/panel control)
 
+// Touch wakes the screen (#87): defined with the Display page; true where there is no
+// such setting.
+static bool touchWakesScreenFwd();
 static void lvglTouchRead(lv_indev_drv_t* indev, lv_indev_data_t* data) {
   (void)indev;
   static lv_point_t p = {0, 0};
@@ -9629,7 +9632,8 @@ static void lvglTouchRead(lv_indev_drv_t* indev, lv_indev_data_t* data) {
       if (!g_lv.task->isManualLock()) g_lv.task->noteUserInput();
 #else
     #if !defined(HAS_TDECK_PRO)
-      if (!g_lv.task->isManualLock()) g_lv.task->noteUserInput();
+      // Unless the user has asked for touches to be ignored while dark (#87).
+      if (!g_lv.task->isManualLock() && (!g_lv.task->isScreenOff() || touchWakesScreenFwd())) g_lv.task->noteUserInput();
     #endif
 #endif
       s_wake_swallow = true;
@@ -21947,6 +21951,40 @@ static void navPosPickCb(lv_event_t* e) {
 static void displayBrightnessRow(lv_obj_t* card);   // defined with the Control Center brightness
 
 static void screenFlashRows(lv_obj_t* card);   // Screen flash settings, with the flash below
+#if CAP_TOUCH && defined(ESP32)
+// Touch wakes the screen (beta_117, #87): cached, it is read on every touch poll.
+static int8_t s_touch_wakes = -1;
+static bool touchWakesScreen() {
+  if (s_touch_wakes < 0) s_touch_wakes = touchPrefsGetTouchWakes() ? 1 : 0;
+  return s_touch_wakes != 0;
+}
+#endif
+static bool touchWakesScreenFwd() {
+#if CAP_TOUCH && defined(ESP32)
+  return touchWakesScreen();
+#else
+  return true;
+#endif
+}
+#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+// The actions an assignable button can take (runBtnAction, in this order).
+static const char* const kBtnActionNames[] = { "Default", "Back", "Home", "Lock", "Send advert", "GPS on/off",
+  "Wi-Fi on/off", "Bluetooth on/off", "Do Not Disturb", "Chats", "Map", "Nothing" };
+static constexpr int kBtnActionCount = (int)(sizeof kBtnActionNames / sizeof kBtnActionNames[0]);
+static void ioButtonRowCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const bool hold = (uintptr_t)lv_event_get_user_data(e) != 0;
+  const uint8_t next = (uint8_t)((touchPrefsGetIoButton(hold) + 1) % kBtnActionCount);
+  touchPrefsSetIoButton(hold, next);
+  lv_obj_t* row = lv_event_get_current_target(e);
+  if (next == 0) {
+    static char d[40];
+    snprintf(d, sizeof d, "%s (%s)", TR("Default"), hold ? TR("Home") : TR("Back"));
+    setActionValue(row, d);
+  } else setActionValue(row, TR(kBtnActionNames[next]));
+}
+#endif
+
 static void buildDisplayPage() {
   // The screen: how bright it is and how long it stays lit.
   {
@@ -21958,6 +21996,17 @@ static void buildDisplayPage() {
                                                 screenTimeoutSliderReleasedCb, TR("30 sec"), TR("Never"),
                                                 &g_set_modal.screen_to_value);
     screenTimeoutLabelRefresh(timeout_index);
+// Not where touch is the only way to wake it: the CrowPanels and the Attaky have no button.
+#if CAP_TOUCH && defined(ESP32) && !defined(HAS_TDECK_PRO) && !defined(HAS_CROWPANEL_35) && !defined(HAS_CROWPANEL_50) && \
+    !defined(HAS_CROWPANEL_P4_101) && !defined(ATTAKY_MESH_SERIES)
+    setSwitchRow(c, "Touch wakes the screen", "Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.",
+                 touchWakesScreen(), +[](lv_event_t* e) {
+                   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+                   const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+                   touchPrefsSetTouchWakes(on);
+                   s_touch_wakes = on ? 1 : 0;
+                 });
+#endif
 #if defined(HAS_TANMATSU)
     // The envelope LED: a flash on a new message, a soft breath while any are unread.
     setSwitchRow(c, "Message LED", "Flashes on a new message and breathes while any are unread.",
@@ -22110,6 +22159,20 @@ static void buildDisplayPage() {
     setSwitchRow(c, "Temperature in Fahrenheit", nullptr, tempF(), tempFToggleCb);
 #endif
   }
+#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+  {
+    // The Expansion Kit's IO button (#419): what a press and a hold do. Tap to step.
+    lv_obj_t* c = setCard("Buttons");
+    for (int hold = 0; hold < 2; ++hold) {
+      const uint8_t a = touchPrefsGetIoButton(hold != 0);
+      static char d[2][40];
+      if (a == 0) snprintf(d[hold], sizeof d[hold], "%s (%s)", TR("Default"), hold ? TR("Home") : TR("Back"));
+      else snprintf(d[hold], sizeof d[hold], "%s", TR(kBtnActionNames[a < kBtnActionCount ? a : 0]));
+      setActionRow(c, LV_SYMBOL_KEYBOARD, hold ? "IO button, hold" : "IO button, press", d[hold],
+                   ioButtonRowCb, (void*)(uintptr_t)hold, SET_NORMAL, false);
+    }
+  }
+#endif
 }
 
 // ---- Settings > GPS -----------------------------------------------------------------
@@ -64913,6 +64976,76 @@ static void ccDndCb(lv_event_t* e) {
   openControlCenter();     // rebuild so the chip's icon + highlight flip
 }
 
+#if defined(HELTEC_V4_EXPANSION_IO_PIN) && !defined(HELTEC_LORA_V4_R8)
+// What an assignable button does (beta_117, #419): kBtnActionNames lists them in the same
+// order, for Settings > Display > Buttons. 0 is the button's own default.
+static void btnBack() {
+  // The established keypad Back ladder: frontmost controls first, then app page, popup,
+  // chat, and finally the Home tab.
+  const int popup_result = popupRegistryDismissTopAboveAppDrawer();
+  if (popup_result == 0) {
+    if      (s_apppage_close)                    s_apppage_close();
+    else if (anyPopupOpen())                     popupRegistryDismissTop();
+    else if (g_lv.dm.detail_open)                closeChatPanel(&g_lv.dm);
+    else if (g_lv.ch.detail_open)                closeChatPanel(&g_lv.ch);
+    else if (getActiveTab() != HOME_TAB_INDEX)   goToTab(HOME_TAB_INDEX);
+  }
+}
+static void btnHome() {
+  // A deliberate root action. Respect an undismissable progress overlay, otherwise close
+  // every layer and return to the widgets.
+  bool clear = true;
+  for (int i = 0; i < 8 && anyPopupOpen(); ++i) {
+    if (!popupRegistryDismissTop()) { clear = false; break; }
+  }
+  if (clear && !anyPopupOpen()) {
+    if (s_apppage_close) s_apppage_close();
+    if (g_lv.dm.detail_open) closeChatPanel(&g_lv.dm);
+    if (g_lv.ch.detail_open) closeChatPanel(&g_lv.ch);
+    goToTab(HOME_TAB_INDEX);
+    setHomeDrawer(false);
+  }
+}
+static void runBtnAction(uint8_t a, bool hold) {
+  if (!g_lv.task) return;
+  if (a == 0) a = hold ? 2 : 1;
+  switch (a) {
+    case 1: btnBack(); break;
+    case 2: btnHome(); break;
+    case 3: g_lv.task->lockScreen(); break;
+    case 4: g_lv.task->showAlert(g_lv.task->sendAdvertFlood() ? TR("Advert sent") : TR("Send failed"), 1000); break;
+    case 5: g_lv.task->toggleGPS(); g_lv.task->showAlert(g_lv.task->getGPSState() ? TR("GPS on") : TR("GPS off"), 900); break;
+    case 6: {
+#if defined(ESP32)
+      const bool on = wifiConfigGetRadioEnabled();
+      if (!on && !wifiPrepareEnable()) break;
+      wifiRadioSwitch(!on);
+      g_lv.task->showAlert(on ? TR("Wi-Fi off") : TR("Wi-Fi on"), 900);
+#endif
+      break;
+    }
+    case 7: {
+#if defined(ESP32)
+      if (!g_lv.task->hasBleCapability()) break;
+      const bool requested = bleRequestedOrEnabled();
+      if (requested) g_lv.task->disableBle();
+      else if (!g_lv.task->enableBle()) { g_lv.task->showAlert(bleEnableFailureText(), 2600); break; }
+      g_lv.task->showAlert(requested ? TR("Bluetooth off") : TR("Bluetooth on"), 900);
+#endif
+      break;
+    }
+    case 8:
+      s_quiet_manual = !s_quiet_manual;
+      g_lv.task->showAlert(s_quiet_manual ? TR("Do Not Disturb on") : TR("Do Not Disturb off"), 900);
+      refreshStatusLabels();
+      break;
+    case 9:  btnHome(); goToTab(CHAT_INBOX_TAB_INDEX); break;
+    case 10: btnHome(); goToTab(MAP_TAB_INDEX); break;
+    default: break;   // 11: nothing
+  }
+}
+#endif
+
 #if CAP_ANTENNA_SELECT
 // The antenna chip: shows the live antenna (filled = external, "MMCX" or "On-board" under the icon). A tap
 // on external goes back to the on-board antenna at once; a tap on the on-board one asks for
@@ -94535,35 +94668,14 @@ void UITask::loop() {
         s_io_wake_consumed = _screen_off;
         if (_screen_off && !_manual_lock) wakeScreen();
       } else if (previous == LOW && !s_io_long_fired && !s_io_wake_consumed) {
-        // Match the established keypad Back ladder: frontmost controls first,
-        // then app page, popup, chat, and finally the Home tab.
-        const int popup_result = popupRegistryDismissTopAboveAppDrawer();
-        if (popup_result == 0) {
-          if      (s_apppage_close)                    s_apppage_close();
-          else if (anyPopupOpen())                     popupRegistryDismissTop();
-          else if (g_lv.dm.detail_open)                closeChatPanel(&g_lv.dm);
-          else if (g_lv.ch.detail_open)                closeChatPanel(&g_lv.ch);
-          else if (getActiveTab() != HOME_TAB_INDEX)   goToTab(HOME_TAB_INDEX);
-        }
+        runBtnAction(touchPrefsGetIoButton(false), false);   // default: Back (#419)
         noteUserInput();
       }
     }
     if (s_io_stable == LOW && !s_io_long_fired && !s_io_wake_consumed &&
         now - s_io_down_ms >= kIoHomeHoldMs) {
-      // Home is a deliberate root action. Respect an undismissable progress
-      // overlay, otherwise close every layer and return to the widgets.
-      bool clear = true;
-      for (int i = 0; i < 8 && anyPopupOpen(); ++i) {
-        if (!popupRegistryDismissTop()) { clear = false; break; }
-      }
-      if (clear && !anyPopupOpen()) {
-        if (s_apppage_close) s_apppage_close();
-        if (g_lv.dm.detail_open) closeChatPanel(&g_lv.dm);
-        if (g_lv.ch.detail_open) closeChatPanel(&g_lv.ch);
-        goToTab(HOME_TAB_INDEX);
-        setHomeDrawer(false);
-        noteUserInput();
-      }
+      runBtnAction(touchPrefsGetIoButton(true), true);   // default: Home (#419)
+      noteUserInput();
       s_io_long_fired = true;
     }
   }

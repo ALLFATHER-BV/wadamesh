@@ -873,6 +873,14 @@ enum : uint8_t { TOUCH_BG_AURORA = 0, TOUCH_BG_AURORA_MOVING = 1, TOUCH_BG_COLOR
 // often (index into 2 / 5 / 15 / 30 minutes). The battery saver implies it.
 // Bluetooth idle-off (beta_117, the Battery profile): minutes of dark screen with no phone
 // connected before advertising stops; it resumes when the screen wakes. 0 = never.
+// Touch wakes the screen (beta_117, #87): 0 = with the screen dark, touches are ignored
+// and only a button or key wakes it (accidental touches in a pocket). Default on.
+bool    touchPrefsGetTouchWakes();
+void    touchPrefsSetTouchWakes(bool on);
+// The Heltec V4 Expansion Kit's IO button (beta_117, #419): the action for a press and for
+// a hold (UITask's kBtnActions; 0 = the default, Back / Home).
+uint8_t touchPrefsGetIoButton(bool hold);
+void    touchPrefsSetIoButton(bool hold, uint8_t action);
 uint8_t touchPrefsGetBleIdleMin();
 void    touchPrefsSetBleIdleMin(uint8_t min);
 bool    touchPrefsGetGpsSaver();

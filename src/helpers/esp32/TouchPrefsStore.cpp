@@ -2767,6 +2767,10 @@ void touchPrefsSetGlassTiles(bool on) { if (!s_begun) touchPrefsBegin(); prefsPu
 bool touchPrefsGetAntExtAlways() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ant_ext", 0) == 1; }
 void touchPrefsSetAntExtAlways(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ant_ext", on ? 1 : 0); }
 static void prefsPutUInt(const char* key, uint32_t v);   // the re-open dance, below with its siblings
+bool touchPrefsGetTouchWakes() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("tch_wake", 1) != 0; }
+void touchPrefsSetTouchWakes(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("tch_wake", on ? 1 : 0); }
+uint8_t touchPrefsGetIoButton(bool hold) { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar(hold ? "io_hold" : "io_press", 0); }
+void touchPrefsSetIoButton(bool hold, uint8_t action) { if (!s_begun) touchPrefsBegin(); prefsPutUChar(hold ? "io_hold" : "io_press", action); }
 uint8_t touchPrefsGetBleIdleMin() {
   if (s_ble_idle_min < 0) { if (!s_begun) touchPrefsBegin(); s_ble_idle_min = s_prefs.getUChar("ble_idle", 0); }
   return (uint8_t)s_ble_idle_min;
@@ -3310,7 +3314,7 @@ static int backupKeys(BkKey* out, int cap) {
 #if defined(HAS_TDISPLAY_P4)
     "auto_rot",                                          // accelerometer auto-rotate mode
 #endif
-    "nav_fixed", "chat_icons", "col_more", "col_style", "col_rb", "bg_kind", "gps_save", "gps_every", "ble_idle",
+    "nav_fixed", "chat_icons", "col_more", "col_style", "col_rb", "bg_kind", "gps_save", "gps_every", "ble_idle", "tch_wake", "io_hold", "io_press",
     "glass", "bg_dim", "lock_dim", "sig_mv",   // NOT "ant_ext": a restore must never point a unit at an empty antenna socket
   };
   for (const char* k : k_u8) add(k, 'c');
