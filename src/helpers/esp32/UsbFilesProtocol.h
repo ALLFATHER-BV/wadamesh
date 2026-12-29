@@ -315,7 +315,8 @@ inline bool topLevelFile(const char* rel) {
 
 inline bool nameIsBackupOrCrash(const char* name) {
   if (!name) return false;
-  if (strcmp(name, "wadamesh-crash.elf") == 0 || strcmp(name, "wadamesh-crash.elf.txt") == 0)
+  if (strcmp(name, "wadamesh-crash.elf") == 0 || strcmp(name, "wadamesh-crash.elf.txt") == 0 ||
+      strcmp(name, "wadamesh-crash.elf.gz") == 0 || strcmp(name, "wadamesh-crash.elf.gz.txt") == 0)
     return true;
   const size_t n = strlen(name);
   return n > 14 && strncmp(name, "meshcore-", 9) == 0 && strcmp(name + n - 5, ".json") == 0;

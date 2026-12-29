@@ -99,12 +99,14 @@ static void* wadaMp3Scratch() { return s_wada_mp3_scratch; }
   #endif
   #if !defined(HAS_TANMATSU)
   #include <esp_core_dump.h>   // detect/read/erase the panic coredump for the crash-report export
+  #include <esp_rom_crc.h>     // esp_rom_crc32_le: the gzip trailer of the crash report (#99)
   #include <freertos/FreeRTOS.h>
   #include <freertos/task.h>   // xTaskGetCurrentTaskHandleForCPU / pcTaskGetName — Task-WDT crash self-record
   #include <freertos/queue.h>
   #else
   // Tanmatsu's 16M.csv has no coredump partition yet — stub so the crash-export compiles + links.
   #include <esp_err.h>
+  #include <esp_rom_crc.h>
   static inline esp_err_t esp_core_dump_image_check() { return ESP_FAIL; }
   static inline esp_err_t esp_core_dump_image_get(size_t* a, size_t* s) { (void)a; (void)s; return ESP_FAIL; }
   static inline esp_err_t esp_core_dump_image_erase() { return ESP_FAIL; }
@@ -49353,7 +49355,10 @@ static bool crashDumpExport(char* out_path, size_t out_cap) {
 
   bool used_sd = false;
   fs::FS* dst = nullptr;
-  const char* path = "/wadamesh-crash.elf";
+  // .gz because GitHub refuses .elf attachments (#99): a real gzip file of stored
+  // (uncompressed) deflate blocks, so `gunzip` gives back the ELF and no compressor
+  // is linked in. CRC-32 from the chip ROM (zlib-compatible).
+  const char* path = "/wadamesh-crash.elf.gz";
 #if CAP_SD || defined(TLORA_PAGER)
   if (fmSdTryMount()) { dst = &SD; used_sd = true; }
 #elif defined(HAS_TANMATSU) || defined(HAS_TDISPLAY_P4) || defined(HAS_CROWPANEL_P4_101)
@@ -49374,10 +49379,24 @@ static bool crashDumpExport(char* out_path, size_t out_cap) {
   uint8_t* buf = (uint8_t*)heap_caps_malloc(4096, MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
   if (!buf) { f.close(); return false; }
   bool ok = true; size_t off = 0;
-  while (off < size) {
+  static const uint8_t kGzHead[10] = { 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3 };   // deflate, no name, Unix
+  if (f.write(kGzHead, sizeof kGzHead) != sizeof kGzHead) ok = false;
+  uint32_t crc = 0;
+  while (ok && off < size) {
     size_t n = (size - off > 4096) ? 4096 : (size - off);
-    if (esp_partition_read(part, off, buf, n) != ESP_OK || f.write(buf, n) != n) { ok = false; break; }
+    if (esp_partition_read(part, off, buf, n) != ESP_OK) { ok = false; break; }
+    const uint8_t blk[5] = { (uint8_t)(off + n >= size ? 1 : 0),   // BFINAL on the last, BTYPE 00 = stored
+                             (uint8_t)(n & 0xFF), (uint8_t)(n >> 8),
+                             (uint8_t)(~n & 0xFF), (uint8_t)((~n >> 8) & 0xFF) };
+    if (f.write(blk, 5) != 5 || f.write(buf, n) != n) { ok = false; break; }
+    crc = esp_rom_crc32_le(crc, buf, (uint32_t)n);
     off += n;
+  }
+  if (ok) {
+    const uint32_t isz = (uint32_t)size;
+    const uint8_t tail[8] = { (uint8_t)crc, (uint8_t)(crc >> 8), (uint8_t)(crc >> 16), (uint8_t)(crc >> 24),
+                              (uint8_t)isz, (uint8_t)(isz >> 8), (uint8_t)(isz >> 16), (uint8_t)(isz >> 24) };
+    if (f.write(tail, 8) != 8) ok = false;
   }
   heap_caps_free(buf);
   f.close();
