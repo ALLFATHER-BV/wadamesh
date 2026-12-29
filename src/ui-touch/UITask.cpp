@@ -23643,6 +23643,12 @@ static void showConfirm(const char* msg, const char* ok_label, SimpleCb on_confi
                         bool actions_only_nav, bool focus_confirm) {
   confirmDismiss();
   s_confirm_cb = on_confirm;
+#if !CAP_TOUCH
+  // Keys only (M9, X2, Pager, Tanmatsu): a short question needs no focus stop on its text,
+  // which read as "skipping through the text" between Cancel and Delete (#432). A long one
+  // keeps it, so the keys can still scroll it.
+  if (!actions_only_nav && msg && strlen(msg) < 160) actions_only_nav = true;
+#endif
   // Fixed navigation's help text and option details: a message with only a Close button.
   const bool info_only = fixedNavigationEnabled() && !on_confirm && !ok_label;
   s_confirm_owner = s_confirm_owner_next;
