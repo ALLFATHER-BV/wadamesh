@@ -2,8 +2,8 @@
 # notification levels, the app SDK grows, MeshCore core 1.19.1. TEST BUILD.
 # One user-facing note per non-blank, non-# line; # lines are section comments.
 
-A big change: this beta touches power management, the radio, the core and the app SDK on every board, more than any build before it. Expect rough edges, keep a copy of your settings (Settings > Backups) before updating, and stay on the stable build (beta_112) if the device has to just work.
-Test build, on top of beta_116. The stable build stays beta_112.
+A big change: this beta touches power management, the radio, the core and the app SDK on every board, more than any build before it. Expect rough edges, keep a copy of your settings (Settings > Backups) before updating, and stay on the stable build (beta_116) if the device has to just work.
+Test build, on top of beta_116, which is also the stable build.
 
 # --- Battery ---
 With the screen dark the processor now rests between tasks on every board instead of running flat out (only the Pager and the M9 did before), and the screen is no longer redrawn every 16 ms for a panel nobody sees. Waking redraws it at once.
