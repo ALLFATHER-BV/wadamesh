@@ -1,1 +1,2 @@
-discord.py==2.4.0
+discord.py>=2.5.2,<3
+audioop-lts; python_version >= "3.13"
