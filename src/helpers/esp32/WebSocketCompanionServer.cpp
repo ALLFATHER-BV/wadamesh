@@ -836,7 +836,7 @@ static void queryParam(const char* q, const char* name, char* out, size_t cap) {
 #endif
 
 namespace {
-struct ConsolePage { const char* path; const uint8_t* gz; size_t len; };
+struct ConsolePage { const char* path; const uint8_t* gz; size_t len; bool on; bool files_page; };
 }
 
 // Plain HTTP GET (no WebSocket upgrade): the console's pages, gzipped at build time from
@@ -870,25 +870,28 @@ bool WebSocketCompanionServer::servePage(int idx) {
 #else
   const bool files = false;
 #endif
+  // The terminal (/mesh) and Screen pages can only be switched on with remote access;
+  // without it (the Tanmatsu's launcher build) they are ~20 KB of flash nobody can open.
   const ConsolePage pages[] = {
-    { "/",           WC_INDEX_GZ,  WC_INDEX_GZ_LEN },
-    { "/index.html", WC_INDEX_GZ,  WC_INDEX_GZ_LEN },
-    { "/mesh",       WC_MESH_GZ,   WC_MESH_GZ_LEN },
-    { "/screen",     WC_SCREEN_GZ, WC_SCREEN_GZ_LEN },
-    { "/files",      WC_FILES_GZ,  WC_FILES_GZ_LEN },
+    { "/",           WC_INDEX_GZ,  WC_INDEX_GZ_LEN,  term || screen || files, false },
+    { "/index.html", WC_INDEX_GZ,  WC_INDEX_GZ_LEN,  term || screen || files, false },
+#if CAP_REMOTE_ACCESS
+    { "/mesh",       WC_MESH_GZ,   WC_MESH_GZ_LEN,   term,   false },
+    { "/screen",     WC_SCREEN_GZ, WC_SCREEN_GZ_LEN, screen, false },
+#endif
+    { "/files",      WC_FILES_GZ,  WC_FILES_GZ_LEN,  files,  true },
 #if CAP_WEB_CONSOLE_SETTINGS
-    { "/settings",   WC_SETTINGS_GZ, WC_SETTINGS_GZ_LEN },
-    { "/dashboard",  WC_DASHBOARD_GZ, WC_DASHBOARD_GZ_LEN },
+    { "/settings",   WC_SETTINGS_GZ, WC_SETTINGS_GZ_LEN, settings, false },
+    { "/dashboard",  WC_DASHBOARD_GZ, WC_DASHBOARD_GZ_LEN, settings, false },
 #endif
   };
-  const bool on[] = { term || screen || files, term || screen || files, term, screen, files, settings, settings };
 
   char hdr[512];
   for (size_t i = 0; i < sizeof(pages) / sizeof(pages[0]); i++) {
     if (strcmp(path, pages[i].path) != 0) continue;
-    if (!on[i]) {
+    if (!pages[i].on) {
 #if WADA_WEB_FILE_TRANSFER
-      const char* off = (i == 4) ? WS_HTTP_FILES_DISABLED : WS_HTTP_UI_DISABLED;
+      const char* off = pages[i].files_page ? WS_HTTP_FILES_DISABLED : WS_HTTP_UI_DISABLED;
 #else
       const char* off = WS_HTTP_UI_DISABLED;
 #endif

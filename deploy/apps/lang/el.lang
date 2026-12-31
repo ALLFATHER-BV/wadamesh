@@ -3052,3 +3052,249 @@ Light sleep (experimental)	Ελαφρύς ύπνος (πειραματικό)
 With the battery saver on, the chip sleeps between tasks while the screen is off, Wi-Fi and Bluetooth are off and it runs on battery. LoRa still wakes it.	Με την εξοικονόμηση μπαταρίας ενεργή, το τσιπ κοιμάται ανάμεσα στις εργασίες όσο η οθόνη είναι σβηστή, Wi-Fi και Bluetooth κλειστά και λειτουργεί με μπαταρία. Το LoRa το ξυπνά ακόμα.
 LoRa RX power saving (experimental)	Εξοικονόμηση λήψης LoRa (πειραματικό)
 Short preambles can be missed, and sending can interrupt reception. Incompatible radio settings use continuous receive.	Σύντομα προοίμια μπορεί να χαθούν και η αποστολή μπορεί να διακόψει τη λήψη. Με ασύμβατες ρυθμίσεις η λήψη είναι συνεχής.
+# 2026-12-31: placeholders for strings added since the last pass (spam filter, beta_117 apps)
+"%s": %d of %d	"%s": %d of %d
+%.1f h	%.1f h
+%.1f min	%.1f min
+%d contacts	%d contacts
+%d direct, farthest %s km	%d direct, farthest %s km
+%d frames, %d marked	%d frames, %d marked
+%d frames, %s ago	%d frames, %s ago
+%d heard directly	%d heard directly
+%d hops: %s	%d hops: %s
+%d messages	%d messages
+%d min	%d min
+%d min: %d frames, %s air, now %d/h	%d min: %d frames, %s air, now %d/h
+%d of %d contacts	%d of %d contacts
+%d of %d repeaters	%d of %d repeaters
+%d of %d repeaters %s	%d of %d repeaters %s
+%d of %d, %d marked	%d of %d, %d marked
+%d origins, last %d min	%d origins, last %d min
+%d over %d/h, %d origins, %d min	%d over %d/h, %d origins, %d min
+%d s	%d s
+%d transmitters	%d transmitters
+%d used, %d in view, avg %d dB	%d used, %d in view, avg %d dB
+%s needs help	%s needs help
+%s, %s ago	%s, %s ago
+%s: %d contacts	%s: %d contacts
+%s: 1 contact	%s: 1 contact
+%s: not a contact	%s: not a contact
+%s: reading contacts	%s: reading contacts
+(flood, entry repeater not given)	(flood, entry repeater not given)
+(heard directly, sender unknown)	(heard directly, sender unknown)
+(no text)	(no text)
+, %+.1f to trend	, %+.1f to trend
+, %.0f dB over the curve	, %.0f dB over the curve
+, %.1f to %.1f in %d	, %.1f to %.1f in %d
+, %d unplaced	, %d unplaced
+, %d%% near limit	, %d%% near limit
+, 80%% in %.0f to %.0f	, 80%% in %.0f to %.0f
+, as the noise floor gives	, as the noise floor gives
+, by path hash	, by path hash
+, longest %.1f s, peak %.0f dBm	, longest %.1f s, peak %.0f dBm
+... (hops the firmware left out)	... (hops the firmware left out)
+1 character	1 character
+50%: 	50%: 
+50%: -	50%: -
+95%: 	95%: 
+95%: -	95%: -
+A dark screen instead, while Do Not Disturb is on.	A dark screen instead, while Do Not Disturb is on.
+A sender who posts more than 5 messages in a minute is muted for an hour.	A sender who posts more than 5 messages in a minute is muted for an hour.
+A strong transmitter close to your channel. It can deafen the receiver: more distance from it, or a band-pass filter, helps.	A strong transmitter close to your channel. It can deafen the receiver: more distance from it, or a band-pass filter, helps.
+A trend needs %d nodes at different distances	A trend needs %d nodes at different distances
+Addressed frames with source byte %s	Addressed frames with source byte %s
+Adverts: %d, every %s, shortest gap %s	Adverts: %d, every %s, shortest gap %s
+Adverts: one so far, no gap to give yet	Adverts: one so far, no gap to give yet
+All frames	All frames
+Allow hardware access for Site check, then scan again.	Allow hardware access for Site check, then scan again.
+Altitude	Altitude
+Awake: off	Awake: off
+Awake: on	Awake: on
+Bearing	Bearing
+Blocked words saved	Blocked words saved
+Cancel help	Cancel help
+Chan	Chan
+Comes in by: 	Comes in by: 
+Comes in by: heard directly only	Comes in by: heard directly only
+Connect to Wi-Fi first: the language is downloaded from the Store.	Connect to Wi-Fi first: the language is downloaded from the Store.
+Could not save	Could not save
+Curve: expected at a noise floor of %.0f dBm	Curve: expected at a noise floor of %.0f dBm
+DOP P / H / V	DOP P / H / V
+Dark during Do Not Disturb	Dark during Do Not Disturb
+Date	Date
+Deleted.	Deleted.
+Disc: in the fix	Disc: in the fix
+Distance	Distance
+Downloading the language…	Downloading the language…
+Every %d s	Every %d s
+Far right of it: likely interference	Far right of it: likely interference
+Fetched	Fetched
+Filter (empty: all)	Filter (empty: all)
+Find (empty: all)	Find (empty: all)
+Fixes: %d (%s)	Fixes: %d (%s)
+Fixes: 0	Fixes: 0
+Floods that come in by this repeater; senders unknown	Floods that come in by this repeater; senders unknown
+Frames that name neither a sender nor a repeater	Frames that name neither a sender nor a repeater
+Grid locator	Grid locator
+HELP	HELP
+Hardware access is off for Site check: turn it on in Settings > App permissions.	Hardware access is off for Site check: turn it on in Settings > App permissions.
+Help call cancelled.	Help call cancelled.
+Help called. It repeats every 2 minutes until you cancel.	Help called. It repeats every 2 minutes until you cancel.
+Hidden since start	Hidden since start
+Hide repeats	Hide repeats
+High noise floor. Move the antenna away from computers, chargers, LED lights and solar inverters, or higher up.	High noise floor. Move the antenna away from computers, chargers, LED lights and solar inverters, or higher up.
+Hold the map to drop a waypoint.	Hold the map to drop a waypoint.
+It can also scan the radio band around the mesh channel, which takes this node off the mesh for a moment.	It can also scan the radio band around the mesh channel, which takes this node off the mesh for a moment.
+Keep listening	Keep listening
+Language downloaded: it applies after a restart	Language downloaded: it applies after a restart
+Lat 	Lat 
+Lat -	Lat -
+Limit	Limit
+Listening	Listening
+Listening. Each frame received adds a dot.	Listening. Each frame received adds a dot.
+Listening. Each frame received is counted by its SNR.	Listening. Each frame received is counted by its SNR.
+Listening. Nodes appear as their adverts arrive directly.	Listening. Nodes appear as their adverts arrive directly.
+Listening. Nodes appear as their packets arrive.	Listening. Nodes appear as their packets arrive.
+Listening. Origins appear as packets arrive.	Listening. Origins appear as packets arrive.
+Listening. The nodes heard so far have no known position.	Listening. The nodes heard so far have no known position.
+Listening. This device has no position yet, so nodes will be listed without a distance.	Listening. This device has no position yet, so nodes will be listed without a distance.
+Lon 	Lon 
+Lon -	Lon -
+Max: 	Max: 
+Max: -	Max: -
+Median %.1f dB	Median %.1f dB
+Mesh channel %.3f MHz	Mesh channel %.3f MHz
+Most mesh spam is a single character, because it is the cheapest message to send.	Most mesh spam is a single character, because it is the cheapest message to send.
+Mute floods	Mute floods
+My blocked words	My blocked words
+No bars on this firmware	No bars on this firmware
+No channel	No channel
+No channel to share on.	No channel to share on.
+No channel: add one for the team first.	No channel: add one for the team first.
+No contact matches the filter.	No contact matches the filter.
+No contacts with a key yet. Wait for an advert.	No contacts with a key yet. Wait for an advert.
+No data: GPS on? Savers off?	No data: GPS on? Savers off?
+No frame from this transmitter is left. Press Only to show every frame.	No frame from this transmitter is left. Press Only to show every frame.
+No frame in the log contains that text.	No frame in the log contains that text.
+No frame yet	No frame yet
+No hash matches the filter.	No hash matches the filter.
+No hops	No hops
+No message matches.	No message matches.
+No neighbour matches the filter.	No neighbour matches the filter.
+No node matches the filter.	No node matches the filter.
+No noise floor yet, so no curve	No noise floor yet, so no curve
+No noise floor yet: the radio reports one after a few receptions.	No noise floor yet: the radio reports one after a few receptions.
+No origin matches the filter.	No origin matches the filter.
+No pair matches the filter.	No pair matches the filter.
+No position yet.	No position yet.
+No repeater matches the filter.	No repeater matches the filter.
+No satellite heard yet	No satellite heard yet
+No sender matches the filter.	No sender matches the filter.
+No transmitter matches the filter.	No transmitter matches the filter.
+No waypoints yet. Hold the map, or press Here.	No waypoints yet. Hold the map, or press Here.
+Nobody heard yet. Roll call asks everyone on the channel.	Nobody heard yet. Roll call asks everyone on the channel.
+Noise floor %.0f dBm on %.3f MHz	Noise floor %.0f dBm on %.3f MHz
+Not a contact, so its position is not known. It gets a distance once it is a contact with a position.	Not a contact, so its position is not known. It gets a distance once it is a contact with a position.
+Not fetched yet	Not fetched yet
+Not mesh: 5 min %s, hour %s, %d bursts	Not mesh: 5 min %s, hour %s, %d bursts
+Only	Only
+Origin	Origin
+Over noise: %d dB	Over noise: %d dB
+Path, %d repeaters, first to last:	Path, %d repeaters, first to last:
+Pick a dot first	Pick a dot first
+Pick a waypoint first.	Pick a waypoint first.
+Pos: DD	Pos: DD
+Pos: DM	Pos: DM
+Pos: DMS	Pos: DMS
+Powering off… press the power key to turn on	Powering off… press the power key to turn on
+Press Scan to measure the band.	Press Scan to measure the band.
+Quiet %s: turn the savers off	Quiet %s: turn the savers off
+Quiet site: the receiver can hear weak signals here.	Quiet site: the receiver can hear weak signals here.
+Radio busy, the next scan runs shortly.	Radio busy, the next scan runs shortly.
+Ring: seen only	Ring: seen only
+Roll call	Roll call
+Roll call from %s	Roll call from %s
+Roll call sent. Answers arrive within seconds.	Roll call sent. Answers arrive within seconds.
+SH	SH
+SV	SV
+Sats used	Sats used
+Sats used / seen	Sats used / seen
+Sats: %d	Sats: %d
+Scale	Scale
+Scan failed: 	Scan failed: 
+Searching.	Searching.
+Sender not known	Sender not known
+Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer.	Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer.
+Shared list	Shared list
+Shared on %s	Shared on %s
+Signal there	Signal there
+Some noise. Weak nodes far away will be harder to hear here.	Some noise. Weak nodes far away will be harder to hear here.
+Sort: dB	Sort: dB
+Sort: sys	Sort: sys
+Source byte %s: %d contacts share it	Source byte %s: %d contacts share it
+Spam filter	Spam filter
+Status sent: %s	Status sent: %s
+Step through the nodes with < and >	Step through the nodes with < and >
+Strongest %.0f dBm at %.3f MHz	Strongest %.0f dBm at %.3f MHz
+Tap HELP again within 3 seconds to call for help.	Tap HELP again within 3 seconds to call for help.
+Tap a dot, or step with < and >	Tap a dot, or step with < and >
+Tap again	Tap again
+Tap your status to send it; tap HELP twice to call for help.	Tap your status to send it; tap HELP twice to call for help.
+Team	Team
+Team keeps listening when you close it, until you open another app.	Team keeps listening when you close it, until you open another app.
+Team stops when you close it.	Team stops when you close it.
+Team: help needed	Team: help needed
+The same text from the same sender again within 10 minutes, in a channel or room.	The same text from the same sender again within 10 minutes, in a channel or room.
+The server's answer was not understood.	The server's answer was not understood.
+This board cannot scan the band from an app.	This board cannot scan the band from an app.
+This board gives apps no GPS fix.	This board gives apps no GPS fix.
+This board has no map support.	This board has no map support.
+This contact has no position, so there is no distance.	This contact has no position, so there is no distance.
+This device had no position when the node was heard, so there is no distance.	This device had no position when the node was heard, so there is no distance.
+This device has no position. Set one for the node or turn GPS on, so that distances can be worked out.	This device has no position. Set one for the node or turn GPS on, so that distances can be worked out.
+This firmware is too old for Team.	This firmware is too old for Team.
+This firmware is too old to share waypoints.	This firmware is too old to share waypoints.
+This frame does not say who sent it	This frame does not say who sent it
+Time (UTC)	Time (UTC)
+Trend: %+.1f dB per 10x distance	Trend: %+.1f dB per 10x distance
+Types: 	Types: 
+Use the shared spam list	Use the shared spam list
+Wait %d s before sharing again.	Wait %d s before sharing again.
+Wait %d s, the radio is busy.	Wait %d s, the radio is busy.
+Waiting for a fix	Waiting for a fix
+Waiting for the receiver	Waiting for the receiver
+Watch	Watch
+Watching	Watching
+Waypoint	Waypoint
+Waypoint name	Waypoint name
+Words and bot names collected from wadamesh users, fetched over Wi-Fi about once a day. It adds to your own list below.	Words and bot names collected from wadamesh users, fetched over Wi-Fi about once a day. It adds to your own list below.
+bars: not mesh	bars: not mesh
+by age	by age
+by name	by name
+by signal	by signal
+dB avg / top 4	dB avg / top 4
+entries	entries
+frames per minute	frames per minute
+heard at any time	heard at any time
+in the fix	in the fix
+last %d of %d	last %d of %d
+left: not mesh, right: mesh	left: not mesh, right: mesh
+mesh %s, failed %s	mesh %s, failed %s
+no contacts to meter yet	no contacts to meter yet
+no fix now	no fix now
+no position here	no position here
+not in view now	not in view now
+now %.0f, noise %.0f dBm	now %.0f, noise %.0f dBm
+now -120, noise -120 dBm	now -120, noise -120 dBm
+other	other
+others %d	others %d
+relayed	relayed
+repeat	repeat
+seen only	seen only
+src %s	src %s
+src %s  (%d known)	src %s  (%d known)
+top: not mesh, bottom: mesh	top: not mesh, bottom: mesh
+via %s	via %s
+via %s  (%d known)	via %s  (%d known)
+word	word
+word, a phrase, prefix*	word, a phrase, prefix*

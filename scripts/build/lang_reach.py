@@ -411,7 +411,10 @@ def reachable_keys(root, allkeys, v4_table=True, skip_ids=frozenset()):
     for s in lua_sources_for_table(root, v4_table, skip_ids):
         lua |= lua_strings(s)[0]
     keep = {k for k in allkeys if k.encode('utf-8') in lits or k in lua}
-    if len(keep) < 0.8 * len(allkeys):
+    # A broken scan finds next to nothing; this floor only has to catch that. It was 80%,
+    # and 245 placeholder rows for Store-app strings the V4 cannot reach (2026-12-31)
+    # took a sound scan to 76%. Store apps keep adding such strings: 70% leaves room.
+    if len(keep) < 0.7 * len(allkeys):
         raise RuntimeError('only %d of %d keys reachable: the scan looks broken' % (len(keep), len(allkeys)))
     if v4_table:
         keep -= V4_FIRMWARE_ABSENT   # after the sanity check: it judges the scan, not this list

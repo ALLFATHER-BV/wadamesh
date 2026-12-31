@@ -553,7 +553,7 @@ bool touchPrefsFavoritesSnapshotContains(const uint8_t* snapshot, int count,
  *  • touchPrefsIsIgnored: true if the 6-byte prefix is stored.
  *  • touchPrefsSetIgnored: add/remove; returns the new ignored state.
  *  • touchPrefsCopyIgnored: copy all stored prefixes (for the manager UI). */
-constexpr int TOUCH_IGNORED_MAX = 32;
+constexpr int TOUCH_IGNORED_MAX = 64;   // was 32; full = Block silently did nothing
 constexpr int TOUCH_IGNORE_KEY_BYTES = 6;
 bool touchPrefsIsIgnored(const uint8_t* pub_key6);
 bool touchPrefsSetIgnored(const uint8_t* pub_key6, bool ignored);
@@ -581,7 +581,7 @@ bool touchPrefsSetNickname(const uint8_t* pub_key6, const char* nick);
  *  • touchPrefsIsNameIgnored / touchPrefsSetNameIgnored: membership + add/remove.
  *  • touchPrefsCopyIgnoredNames: copy every stored name into `out_buf`
  *    (>= TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN bytes); returns count. */
-constexpr int TOUCH_IGNORED_NAMES_MAX = 16;
+constexpr int TOUCH_IGNORED_NAMES_MAX = 48;   // was 16 (1536 B blob, under the SD 2048 cap)
 // Fixed NUL-padded slot, and it MUST stay >= UITask::MAX_SENDER_NAME + 1 — a slot narrower
 // than a sender stores a cut name that the full-width RX check can never match again, so
 // the block shows in the list and silently never fires. That invariant was prose only; it
@@ -610,6 +610,24 @@ uint16_t touchPrefsGetMapMarkerCap();
 void     touchPrefsSetMapMarkerCap(uint16_t n);
 bool    touchPrefsGetIgnoreTinyMsgs();
 void    touchPrefsSetIgnoreTinyMsgs(bool on);
+// Spam filter (Settings > Radio & Mesh > Spam filter, SpamFilter.h). The personal word
+// list is stored as typed (comma or newline separated, at most TOUCH_SPAM_WORDS_MAX).
+// The shared list is fetched over Wi-Fi and kept on flash; it is ON by default.
+constexpr int TOUCH_SPAM_WORDS_MAX = 480;
+int     touchPrefsGetSpamWords(char* out, int cap);
+const char* touchPrefsSpamWordsPtr();          // the cached list itself (read-only)
+bool    touchPrefsSetSpamWords(const char* list);
+bool    touchPrefsGetSpamRepeats();            // default false
+void    touchPrefsSetSpamRepeats(bool on);
+bool    touchPrefsGetSpamFloods();             // default false
+void    touchPrefsSetSpamFloods(bool on);
+bool    touchPrefsGetSpamShared();             // default true (the shared list)
+constexpr int TOUCH_SPAM_SHARED_MAX = 1800;   // fits the SD .kv 2048-byte value cap
+int     touchPrefsGetSpamSharedList(char* out, int cap);
+bool    touchPrefsSetSpamSharedList(const char* list);
+void    touchPrefsSetSpamShared(bool on);
+uint32_t touchPrefsGetSpamSharedTs();          // epoch of the last good shared-list fetch
+void    touchPrefsSetSpamSharedTs(uint32_t ts);
 bool    touchPrefsGetHideTakTexts();
 void    touchPrefsSetHideTakTexts(bool on);
 void    touchPrefsSetSoundMentions(bool on);
@@ -700,6 +718,8 @@ uint8_t touchPrefsGetScreensaverRange();
 void    touchPrefsSetScreensaverRange(uint8_t idx);
 bool    touchPrefsGetScreensaverFavOnly();
 void    touchPrefsSetScreensaverFavOnly(bool on);
+bool    touchPrefsGetScreensaverDndDark();   // dark instead of the screensaver during DND (#1046), default off
+void    touchPrefsSetScreensaverDndDark(bool on);
 bool    touchPrefsGetLockPreviews();           // message text on the lock screen's unread cards (default true)
 void    touchPrefsSetLockPreviews(bool on);
 bool    touchPrefsGetGlanceWhenLocked();       // "at a glance" also fires while manually/idle locked, not just unlocked+dimmed (default false)

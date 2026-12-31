@@ -2409,39 +2409,60 @@ static bool ignNamesWriteAll(const char* buf, int count) {
   return ok;
 }
 
+// The names are checked on every channel and room post, so they are read once into a
+// heap copy (PSRAM where there is some) and kept in step by the setter below. It used to
+// be a stack buffer and an NVS read per message; at 48 names that is 1.5 KB of stack deep
+// inside the receive path.
+static char* s_ign_nm = nullptr;
+static int   s_ign_nm_n = -1;   // -1 = not read yet
+static char* ignNamesCache() {
+  if (!s_ign_nm) {
+    const size_t sz = (size_t)TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN;
+    s_ign_nm = (char*)heap_caps_calloc(1, sz, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_ign_nm) s_ign_nm = (char*)calloc(1, sz);
+    if (!s_ign_nm) return nullptr;
+  }
+  if (s_ign_nm_n < 0) s_ign_nm_n = ignNamesReadAll(s_ign_nm);
+  return s_ign_nm;
+}
+
 bool touchPrefsIsNameIgnored(const char* name) {
   if (!name || !name[0]) return false;
-  char buf[TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN];
-  int n = ignNamesReadAll(buf);
-  for (int i = 0; i < n; ++i)
+  const char* buf = ignNamesCache();
+  if (!buf) return false;
+  for (int i = 0; i < s_ign_nm_n; ++i)
     if (strncmp(&buf[i * TOUCH_IGNORED_NAME_LEN], name, TOUCH_IGNORED_NAME_LEN) == 0) return true;
   return false;
 }
 
 int touchPrefsCopyIgnoredNames(char* out_buf) {
   if (!out_buf) return 0;
-  return ignNamesReadAll(out_buf);
+  const char* buf = ignNamesCache();
+  if (!buf) return ignNamesReadAll(out_buf);
+  memcpy(out_buf, buf, (size_t)s_ign_nm_n * TOUCH_IGNORED_NAME_LEN);
+  return s_ign_nm_n;
 }
 
 bool touchPrefsSetNameIgnored(const char* name, bool ignored) {
   if (!name || !name[0]) return false;
-  char buf[TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN];
-  int n = ignNamesReadAll(buf);
+  char* buf = ignNamesCache();
+  if (!buf) return false;
+  int n = s_ign_nm_n;
   int found = -1;
   for (int i = 0; i < n; ++i)
     if (strncmp(&buf[i * TOUCH_IGNORED_NAME_LEN], name, TOUCH_IGNORED_NAME_LEN) == 0) { found = i; break; }
   if (ignored) {
     if (found >= 0) return true;
-    if (n >= TOUCH_IGNORED_NAMES_MAX) return false;   // cap reached, silently refuse
+    if (n >= TOUCH_IGNORED_NAMES_MAX) return false;   // full: the caller says so
     char* slot = &buf[n * TOUCH_IGNORED_NAME_LEN];
     memset(slot, 0, TOUCH_IGNORED_NAME_LEN);
     strncpy(slot, name, TOUCH_IGNORED_NAME_LEN - 1);
-    ++n; ignNamesWriteAll(buf, n); return true;
+    ++n; ignNamesWriteAll(buf, n); s_ign_nm_n = n; return true;
   } else {
     if (found < 0) return false;
     for (int i = found; i < n - 1; ++i)
       memcpy(&buf[i * TOUCH_IGNORED_NAME_LEN], &buf[(i + 1) * TOUCH_IGNORED_NAME_LEN], TOUCH_IGNORED_NAME_LEN);
-    --n; ignNamesWriteAll(buf, n); return false;
+    --n; ignNamesWriteAll(buf, n); s_ign_nm_n = n; return false;
   }
 }
 
@@ -2517,6 +2538,65 @@ bool touchPrefsGetIgnoreTinyMsgs() {
   return s_prefs.getUChar("ign_tiny", 0) != 0;
 }
 void touchPrefsSetIgnoreTinyMsgs(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ign_tiny", on ? 1 : 0); }
+// Spam filter. The word list is read once and cached: it is consulted for every message.
+static char s_spam_words[TOUCH_SPAM_WORDS_MAX + 1];
+static bool s_spam_words_cached = false;
+int touchPrefsGetSpamWords(char* out, int cap) {
+  if (!out || cap <= 0) return 0;
+  if (!s_spam_words_cached) {
+    if (!s_begun) touchPrefsBegin();
+    String v = prefsGetStr("spam_words", String(""));
+    snprintf(s_spam_words, sizeof s_spam_words, "%s", v.c_str());
+    s_spam_words_cached = true;
+  }
+  snprintf(out, (size_t)cap, "%s", s_spam_words);
+  return (int)strlen(out);
+}
+const char* touchPrefsSpamWordsPtr() {
+  char tmp[1];
+  if (!s_spam_words_cached) touchPrefsGetSpamWords(tmp, sizeof tmp);
+  return s_spam_words;
+}
+bool touchPrefsSetSpamWords(const char* list) {
+  if (!s_begun) touchPrefsBegin();
+  char v[TOUCH_SPAM_WORDS_MAX + 1];
+  snprintf(v, sizeof v, "%s", list ? list : "");
+  s_prefs.end();
+  if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); return false; }
+  bool ok = v[0] ? s_prefs.putString("spam_words", v) > 0 : (s_prefs.remove("spam_words"), true);
+  s_prefs.end();
+  s_begun = s_prefs.begin(TOUCH_NS, true);
+  s_spam_words_cached = false;
+  return ok;
+}
+bool touchPrefsGetSpamRepeats() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("spam_rep", 0) != 0; }
+void touchPrefsSetSpamRepeats(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("spam_rep", on ? 1 : 0); }
+bool touchPrefsGetSpamFloods() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("spam_flood", 0) != 0; }
+void touchPrefsSetSpamFloods(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("spam_flood", on ? 1 : 0); }
+bool touchPrefsGetSpamShared() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("spam_shared", 1) != 0; }
+void touchPrefsSetSpamShared(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("spam_shared", on ? 1 : 0); }
+int touchPrefsGetSpamSharedList(char* out, int cap) {
+  if (!out || cap <= 0) return 0;
+  String v = prefsGetStr("spam_sh", String(""));
+  snprintf(out, (size_t)cap, "%s", v.c_str());
+  return (int)strlen(out);
+}
+bool touchPrefsSetSpamSharedList(const char* list) {
+  if (!s_begun) touchPrefsBegin();
+  s_prefs.end();
+  if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); return false; }
+  bool ok = (list && list[0]) ? s_prefs.putString("spam_sh", list) > 0 : (s_prefs.remove("spam_sh"), true);
+  s_prefs.end();
+  s_begun = s_prefs.begin(TOUCH_NS, true);
+  return ok;
+}
+uint32_t touchPrefsGetSpamSharedTs() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUInt("spam_sh_ts", 0); }
+void touchPrefsSetSpamSharedTs(uint32_t ts) {
+  if (!s_begun) touchPrefsBegin();
+  s_prefs.end();
+  if (s_prefs.begin(TOUCH_NS, false)) { s_prefs.putUInt("spam_sh_ts", ts); s_prefs.end(); }
+  s_begun = s_prefs.begin(TOUCH_NS, true);
+}
 // Off by default for the same reason: it changes what other people's messages look like.
 bool touchPrefsGetHideTakTexts() {
   if (!s_begun) touchPrefsBegin();
@@ -2665,6 +2745,8 @@ uint8_t touchPrefsGetScreensaverRange() {
 void touchPrefsSetScreensaverRange(uint8_t idx) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ssaver_rng", idx > 3 ? 0 : idx); }
 bool touchPrefsGetScreensaverFavOnly() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ssaver_fav", 0) != 0; }
 void touchPrefsSetScreensaverFavOnly(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ssaver_fav", on ? 1 : 0); }
+bool touchPrefsGetScreensaverDndDark() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ssaver_dnd", 0) != 0; }
+void touchPrefsSetScreensaverDndDark(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ssaver_dnd", on ? 1 : 0); }
 bool touchPrefsGetLockPreviews() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lock_prev", 1) != 0; }
 void touchPrefsSetLockPreviews(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lock_prev", on ? 1 : 0); }
 bool touchPrefsGetGlanceWhenLocked() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("glance_lck", 0) != 0; }

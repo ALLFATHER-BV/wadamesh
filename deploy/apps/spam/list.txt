@@ -1,0 +1,8 @@
+# wadamesh spam list
+# The shared spam list devices fetch over Wi-Fi (Settings > Radio & Mesh > Spam filter,
+# "Use the shared spam list", on by default). One entry per line: a word, a phrase or a
+# sender name. A message is hidden when its text or its sender's name contains an entry
+# as a whole word, in any case; end an entry with * to match the start of a word.
+# Lines starting with # are comments. Devices keep at most 1800 bytes of entries.
+# This first line must stay exactly as it is: devices reject a file without it.
+# Publish with scripts/deploy-apps.sh.

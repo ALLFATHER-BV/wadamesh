@@ -1,6 +1,8 @@
 #include "UITask.h"
 #include "TouchSleep.h"
 #include "ChatHashtag.h"
+#include "SpamFilter.h"
+#include <new>
 #include "ChatContactTuple.h"
 #include <type_traits>
 #include <climits>         // INT_MAX (glibc does not pull it in transitively, macOS/ESP-IDF do)
@@ -10055,6 +10057,12 @@ static volatile bool s_report_request = false;   // UI -> worker: send s_report_
 static volatile bool s_report_done    = false;   // worker -> UI: result ready
 static volatile int  s_report_result  = 0;       // 1 sent, -1 failed
 static volatile bool s_ping_request   = false;   // opt-in install count, fire and forget
+static void spamListPoll();          // spam filter, shared list (defined with the settings)
+static void spamListMaybeFetch();
+#if CAP_LUA_APPS
+static void langHealPoll(bool wifi_up);   // language file self-heal (with the language loader)
+#endif
+extern volatile bool s_spamlist_request;
 static char          s_ping_body[128];
 static void reportBuildPing();                   // fills s_ping_body
 
@@ -11169,6 +11177,21 @@ static void versionCheckService(unsigned long now) {
   }
 #endif
 #if defined(MULTI_TRANSPORT_COMPANION)
+  // The shared spam list (Settings > Radio & Mesh > Spam filter): looked at hourly while
+  // Wi-Fi has an address; spamListMaybeFetch() refreshes it about once a day.
+#if CAP_LUA_APPS
+  langHealPoll(WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0);
+#endif
+  {
+    static unsigned long spam_next = 30000;
+    spamListPoll();
+    if (WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0 &&
+        (long)(now - spam_next) >= 0) {
+      spam_next = now + 60UL * 60UL * 1000UL;
+      spamListMaybeFetch();
+      if (s_spamlist_request) ensureTileFetchTaskRunning();
+    }
+  }
   if (firmwareReleaseN() < 0) return;   // dev build: nothing to compare against
   storeUpdatesPoll();
   static bool started = false;
@@ -18918,6 +18941,157 @@ static void hideTakTextsChangedCb(lv_event_t* e) {
                           : TR("MediaMesh and TAK texts will be shown"), 1600);
 }
 
+// ---- Spam filter (SpamFilter.h): blocked words (the user's own list plus the shared
+// list fetched over Wi-Fi), repeats and floods. Checked in newMsgImpl with the block
+// filters, before the chime. What it hid stays visible on the settings card, so a
+// false positive is easy to spot and undo.
+static spamfilter::Tracker* s_spam_tracker = nullptr;      // PSRAM, on first use
+static char*    s_spam_shared = nullptr;                    // the shared list (PSRAM), "" = none
+static bool     s_spam_shared_loaded = false;
+static uint32_t s_spam_hidden_n = 0;                        // since start
+struct SpamHidden { char sender[24]; char where[20]; char body[56]; uint8_t why; };
+static const int kSpamHiddenMax = 10;
+static SpamHidden* s_spam_hidden = nullptr;                 // newest first (PSRAM)
+volatile bool s_spamlist_request = false;
+static volatile bool s_spamlist_done = false;
+static int  s_spamlist_result = 0;                          // >0 ok, 0 unchanged/none, <0 failed
+static char* s_spamlist_buf = nullptr;                      // worker's download buffer (PSRAM)
+static const size_t kSpamListCap = 4096;
+static void* spamPs(size_t n) {
+  void* p = heap_caps_calloc(1, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return p ? p : calloc(1, n);
+}
+static const char* spamSharedList() {
+  if (!s_spam_shared_loaded) {
+    s_spam_shared_loaded = true;
+    if (!s_spam_shared) s_spam_shared = (char*)spamPs(TOUCH_SPAM_SHARED_MAX + 1);
+    if (s_spam_shared) touchPrefsGetSpamSharedList(s_spam_shared, TOUCH_SPAM_SHARED_MAX + 1);
+  }
+  return s_spam_shared ? s_spam_shared : "";
+}
+static int spamSharedCount() {
+  const char* p = spamSharedList();
+  int n = 0;
+  for (; *p; ++p) if (*p == '\n') ++n;
+  return n + (p != spamSharedList() && p[-1] != '\n' ? 1 : 0);
+}
+// The verdict for one incoming message. words: DMs too; repeats and floods: channel and
+// room posts only (a DM sent again after no ACK is a person, not a bot).
+static spamfilter::Verdict spamCheck(const char* where, const char* sender, const char* body,
+                                     bool group) {
+  using namespace spamfilter;
+  const char* mine = touchPrefsSpamWordsPtr();
+  const char* shared = touchPrefsGetSpamShared() ? spamSharedList() : "";
+  if ((mine[0] || shared[0]) &&
+      (matchesList(mine, body) || matchesList(mine, sender) ||
+       matchesList(shared, body) || matchesList(shared, sender)))
+    return kWord;
+  if (!group) return kPass;
+  const bool rep = touchPrefsGetSpamRepeats(), fl = touchPrefsGetSpamFloods();
+  if (!rep && !fl) return kPass;
+  if (!s_spam_tracker) {
+    void* mem = spamPs(sizeof(Tracker));
+    if (!mem) return kPass;
+    s_spam_tracker = new (mem) Tracker();
+  }
+  return s_spam_tracker->check(senderKey(where, sender), body, (uint32_t)millis(), rep, fl);
+}
+static void spamRecordHidden(const char* where, const char* sender, const char* body, uint8_t why) {
+  ++s_spam_hidden_n;
+  if (!s_spam_hidden) s_spam_hidden = (SpamHidden*)spamPs(sizeof(SpamHidden) * kSpamHiddenMax);
+  if (!s_spam_hidden) return;
+  memmove(&s_spam_hidden[1], &s_spam_hidden[0], sizeof(SpamHidden) * (kSpamHiddenMax - 1));
+  SpamHidden& h = s_spam_hidden[0];
+  snprintf(h.sender, sizeof h.sender, "%s", sender ? sender : "");
+  snprintf(h.where, sizeof h.where, "%s", where ? where : "");
+  snprintf(h.body, sizeof h.body, "%s", body ? body : "");
+  h.why = why;
+}
+static void spamWordsSaveCb(lv_event_t* e) {
+  lv_obj_t* ta = lv_event_get_target(e);
+  const char* v = lv_textarea_get_text(ta);
+  char cur[TOUCH_SPAM_WORDS_MAX + 1];
+  touchPrefsGetSpamWords(cur, sizeof cur);
+  if (strcmp(cur, v ? v : "") == 0 || !g_lv.task) return;
+  g_lv.task->showAlert(touchPrefsSetSpamWords(v) ? TR("Blocked words saved") : TR("Could not save"), 1400);
+}
+static void spamRepeatsCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  touchPrefsSetSpamRepeats(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+static void spamFloodsCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+  touchPrefsSetSpamFloods(on);
+  if (!on && s_spam_tracker) s_spam_tracker->unmuteAll();
+}
+static void spamSharedCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+  touchPrefsSetSpamShared(on);
+#if CAP_LUA_APPS
+  if (on && !spamSharedList()[0] && WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0)
+    s_spamlist_request = true;   // fetch now
+#endif
+}
+// The shared list as fetched: comment (#) and blank lines dropped, one entry per line.
+// Returns the cleaned length, or -1 when the text does not look like our list.
+static int spamCleanList(char* buf) {
+  if (strncmp(buf, "# wadamesh spam list", 20) != 0) return -1;   // not ours (a captive portal page)
+  char* w = buf;
+  for (char* r = buf; *r;) {
+    char* e = r;
+    while (*e && *e != '\n') ++e;
+    char* ls = r; char* le = e;
+    while (ls < le && (*ls == ' ' || *ls == '\t' || *ls == '\r')) ++ls;
+    while (le > ls && (le[-1] == ' ' || le[-1] == '\t' || le[-1] == '\r')) --le;
+    if (le > ls && *ls != '#' && (size_t)(w - buf) + (size_t)(le - ls) + 1 <= TOUCH_SPAM_SHARED_MAX) {
+      memmove(w, ls, (size_t)(le - ls)); w += le - ls; *w++ = '\n';
+    }
+    r = *e ? e + 1 : e;
+  }
+  *w = 0;
+  return (int)(w - buf);
+}
+#if CAP_LUA_APPS
+int luaStoreHttpGet(WiFiClient& client, HTTPClient& http, const char* url, char* buf, size_t cap);
+static void spamListFetchWorker(WiFiClient& client, HTTPClient& http) {
+  s_spamlist_result = -1;
+  if (!s_spamlist_buf) s_spamlist_buf = (char*)spamPs(kSpamListCap);
+  if (!s_spamlist_buf) return;
+  s_spamlist_buf[0] = 0;
+  const int n = luaStoreHttpGet(client, http, "http://firmware.wadamesh.com/apps/spam/list.txt",
+                                s_spamlist_buf, kSpamListCap);
+  if (n <= 0) return;
+  s_spamlist_result = spamCleanList(s_spamlist_buf) >= 0 ? 1 : -1;
+}
+#endif
+// UI thread: take a finished fetch. The list is stored only when it changed.
+static void spamListPoll() {
+  if (!s_spamlist_done) return;
+  s_spamlist_done = false;
+  if (s_spamlist_result <= 0 || !s_spamlist_buf) return;
+  const char* cur = spamSharedList();
+  if (strcmp(cur, s_spamlist_buf) != 0 && touchPrefsSetSpamSharedList(s_spamlist_buf)) {
+    if (s_spam_shared) snprintf(s_spam_shared, TOUCH_SPAM_SHARED_MAX + 1, "%s", s_spamlist_buf);
+  }
+  const uint32_t now = rtc_clock.getCurrentTime();
+  touchPrefsSetSpamSharedTs(now > 1700000000UL ? now : 1);   // 1 = fetched, clock unknown
+}
+// After a version check reached the server: refresh the shared list about once a day.
+static void spamListMaybeFetch() {
+#if CAP_LUA_APPS
+  static bool this_boot = false;   // fetched (or tried) since this start
+  if (!touchPrefsGetSpamShared() || s_spamlist_request) return;
+  const uint32_t now = rtc_clock.getCurrentTime(), last = touchPrefsGetSpamSharedTs();
+  bool due;
+  if (last == 0) due = true;                                    // never fetched: every check
+  else if (last == 1 || now < 1700000000UL) due = !this_boot;   // a clock we cannot compare
+  else due = now < last || now - last > 20UL * 3600UL;          // about once a day
+  if (due) { this_boot = true; s_spamlist_request = true; }
+#endif
+}
+
 // Single-character spam filter. A lot of mesh spam is a 1-byte payload — the cheapest
 // message there is — and it still costs every receiver a notification and a chime.
 static void ignoreTinyMsgsChangedCb(lv_event_t* e) {
@@ -19716,13 +19890,60 @@ static void buildRadioSettings() {
     setSwitchRow(c, "Answer telemetry requests",
                  "Battery and sensor readings, for nodes that ask. Your location has its own setting below.",
                  prefs && prefs->telemetry_mode_base != 0, telemetryAllowChangedCb);
-    // Off by default: this filters other people's traffic, so it is the operator's call.
-    setSwitchRow(c, "Ignore 1-character messages",
-                 "Most mesh spam is a single character, because it is the cheapest message to send. Dropped silently: no chat entry, no notification, no sound.",
-                 touchPrefsGetIgnoreTinyMsgs(), ignoreTinyMsgsChangedCb);
     setSwitchRow(c, "Hide MediaMesh and TAK texts",
                  "Apps like MeshCore Open TAK send photos, voice and team tracking as text. Messages between apps are dropped, and the rest become a short label such as Photo. A connected phone app still gets everything.",
                  touchPrefsGetHideTakTexts(), hideTakTextsChangedCb);
+  }
+
+  // Spam filter (SpamFilter.h). Hidden messages leave no chat entry, notification or
+  // sound; the last few are listed at the bottom so a wrong hit is easy to see.
+  {
+    lv_obj_t* c = setCard("Spam filter");
+    // Off by default: these filter other people's traffic, so they are the operator's call.
+    // The shared list is the exception (Kaj, 2026-12-31): on, and one switch to opt out.
+    char upd[40];
+    const uint32_t ts = touchPrefsGetSpamSharedTs();
+    if (ts > 1700000000UL) {
+      const time_t tt = (time_t)ts; struct tm tmv; localtime_r(&tt, &tmv);
+      snprintf(upd, sizeof upd, "%d %s, %04d-%02d-%02d", spamSharedCount(), TR("entries"),
+               tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
+    } else {
+      snprintf(upd, sizeof upd, "%s", ts ? TR("Fetched") : TR("Not fetched yet"));
+    }
+    setSwitchRow(c, "Use the shared spam list",
+                 "Words and bot names collected from wadamesh users, fetched over Wi-Fi about once a day. It adds to your own list below.",
+                 touchPrefsGetSpamShared(), spamSharedCb);
+    setInfoRow(c, "Shared list", upd);
+    lv_obj_t* ta = setField(c, "My blocked words", "word, a phrase, prefix*", TOUCH_SPAM_WORDS_MAX);
+    {
+      char cur[TOUCH_SPAM_WORDS_MAX + 1];
+      touchPrefsGetSpamWords(cur, sizeof cur);
+      lv_textarea_set_text(ta, cur);
+    }
+    lv_obj_add_event_cb(ta, spamWordsSaveCb, LV_EVENT_DEFOCUSED, nullptr);
+    setNote(c, "Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer.");
+    setSwitchRow(c, "Ignore 1-character messages",
+                 "Most mesh spam is a single character, because it is the cheapest message to send.",
+                 touchPrefsGetIgnoreTinyMsgs(), ignoreTinyMsgsChangedCb);
+    setSwitchRow(c, "Hide repeats",
+                 "The same text from the same sender again within 10 minutes, in a channel or room.",
+                 touchPrefsGetSpamRepeats(), spamRepeatsCb);
+    setSwitchRow(c, "Mute floods",
+                 "A sender who posts more than 5 messages in a minute is muted for an hour.",
+                 touchPrefsGetSpamFloods(), spamFloodsCb);
+    char hid[48];
+    snprintf(hid, sizeof hid, "%lu", (unsigned long)s_spam_hidden_n);
+    setInfoRow(c, "Hidden since start", hid);
+    if (s_spam_hidden) {
+      static const char* const kWhy[] = { "", "word", "repeat", "flood", "1 character" };
+      for (int i = 0; i < kSpamHiddenMax && s_spam_hidden[i].sender[0]; ++i) {
+        const SpamHidden& h = s_spam_hidden[i];
+        char line[140];
+        snprintf(line, sizeof line, "%s \xC2\xB7 %s \xC2\xB7 %s\n%s", h.sender, h.where,
+                 TR(kWhy[h.why < 5 ? h.why : 0]), h.body);
+        setNote(c, line, SET_TONE_HELP);
+      }
+    }
   }
 
   // Position on request (#266): encrypted to the contact that asked, never broadcast.
@@ -20949,11 +21170,11 @@ static void lockOnScreenOffToggleCb(lv_event_t* e) {
 // screensaver off, so the main switch greys them out. Only the main switch's
 // callback reads these, and it can only fire while the sheet that set them is
 // open; lv_obj_is_valid is the belt to that.
-struct SsaverRowRefs { lv_obj_t* batt; lv_obj_t* pwr; lv_obj_t* preview; lv_obj_t* north; };
-static SsaverRowRefs s_ssaver_rows = { nullptr, nullptr, nullptr, nullptr };
+struct SsaverRowRefs { lv_obj_t* batt; lv_obj_t* pwr; lv_obj_t* preview; lv_obj_t* north; lv_obj_t* dnd; };
+static SsaverRowRefs s_ssaver_rows = { nullptr, nullptr, nullptr, nullptr, nullptr };
 static lv_obj_t* s_ssaver_batt_value = nullptr;   // "15 sec" over the battery slider
 static void ssaverRowsEnable(bool on) {
-  lv_obj_t* const objs[4] = { s_ssaver_rows.batt, s_ssaver_rows.pwr, s_ssaver_rows.preview, s_ssaver_rows.north };
+  lv_obj_t* const objs[5] = { s_ssaver_rows.batt, s_ssaver_rows.pwr, s_ssaver_rows.preview, s_ssaver_rows.north, s_ssaver_rows.dnd };
   for (lv_obj_t* o : objs) {
     if (!o || !lv_obj_is_valid(o)) continue;
     if (on) lv_obj_clear_state(o, LV_STATE_DISABLED);
@@ -20969,6 +21190,11 @@ static void ssaverToggleCb(lv_event_t* e) {
 static void ssaverPowerToggleCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
   ssaverSetAlwaysOnPower(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+static void ssaverSetDndDark(bool on);   // with the screensaver state
+static void ssaverDndToggleCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  ssaverSetDndDark(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
 #if CAP_SSAVER_NORTH_LOCK
 static void ssaverNorthToggleCb(lv_event_t* e) {
@@ -22197,6 +22423,11 @@ static void buildDisplayPage() {
       setSwitchRow(c, "Favorites only", "Shows only the nodes you marked as favorite.",
                    ss_fav, ssaverFavToggleCb);
     }
+#endif
+#if defined(ESP32)
+    s_ssaver_rows.dnd = setSwitchRow(c, "Dark during Do Not Disturb",
+                                     "A dark screen instead, while Do Not Disturb is on.",
+                                     touchPrefsGetScreensaverDndDark(), ssaverDndToggleCb);
 #endif
     s_ssaver_rows.preview = setButton(c, UI_ICON_EYE, "Preview screensaver", ssaverPreviewCb);
     ssaverRowsEnable(ss_on);
@@ -27005,6 +27236,11 @@ static void actionSheetBlockCb(lv_event_t* e) {
 #if defined(ESP32)
   bool was_blocked = touchPrefsIsIgnored(c.id.pub_key);
   bool now_blocked = touchPrefsSetIgnored(c.id.pub_key, !was_blocked);
+  // The key alone only stops their direct messages: a channel post carries no key, only
+  // the sender's name, so a contact blocked here kept posting in Public (Discord,
+  // 2026-12-31). Block (and unblock) the name with it, as the message menu's Block does.
+  if (c.name[0]) touchPrefsSetNameIgnored(c.name, now_blocked);
+  if (!was_blocked && !now_blocked) { g_lv.task->showAlert(TR("Block list full"), 1500); return; }
   g_lv.task->showAlert(now_blocked ? TR("Blocked \xe2\x80\x94 their messages are hidden")
                                    : TR("Unblocked"), 1300);
   contactsListForceRefresh();   // show/hide the red blocked icon immediately
@@ -31170,7 +31406,8 @@ static void webContactAction(int cidx, char op) {
   if (!the_mesh.getContactByIdx((uint32_t)cidx, c)) return;
   switch (op) {
     case 'f': touchPrefsSetFavorite(c.id.pub_key, !touchPrefsIsFavorite(c.id.pub_key)); break;
-    case 'b': touchPrefsSetIgnored(c.id.pub_key, !touchPrefsIsIgnored(c.id.pub_key));   break;
+    case 'b': { const bool on = touchPrefsSetIgnored(c.id.pub_key, !touchPrefsIsIgnored(c.id.pub_key));
+                if (c.name[0]) touchPrefsSetNameIgnored(c.name, on); } break;   // the name stops their channel posts
     case 'p': the_mesh.uiResetContactPath(c.id.pub_key); break;
     case 'x': the_mesh.uiRemoveContact(c); break;
     default:  return;
@@ -34774,6 +35011,33 @@ static void readerRenderBody() {
     while (start < end && boundarySpace(s_reader_text[start])) start++;
     while (end > start && boundarySpace(s_reader_text[end - 1])) end--;
     if (start == end) return false;
+    // Long text in paragraph-sized labels. A wrapped label is measured from its first
+    // byte on every redraw, so a page with few links (release notes) was one label of
+    // many KB, re-laid out for every scroll frame and keystroke: seconds a frame on the
+    // T-Display P4's big panel (Discord). Split at a blank line, else a line break,
+    // else a space, never inside a UTF-8 character; only labels on screen are drawn.
+    const uint32_t kChunk = 640;
+    while (!link && end - start > kChunk) {
+      uint32_t cut = 0;
+      for (uint32_t k = start + kChunk; k > start + kChunk / 3 && !cut; --k)
+        if (s_reader_text[k] == '\n' && s_reader_text[k - 1] == '\n') cut = k;
+      for (uint32_t k = start + kChunk; k > start + kChunk / 3 && !cut; --k)
+        if (s_reader_text[k] == '\n') cut = k;
+      for (uint32_t k = start + kChunk; k > start + kChunk / 3 && !cut; --k)
+        if (s_reader_text[k] == ' ') cut = k;
+      if (!cut) { cut = start + kChunk; while (cut > start && ((uint8_t)s_reader_text[cut] & 0xC0) == 0x80) --cut; }
+      uint32_t ce = cut;
+      while (ce > start && boundarySpace(s_reader_text[ce - 1])) ce--;
+      if (ce > start) {
+        char sv = s_reader_text[ce];
+        s_reader_text[ce] = 0;
+        mkLabel(s_reader_text + start, false, -1);
+        s_reader_text[ce] = sv;
+      }
+      start = cut;
+      while (start < end && boundarySpace(s_reader_text[start])) start++;
+    }
+    if (start == end) return true;
     char saved = s_reader_text[end];
     s_reader_text[end] = 0;
     mkLabel(s_reader_text + start, link, idx);
@@ -41036,7 +41300,10 @@ struct LuaInstApp { char id[20]; char name[28]; char ver[12]; char icon[12]; };
 // so a 17th row (or install) was silently never listed. It passed 40 with the
 // diagnostic apps (#936) and 88 with the 2026-12-28 games batch: room for 160 now, so
 // a few more batches stay listed on this build. PSRAM only.
-static const int kLuaCatMax = 160, kLuaInstMax = 64;
+// Installed apps had their own cap of 64: past it, installed apps showed as "Get" in the
+// Store, the drawer stopped at the 64th name and a fresh install kept its Get button
+// until a reboot (Discord, a P4 with more than 64 apps). Same room as the catalog now.
+static const int kLuaCatMax = 160, kLuaInstMax = 160;
 static const int kLangCatMax = LANG_COUNT + 2, kLangInstMax = LANG_COUNT;
 static LuaCatApp* s_lua_cat = nullptr;      // PSRAM, allocated on first store use
 static int        s_lua_cat_n = 0;          // -1 = last fetch failed
@@ -41797,6 +42064,31 @@ static bool s_langfile_tried = false;
 // The active language file's own "# name:" ("Polski"), so Settings can name a language the
 // Store added: kUiLangNames only knows the built-in ones and showed "English" for those.
 static char s_langfile_name[40] = "";
+static bool luaStoreIsOpen();             // defined with the Store page
+static char s_langheal_code[12] = "";   // the active language's missing file, to fetch
+static bool s_langheal_inflight = false;
+// Called from the loop while Wi-Fi is up: start a queued heal, and say when it landed.
+static void langHealPoll(bool wifi_up) {
+  if (s_langheal_inflight) {
+    if (!s_langdl_done || luaStoreIsOpen()) return;   // the open Store reports it itself
+    s_langdl_done = false;
+    s_langheal_inflight = false;
+    if (s_langdl_ok && g_lv.task)
+      g_lv.task->showAlert(TR("Language downloaded: it applies after a restart"), 3500);
+    return;
+  }
+  if (!s_langheal_code[0] || !wifi_up || s_langdl_request) return;
+  snprintf(s_langdl_code, sizeof s_langdl_code, "%s", s_langheal_code);
+  s_langheal_code[0] = 0;       // once a boot
+  s_langdl_ver[0] = 0;          // no catalog yet: the worker resolves the ver
+  s_langdl_reboot = false;      // background heal: never reboot under the user
+  s_langdl_silent = true;
+  s_langdl_done = false;
+  s_langdl_err = nullptr;
+  s_langheal_inflight = true;
+  s_langdl_request = true;
+  ensureTileFetchTaskRunning();
+}
 static void uiLangFileBootLoad() {
   if (s_langfile_tried) return;
   char code[12];
@@ -41822,13 +42114,10 @@ static void uiLangFileBootLoad() {
     // Language chosen but its file is missing (fresh migration, or the store
     // never finished the download): fetch it in the background. This boot runs
     // English; the file applies from the next boot. Retries every boot.
-    snprintf(s_langdl_code, sizeof s_langdl_code, "%s", code);
-    s_langdl_ver[0] = 0;          // no catalog yet — the worker resolves the ver
-    s_langdl_reboot = false;      // background heal: never reboot under the user
-    s_langdl_silent = true;       // and never toast — it just retries next boot
-    s_langdl_done = false;
-    s_langdl_request = true;
-    ensureTileFetchTaskRunning();
+    // Queued for when Wi-Fi has an address (langHealPoll): fired here, at boot, it
+    // normally ran before Wi-Fi was up, failed, and waited for the next boot to fail
+    // the same way, so the language never arrived (#1048).
+    snprintf(s_langheal_code, sizeof s_langheal_code, "%s", code);
     return;
   }
   const size_t sz = f.size();
@@ -42524,6 +42813,12 @@ static void tileFetchTaskFn(void* arg) {
     }
 #if CAP_LUA_APPS
     // Lua app store: catalog fetch + app install (LUA_APPS.md Phase 2).
+    if (s_spamlist_request) {
+      s_spamlist_request = false;
+      spamListFetchWorker(client, http);
+      s_spamlist_done = true;
+      continue;
+    }
     if (s_luacat_request) {
       s_luacat_request = false;
       luaStoreFetchCatalogWorker(client, http);
@@ -49304,9 +49599,71 @@ static void prepSettingsPage(lv_obj_t* p) {
 
 // UI language picker (the Language category). Lists native language names; a tap
 // persists the choice and reboots so the whole UI re-renders in that language.
+#if CAP_LUA_APPS && !CAP_BUILTIN_LANGS
+// Boards without the built-in tables get a language as a file from the Store. Picking one
+// here used to reboot at once and leave the download to the next boot, which needs Wi-Fi:
+// without it, or when the download failed, the device stayed English while Settings said
+// "Deutsch", with nothing to say why (#1048). Now the file comes first: download, then
+// switch and reboot, or say what went wrong and keep the current language.
+static lv_timer_t* s_langpick_timer = nullptr;
+static uint8_t     s_langpick_lang = 0;
+static bool langFilePresent(const char* code) {
+  fs::FS* fs = luaHostAppFs();
+  if (!fs || !code || !code[0]) return false;
+  char rel[28], path[64];
+  snprintf(rel, sizeof rel, "/lang/%s.lang", code);
+  luaHostAppPath(path, sizeof path, rel);
+  File f = fs->open(path, "r");
+  const bool ok = f && f.size() >= 8;
+  if (f) f.close();
+  return ok;
+}
+static void langPickApply(uint8_t lang) {
+  touchPrefsSetUiLang(lang);
+  touchPrefsSetLangFile(lang ? kUiLangCodes[lang] : "");
+  i18nSetLang(lang);
+  kbApplyUiLangDefault(lang);
+  if (g_lv.task) g_lv.task->rebootDevice();
+}
+static void langPickPollCb(lv_timer_t*) {
+  if (!s_langdl_done) return;
+  s_langdl_done = false;
+  if (s_langpick_timer) { lv_timer_del(s_langpick_timer); s_langpick_timer = nullptr; }
+  if (s_langdl_ok) { langPickApply(s_langpick_lang); return; }
+  if (!g_lv.task) return;
+  static char msg[96];
+  const char* why = (const char*)s_langdl_err;
+  snprintf(msg, sizeof msg, "%s%s%s", TR("Download failed"), why ? "\n" : "", why ? TR(why) : "");
+  g_lv.task->showAlert(msg, 3200);
+}
+#endif
+
 static void langChosenCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   uint8_t lang = (uint8_t)(intptr_t)lv_event_get_user_data(e);
+#if CAP_LUA_APPS && !CAP_BUILTIN_LANGS
+  if (lang > 0 && lang < LANG_COUNT && !langFilePresent(kUiLangCodes[lang])) {
+    if (s_langpick_timer || s_langdl_request) return;   // one download at a time
+    if (WiFi.status() != WL_CONNECTED || (uint32_t)WiFi.localIP() == 0) {
+      if (g_lv.task) g_lv.task->showAlert(TR("Connect to Wi-Fi first: the language is downloaded from the Store."), 3200);
+      return;
+    }
+    s_langpick_lang = lang;
+    snprintf(s_langdl_code, sizeof s_langdl_code, "%s", kUiLangCodes[lang]);
+    s_langdl_ver[0] = 0;          // the worker looks the version up in the catalog
+    s_langdl_reboot = false;
+    s_langdl_silent = true;
+    s_langdl_done = false;
+    s_langdl_err = nullptr;
+    s_langdl_request = true;
+    ensureTileFetchTaskRunning();
+    s_langpick_timer = lv_timer_create(langPickPollCb, 250, nullptr);
+    if (g_lv.task) g_lv.task->showAlert(TR("Downloading the language\xE2\x80\xA6"), 2500);
+    return;
+  }
+  langPickApply(lang);
+  return;
+#endif
 #if defined(ESP32)
   touchPrefsSetUiLang(lang);
 #if CAP_LUA_APPS
@@ -64991,9 +65348,18 @@ static void powerOffNow() {
   radio_driver.powerOff();
 #if !defined(HAS_TDECK_GT911)
   board.loRaFEMControl.setSleepModeEnable();
-#endif
   digitalWrite(P_LORA_NSS, HIGH);
   rtc_gpio_hold_en((gpio_num_t)P_LORA_NSS);
+#else
+  // NOT on the T-Deck: its peripheral rail (radio, keyboard controller, panel) is switched
+  // by PIN_PERF_POWERON and drops in deep sleep. A select line held HIGH back-feeds that
+  // dead rail through the chips' protection diodes, which left the keyboard controller half
+  // powered with its backlight dimmed but lit (beta_117, Discord) and drained the cell.
+  // Drive the rail switch low and hold it, so the rail is reliably off; begin() releases it.
+  digitalWrite(P_LORA_NSS, LOW);
+  digitalWrite(PIN_PERF_POWERON, LOW);
+  rtc_gpio_hold_en((gpio_num_t)PIN_PERF_POWERON);
+#endif
 #endif
 #if defined(HAS_TDECK_MAX)
   // The Max is not the Pro: its peripheral power enables live behind the
@@ -66684,6 +67050,19 @@ static void luaStoreScanInstalledFs(bool force) {
   ++s_lua_inst_gen;
 }
 
+// Installed apps in name order (Discord: "alphabetization would also be welcome"): the
+// drawer, the Store's Installed list and the widget picker all walk this array. Nothing
+// keeps a position across a rescan; widgets and permissions go by the app's id.
+static void luaStoreSortInstalled() {
+  if (!s_lua_inst || s_lua_inst_n < 2) return;
+  qsort(s_lua_inst, (size_t)s_lua_inst_n, sizeof(LuaInstApp), [](const void* a, const void* b) {
+    const LuaInstApp* x = (const LuaInstApp*)a; const LuaInstApp* y = (const LuaInstApp*)b;
+    const int c = strcasecmp(x->name, y->name);
+    return c ? c : strcmp(x->id, y->id);
+  });
+  ++s_lua_inst_gen;
+}
+
 static void luaStoreScanInstalled(bool force) {
   if (s_lua_inst_valid && !force) return;
   luaStoreScanInstalledFs(force);
@@ -66700,6 +67079,7 @@ static void luaStoreScanInstalled(bool force) {
     snprintf(a.ver,  sizeof a.ver,  "%s", kLuaBuiltin[b].ver);
   }
 #endif
+  luaStoreSortInstalled();
 }
 
 static const LuaInstApp* luaStoreFindInstalled(const char* id) {
@@ -66828,6 +67208,7 @@ static void luaStoreParseLangCatalog() {
 
 // ---- the Store page ----
 static lv_obj_t* s_luastore_root = nullptr;
+static bool luaStoreIsOpen() { return s_luastore_root != nullptr; }
 static lv_obj_t* s_luastore_list = nullptr;
 static lv_timer_t* s_luastore_poll = nullptr;
 static lv_coord_t s_luastore_w = 240;   // list width, set at open — pre-layout get_width() reads 0
@@ -67065,11 +67446,14 @@ static void luaStorePollCb(lv_timer_t* t) {
       snprintf(a.id, sizeof a.id, "%s", s_luainst_id);
       snprintf(a.ver, sizeof a.ver, "%s", s_luainst_ver);
       snprintf(a.name, sizeof a.name, "%s", s_luainst_id);
-      for (int c = 0; c < s_lua_cat_n; c++)                 // prefer the catalog's display name
+      a.icon[0] = 0;                                        // the slot may hold an older row's icon
+      for (int c = 0; c < s_lua_cat_n; c++)                 // prefer the catalog's display name + icon
         if (strcmp(s_lua_cat[c].id, s_luainst_id) == 0) {
           snprintf(a.name, sizeof a.name, "%s", s_lua_cat[c].name);
+          snprintf(a.icon, sizeof a.icon, "%s", s_lua_cat[c].icon);
           break;
         }
+      luaStoreSortInstalled();
     } else if (s_luainst_ok) {
       // already listed (an update): refresh its version in place
       for (int i = 0; i < s_lua_inst_n; i++)
@@ -80496,7 +80880,7 @@ static void chanScopeRegionPickCb(lv_event_t* e) {
 // ---- Blocked-users (ignore-list) manager ----------------------------------
 static lv_obj_t* s_blocked_modal = nullptr;
 static uint8_t   s_blocked_snap[TOUCH_IGNORED_MAX * TOUCH_IGNORE_KEY_BYTES];
-static char      s_blocked_names_snap[TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN];
+static char*     s_blocked_names_snap = nullptr;   // TOUCH_IGNORED_NAMES_MAX names (heap, on first open)
 static void blockedModalClose() {
   if (s_blocked_modal) { popupClose(&s_blocked_modal); }
   if (s_apppage_close == blockedModalClose) {   // release the tall title bar back to normal
@@ -80533,7 +80917,7 @@ static void blockedUnblockCb(lv_event_t* e) {
 static void blockedUnblockNameCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   const int idx = (int)(intptr_t)lv_event_get_user_data(e);
-  if (idx < 0 || idx >= TOUCH_IGNORED_NAMES_MAX) return;
+  if (idx < 0 || idx >= TOUCH_IGNORED_NAMES_MAX || !s_blocked_names_snap) return;
   char nm[TOUCH_IGNORED_NAME_LEN];
   snprintf(nm, sizeof nm, "%s", &s_blocked_names_snap[idx * TOUCH_IGNORED_NAME_LEN]);
   touchPrefsSetNameIgnored(nm, false);
@@ -80937,7 +81321,12 @@ static void openBlockedUsersModal() {
   if (g_statusbar.root) lv_obj_move_foreground(g_statusbar.root);   // keep the tall bar above the page
 
   const int n  = touchPrefsCopyIgnored(s_blocked_snap);
-  const int nn = touchPrefsCopyIgnoredNames(s_blocked_names_snap);
+  if (!s_blocked_names_snap) {
+    const size_t sz = (size_t)TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN;
+    s_blocked_names_snap = (char*)heap_caps_calloc(1, sz, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_blocked_names_snap) s_blocked_names_snap = (char*)calloc(1, sz);
+  }
+  const int nn = s_blocked_names_snap ? touchPrefsCopyIgnoredNames(s_blocked_names_snap) : 0;
   if (n <= 0 && nn <= 0) {
     lv_obj_t* empty = lv_label_create(s_blocked_modal);
     lv_label_set_text(empty, TR("No blocked users.\n\nLong-press a message and tap\nBlock to add one."));
@@ -85950,6 +86339,11 @@ void luaHostRequestHwPerm(const char* app_id, const char* app_name) {
               "A wrong write can change how a connected sensor behaves until it is "
               "powered off. The device's own keyboard, touch and power chips stay off limits."),
            label);
+  // A separate string, so the one above keeps its translations. Site check asked for this
+  // permission to scan the band and the prompt never said so (#1047).
+  const size_t ml = strlen(msg);
+  snprintf(msg + ml, kMsgCap - ml, "\n\n%s",
+           TR("It can also scan the radio band around the mesh channel, which takes this node off the mesh for a moment."));
   showConfirm(msg, TR("Allow"), +[]() { luaPermSetBit(s_lua_perm_target, LUA_PERM_HW, true); });
 }
 bool luaHostI2cReserved(uint8_t a) {
@@ -91536,6 +91930,7 @@ static inline void setCpuForScreen(bool) {}
 static bool     s_ssaver_cfg_loaded   = false;
 static bool     s_ssaver_enabled      = true;
 static uint32_t s_ssaver_batt_ms      = 15000;   // how long it shows on battery (0 = never)
+static bool     s_ssaver_dnd_dark     = false;   // a dark screen instead while Do Not Disturb is on (#1046)
 static bool     s_ssaver_pwr_always   = true;    // stays while external power is connected
 #if CAP_SSAVER_NORTH_LOCK
 static bool     s_ssaver_north_lock   = false;   // Keep north up: no slow turn (#706)
@@ -91578,6 +91973,7 @@ static void ssaverLoadCfg() {
   s_ssaver_enabled    = touchPrefsGetScreensaver();
   s_ssaver_batt_ms    = (uint32_t)touchPrefsGetScreensaverBatterySecs() * 1000u;
   s_ssaver_pwr_always = touchPrefsGetScreensaverAlwaysOnPower();
+  s_ssaver_dnd_dark   = touchPrefsGetScreensaverDndDark();
 #if CAP_SSAVER_NORTH_LOCK
   s_ssaver_north_lock = touchPrefsGetScreensaverNorthUp();
 #endif
@@ -91636,6 +92032,13 @@ static void ssaverSetFavOnly(bool on) {
 #endif
 }
 #endif
+static void ssaverSetDndDark(bool on) {
+  ssaverLoadCfg();
+  s_ssaver_dnd_dark = on;
+#if defined(ESP32)
+  touchPrefsSetScreensaverDndDark(on);
+#endif
+}
 
 #if CAP_BATTERY
 static bool ssaverCharging() { return batteryOnExternalPower(batteryMvSmoothed()); }
@@ -91649,6 +92052,7 @@ static bool ssaverAllowed(bool glance_lit) {
   // Not over the onboarding wizard, a Remote session (the browser mirrors this
   // screen) or a message being shown at a glance.
   if (s_remote_mode || s_setup_root || glance_lit) return false;
+  if (s_ssaver_dnd_dark && dndActive()) return false;   // "Dark during Do Not Disturb" (#1046)
   // No time on battery: the screen goes straight to dark, unless power keeps it on.
   if (s_ssaver_batt_ms == 0 && !(s_ssaver_pwr_always && ssaverCharging())) return false;
   return true;
@@ -91958,6 +92362,10 @@ static bool ssaverTick(uint32_t now) {
     if (s_ssaver_unplugged_ms && (uint32_t)(now - s_ssaver_unplugged_ms) >= kSsaverUnplugMs) return true;
   } else if ((uint32_t)(now - s_ssaver_start_ms) >= s_ssaver_batt_ms) {
     return true;   // the time chosen for battery is up (or power does not keep it on)
+  }
+  if (!s_ssaver_is_preview && s_ssaver_dnd_dark) {
+    static uint32_t s_dnd_ms = 0;   // looked at once a second: it reads the clock and prefs
+    if (!s_dnd_ms || (uint32_t)(now - s_dnd_ms) >= 1000) { s_dnd_ms = now ? now : 1; if (dndActive()) return true; }
   }
   static bool s_north = false;
   if (!s_ssaver_nodes_ms || (uint32_t)(now - s_ssaver_nodes_ms) >= 5000) {
@@ -93677,7 +94085,12 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
     size_t blen = strlen(b);
     while (blen > 0 && (b[blen-1] == ' ' || b[blen-1] == '\t' ||
                         b[blen-1] == '\r' || b[blen-1] == '\n')) blen--;
-    if (blen <= 1) return;   // 0 or 1 character of actual content
+    if (blen <= 1) { spamRecordHidden(thread, sender, b, 4); return; }   // 0 or 1 character of content
+  }
+  // Blocked words (the user's list + the shared one), repeats and floods (SpamFilter.h).
+  {
+    const spamfilter::Verdict v = spamCheck(thread, sender, body, channel || have_sender_override);
+    if (v != spamfilter::kPass) { spamRecordHidden(thread, sender, body, (uint8_t)v); return; }
   }
 #endif
 

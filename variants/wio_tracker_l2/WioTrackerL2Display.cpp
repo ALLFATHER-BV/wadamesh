@@ -31,9 +31,24 @@ bool WioTrackerL2Light::init(uint8_t brightness) {
 }
 
 void WioTrackerL2Light::setBrightness(uint8_t brightness) {
-  for (uint8_t channel = 0; channel < 4; ++channel) (void)writeRegister(kLightPwm0 + channel, brightness);
-  (void)writeRegister(kLightUpdate, 0x55);
+  bool ok = true;
+  for (uint8_t channel = 0; channel < 4; ++channel) ok = writeRegister(kLightPwm0 + channel, brightness) && ok;
+  ok = writeRegister(kLightUpdate, 0x55) && ok;
   _brightness = brightness;
+  // A write that did not land left the screen dark while the UI thought it lit (#1038):
+  // put the whole driver back, once (init() calls back in here, so no loop).
+  if (!ok && !_in_init) { _in_init = true; (void)init(brightness); _in_init = false; }
+}
+
+// The light driver keeps its enable and current registers only while it has power. If
+// it resets (a dip on its rail), the PWM writes of a wake land on a disabled chip and the
+// screen stays black until a power cycle, which is what two L2 Pro owners saw (#1038).
+// So a wake runs the full init, and while the screen is on the registers are written
+// again every 10 s from the touch poll, which owns this I2C bus.
+void WioTrackerL2Light::refresh() {
+  _in_init = true;
+  (void)init(_brightness);
+  _in_init = false;
 }
 
 WioTrackerL2Display::WioTrackerL2Display() : DisplayDriver(320, 240) {
@@ -111,7 +126,9 @@ bool WioTrackerL2Display::begin() {
   return true;
 }
 
-void WioTrackerL2Display::turnOn() { if (!_isOn) { _lcd.setBrightness(160); _isOn = true; } }
+void WioTrackerL2Display::turnOn() {
+  if (!_isOn) { _light.refresh(); _lcd.setBrightness(_on_level); _isOn = true; _light_ms = millis(); }
+}
 void WioTrackerL2Display::turnOff() { if (_isOn) { _lcd.setBrightness(0); _isOn = false; } }
 void WioTrackerL2Display::clear() { _lcd.fillScreen(0); }
 void WioTrackerL2Display::startFrame(ColorVal bkg) { _lcd.fillScreen(bkg); }
@@ -144,10 +161,15 @@ void WioTrackerL2Display::setDisplayRotation(uint8_t rotation) {
 }
 
 void WioTrackerL2Display::setBrightness(uint8_t brightness) {
+  if (brightness) _on_level = brightness;
   _lcd.setBrightness(brightness);
 }
 
 bool WioTrackerL2Display::getTouchPoint(uint16_t& x, uint16_t& y) {
+  if (_isOn && _light.getBrightness() && (uint32_t)(millis() - _light_ms) >= 10000) {
+    _light_ms = millis();
+    _light.refresh();
+  }
   int32_t tx = 0, ty = 0;
   if (!_lcd.getTouch(&tx, &ty)) return false;
   x = (uint16_t)tx;
