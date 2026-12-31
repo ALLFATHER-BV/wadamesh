@@ -1,6 +1,6 @@
 #pragma once
-// Spam filter for incoming channel / room / direct messages (Settings > Radio & Mesh >
-// Spam filter). Pure logic, no LVGL or Arduino, so it is tested on the host
+// Spam filter for incoming channel / room / direct messages (Settings > Blocking &
+// spam). Pure logic, no LVGL or Arduino, so it is tested on the host
 // (test/spam_filter_test.cpp).
 //
 // Three independent checks, each a user choice:

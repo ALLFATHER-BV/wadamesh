@@ -9887,6 +9887,7 @@ enum {
   CAT_LANGUAGE,      // UI language picker
   CAT_MQTT,          // MQTT bridge — broker host/port/credentials
   CAT_APPPERMS,      // what each Lua app is allowed to do, and taking it back
+  CAT_BLOCKING,      // blocked people + the spam filter (appended: the ids above stay put)
   CAT_COUNT
 };
 struct SettingsCatDef { const char* label; const char* icon; };
@@ -9929,6 +9930,7 @@ static const SettingsCatDef kSettingsCats[CAT_COUNT] = {
   { "Language",      UI_ICON_LANGUAGES },
   { "MQTT bridge",   UI_ICON_SHARE_2 },
   { "App permissions", UI_ICON_SHIELD_CHECK },
+  { "Blocking & spam", UI_ICON_BAN },
 };
 // Which slice of the (formerly monolithic) Device settings a builder emits. One
 // detail page per section; buildDeviceSettings(sec) emits only that section's
@@ -11177,7 +11179,7 @@ static void versionCheckService(unsigned long now) {
   }
 #endif
 #if defined(MULTI_TRANSPORT_COMPANION)
-  // The shared spam list (Settings > Radio & Mesh > Spam filter): looked at hourly while
+  // The shared spam list (Settings > Blocking & spam): looked at hourly while
   // Wi-Fi has an address; spamListMaybeFetch() refreshes it about once a day.
 #if CAP_LUA_APPS
   langHealPoll(WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0);
@@ -19893,57 +19895,6 @@ static void buildRadioSettings() {
     setSwitchRow(c, "Hide MediaMesh and TAK texts",
                  "Apps like MeshCore Open TAK send photos, voice and team tracking as text. Messages between apps are dropped, and the rest become a short label such as Photo. A connected phone app still gets everything.",
                  touchPrefsGetHideTakTexts(), hideTakTextsChangedCb);
-  }
-
-  // Spam filter (SpamFilter.h). Hidden messages leave no chat entry, notification or
-  // sound; the last few are listed at the bottom so a wrong hit is easy to see.
-  {
-    lv_obj_t* c = setCard("Spam filter");
-    // Off by default: these filter other people's traffic, so they are the operator's call.
-    // The shared list is the exception (Kaj, 2026-12-31): on, and one switch to opt out.
-    char upd[40];
-    const uint32_t ts = touchPrefsGetSpamSharedTs();
-    if (ts > 1700000000UL) {
-      const time_t tt = (time_t)ts; struct tm tmv; localtime_r(&tt, &tmv);
-      snprintf(upd, sizeof upd, "%d %s, %04d-%02d-%02d", spamSharedCount(), TR("entries"),
-               tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
-    } else {
-      snprintf(upd, sizeof upd, "%s", ts ? TR("Fetched") : TR("Not fetched yet"));
-    }
-    setSwitchRow(c, "Use the shared spam list",
-                 "Words and bot names collected from wadamesh users, fetched over Wi-Fi about once a day. It adds to your own list below.",
-                 touchPrefsGetSpamShared(), spamSharedCb);
-    setInfoRow(c, "Shared list", upd);
-    lv_obj_t* ta = setField(c, "My blocked words", "word, a phrase, prefix*", TOUCH_SPAM_WORDS_MAX);
-    {
-      char cur[TOUCH_SPAM_WORDS_MAX + 1];
-      touchPrefsGetSpamWords(cur, sizeof cur);
-      lv_textarea_set_text(ta, cur);
-    }
-    lv_obj_add_event_cb(ta, spamWordsSaveCb, LV_EVENT_DEFOCUSED, nullptr);
-    setNote(c, "Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer.");
-    setSwitchRow(c, "Ignore 1-character messages",
-                 "Most mesh spam is a single character, because it is the cheapest message to send.",
-                 touchPrefsGetIgnoreTinyMsgs(), ignoreTinyMsgsChangedCb);
-    setSwitchRow(c, "Hide repeats",
-                 "The same text from the same sender again within 10 minutes, in a channel or room.",
-                 touchPrefsGetSpamRepeats(), spamRepeatsCb);
-    setSwitchRow(c, "Mute floods",
-                 "A sender who posts more than 5 messages in a minute is muted for an hour.",
-                 touchPrefsGetSpamFloods(), spamFloodsCb);
-    char hid[48];
-    snprintf(hid, sizeof hid, "%lu", (unsigned long)s_spam_hidden_n);
-    setInfoRow(c, "Hidden since start", hid);
-    if (s_spam_hidden) {
-      static const char* const kWhy[] = { "", "word", "repeat", "flood", "1 character" };
-      for (int i = 0; i < kSpamHiddenMax && s_spam_hidden[i].sender[0]; ++i) {
-        const SpamHidden& h = s_spam_hidden[i];
-        char line[140];
-        snprintf(line, sizeof line, "%s \xC2\xB7 %s \xC2\xB7 %s\n%s", h.sender, h.where,
-                 TR(kWhy[h.why < 5 ? h.why : 0]), h.body);
-        setNote(c, line, SET_TONE_HELP);
-      }
-    }
   }
 
   // Position on request (#266): encrypted to the contact that asked, never broadcast.
@@ -50285,6 +50236,166 @@ static void buildAboutSettings() {
 #include "FixedSettingsNavigation.h"   // paged settings pages, section tiles, the landing grid
 #endif
 
+// ---- Settings > Blocking & spam ------------------------------------------------
+// Everyone blocked, in one list, and the spam filter. A contact blocked from its card
+// is stored twice (its key stops direct messages, its name stops channel posts); it is
+// listed once, under its name. Tapping a row asks before unblocking both.
+#if defined(ESP32)
+struct BlockedPerson { char name[TOUCH_IGNORED_NAME_LEN]; uint8_t key[TOUCH_IGNORE_KEY_BYTES]; bool has_key, has_name; };
+static BlockedPerson* s_blk_people = nullptr;   // the page's snapshot (heap), TOUCH_IGNORED_MAX + TOUCH_IGNORED_NAMES_MAX
+static int            s_blk_n = 0;
+static int            s_blk_pending = -1;
+static lv_obj_t*      s_blk_pending_row = nullptr;
+static int blockedPeopleSnapshot() {
+  const int cap = TOUCH_IGNORED_MAX + TOUCH_IGNORED_NAMES_MAX;
+  if (!s_blk_people) {
+    s_blk_people = (BlockedPerson*)heap_caps_calloc(cap, sizeof(BlockedPerson), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_blk_people) s_blk_people = (BlockedPerson*)calloc(cap, sizeof(BlockedPerson));
+    if (!s_blk_people) return s_blk_n = 0;
+  }
+  s_blk_n = 0;
+  uint8_t keys[TOUCH_IGNORED_MAX * TOUCH_IGNORE_KEY_BYTES];
+  const int nk = touchPrefsCopyIgnored(keys);
+  for (int i = 0; i < nk && s_blk_n < cap; ++i) {
+    BlockedPerson& b = s_blk_people[s_blk_n++];
+    memset(&b, 0, sizeof b);
+    memcpy(b.key, &keys[i * TOUCH_IGNORE_KEY_BYTES], TOUCH_IGNORE_KEY_BYTES);
+    b.has_key = true;
+    ContactInfo c;
+    const int nc = the_mesh.getNumContacts();
+    for (int j = 0; j < nc; ++j)
+      if (the_mesh.getContactByIdx((uint32_t)j, c) && memcmp(c.id.pub_key, b.key, TOUCH_IGNORE_KEY_BYTES) == 0) {
+        snprintf(b.name, sizeof b.name, "%s", c.name);
+        break;
+      }
+    if (!b.name[0]) snprintf(b.name, sizeof b.name, "%02X%02X%02X%02X%02X%02X",
+                             b.key[0], b.key[1], b.key[2], b.key[3], b.key[4], b.key[5]);
+  }
+  char* names = (char*)malloc((size_t)TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN);
+  const int nn = names ? touchPrefsCopyIgnoredNames(names) : 0;
+  for (int i = 0; i < nn; ++i) {
+    const char* nm = &names[i * TOUCH_IGNORED_NAME_LEN];
+    if (!nm[0]) continue;
+    int at = -1;
+    for (int k = 0; k < s_blk_n && at < 0; ++k)
+      if (s_blk_people[k].has_key && strncmp(s_blk_people[k].name, nm, TOUCH_IGNORED_NAME_LEN) == 0) at = k;
+    if (at >= 0) { s_blk_people[at].has_name = true; continue; }   // the same person: one row
+    if (s_blk_n >= cap) break;
+    BlockedPerson& b = s_blk_people[s_blk_n++];
+    memset(&b, 0, sizeof b);
+    snprintf(b.name, sizeof b.name, "%s", nm);
+    b.has_name = true;
+  }
+  free(names);
+  return s_blk_n;
+}
+// For the landing row's "3 blocked". The landing refreshes its states while it is open:
+// a short cache keeps that from reading the lists and walking the contacts every time.
+static int blockedPeopleCount() {
+  static uint32_t at = 0; static int n = 0;
+  if (s_settings_open_cat == CAT_BLOCKING) return s_blk_n;   // the open page owns the snapshot
+  if (!at || (uint32_t)(millis() - at) > 3000) { at = millis() | 1; n = blockedPeopleSnapshot(); }
+  return n;
+}
+static void blockedPersonUnblockNow() {
+  if (s_blk_pending < 0 || s_blk_pending >= s_blk_n || !s_blk_people) return;
+  const BlockedPerson& b = s_blk_people[s_blk_pending];
+  if (b.has_key) touchPrefsSetIgnored(b.key, false);
+  if (b.name[0]) touchPrefsSetNameIgnored(b.name, false);
+  if (!b.has_key && b.name[0]) {   // a saved contact of that name may hold the key half
+    ContactInfo c;
+    const int nc = the_mesh.getNumContacts();
+    for (int j = 0; j < nc; ++j)
+      if (the_mesh.getContactByIdx((uint32_t)j, c) && strcmp(c.name, b.name) == 0) { touchPrefsSetIgnored(c.id.pub_key, false); break; }
+  }
+  if (s_blk_pending_row && lv_obj_is_valid(s_blk_pending_row)) lv_obj_del_async(s_blk_pending_row);
+  s_blk_pending_row = nullptr;
+  s_blk_pending = -1;
+  contactsListForceRefresh();
+  if (g_lv.task) g_lv.task->showAlert(TR("Unblocked"), 1200);
+}
+static void blockedPersonTapCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int i = (int)(intptr_t)lv_event_get_user_data(e);
+  if (i < 0 || i >= s_blk_n || !s_blk_people) return;
+  s_blk_pending = i;
+  s_blk_pending_row = lv_event_get_current_target(e);
+  static char q[TOUCH_IGNORED_NAME_LEN + 24];
+  snprintf(q, sizeof q, "%s %s?", TR("Unblock"), s_blk_people[i].name);
+  showConfirm(q, TR("Unblock"), blockedPersonUnblockNow);
+}
+#endif
+
+static void buildBlockingSettings() {
+#if defined(ESP32)
+  {
+    lv_obj_t* c = setCard("Blocked");
+    const int n = blockedPeopleSnapshot();
+    setNote(c, "Block someone from a message (hold it, then Block) or from their contact card. Their messages are dropped: no chat entry, no notification, no sound. Tap a name to unblock it.");
+    if (n == 0) {
+      setInfoRow(c, "Nobody is blocked", "");
+    } else {
+      for (int i = 0; i < n; ++i) {
+        const BlockedPerson& b = s_blk_people[i];
+        setActionRowRaw(c, UI_ICON_USER, b.name, TR("Unblock"), blockedPersonTapCb, (void*)(intptr_t)i,
+                        SET_NORMAL, false);
+      }
+    }
+  }
+  // Spam filter (SpamFilter.h). Hidden messages leave no chat entry, notification or
+  // sound; the last few are listed at the bottom so a wrong hit is easy to see.
+  {
+    lv_obj_t* c = setCard("Spam filter");
+    // Off by default: these filter other people's traffic, so they are the operator's call.
+    // The shared list is the exception (Kaj, 2026-12-31): on, and one switch to opt out.
+    char upd[40];
+    const uint32_t ts = touchPrefsGetSpamSharedTs();
+    if (ts > 1700000000UL) {
+      const time_t tt = (time_t)ts; struct tm tmv; localtime_r(&tt, &tmv);
+      snprintf(upd, sizeof upd, "%d %s, %04d-%02d-%02d", spamSharedCount(), TR("entries"),
+               tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
+    } else {
+      snprintf(upd, sizeof upd, "%s", ts ? TR("Fetched") : TR("Not fetched yet"));
+    }
+    setSwitchRow(c, "Use the shared spam list",
+                 "Words and bot names collected from wadamesh users, fetched over Wi-Fi about once a day. It adds to your own list below.",
+                 touchPrefsGetSpamShared(), spamSharedCb);
+    setInfoRow(c, "Shared list", upd);
+    lv_obj_t* ta = setField(c, "My blocked words", "word, a phrase, prefix*", TOUCH_SPAM_WORDS_MAX);
+    {
+      char cur[TOUCH_SPAM_WORDS_MAX + 1];
+      touchPrefsGetSpamWords(cur, sizeof cur);
+      lv_textarea_set_text(ta, cur);
+    }
+    lv_obj_add_event_cb(ta, spamWordsSaveCb, LV_EVENT_DEFOCUSED, nullptr);
+    setNote(c, "Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer.");
+    setSwitchRow(c, "Ignore 1-character messages",
+                 "Most mesh spam is a single character, because it is the cheapest message to send.",
+                 touchPrefsGetIgnoreTinyMsgs(), ignoreTinyMsgsChangedCb);
+    setSwitchRow(c, "Hide repeats",
+                 "The same text from the same sender again within 10 minutes, in a channel or room.",
+                 touchPrefsGetSpamRepeats(), spamRepeatsCb);
+    setSwitchRow(c, "Mute floods",
+                 "A sender who posts more than 5 messages in a minute is muted for an hour.",
+                 touchPrefsGetSpamFloods(), spamFloodsCb);
+    char hid[48];
+    snprintf(hid, sizeof hid, "%lu", (unsigned long)s_spam_hidden_n);
+    setInfoRow(c, "Hidden since start", hid);
+    if (s_spam_hidden) {
+      static const char* const kWhy[] = { "", "word", "repeat", "flood", "1 character" };
+      for (int i = 0; i < kSpamHiddenMax && s_spam_hidden[i].sender[0]; ++i) {
+        const SpamHidden& h = s_spam_hidden[i];
+        char line[140];
+        snprintf(line, sizeof line, "%s \xC2\xB7 %s \xC2\xB7 %s\n%s", h.sender, h.where,
+                 TR(kWhy[h.why < 5 ? h.why : 0]), h.body);
+        setNote(c, line, SET_TONE_HELP);
+      }
+    }
+  }
+
+#endif
+}
+
 static void settingsCatBuild(int cat) {
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
   s_wifi_list_cont = nullptr;   // previous page's content was cleaned; buildWifiSettings re-sets it
@@ -50309,6 +50420,7 @@ static void settingsCatBuild(int cat) {
     case CAT_BACKUPS:      buildBackupsSettings(); break;
     case CAT_LANGUAGE:     buildLanguageSettings(); break;
     case CAT_MQTT:         buildMqttSettings(); break;
+    case CAT_BLOCKING:     buildBlockingSettings(); break;
     case CAT_APPPERMS:
 #if CAP_LUA_SDK_EXT
       buildAppPermsSettings();
@@ -50571,7 +50683,7 @@ static const SettingsGroupDef kSettingsGroups[] = {
   // Device leads on its own, untitled (#596): its state names the hardware, so a
   // wrongly-set variant is visible before anyone opens a page.
   { "",            { CAT_DEVICE }, 1 },
-  { "Mesh",        { CAT_PROFILE, CAT_RADIO, CAT_AUTOADD, CAT_QUICKREPLIES }, 4 },
+  { "Mesh",        { CAT_PROFILE, CAT_RADIO, CAT_AUTOADD, CAT_QUICKREPLIES, CAT_BLOCKING }, 5 },
   { "Connections", { CAT_WIFI, CAT_BLUETOOTH, CAT_GPS, CAT_MQTT }, 4 },
   { "Display & lock", { CAT_DISPLAY, CAT_THEME, CAT_LOCK, CAT_SOUND, CAT_KEYBOARD, CAT_LANGUAGE,
                      CAT_CLOCK, CAT_BATTERY, CAT_SENSORS }, 9 },
@@ -50591,7 +50703,7 @@ static uint32_t settingsCatHue(int c) {
   }
   switch (c) {
     case CAT_RADIO:                                        return COLOR_HUE[HUE_RADIO];
-    case CAT_PROFILE: case CAT_AUTOADD: case CAT_QUICKREPLIES: return COLOR_HUE[HUE_MSG];
+    case CAT_PROFILE: case CAT_AUTOADD: case CAT_QUICKREPLIES: case CAT_BLOCKING: return COLOR_HUE[HUE_MSG];
     case CAT_WIFI: case CAT_BLUETOOTH: case CAT_GPS: case CAT_MQTT: return COLOR_HUE[HUE_PLACE];
     case CAT_GENERAL: case CAT_BACKUPS: case CAT_APPPERMS: case CAT_DEVICE:
       return s_look_more ? COLOR_HUE[HUE_SYS] : themeRole(0xC3CBCF, COLOR_SUB);
@@ -50651,6 +50763,13 @@ static void settingsCatValue(int c, char* out, size_t cap) {
                                                          : s_look_style == TOUCH_LOOK_PASTEL ? TR("Pastel") : TR("Regular"));
       else                        snprintf(out, cap, "%s", s_theme_day ? TR("Day") : TR("Night"));
       break;
+#endif
+#if defined(ESP32)
+    case CAT_BLOCKING: {
+      const int n = blockedPeopleCount();
+      if (n > 0) snprintf(out, cap, "%d %s", n, TR("blocked"));
+      break;
+    }
 #endif
     case CAT_LANGUAGE: {
       const uint8_t l = i18nGetLang();
@@ -81392,6 +81511,16 @@ static void openBlockedUsersModal() {
   for (int i = 0; i < nn; ++i) {
     const char* nm = &s_blocked_names_snap[i * TOUCH_IGNORED_NAME_LEN];
     if (!nm[0]) continue;
+    {   // a contact blocked from its card is stored by key AND name: list it once (above)
+      bool dup = false;
+      ContactInfo c;
+      const int nc = the_mesh.getNumContacts();
+      for (int j = 0; j < nc && !dup; ++j)
+        if (the_mesh.getContactByIdx((uint32_t)j, c) && strncmp(c.name, nm, TOUCH_IGNORED_NAME_LEN) == 0)
+          for (int k = 0; k < n && !dup; ++k)
+            dup = memcmp(c.id.pub_key, &s_blocked_snap[k * TOUCH_IGNORE_KEY_BYTES], TOUCH_IGNORE_KEY_BYTES) == 0;
+      if (dup) continue;
+    }
 
     lv_obj_t* row = lv_obj_create(list);
     lv_obj_remove_style_all(row);

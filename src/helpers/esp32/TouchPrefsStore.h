@@ -610,7 +610,7 @@ uint16_t touchPrefsGetMapMarkerCap();
 void     touchPrefsSetMapMarkerCap(uint16_t n);
 bool    touchPrefsGetIgnoreTinyMsgs();
 void    touchPrefsSetIgnoreTinyMsgs(bool on);
-// Spam filter (Settings > Radio & Mesh > Spam filter, SpamFilter.h). The personal word
+// Spam filter (Settings > Blocking & spam, SpamFilter.h). The personal word
 // list is stored as typed (comma or newline separated, at most TOUCH_SPAM_WORDS_MAX).
 // The shared list is fetched over Wi-Fi and kept on flash; it is ON by default.
 constexpr int TOUCH_SPAM_WORDS_MAX = 480;
