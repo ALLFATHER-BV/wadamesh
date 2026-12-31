@@ -1,0 +1,26 @@
+# beta_118 - block lists and a spam filter, block fixes, T-Deck keyboard light, Store in the top row. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+
+Test build, on top of beta_117. The stable build stays beta_116.
+
+# --- Blocking and spam ---
+Settings > Blocking & spam, a page of its own: everyone you blocked in one list (tap a name to unblock it), block lists, your own blocked words and what was hidden recently.
+Block lists work like an ad blocker's lists: plain text lists of spam words and bot names that others keep. Every device has the wadamesh community list, on by default; Add a list offers the public lists wadamesh publishes, or any http:// address. Each list can be turned off, updated or removed, and View entries shows every line in it, so you can see exactly what a list hides. They are fetched over Wi-Fi about once a day, kept on the device for when there is no Wi-Fi, and combined with your own words.
+My blocked words: a message is hidden when it, or its sender's name, contains one as a whole word, in any case; end a word with * to match its start, and write name:Some Bot to hide one sender by name. Hide repeats (the same text from the same sender again within 10 minutes) and Mute floods (more than 5 messages a minute mutes a sender for an hour) are there too, off by default. A hidden message makes no chat entry, notification or sound.
+Recently hidden lists the last ten hidden messages with the reason, and for a word the list that matched, so a wrong hit is easy to spot.
+Blocking someone from their contact card now also stops their channel posts. It used to store only their key, which stops direct messages, while a channel post carries the sender's name; their posts kept arriving in Public (reported by max_pirates).
+The blocked list holds 48 names instead of 16, and Block now says when it is full. Before, a full list refused new names without a word.
+
+# --- Fixes ---
+T-Deck and T-Deck Plus: the keyboard light stays dark after Power off again. beta_117 held the radio's select line high while off, which fed a little current into the switched-off keyboard and kept its light glowing (reported by wx9s).
+Installed apps: room for 160 instead of 64. Past 64, an installed app kept its Get button in the Store and the app list stopped at the 64th name (#1044, reported by @ntb1994, and by veniceinventors). Installed apps are now listed A to Z (asked for by benanderson).
+Language: choosing a language in Settings downloads its file first and then restarts, and says when Wi-Fi is missing. It used to restart at once and download on the next start, which ran before Wi-Fi was up, so on boards without built-in translations the screen stayed English while Settings named the language (#1048, reported by @HB3YDM).
+Wio Tracker L2: the backlight driver is set up in full on every wake, again when a write to it does not land, and every 10 seconds while the screen is on. If it lost its settings the screen stayed black until a power cycle (#1038, reported by @stevemarshall1567-glitch).
+Site check 1.1 says where to allow hardware access when it was refused, and the permission prompt now says it covers scanning the radio band (#1047, reported by @ei4gnb).
+Web: a page with few links is drawn in paragraph-sized pieces instead of one huge text block that was measured again for every frame, which made scrolling and typing take seconds on the T-Display P4 (reported by veniceinventors).
+The app drawer no longer slides sideways when the trackball moves the focus up and down.
+A two-second pause about 15 seconds after every start is gone: a settings migration that had nothing left to do read its file from the SD card on each start.
+
+# --- Store and screensaver ---
+The Store is in the first row of the app drawer, and its badge counts app updates without opening the Store: the catalog is checked 20 seconds after Wi-Fi connects and every 6 hours. Mentions moves to the second row.
+Screensaver: Dark during Do Not Disturb shows a dark screen instead while Do Not Disturb is on (#1046, asked for by @Jess-39).
