@@ -189,6 +189,11 @@ void setRemindMinutes(uint8_t m) {
 
 int migrateLegacy(bool (*find)(const char* name, uint8_t secret_out[32])) {
 #if defined(ESP32) || defined(WADA_WEB)
+  // Nothing left to move (the usual case, every boot after the first): return before
+  // opening anything. The check below opened this namespace from scratch, which on the
+  // SD settings backend read its file off the card: a 2.1 s UI stall 15 s after every
+  // start ("[STALL] ui:sbar", T-Deck with SD, 2026-12-31).
+  if (touchPrefsChannelMuteCount() == 0) return 0;
   load();
   {
     SdNvsPrefs p;

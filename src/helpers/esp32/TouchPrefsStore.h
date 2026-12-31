@@ -621,11 +621,13 @@ bool    touchPrefsGetSpamRepeats();            // default false
 void    touchPrefsSetSpamRepeats(bool on);
 bool    touchPrefsGetSpamFloods();             // default false
 void    touchPrefsSetSpamFloods(bool on);
-bool    touchPrefsGetSpamShared();             // default true (the shared list)
-constexpr int TOUCH_SPAM_SHARED_MAX = 1800;   // fits the SD .kv 2048-byte value cap
-int     touchPrefsGetSpamSharedList(char* out, int cap);
-bool    touchPrefsSetSpamSharedList(const char* list);
-void    touchPrefsSetSpamShared(bool on);
+bool    touchPrefsGetSpamShared();             // legacy "shared list" switch: seeds the default list's on/off
+// Block lists (Settings > Blocking & spam), like an ad blocker's lists: one line per list,
+// "on|ts|count|id|name|url". Absent = the wadamesh list, on (or as the legacy switch says).
+constexpr int TOUCH_BLK_LISTS_MAX = 8;
+constexpr int TOUCH_BLK_CFG_MAX   = 1600;      // under the SD .kv 2048-byte value cap
+int     touchPrefsGetBlockLists(char* out, int cap);
+bool    touchPrefsSetBlockLists(const char* cfg);
 uint32_t touchPrefsGetSpamSharedTs();          // epoch of the last good shared-list fetch
 void    touchPrefsSetSpamSharedTs(uint32_t ts);
 bool    touchPrefsGetHideTakTexts();

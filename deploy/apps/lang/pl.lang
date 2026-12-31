@@ -3315,3 +3315,26 @@ Block someone from a message (hold it, then Block) or from their contact card. T
 Blocking & spam	Blocking & spam
 Nobody is blocked	Nobody is blocked
 blocked	blocked
+(off)	(off)
+Add a list	Add a list
+Address of the list (http://)	Address of the list (http://)
+Block lists	Block lists
+Enter an http:// address	Enter an http:// address
+Last updated	Last updated
+Lists of spam words and bot names that others keep, like an ad blocker's lists. Fetched over Wi-Fi about once a day and combined with your own words below. Tap a list to see what is in it.	Lists of spam words and bot names that others keep, like an ad blocker's lists. Fetched over Wi-Fi about once a day and combined with your own words below. Tap a list to see what is in it.
+Loading the public lists…	Loading the public lists…
+My words	My words
+No list is on	No list is on
+Nothing here yet. It is fetched over Wi-Fi.	Nothing here yet. It is fetched over Wi-Fi.
+Recently hidden	Recently hidden
+Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer. name:Some Bot hides that sender only.	Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer. name:Some Bot hides that sender only.
+This device can fetch http:// addresses only. An https:// list can be added to the public lists.	This device can fetch http:// addresses only. An https:// list can be added to the public lists.
+Too big	Too big
+Type an address	Type an address
+Update all now	Update all now
+Update failed	Update failed
+Update now	Update now
+Updating the lists…	Updating the lists…
+Updating the list…	Updating the list…
+View entries	View entries
+word, a phrase, prefix*, name:Some Bot	word, a phrase, prefix*, name:Some Bot

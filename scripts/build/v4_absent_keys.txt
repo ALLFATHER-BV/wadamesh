@@ -526,7 +526,6 @@ Trackball: navigate UI
 Trackball: scroll
 Transfer
 Turn off a damaged trackball that moves or clicks by itself. While it is off, Enter unlocks the lock screen.
-Turn on
 Turn on if your keyboard types the wrong letters. It turns off modifier latching.
 Turn on legacy per-transmit switching?\n\nDiagnostic mode, for comparison only. It transmits on the on-board antenna and listens on the external one, so your outbound signal will be much weaker than your inbound.\n\nResets to the on-board antenna on every reboot.
 Turn the knob • click to insert

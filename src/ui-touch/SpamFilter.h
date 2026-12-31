@@ -56,22 +56,56 @@ inline bool hasPhrase(const char* text, const char* pat, size_t plen, bool prefi
   return false;
 }
 
-// Walk the list; true when any entry matches `text`. Entries are trimmed, empty ones
-// skipped, and an entry may be a phrase with spaces in it.
-inline bool matchesList(const char* list, const char* text) {
-  if (!list || !text || !*text) return false;
+// Walk a list. Entries are separated by commas or new lines, trimmed, empty ones
+// skipped (and, in a fetched list, "#" comment lines); an entry may be a phrase with spaces in it.
+//   word, a phrase, prefix*   match the text as a whole word or phrase, any case
+//   name:Some Bot             matches only a sender named exactly that, any case
+// A block list's lines may contain commas inside a phrase, so `lines_only` (the
+// fetched lists) splits on new lines alone; the user's own field also splits on commas.
+inline bool isNameEntry(const char* s, const char* e) {
+  return e - s > 5 && lower(s[0]) == 'n' && lower(s[1]) == 'a' && lower(s[2]) == 'm' &&
+         lower(s[3]) == 'e' && s[4] == ':';
+}
+template <typename F>
+inline bool forEachEntry(const char* list, bool lines_only, F fn) {
+  if (!list) return false;
   const char* p = list;
   while (*p) {
-    while (*p == ',' || *p == '\n' || *p == '\r' || *p == ' ' || *p == '\t') ++p;
+    while (*p == '\n' || *p == '\r' || *p == ' ' || *p == '\t' || (!lines_only && *p == ',')) ++p;
     const char* s = p;
-    while (*p && *p != ',' && *p != '\n' && *p != '\r') ++p;
+    while (*p && *p != '\n' && *p != '\r' && (lines_only || *p != ',')) ++p;
     const char* e = p;
     while (e > s && (e[-1] == ' ' || e[-1] == '\t')) --e;
-    bool prefix = false;
-    if (e > s && e[-1] == '*') { prefix = true; --e; while (e > s && e[-1] == ' ') --e; }
-    if (e > s && hasPhrase(text, s, (size_t)(e - s), prefix)) return true;
+    if (e > s && !(lines_only && *s == '#') && fn(s, e)) return true;   // comments: lists only
   }
   return false;
+}
+inline bool matchesList(const char* list, const char* text, bool lines_only = false) {
+  if (!text || !*text) return false;
+  return forEachEntry(list, lines_only, [&](const char* s, const char* e) {
+    if (isNameEntry(s, e)) return false;
+    bool prefix = false;
+    if (e[-1] == '*') { prefix = true; --e; while (e > s && e[-1] == ' ') --e; }
+    return e > s && hasPhrase(text, s, (size_t)(e - s), prefix);
+  });
+}
+inline bool matchesName(const char* list, const char* sender, bool lines_only = false) {
+  if (!sender || !*sender) return false;
+  return forEachEntry(list, lines_only, [&](const char* s, const char* e) {
+    if (!isNameEntry(s, e)) return false;
+    s += 5;
+    while (s < e && *s == ' ') ++s;
+    const size_t n = (size_t)(e - s);
+    if (!n || strlen(sender) != n) return false;
+    for (size_t i = 0; i < n; ++i) if (lower(s[i]) != lower(sender[i])) return false;
+    return true;
+  });
+}
+// The whole check a block list makes: its words against the text and the sender's
+// name, and its name: entries against the sender.
+inline bool listHits(const char* list, const char* text, const char* sender, bool lines_only) {
+  return matchesList(list, text, lines_only) || matchesList(list, sender, lines_only) ||
+         matchesName(list, sender, lines_only);
 }
 
 // Remembers recent senders for the repeat and flood checks. A few hundred bytes.

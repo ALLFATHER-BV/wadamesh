@@ -1,0 +1,10 @@
+{
+  "lists": [
+    {
+      "id": "wadamesh",
+      "name": "wadamesh community list",
+      "url": "http://firmware.wadamesh.com/apps/spam/list.txt",
+      "desc": "Spam words and bot names reported by wadamesh users."
+    }
+  ]
+}

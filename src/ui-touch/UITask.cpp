@@ -3,6 +3,9 @@
 #include "ChatHashtag.h"
 #include "SpamFilter.h"
 #include <new>
+// Settings pages and list upkeep run when a page opens or a list changes, never per
+// frame: in the -O2 builds (Pagers, V4-R8, T-Deck) they are compiled for size instead.
+#define UI_COLD __attribute__((optimize("Os")))
 #include "ChatContactTuple.h"
 #include <type_traits>
 #include <climits>         // INT_MAX (glibc does not pull it in transitively, macOS/ESP-IDF do)
@@ -10064,7 +10067,12 @@ static void spamListMaybeFetch();
 #if CAP_LUA_APPS
 static void langHealPoll(bool wifi_up);   // language file self-heal (with the language loader)
 #endif
-extern volatile bool s_spamlist_request;
+extern volatile uint8_t s_blk_fetch_mask;
+extern volatile bool s_blk_cat_req;
+static void blkCatPoll();
+#if CAP_LUA_APPS
+static void blkCatFetchWorker(WiFiClient& client, HTTPClient& http);
+#endif
 static char          s_ping_body[128];
 static void reportBuildPing();                   // fills s_ping_body
 
@@ -11187,11 +11195,12 @@ static void versionCheckService(unsigned long now) {
   {
     static unsigned long spam_next = 30000;
     spamListPoll();
+    blkCatPoll();
     if (WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0 &&
         (long)(now - spam_next) >= 0) {
       spam_next = now + 60UL * 60UL * 1000UL;
       spamListMaybeFetch();
-      if (s_spamlist_request) ensureTileFetchTaskRunning();
+      if (s_blk_fetch_mask) ensureTileFetchTaskRunning();
     }
   }
   if (firmwareReleaseN() < 0) return;   // dev build: nothing to compare against
@@ -18943,51 +18952,124 @@ static void hideTakTextsChangedCb(lv_event_t* e) {
                           : TR("MediaMesh and TAK texts will be shown"), 1600);
 }
 
-// ---- Spam filter (SpamFilter.h): blocked words (the user's own list plus the shared
-// list fetched over Wi-Fi), repeats and floods. Checked in newMsgImpl with the block
-// filters, before the chime. What it hid stays visible on the settings card, so a
-// false positive is easy to spot and undo.
+// ---- Spam filter (SpamFilter.h) and block lists -------------------------------------
+// Blocked words (the user's own field), block lists subscribed to like an ad blocker's
+// lists (the wadamesh list, public lists from the catalog, any http:// list), repeats
+// and floods. Checked in newMsgImpl with the block filters, before the chime. What it
+// hid, and which list hid it, stays visible on the settings page.
+//
+// A list is a plain text file: one entry per line, "#" comments, "name:Some Bot" for
+// an exact sender. Each list is kept on flash (<data>/blocklists/<id>.txt) and in PSRAM
+// while the device runs; the network worker fetches, cleans and stores them, and reads
+// them back at start, so the UI thread never waits on the network or the card.
 static spamfilter::Tracker* s_spam_tracker = nullptr;      // PSRAM, on first use
-static char*    s_spam_shared = nullptr;                    // the shared list (PSRAM), "" = none
-static bool     s_spam_shared_loaded = false;
 static uint32_t s_spam_hidden_n = 0;                        // since start
-struct SpamHidden { char sender[24]; char where[20]; char body[56]; uint8_t why; };
+struct SpamHidden { char sender[24]; char where[20]; char body[56]; char list[24]; uint8_t why; };
 static const int kSpamHiddenMax = 10;
 static SpamHidden* s_spam_hidden = nullptr;                 // newest first (PSRAM)
-volatile bool s_spamlist_request = false;
-static volatile bool s_spamlist_done = false;
-static int  s_spamlist_result = 0;                          // >0 ok, 0 unchanged/none, <0 failed
-static char* s_spamlist_buf = nullptr;                      // worker's download buffer (PSRAM)
-static const size_t kSpamListCap = 4096;
 static void* spamPs(size_t n) {
   void* p = heap_caps_calloc(1, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   return p ? p : calloc(1, n);
 }
-static const char* spamSharedList() {
-  if (!s_spam_shared_loaded) {
-    s_spam_shared_loaded = true;
-    if (!s_spam_shared) s_spam_shared = (char*)spamPs(TOUCH_SPAM_SHARED_MAX + 1);
-    if (s_spam_shared) touchPrefsGetSpamSharedList(s_spam_shared, TOUCH_SPAM_SHARED_MAX + 1);
+
+struct BlkList {
+  bool on; int8_t state;            // state: 0 not fetched yet, 1 fine, -1 the last fetch failed, -2 too big
+  uint32_t ts; uint16_t count;      // last good fetch (epoch, 1 = clock unknown), entries
+  char id[12]; char name[33]; char url[121];
+  char* text; uint32_t len;         // the entries (PSRAM), nullptr until loaded
+};
+static BlkList* s_blk = nullptr;
+static int      s_blk_cnt = 0;
+static bool     s_blk_cfg_loaded = false;
+static const size_t kBlkListCap = 32768;   // one list, after cleaning
+// Worker hand-off. The UI thread fills the request snapshot (id + url per slot), the
+// worker leaves each result in s_blk_res and raises s_blk_done.
+struct BlkReq { char id[12]; char url[121]; };
+struct BlkRes { char* text; uint32_t len; int count; bool ready; };
+static BlkReq s_blk_req[TOUCH_BLK_LISTS_MAX];
+static BlkRes s_blk_res[TOUCH_BLK_LISTS_MAX];
+volatile uint8_t s_blk_fetch_mask = 0;     // slots to fetch
+volatile bool    s_blk_load_req = false;   // read every list back from flash
+static volatile bool s_blk_done = false;
+static volatile bool s_blk_did_fetch = false;   // the finished pass fetched (not only read back)
+static bool     s_blk_loaded = false;      // the start-up read has been asked for
+static char     s_blk_rm_id[12] = "";      // a removed list's file, deleted by the worker
+
+static UI_COLD void blkCfgLoad() {
+  if (s_blk_cfg_loaded) return;
+  s_blk_cfg_loaded = true;
+  if (!s_blk) s_blk = (BlkList*)spamPs(sizeof(BlkList) * TOUCH_BLK_LISTS_MAX);
+  if (!s_blk) return;
+  char* cfg = (char*)malloc(TOUCH_BLK_CFG_MAX + 1);
+  if (!cfg) return;
+  touchPrefsGetBlockLists(cfg, TOUCH_BLK_CFG_MAX + 1);
+  s_blk_cnt = 0;
+  for (char* line = cfg; *line && s_blk_cnt < TOUCH_BLK_LISTS_MAX;) {
+    char* nl = strchr(line, '\n');
+    if (nl) *nl = 0;
+    char* f[6] = {}; int nf = 0;
+    for (char* p = line; nf < 6;) { f[nf++] = p; char* bar = (nf < 6) ? strchr(p, '|') : nullptr; if (!bar) break; *bar = 0; p = bar + 1; }
+    if (nf == 6 && f[3][0] && f[5][0]) {
+      BlkList& b = s_blk[s_blk_cnt++];
+      char* keep_text = b.text; const uint32_t keep_len = b.len;
+      memset(&b, 0, sizeof b);
+      b.text = keep_text; b.len = keep_len;
+      b.on = f[0][0] == '1';
+      b.ts = (uint32_t)strtoul(f[1], nullptr, 10);
+      b.count = (uint16_t)atoi(f[2]);
+      b.state = b.ts ? 1 : 0;
+      snprintf(b.id, sizeof b.id, "%s", f[3]);
+      snprintf(b.name, sizeof b.name, "%s", f[4]);
+      snprintf(b.url, sizeof b.url, "%s", f[5]);
+    }
+    if (!nl) break;
+    line = nl + 1;
   }
-  return s_spam_shared ? s_spam_shared : "";
+  free(cfg);
 }
-static int spamSharedCount() {
-  const char* p = spamSharedList();
-  int n = 0;
-  for (; *p; ++p) if (*p == '\n') ++n;
-  return n + (p != spamSharedList() && p[-1] != '\n' ? 1 : 0);
+static UI_COLD void blkCfgSave() {
+  if (!s_blk) return;
+  char* cfg = (char*)malloc(TOUCH_BLK_CFG_MAX + 1);
+  if (!cfg) return;
+  size_t o = 0;
+  for (int i = 0; i < s_blk_cnt && o < TOUCH_BLK_CFG_MAX; ++i) {
+    const BlkList& b = s_blk[i];
+    const int w = snprintf(cfg + o, TOUCH_BLK_CFG_MAX + 1 - o, "%d|%lu|%u|%s|%s|%s\n", b.on ? 1 : 0,
+                           (unsigned long)b.ts, (unsigned)b.count, b.id, b.name, b.url);
+    if (w <= 0 || o + (size_t)w > TOUCH_BLK_CFG_MAX) break;
+    o += (size_t)w;
+  }
+  cfg[o] = 0;
+  touchPrefsSetBlockLists(cfg);
+  free(cfg);
 }
-// The verdict for one incoming message. words: DMs too; repeats and floods: channel and
-// room posts only (a DM sent again after no ACK is a person, not a bot).
+// Ask the worker to fetch these slots (bit i = s_blk[i]).
+static UI_COLD void blkRequestFetch(uint8_t mask) {
+  blkCfgLoad();
+  if (!s_blk || !mask || s_blk_fetch_mask) return;
+  for (int i = 0; i < s_blk_cnt; ++i) {
+    snprintf(s_blk_req[i].id, sizeof s_blk_req[i].id, "%s", s_blk[i].id);
+    snprintf(s_blk_req[i].url, sizeof s_blk_req[i].url, "%s", s_blk[i].url);
+  }
+  s_blk_fetch_mask = mask;
+  ensureTileFetchTaskRunning();
+}
+
+// The verdict for one incoming message. Words: DMs too; repeats and floods: channel and
+// room posts only (a DM sent again after no ACK is a person, not a bot). `*list` names
+// what matched, for the hidden log.
 static spamfilter::Verdict spamCheck(const char* where, const char* sender, const char* body,
-                                     bool group) {
+                                     bool group, const char** list) {
   using namespace spamfilter;
+  *list = "";
   const char* mine = touchPrefsSpamWordsPtr();
-  const char* shared = touchPrefsGetSpamShared() ? spamSharedList() : "";
-  if ((mine[0] || shared[0]) &&
-      (matchesList(mine, body) || matchesList(mine, sender) ||
-       matchesList(shared, body) || matchesList(shared, sender)))
-    return kWord;
+  if (mine[0] && listHits(mine, body, sender, false)) { *list = TR("My words"); return kWord; }
+  blkCfgLoad();
+  for (int i = 0; s_blk && i < s_blk_cnt; ++i)
+    if (s_blk[i].on && s_blk[i].text && s_blk[i].len && listHits(s_blk[i].text, body, sender, true)) {
+      *list = s_blk[i].name;
+      return kWord;
+    }
   if (!group) return kPass;
   const bool rep = touchPrefsGetSpamRepeats(), fl = touchPrefsGetSpamFloods();
   if (!rep && !fl) return kPass;
@@ -18998,7 +19080,8 @@ static spamfilter::Verdict spamCheck(const char* where, const char* sender, cons
   }
   return s_spam_tracker->check(senderKey(where, sender), body, (uint32_t)millis(), rep, fl);
 }
-static void spamRecordHidden(const char* where, const char* sender, const char* body, uint8_t why) {
+static void spamRecordHidden(const char* where, const char* sender, const char* body, uint8_t why,
+                             const char* list = "") {
   ++s_spam_hidden_n;
   if (!s_spam_hidden) s_spam_hidden = (SpamHidden*)spamPs(sizeof(SpamHidden) * kSpamHiddenMax);
   if (!s_spam_hidden) return;
@@ -19007,9 +19090,10 @@ static void spamRecordHidden(const char* where, const char* sender, const char* 
   snprintf(h.sender, sizeof h.sender, "%s", sender ? sender : "");
   snprintf(h.where, sizeof h.where, "%s", where ? where : "");
   snprintf(h.body, sizeof h.body, "%s", body ? body : "");
+  snprintf(h.list, sizeof h.list, "%s", list ? list : "");
   h.why = why;
 }
-static void spamWordsSaveCb(lv_event_t* e) {
+static UI_COLD void spamWordsSaveCb(lv_event_t* e) {
   lv_obj_t* ta = lv_event_get_target(e);
   const char* v = lv_textarea_get_text(ta);
   char cur[TOUCH_SPAM_WORDS_MAX + 1];
@@ -19017,80 +19101,169 @@ static void spamWordsSaveCb(lv_event_t* e) {
   if (strcmp(cur, v ? v : "") == 0 || !g_lv.task) return;
   g_lv.task->showAlert(touchPrefsSetSpamWords(v) ? TR("Blocked words saved") : TR("Could not save"), 1400);
 }
-static void spamRepeatsCb(lv_event_t* e) {
+static UI_COLD void spamRepeatsCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
   touchPrefsSetSpamRepeats(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
-static void spamFloodsCb(lv_event_t* e) {
+static UI_COLD void spamFloodsCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
   const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
   touchPrefsSetSpamFloods(on);
   if (!on && s_spam_tracker) s_spam_tracker->unmuteAll();
 }
-static void spamSharedCb(lv_event_t* e) {
-  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
-  const bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
-  touchPrefsSetSpamShared(on);
-#if CAP_LUA_APPS
-  if (on && !spamSharedList()[0] && WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0)
-    s_spamlist_request = true;   // fetch now
-#endif
-}
-// The shared list as fetched: comment (#) and blank lines dropped, one entry per line.
-// Returns the cleaned length, or -1 when the text does not look like our list.
-static int spamCleanList(char* buf) {
-  if (strncmp(buf, "# wadamesh spam list", 20) != 0) return -1;   // not ours (a captive portal page)
-  char* w = buf;
+// A fetched list, cleaned in place: CR, blank and "#" comment lines dropped, very long
+// lines skipped. Returns the entry count, or -1 when this is not a list at all (a
+// captive portal's page or an error page came back instead).
+static UI_COLD int blkClean(char* buf, uint32_t* len_out) {
+  for (const char* p = buf; *p && p < buf + 600; ++p)
+    if (*p == '<' && (strncasecmp(p, "<html", 5) == 0 || strncasecmp(p, "<!doctype", 9) == 0)) return -1;
+  char* w = buf; int n = 0;
   for (char* r = buf; *r;) {
     char* e = r;
     while (*e && *e != '\n') ++e;
     char* ls = r; char* le = e;
     while (ls < le && (*ls == ' ' || *ls == '\t' || *ls == '\r')) ++ls;
     while (le > ls && (le[-1] == ' ' || le[-1] == '\t' || le[-1] == '\r')) --le;
-    if (le > ls && *ls != '#' && (size_t)(w - buf) + (size_t)(le - ls) + 1 <= TOUCH_SPAM_SHARED_MAX) {
-      memmove(w, ls, (size_t)(le - ls)); w += le - ls; *w++ = '\n';
+    if (le > ls && *ls != '#' && le - ls <= 120) {
+      memmove(w, ls, (size_t)(le - ls)); w += le - ls; *w++ = '\n'; ++n;
     }
     r = *e ? e + 1 : e;
   }
   *w = 0;
-  return (int)(w - buf);
+  *len_out = (uint32_t)(w - buf);
+  return n;
 }
 #if CAP_LUA_APPS
 int luaStoreHttpGet(WiFiClient& client, HTTPClient& http, const char* url, char* buf, size_t cap);
-static void spamListFetchWorker(WiFiClient& client, HTTPClient& http) {
-  s_spamlist_result = -1;
-  if (!s_spamlist_buf) s_spamlist_buf = (char*)spamPs(kSpamListCap);
-  if (!s_spamlist_buf) return;
-  s_spamlist_buf[0] = 0;
-  const int n = luaStoreHttpGet(client, http, "http://firmware.wadamesh.com/apps/spam/list.txt",
-                                s_spamlist_buf, kSpamListCap);
-  if (n <= 0) return;
-  s_spamlist_result = spamCleanList(s_spamlist_buf) >= 0 ? 1 : -1;
+fs::FS* luaHostAppFs();
+void luaHostAppPath(char* out, size_t cap, const char* rel);
+static size_t langWriteAll(File& f, const uint8_t* src, size_t n);                      // with the language files
+static bool   langVerifyInstall(fs::FS* fs, const char* tmp, const char* path, size_t n);
+static UI_COLD void blkPath(char* out, size_t cap, const char* id, bool tmp) {
+  char rel[40];
+  snprintf(rel, sizeof rel, "/blocklists/%s.%s", id, tmp ? "tmp" : "txt");
+  luaHostAppPath(out, cap, rel);
+}
+// Worker: everything the block lists need from the network and the flash.
+static UI_COLD void blkWorker(WiFiClient& client, HTTPClient& http) {
+  fs::FS* fs = luaHostAppFs();
+  if (s_blk_rm_id[0]) {
+    if (fs) { char p[80]; blkPath(p, sizeof p, s_blk_rm_id, false); fs->remove(p); }
+    s_blk_rm_id[0] = 0;
+  }
+  if (s_blk_load_req) {
+    s_blk_load_req = false;
+    for (int i = 0; fs && i < TOUCH_BLK_LISTS_MAX; ++i) {
+      if (!s_blk_req[i].id[0]) continue;
+      char p[80]; blkPath(p, sizeof p, s_blk_req[i].id, false);
+      File f = fs->open(p, "r");
+      if (!f) continue;
+      const size_t sz = f.size();
+      char* buf = (sz > 0 && sz <= kBlkListCap) ? (char*)spamPs(sz + 1) : nullptr;
+      if (buf) {
+        const size_t rd = f.read((uint8_t*)buf, sz);
+        buf[rd] = 0;
+        uint32_t len = 0;
+        const int n = blkClean(buf, &len);
+        s_blk_res[i] = { buf, len, n, true };
+      }
+      f.close();
+    }
+  }
+  const uint8_t mask = s_blk_fetch_mask;
+  for (int i = 0; i < TOUCH_BLK_LISTS_MAX; ++i) {
+    if (!(mask & (1u << i))) continue;
+    char* buf = (char*)spamPs(kBlkListCap + 1);
+    int count = -1; uint32_t len = 0;
+    if (buf) {
+      const int n = luaStoreHttpGet(client, http, s_blk_req[i].url, buf, kBlkListCap + 1);
+      if (n == -2) count = -2;
+      else if (n > 0) count = blkClean(buf, &len);
+    }
+    if (count >= 0 && fs) {
+      char d[48]; luaHostAppPath(d, sizeof d, "/blocklists");
+      fs->mkdir(d);
+      char tmp[80], path[80];
+      blkPath(tmp, sizeof tmp, s_blk_req[i].id, true);
+      blkPath(path, sizeof path, s_blk_req[i].id, false);
+      File f = fs->open(tmp, "w");
+      if (f) {
+        const size_t wr = len ? langWriteAll(f, (const uint8_t*)buf, len) : 0;
+        f.close();
+        if (wr != len || !langVerifyInstall(fs, tmp, path, len)) fs->remove(tmp);
+      }
+    }
+    if (count < 0) { free(buf); buf = nullptr; }
+    s_blk_res[i] = { buf, len, count, true };
+  }
+  s_blk_did_fetch = mask != 0;
+  s_blk_fetch_mask = 0;
+  s_blk_done = true;
 }
 #endif
-// UI thread: take a finished fetch. The list is stored only when it changed.
-static void spamListPoll() {
-  if (!s_spamlist_done) return;
-  s_spamlist_done = false;
-  if (s_spamlist_result <= 0 || !s_spamlist_buf) return;
-  const char* cur = spamSharedList();
-  if (strcmp(cur, s_spamlist_buf) != 0 && touchPrefsSetSpamSharedList(s_spamlist_buf)) {
-    if (s_spam_shared) snprintf(s_spam_shared, TOUCH_SPAM_SHARED_MAX + 1, "%s", s_spamlist_buf);
+static void blkPageRefresh();   // reopen the Blocking & spam page if it is showing
+// UI thread, every loop pass: ask for the start-up read once storage is up, and take
+// whatever the worker finished.
+static UI_COLD void spamListPoll() {
+#if CAP_LUA_APPS
+  if (!s_blk_loaded && luaHostAppFs()) {
+    blkCfgLoad();
+    if (s_blk) {
+      s_blk_loaded = true;
+      for (int i = 0; i < TOUCH_BLK_LISTS_MAX; ++i) {
+        snprintf(s_blk_req[i].id, sizeof s_blk_req[i].id, "%s", i < s_blk_cnt ? s_blk[i].id : "");
+        snprintf(s_blk_req[i].url, sizeof s_blk_req[i].url, "%s", i < s_blk_cnt ? s_blk[i].url : "");
+      }
+      s_blk_load_req = true;
+      ensureTileFetchTaskRunning();
+    }
   }
+#endif
+  if (!s_blk_done) return;
+  s_blk_done = false;
+  bool changed = false;
   const uint32_t now = rtc_clock.getCurrentTime();
-  touchPrefsSetSpamSharedTs(now > 1700000000UL ? now : 1);   // 1 = fetched, clock unknown
+  for (int i = 0; i < TOUCH_BLK_LISTS_MAX; ++i) {
+    BlkRes& r = s_blk_res[i];
+    if (!r.ready) continue;
+    r.ready = false;
+    if (i >= s_blk_cnt || strcmp(s_blk_req[i].id, s_blk[i].id) != 0) { free(r.text); continue; }   // removed meanwhile
+    BlkList& b = s_blk[i];
+    if (r.count >= 0 && r.text) {
+      free(b.text);
+      b.text = r.text; b.len = r.len;
+      if (b.count != (uint16_t)r.count || b.state != 1) changed = true;
+      b.count = (uint16_t)r.count;
+      b.state = 1;
+    } else if (r.count < 0) {
+      b.state = (int8_t)(r.count == -2 ? -2 : -1);
+      changed = true;
+    }
+  }
+  // A fetch (not the start-up read) stamps the time, on the lists it brought in.
+  if (s_blk_did_fetch) {
+    s_blk_did_fetch = false;
+    for (int i = 0; i < s_blk_cnt; ++i) if (s_blk[i].state == 1 && s_blk[i].on) s_blk[i].ts = now > 1700000000UL ? now : 1;
+    touchPrefsSetSpamSharedTs(now > 1700000000UL ? now : 1);
+    changed = true;
+  }
+  if (changed) { blkCfgSave(); blkPageRefresh(); }
 }
-// After a version check reached the server: refresh the shared list about once a day.
-static void spamListMaybeFetch() {
+// About once a day, while Wi-Fi is up: refresh every list that is on.
+static UI_COLD void spamListMaybeFetch() {
 #if CAP_LUA_APPS
   static bool this_boot = false;   // fetched (or tried) since this start
-  if (!touchPrefsGetSpamShared() || s_spamlist_request) return;
+  blkCfgLoad();
+  if (!s_blk || s_blk_fetch_mask || !s_blk_loaded) return;
+  uint8_t mask = 0;
+  for (int i = 0; i < s_blk_cnt; ++i) if (s_blk[i].on) mask |= (uint8_t)(1u << i);
+  if (!mask) return;
   const uint32_t now = rtc_clock.getCurrentTime(), last = touchPrefsGetSpamSharedTs();
   bool due;
   if (last == 0) due = true;                                    // never fetched: every check
   else if (last == 1 || now < 1700000000UL) due = !this_boot;   // a clock we cannot compare
   else due = now < last || now - last > 20UL * 3600UL;          // about once a day
-  if (due) { this_boot = true; s_spamlist_request = true; }
+  if (due) { this_boot = true; blkRequestFetch(mask); }
 #endif
 }
 
@@ -42019,7 +42192,7 @@ static bool luaStoreIsOpen();             // defined with the Store page
 static char s_langheal_code[12] = "";   // the active language's missing file, to fetch
 static bool s_langheal_inflight = false;
 // Called from the loop while Wi-Fi is up: start a queued heal, and say when it landed.
-static void langHealPoll(bool wifi_up) {
+static UI_COLD void langHealPoll(bool wifi_up) {
   if (s_langheal_inflight) {
     if (!s_langdl_done || luaStoreIsOpen()) return;   // the open Store reports it itself
     s_langdl_done = false;
@@ -42764,10 +42937,13 @@ static void tileFetchTaskFn(void* arg) {
     }
 #if CAP_LUA_APPS
     // Lua app store: catalog fetch + app install (LUA_APPS.md Phase 2).
-    if (s_spamlist_request) {
-      s_spamlist_request = false;
-      spamListFetchWorker(client, http);
-      s_spamlist_done = true;
+    if (s_blk_fetch_mask || s_blk_load_req || s_blk_rm_id[0]) {   // block lists
+      blkWorker(client, http);
+      continue;
+    }
+    if (s_blk_cat_req) {   // the public block lists (Settings > Blocking & spam > Add a list)
+      s_blk_cat_req = false;
+      blkCatFetchWorker(client, http);
       continue;
     }
     if (s_luacat_request) {
@@ -49569,14 +49745,14 @@ static bool langFilePresent(const char* code) {
   if (f) f.close();
   return ok;
 }
-static void langPickApply(uint8_t lang) {
+static UI_COLD void langPickApply(uint8_t lang) {
   touchPrefsSetUiLang(lang);
   touchPrefsSetLangFile(lang ? kUiLangCodes[lang] : "");
   i18nSetLang(lang);
   kbApplyUiLangDefault(lang);
   if (g_lv.task) g_lv.task->rebootDevice();
 }
-static void langPickPollCb(lv_timer_t*) {
+static UI_COLD void langPickPollCb(lv_timer_t*) {
   if (!s_langdl_done) return;
   s_langdl_done = false;
   if (s_langpick_timer) { lv_timer_del(s_langpick_timer); s_langpick_timer = nullptr; }
@@ -50246,7 +50422,7 @@ static BlockedPerson* s_blk_people = nullptr;   // the page's snapshot (heap), T
 static int            s_blk_n = 0;
 static int            s_blk_pending = -1;
 static lv_obj_t*      s_blk_pending_row = nullptr;
-static int blockedPeopleSnapshot() {
+static UI_COLD int blockedPeopleSnapshot() {
   const int cap = TOUCH_IGNORED_MAX + TOUCH_IGNORED_NAMES_MAX;
   if (!s_blk_people) {
     s_blk_people = (BlockedPerson*)heap_caps_calloc(cap, sizeof(BlockedPerson), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -50297,7 +50473,7 @@ static int blockedPeopleCount() {
   if (!at || (uint32_t)(millis() - at) > 3000) { at = millis() | 1; n = blockedPeopleSnapshot(); }
   return n;
 }
-static void blockedPersonUnblockNow() {
+static UI_COLD void blockedPersonUnblockNow() {
   if (s_blk_pending < 0 || s_blk_pending >= s_blk_n || !s_blk_people) return;
   const BlockedPerson& b = s_blk_people[s_blk_pending];
   if (b.has_key) touchPrefsSetIgnored(b.key, false);
@@ -50314,7 +50490,7 @@ static void blockedPersonUnblockNow() {
   contactsListForceRefresh();
   if (g_lv.task) g_lv.task->showAlert(TR("Unblocked"), 1200);
 }
-static void blockedPersonTapCb(lv_event_t* e) {
+static UI_COLD void blockedPersonTapCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
   const int i = (int)(intptr_t)lv_event_get_user_data(e);
   if (i < 0 || i >= s_blk_n || !s_blk_people) return;
@@ -50326,7 +50502,251 @@ static void blockedPersonTapCb(lv_event_t* e) {
 }
 #endif
 
-static void buildBlockingSettings() {
+#if defined(ESP32)
+// ---- Block lists: the page's actions, the entries viewer, adding a list ----------------
+static void openSettingsCategory(int cat);
+static bool blkViewIsOpen();
+static lv_obj_t* s_blk_words_ta = nullptr;   // the page's word field (a refresh waits while it is edited)
+static int       s_blk_sel = -1;             // the list a sheet acts on
+static UI_COLD void blkPageRefresh() {
+  if (s_settings_open_cat != CAT_BLOCKING) return;
+  if (s_blk_words_ta && lv_obj_is_valid(s_blk_words_ta) && lv_obj_has_state(s_blk_words_ta, LV_STATE_FOCUSED)) return;
+  if (blkViewIsOpen()) return;
+  s_blk_words_ta = nullptr;
+  openSettingsCategory(CAT_BLOCKING);
+}
+static bool blkWifiUp() {
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+  return WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0;
+#else
+  return false;
+#endif
+}
+static UI_COLD void blkUpdateAllCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task) return;
+  if (!blkWifiUp()) { g_lv.task->showAlert(TR("Connect to Wi-Fi first"), 1800); return; }
+  uint8_t mask = 0;
+  for (int i = 0; s_blk && i < s_blk_cnt; ++i) if (s_blk[i].on) mask |= (uint8_t)(1u << i);
+  if (!mask) { g_lv.task->showAlert(TR("No list is on"), 1500); return; }
+  blkRequestFetch(mask);
+  g_lv.task->showAlert(TR("Updating the lists\xE2\x80\xA6"), 1500);
+}
+static UI_COLD void blkSelToggle() {
+  if (s_blk_sel < 0 || s_blk_sel >= s_blk_cnt) return;
+  BlkList& b = s_blk[s_blk_sel];
+  b.on = !b.on;
+  blkCfgSave();
+  if (b.on && !b.text && blkWifiUp()) blkRequestFetch((uint8_t)(1u << s_blk_sel));
+  blkPageRefresh();
+}
+static UI_COLD void blkSelUpdate() {
+  if (s_blk_sel < 0 || s_blk_sel >= s_blk_cnt || !g_lv.task) return;
+  if (!blkWifiUp()) { g_lv.task->showAlert(TR("Connect to Wi-Fi first"), 1800); return; }
+  blkRequestFetch((uint8_t)(1u << s_blk_sel));
+  g_lv.task->showAlert(TR("Updating the list\xE2\x80\xA6"), 1500);
+}
+static UI_COLD void blkSelRemoveNow() {
+  if (s_blk_sel < 0 || s_blk_sel >= s_blk_cnt || s_blk_fetch_mask) return;
+  snprintf(s_blk_rm_id, sizeof s_blk_rm_id, "%s", s_blk[s_blk_sel].id);
+  free(s_blk[s_blk_sel].text);
+  for (int i = s_blk_sel; i < s_blk_cnt - 1; ++i) s_blk[i] = s_blk[i + 1];
+  memset(&s_blk[--s_blk_cnt], 0, sizeof(BlkList));
+  blkCfgSave();
+  ensureTileFetchTaskRunning();   // deletes the file
+  s_blk_sel = -1;
+  blkPageRefresh();
+}
+static UI_COLD void blkSelRemove() {
+  if (s_blk_sel < 0 || s_blk_sel >= s_blk_cnt) return;
+  static char q[64];
+  snprintf(q, sizeof q, "%s %s?", TR("Remove"), s_blk[s_blk_sel].name);
+  showConfirm(q, TR("Remove"), blkSelRemoveNow, true);
+}
+static void blkViewOpen(int idx);
+static void blkSelView() { blkViewOpen(s_blk_sel); }
+static UI_COLD void blkListTapCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+  const int i = (int)(intptr_t)lv_event_get_user_data(e);
+  if (!s_blk || i < 0 || i >= s_blk_cnt) return;
+  s_blk_sel = i;
+  const ActItem items[] = {
+    { UI_ICON_EYE, TR("View entries"), blkSelView, false },
+    { LV_SYMBOL_POWER, s_blk[i].on ? TR("Turn off") : TR("Turn on"), blkSelToggle, false },
+    { LV_SYMBOL_REFRESH, TR("Update now"), blkSelUpdate, false },
+    { LV_SYMBOL_TRASH, TR("Remove"), blkSelRemove, true },
+  };
+  openActionList(s_blk[i].name, items, (int)(sizeof items / sizeof items[0]));
+}
+
+// The entries of one list, read-only, on a page of its own: anyone can see exactly what
+// a list hides before (or after) turning it on.
+static lv_obj_t* s_blkview_root = nullptr;
+static bool blkViewIsOpen() { return s_blkview_root != nullptr; }
+static UI_COLD void blkViewClose() {
+  if (s_blkview_root) popupClose(&s_blkview_root);
+  if (s_apppage_close == blkViewClose) {
+    s_apppage_title = nullptr; s_apppage_close = nullptr;
+    statusBarSetTall(s_settings_open_cat >= 0);   // back to the settings page's tall bar
+    updateGlobalStatusBar();
+  }
+}
+static UI_COLD void blkViewOpen(int idx) {
+  if (!s_blk || idx < 0 || idx >= s_blk_cnt) return;
+  blkViewClose();
+  const BlkList& b = s_blk[idx];
+  const lv_coord_t sw = lv_disp_get_hor_res(nullptr), sh = lv_disp_get_ver_res(nullptr);
+  s_blkview_root = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(s_blkview_root);
+  lv_obj_set_size(s_blkview_root, sw, sh - chatBarH());
+  lv_obj_set_pos(s_blkview_root, 0, chatBarH());
+  lv_obj_set_style_bg_color(s_blkview_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(s_blkview_root, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_pad_all(s_blkview_root, 8, LV_PART_MAIN);
+  lv_obj_set_flex_flow(s_blkview_root, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_row(s_blkview_root, 4, LV_PART_MAIN);
+  lv_obj_set_scroll_dir(s_blkview_root, LV_DIR_VER);
+  s_apppage_title = b.name;
+  s_apppage_close = blkViewClose;
+  statusBarSetTall(true);
+  updateGlobalStatusBar();
+  lv_obj_move_foreground(s_blkview_root);
+  if (g_statusbar.root) lv_obj_move_foreground(g_statusbar.root);
+  const lv_coord_t cw = sw - 16;
+  auto mk = [&](const char* t, const lv_font_t* f, uint32_t col) {
+    lv_obj_t* l = lv_label_create(s_blkview_root);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l, cw);
+    lv_obj_set_style_text_font(l, f, LV_PART_MAIN);
+    lv_obj_set_style_text_color(l, lv_color_hex(col), LV_PART_MAIN);
+    lv_label_set_text(l, t);
+  };
+  char head[200];
+  snprintf(head, sizeof head, "%u %s%s\n%s", (unsigned)b.count, TR("entries"), b.on ? "" : TR(" (off)"), b.url);
+  mk(head, &g_font_12, COLOR_SUB);
+  if (!b.text || !b.len) { mk(TR("Nothing here yet. It is fetched over Wi-Fi."), &g_font_14, COLOR_TEXT); return; }
+  // Paragraph-sized labels: a wrapped label is measured from its start on every redraw.
+  const char* p = b.text; const char* end = b.text + b.len;
+  char* chunk = (char*)malloc(700);
+  if (!chunk) return;
+  while (p < end) {
+    size_t n = 0;
+    while (p < end && n < 600) {
+      const char* nl = (const char*)memchr(p, '\n', (size_t)(end - p));
+      const size_t ln = nl ? (size_t)(nl - p) + 1 : (size_t)(end - p);
+      if (n && n + ln > 600) break;
+      const size_t take = ln > 690 - n ? 690 - n : ln;
+      memcpy(chunk + n, p, take); n += take; p += ln;
+    }
+    while (n && chunk[n - 1] == '\n') --n;
+    chunk[n] = 0;
+    if (n) mk(chunk, &g_font_14, COLOR_TEXT);
+  }
+  free(chunk);
+}
+
+// Adding a list: the public lists wadamesh publishes (apps/spam/lists.json, which can
+// mirror lists kept elsewhere), or any http:// address. The device has no TLS for this,
+// so an https:// list has to come through the catalog.
+struct BlkCat { char id[12]; char name[33]; char url[121]; };
+static BlkCat s_blk_cat[TOUCH_BLK_LISTS_MAX];
+static int    s_blk_cat_n = 0;
+volatile bool s_blk_cat_req = false;
+static volatile bool s_blk_cat_done = false;
+static char*  s_blk_cat_buf = nullptr;
+static bool blkHasId(const char* id) {
+  for (int i = 0; s_blk && i < s_blk_cnt; ++i) if (strcmp(s_blk[i].id, id) == 0) return true;
+  return false;
+}
+static UI_COLD void blkAdd(const char* id, const char* name, const char* url) {
+  blkCfgLoad();
+  if (!s_blk || s_blk_cnt >= TOUCH_BLK_LISTS_MAX || blkHasId(id)) return;
+  BlkList& b = s_blk[s_blk_cnt++];
+  memset(&b, 0, sizeof b);
+  b.on = true;
+  snprintf(b.id, sizeof b.id, "%s", id);
+  snprintf(b.name, sizeof b.name, "%s", name);
+  snprintf(b.url, sizeof b.url, "%s", url);
+  // The separators of the stored config must not appear inside a field.
+  for (char* q = b.name; *q; ++q) if (*q == '|' || *q == '\n') *q = ' ';
+  blkCfgSave();
+  if (blkWifiUp()) blkRequestFetch((uint8_t)(1u << (s_blk_cnt - 1)));
+  blkPageRefresh();
+}
+template <int I> static void blkCatPick() {
+  if (I < s_blk_cat_n) blkAdd(s_blk_cat[I].id, s_blk_cat[I].name, s_blk_cat[I].url);
+}
+static UI_COLD void blkUrlEntered(const char* url) {
+  if (!url || !g_lv.task) return;
+  while (*url == ' ') ++url;
+  if (strncmp(url, "https://", 8) == 0) {
+    g_lv.task->showAlert(TR("This device can fetch http:// addresses only. An https:// list can be added to the public lists."), 4000);
+    return;
+  }
+  if (strncmp(url, "http://", 7) != 0 || strlen(url) < 12 || strlen(url) > 120 || strchr(url, '|')) {
+    g_lv.task->showAlert(TR("Enter an http:// address"), 2000);
+    return;
+  }
+  char id[12];
+  snprintf(id, sizeof id, "u%08lx", (unsigned long)spamfilter::fnv(url));
+  char name[33];
+  const char* host = url + 7;
+  size_t hl = strcspn(host, "/:?");
+  snprintf(name, sizeof name, "%.*s", (int)(hl < 32 ? hl : 32), host);
+  blkAdd(id, name, url);
+}
+static void blkAddUrl() {
+  fmTextPrompt(TR("Address of the list (http://)"), "http://", blkUrlEntered, 120);
+}
+static UI_COLD void blkOpenAddSheet() {
+  static ActItem items[TOUCH_BLK_LISTS_MAX + 1];
+  static void (*const kPick[TOUCH_BLK_LISTS_MAX])() = {
+    blkCatPick<0>, blkCatPick<1>, blkCatPick<2>, blkCatPick<3>,
+    blkCatPick<4>, blkCatPick<5>, blkCatPick<6>, blkCatPick<7> };
+  int n = 0;
+  for (int i = 0; i < s_blk_cat_n && n < TOUCH_BLK_LISTS_MAX; ++i)
+    if (!blkHasId(s_blk_cat[i].id)) items[n++] = { UI_ICON_SHIELD_CHECK, s_blk_cat[i].name, kPick[i], false };
+  items[n++] = { LV_SYMBOL_EDIT, TR("Type an address"), blkAddUrl, false };
+  openActionList(TR("Add a list"), items, n);
+}
+static UI_COLD void blkAddCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_CLICKED || !g_lv.task) return;
+  if (!blkWifiUp()) { s_blk_cat_n = 0; blkOpenAddSheet(); return; }   // an address still works
+  s_blk_cat_req = true;
+  ensureTileFetchTaskRunning();
+  g_lv.task->showAlert(TR("Loading the public lists\xE2\x80\xA6"), 1500);
+}
+#if CAP_LUA_APPS
+int luaStoreHttpGet(WiFiClient& client, HTTPClient& http, const char* url, char* buf, size_t cap);
+static UI_COLD void blkCatFetchWorker(WiFiClient& client, HTTPClient& http) {
+  if (!s_blk_cat_buf) s_blk_cat_buf = (char*)spamPs(8192);
+  if (s_blk_cat_buf) {
+    s_blk_cat_buf[0] = 0;
+    if (luaStoreHttpGet(client, http, "http://firmware.wadamesh.com/apps/spam/lists.json", s_blk_cat_buf, 8192) <= 0)
+      s_blk_cat_buf[0] = 0;
+  }
+  s_blk_cat_done = true;
+}
+#endif
+// UI thread: the catalog came in (or did not); open the sheet with what is there.
+static UI_COLD void blkCatPoll() {
+  if (!s_blk_cat_done) return;
+  s_blk_cat_done = false;
+  s_blk_cat_n = 0;
+  for (char* p = s_blk_cat_buf; p && s_blk_cat_n < TOUCH_BLK_LISTS_MAX && (p = strstr(p, "{")) != nullptr;) {
+    char* q = strchr(p, '}');
+    if (!q) break;
+    *q = 0;
+    BlkCat& c = s_blk_cat[s_blk_cat_n];
+    if (luaJsonField(p, "id", c.id, sizeof c.id) && luaJsonField(p, "name", c.name, sizeof c.name) &&
+        luaJsonField(p, "url", c.url, sizeof c.url) && strncmp(c.url, "http://", 7) == 0 && !strchr(c.id, '|'))
+      ++s_blk_cat_n;
+    p = q + 1;
+  }
+  if (s_settings_open_cat == CAT_BLOCKING) blkOpenAddSheet();
+}
+#endif
+
+static UI_COLD void buildBlockingSettings() {
 #if defined(ESP32)
   {
     lv_obj_t* c = setCard("Blocked");
@@ -50342,33 +50762,47 @@ static void buildBlockingSettings() {
       }
     }
   }
-  // Spam filter (SpamFilter.h). Hidden messages leave no chat entry, notification or
-  // sound; the last few are listed at the bottom so a wrong hit is easy to see.
+  // Block lists: subscribed like an ad blocker's lists, combined with the words below.
   {
-    lv_obj_t* c = setCard("Spam filter");
-    // Off by default: these filter other people's traffic, so they are the operator's call.
-    // The shared list is the exception (Kaj, 2026-12-31): on, and one switch to opt out.
+    lv_obj_t* c = setCard("Block lists");
+    setNote(c, "Lists of spam words and bot names that others keep, like an ad blocker's lists. Fetched over Wi-Fi about once a day and combined with your own words below. Tap a list to see what is in it.");
+    blkCfgLoad();
+    for (int i = 0; s_blk && i < s_blk_cnt; ++i) {
+      const BlkList& b = s_blk[i];
+      char v[40];
+      if (!b.on)                snprintf(v, sizeof v, "%s", TR("Off"));
+      else if (b.state == -2)   snprintf(v, sizeof v, "%s", TR("Too big"));
+      else if (b.state == -1)   snprintf(v, sizeof v, "%s", TR("Update failed"));
+      else if (b.state == 0)    snprintf(v, sizeof v, "%s", TR("Not fetched yet"));
+      else                      snprintf(v, sizeof v, "%u %s", (unsigned)b.count, TR("entries"));
+      setActionRowRaw(c, UI_ICON_SHIELD_CHECK, b.name, v, blkListTapCb, (void*)(intptr_t)i, SET_NORMAL, true);
+    }
+    if (s_blk_cnt < TOUCH_BLK_LISTS_MAX) setActionRow(c, LV_SYMBOL_PLUS, "Add a list", nullptr, blkAddCb);
     char upd[40];
     const uint32_t ts = touchPrefsGetSpamSharedTs();
     if (ts > 1700000000UL) {
       const time_t tt = (time_t)ts; struct tm tmv; localtime_r(&tt, &tmv);
-      snprintf(upd, sizeof upd, "%d %s, %04d-%02d-%02d", spamSharedCount(), TR("entries"),
-               tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
+      snprintf(upd, sizeof upd, "%04d-%02d-%02d %02d:%02d", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday,
+               tmv.tm_hour, tmv.tm_min);
     } else {
       snprintf(upd, sizeof upd, "%s", ts ? TR("Fetched") : TR("Not fetched yet"));
     }
-    setSwitchRow(c, "Use the shared spam list",
-                 "Words and bot names collected from wadamesh users, fetched over Wi-Fi about once a day. It adds to your own list below.",
-                 touchPrefsGetSpamShared(), spamSharedCb);
-    setInfoRow(c, "Shared list", upd);
-    lv_obj_t* ta = setField(c, "My blocked words", "word, a phrase, prefix*", TOUCH_SPAM_WORDS_MAX);
+    setInfoRow(c, "Last updated", upd);
+    setButton(c, LV_SYMBOL_REFRESH, "Update all now", blkUpdateAllCb);
+  }
+  // The user's own words and the behaviour filters. Off by default: they filter other
+  // people's traffic, so they are the operator's call.
+  {
+    lv_obj_t* c = setCard("My blocked words");
+    lv_obj_t* ta = setField(c, "", "word, a phrase, prefix*, name:Some Bot", TOUCH_SPAM_WORDS_MAX);
+    s_blk_words_ta = ta;
     {
       char cur[TOUCH_SPAM_WORDS_MAX + 1];
       touchPrefsGetSpamWords(cur, sizeof cur);
       lv_textarea_set_text(ta, cur);
     }
     lv_obj_add_event_cb(ta, spamWordsSaveCb, LV_EVENT_DEFOCUSED, nullptr);
-    setNote(c, "Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer.");
+    setNote(c, "Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer. name:Some Bot hides that sender only.");
     setSwitchRow(c, "Ignore 1-character messages",
                  "Most mesh spam is a single character, because it is the cheapest message to send.",
                  touchPrefsGetIgnoreTinyMsgs(), ignoreTinyMsgsChangedCb);
@@ -50378,6 +50812,10 @@ static void buildBlockingSettings() {
     setSwitchRow(c, "Mute floods",
                  "A sender who posts more than 5 messages in a minute is muted for an hour.",
                  touchPrefsGetSpamFloods(), spamFloodsCb);
+  }
+  // What was hidden, and by what: a wrong hit is easy to spot and undo.
+  {
+    lv_obj_t* c = setCard("Recently hidden");
     char hid[48];
     snprintf(hid, sizeof hid, "%lu", (unsigned long)s_spam_hidden_n);
     setInfoRow(c, "Hidden since start", hid);
@@ -50385,9 +50823,9 @@ static void buildBlockingSettings() {
       static const char* const kWhy[] = { "", "word", "repeat", "flood", "1 character" };
       for (int i = 0; i < kSpamHiddenMax && s_spam_hidden[i].sender[0]; ++i) {
         const SpamHidden& h = s_spam_hidden[i];
-        char line[140];
-        snprintf(line, sizeof line, "%s \xC2\xB7 %s \xC2\xB7 %s\n%s", h.sender, h.where,
-                 TR(kWhy[h.why < 5 ? h.why : 0]), h.body);
+        char line[170];
+        snprintf(line, sizeof line, "%s \xC2\xB7 %s \xC2\xB7 %s%s%s\n%s", h.sender, h.where,
+                 TR(kWhy[h.why < 5 ? h.why : 0]), h.list[0] ? ": " : "", h.list, h.body);
         setNote(c, line, SET_TONE_HELP);
       }
     }
@@ -67172,7 +67610,7 @@ static void luaStoreScanInstalledFs(bool force) {
 // Installed apps in name order (Discord: "alphabetization would also be welcome"): the
 // drawer, the Store's Installed list and the widget picker all walk this array. Nothing
 // keeps a position across a rescan; widgets and permissions go by the app's id.
-static void luaStoreSortInstalled() {
+static UI_COLD void luaStoreSortInstalled() {
   if (!s_lua_inst || s_lua_inst_n < 2) return;
   qsort(s_lua_inst, (size_t)s_lua_inst_n, sizeof(LuaInstApp), [](const void* a, const void* b) {
     const LuaInstApp* x = (const LuaInstApp*)a; const LuaInstApp* y = (const LuaInstApp*)b;
@@ -94218,8 +94656,9 @@ void UITask::newMsgImpl(uint8_t path_len, const char* from_name, const char* tex
   }
   // Blocked words (the user's list + the shared one), repeats and floods (SpamFilter.h).
   {
-    const spamfilter::Verdict v = spamCheck(thread, sender, body, channel || have_sender_override);
-    if (v != spamfilter::kPass) { spamRecordHidden(thread, sender, body, (uint8_t)v); return; }
+    const char* by = "";
+    const spamfilter::Verdict v = spamCheck(thread, sender, body, channel || have_sender_override, &by);
+    if (v != spamfilter::kPass) { spamRecordHidden(thread, sender, body, (uint8_t)v, by); return; }
   }
 #endif
 
@@ -97502,6 +97941,9 @@ static const PopupEnt k_popup_registry[] = {
 #endif
   { P_OPEN(s_chanscope_modal),       []{ chanScopeClose(); },             PF_COUNT | PF_SWIPE },
   { P_OPEN(s_blocked_modal),         []{ blockedModalClose(); },          PF_COUNT | PF_SWIPE },
+#if defined(ESP32)
+  { P_OPEN(s_blkview_root),          []{ blkViewClose(); },               PF_COUNT | PF_SWIPE },   // a block list's entries
+#endif
   { P_OPEN(s_regions_modal),         []{ regionsModalClose(); },          PF_COUNT },   // was in no registry at all (#449)
   { P_OPEN(s_wifi_scan_popup),       []{ wifiScanPopupClose(); },         PF_COUNT },
 #if CAP_REMOTE_ACCESS

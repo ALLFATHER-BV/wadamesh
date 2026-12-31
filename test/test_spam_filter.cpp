@@ -36,6 +36,20 @@ int main() {
   assert(matchesList("spam", "spam."));
   assert(matchesList("spam", "(spam)"));
 
+  // name: entries and comment lines (block lists).
+  assert(matchesName("name:Spam Bot", "spam bot"));
+  assert(!matchesName("name:Spam Bot", "Spam Bot 2"));
+  assert(!matchesList("name:Spam Bot", "Spam Bot says hi"));   // never a text match
+  assert(matchesName("# a comment\nname: Bot X\nfree", "Bot X", true));
+  assert(!matchesList("# free\n", "free stuff", true));        // a comment is not an entry
+  assert(matchesList("buy now, today\nother", "buy now, today!", true));   // lines keep commas
+  assert(!matchesList("buy now, today\nother", "today", true));
+  assert(matchesList("buy now, today", "today"));                 // the user's field splits on commas
+  assert(matchesList("#spamchan", "join #spamchan now"));         // and has no comments
+  assert(listHits("name:Ann\nfree", "hello", "Ann", true));
+  assert(listHits("name:Ann\nfree", "free beer", "Bob", true));
+  assert(!listHits("name:Ann\nfree", "hello", "Bob", true));
+
   Tracker t;
   const uint32_t a = senderKey("Public", "Bot"), b = senderKey("Public", "Ann");
   assert(a != b && a != senderKey("#other", "Bot"));

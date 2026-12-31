@@ -2574,18 +2574,24 @@ void touchPrefsSetSpamRepeats(bool on) { if (!s_begun) touchPrefsBegin(); prefsP
 bool touchPrefsGetSpamFloods() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("spam_flood", 0) != 0; }
 void touchPrefsSetSpamFloods(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("spam_flood", on ? 1 : 0); }
 bool touchPrefsGetSpamShared() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("spam_shared", 1) != 0; }
-void touchPrefsSetSpamShared(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("spam_shared", on ? 1 : 0); }
-int touchPrefsGetSpamSharedList(char* out, int cap) {
+int touchPrefsGetBlockLists(char* out, int cap) {
   if (!out || cap <= 0) return 0;
-  String v = prefsGetStr("spam_sh", String(""));
-  snprintf(out, (size_t)cap, "%s", v.c_str());
+  if (!s_begun) touchPrefsBegin();
+  if (s_prefs.isKey("blk_lists")) {
+    String v = s_prefs.getString("blk_lists", "");
+    snprintf(out, (size_t)cap, "%s", v.c_str());
+  } else {
+    snprintf(out, (size_t)cap, "%d|0|0|wadamesh|wadamesh community list|http://firmware.wadamesh.com/apps/spam/list.txt\n",
+             touchPrefsGetSpamShared() ? 1 : 0);
+  }
   return (int)strlen(out);
 }
-bool touchPrefsSetSpamSharedList(const char* list) {
+bool touchPrefsSetBlockLists(const char* cfg) {
   if (!s_begun) touchPrefsBegin();
   s_prefs.end();
   if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); return false; }
-  bool ok = (list && list[0]) ? s_prefs.putString("spam_sh", list) > 0 : (s_prefs.remove("spam_sh"), true);
+  const bool ok = s_prefs.putString("blk_lists", cfg ? cfg : "") > 0 || !(cfg && cfg[0]);
+  s_prefs.remove("spam_sh");   // the one-list store this replaced
   s_prefs.end();
   s_begun = s_prefs.begin(TOUCH_NS, true);
   return ok;
