@@ -11203,8 +11203,25 @@ static void versionCheckService(unsigned long now) {
       if (s_blk_fetch_mask) ensureTileFetchTaskRunning();
     }
   }
+#if CAP_LUA_APPS
+  // App updates for the Store tile's badge, on their own schedule: they used to be asked
+  // for only after a firmware check got through (never on a dev build, and only every
+  // 6 h), so the count on the tile waited for the Store to be opened. Now 20 s after
+  // Wi-Fi has an address, then every 6 h.
+  {
+    static unsigned long store_next = 0;
+    storeUpdatesPoll();
+    if (WiFi.status() == WL_CONNECTED && (uint32_t)WiFi.localIP() != 0) {
+      if (!store_next) store_next = now + 20000UL;
+      else if ((long)(now - store_next) >= 0) {
+        store_next = now + 6UL * 60UL * 60UL * 1000UL;
+        storeUpdatesKick();
+        ensureTileFetchTaskRunning();
+      }
+    }
+  }
+#endif
   if (firmwareReleaseN() < 0) return;   // dev build: nothing to compare against
-  storeUpdatesPoll();
   static bool started = false;
   static unsigned long next_ms = 0;
   static uint8_t fail_streak = 0;
@@ -69941,8 +69958,11 @@ static constexpr uint8_t kAppHueDanger = 0xFF;
 static const AppTileDef k_app_tiles[] = {
   { UI_ICON_MESSAGE_SQUARE,     "Chats",     APPACT_CHATS,     HUE_MSG },
   { UI_ICON_USER,               "Contacts",  APPACT_CONTACTS,  HUE_PEOPLE },
-  { UI_ICON_AT_SIGN,            "Mentions",  APPACT_MENTIONS,  HUE_MSG },
+#if CAP_LUA_APPS
+  { UI_ICON_STORE,              "Store",     APPACT_STORE,     HUE_MSG },     // top row: its badge counts app updates (Kaj)
+#endif
   { UI_ICON_MAP_PIN,            "Map",       APPACT_MAP,       HUE_PLACE },
+  { UI_ICON_AT_SIGN,            "Mentions",  APPACT_MENTIONS,  HUE_MSG },
   { UI_ICON_RADIO,              "Advertise", APPACT_ADVERT,    HUE_RADIO },
 #if CAP_RADIO_TOOLS
   { UI_ICON_SIGNAL,             "Signal",    APPACT_SIGNAL,    HUE_RADIO },
@@ -69970,8 +69990,6 @@ static const AppTileDef k_app_tiles[] = {
 #endif
 #if !CAP_LUA_APPS
   { UI_ICON_GAMEPAD_2,          "Snake",     APPACT_SNAKE,     HUE_MSG },     // native snake (Lua boards install it from the Store)
-#else
-  { UI_ICON_STORE,              "Store",     APPACT_STORE,     HUE_MSG },     // Lua app store
 #endif
   { UI_ICON_HOUSE,              "Home",      APPACT_CMDCENTER, HUE_SYS },     // back to the Home widgets
   { UI_ICON_POWER,              "Power",     APPACT_POWER,     kAppHueDanger },
@@ -70990,6 +71008,13 @@ static void renderAppDrawer(bool scanInstalled) {
   lv_obj_set_style_bg_color(s_appdrawer_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_appdrawer_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_scroll_dir(s_appdrawer_root, LV_DIR_VER);   // grid scrolls top->bottom when it overflows
+  // The direction limit binds a drag, not a focus scroll: moving the focus with the
+  // trackball scrolled the focused tile into view sideways too, by the few pixels its
+  // focus outline sticks out past the grid, and the icons slid right (T-Deck). Keep x at 0.
+  lv_obj_add_event_cb(s_appdrawer_root, [](lv_event_t* e) {
+    lv_obj_t* o = lv_event_get_target(e);
+    if (lv_obj_get_scroll_x(o) != 0) lv_obj_scroll_to_x(o, 0, LV_ANIM_OFF);
+  }, LV_EVENT_SCROLL, nullptr);
   lv_obj_set_style_pad_bottom(s_appdrawer_root, 10, LV_PART_MAIN);   // room past the last row when scrolled
   // A quiet scrollbar that shows while the grid moves, as in the redesign's
   // first screen (the high-contrast themes keep a solid one).
