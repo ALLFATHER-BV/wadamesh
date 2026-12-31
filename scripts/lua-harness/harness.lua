@@ -3466,7 +3466,7 @@ scenarios.mecp_codes = function()
   assert(guarded(BUDGET, app.on_message, { channel = "Public", sender = "Bob", text = "MECP/0/M01" }))
 end
 
--- https://github.com/mecp-org/MECP/blob/v1.6.0/freetext/tests.json
+-- https://github.com/mecp-org/MECP/blob/v1.6.1/freetext/tests.json
 scenarios.mecp_conformance = function()
   local decode = upvalue(open_mecp_with_pack().on_message, "decode")
   local parse, claim_values = upvalue(decode, "parse"), upvalue(upvalue(decode, "with_words"), "claim_values")
@@ -3592,7 +3592,7 @@ local order = APP_PATH:find("/sdscan/", 1, true)
   and { "ping_tdeck", "ping_v4", "ping_no_contacts", "ping_round_trip", "ping_auto_reply", "ping_cost" }
   or APP_PATH:find("/inputlen.lua", 1, true)
   and { "inputlen_random", "inputlen_input" }
-  -- mecp-tests.json is MECP v1.6.0, which 1.2 predates, so 1.2 skips mecp_conformance.
+  -- mecp-tests.json is MECP v1.6.1, which 1.2 predates, so 1.2 skips mecp_conformance.
   or APP_PATH:find("/mecp/1.2/", 1, true)
   and { "mecp_encode", "mecp_codes", "mecp_shown", "mecp_on_message" }
   or APP_PATH:find("/mecp/1.3/", 1, true)
