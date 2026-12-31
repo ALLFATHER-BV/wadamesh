@@ -18888,7 +18888,7 @@ static lv_obj_t* setNote(lv_obj_t* card, const char* text, uint8_t tone = SET_TO
   return box;
 }
 
-static void buildProfileSettings() {
+static UI_COLD void buildProfileSettings() {
   // The name you go by on the mesh.
   {
     lv_obj_t* c = setCard("");
@@ -20014,7 +20014,7 @@ static void radioSetupsFill() {
   setActionRow(c, LV_SYMBOL_SAVE, "Save current", nullptr, radioSetupSaveCb, nullptr, SET_NORMAL, false);
 }
 
-static void buildRadioSettings() {
+static UI_COLD void buildRadioSettings() {
   NodePrefs* prefs = the_mesh.getNodePrefs();
 
   // The radio itself: a community preset, or the numbers by hand. Every field applies
@@ -20270,7 +20270,7 @@ static void ctPurgeDaysSaveCb(lv_event_t* e) {
 }
 #endif   // CAP_CONTACT_PURGE
 
-static void buildAutoAddSettings() {
+static UI_COLD void buildAutoAddSettings() {
   NodePrefs* prefs = the_mesh.getNodePrefs();
   // The old "add everything" mode (manual_add_contacts == 0) ignored the per-type bits,
   // so it shows as every type on: the switches are authoritative now, and can turn one off.
@@ -20331,7 +20331,7 @@ static void buildAutoAddSettings() {
   }
 }
 
-static void buildExperimentalSettings() {
+static UI_COLD void buildExperimentalSettings() {
   NodePrefs* prefs = the_mesh.getNodePrefs();
   lv_obj_t* c = setCard("Experimental");
   g_set_modal.exp_multi_sw  = setSwitchRow(c, "Multi ACKs", "Sends an extra copy of each ACK, so the sender is likelier to hear one.",
@@ -20369,7 +20369,7 @@ static void quickReplyBlurSaveCb(lv_event_t* e) {
 #endif
 }
 
-static void buildQuickReplySettings() {
+static UI_COLD void buildQuickReplySettings() {
   for (int i = 0; i < TOUCH_QUICK_REPLY_COUNT; ++i) g_set_modal.qr_tas[i] = nullptr;
   lv_obj_t* c = setCard("");
   setNote(c, "Pick one from the quick-reply button beside the message box in any chat. An empty slot is skipped.");
@@ -20907,7 +20907,7 @@ static void refreshSleepDiag(unsigned long now) {
 }
 #endif  // HAS_TDECK_GT911
 
-static void buildSystemInfoSettings() {
+static UI_COLD void buildSystemInfoSettings() {
   lv_obj_t* body = createSettingsModal(TR("System Information"), SettingsModalKind::SystemInfo);
   char buf[1024];
 
@@ -22433,7 +22433,7 @@ static void ioButtonRowCb(lv_event_t* e) {
 }
 #endif
 
-static void buildDisplayPage() {
+static UI_COLD void buildDisplayPage() {
   // The screen: how bright it is and how long it stays lit.
   {
     lv_obj_t* c = setCard("Screen");
@@ -22662,7 +22662,7 @@ static void gpsFuzzPickCb(lv_event_t* e) {
 }
 #endif
 
-static void buildGpsPage() {
+static UI_COLD void buildGpsPage() {
 #if !CAP_GPS
   {
     lv_obj_t* c = setCard("");
@@ -22956,7 +22956,7 @@ static void buildAlertLevelsCard() {
     });
 }
 
-static void buildSoundPage() {
+static UI_COLD void buildSoundPage() {
 #if defined(ATTAKY_MESH_SERIES)
   {
     lv_obj_t* c = setCard("Message light");
@@ -23096,7 +23096,7 @@ static void buildSoundPage() {
 }
 
 // ---- Settings > Clock & time -------------------------------------------------------
-static void buildClockPage() {
+static UI_COLD void buildClockPage() {
   {
     lv_obj_t* c = setCard("Time zone");
     lv_obj_t* r = setActionRow(c, UI_ICON_GLOBE, "Time zone", touchPrefsTimezoneLabel(touchPrefsGetTimezone()), openTimezoneCb);
@@ -23172,7 +23172,7 @@ static void histSyncPickCb(lv_event_t* e) {
   setChoicePick(lv_obj_get_parent(lv_event_get_current_target(e)), i);
 }
 
-static void buildGeneralPage() {
+static UI_COLD void buildGeneralPage() {
   {
     lv_obj_t* c = setCard("Mesh");
     setActionRow(c, UI_ICON_RADIO, "Send advert now", nullptr, advertNowCb, nullptr, SET_NORMAL, false);
@@ -23394,7 +23394,7 @@ static void buildChargeCard() {
   setActionRow(c, LV_SYMBOL_REFRESH, "Back to safe defaults", nullptr, chargeDefaultsCb);
 }
 #endif
-static void buildBatteryPage() {
+static UI_COLD void buildBatteryPage() {
   {
     lv_obj_t* c = setCard("");
     setActionRow(c, LV_SYMBOL_BATTERY_2, "Battery & power history", nullptr, batteryTapCb);
@@ -23486,7 +23486,7 @@ static void buildBatteryPage() {
 }
 
 // ---- Settings > Sensors (V4 Expansion Kit) ------------------------------------------
-static void buildSensorsPage() {
+static UI_COLD void buildSensorsPage() {
   lv_obj_t* c = setCard("");
 #if defined(HAS_EXPANSION_KIT)
   setActionRow(c, LV_SYMBOL_CHARGE, "Expansion Kit", nullptr, openExpansionCardCb);
@@ -23504,7 +23504,7 @@ static void lockColorPickCb(lv_event_t* e) {
   setSwatchPick(lv_event_get_current_target(e));
 }
 #endif
-static void buildLockPage() {
+static UI_COLD void buildLockPage() {
 #if defined(HAS_TDECK_GT911) || defined(HAS_THINKNODE_M9) || defined(TLORA_PAGER)   // no wallpaper on e-paper (#767)
   {
     lv_obj_t* c = setCard("Look");
@@ -23724,7 +23724,7 @@ static void kbLargeKeysToggleCb(lv_event_t* e) {
 }
 #endif
 
-static void buildKeyboardPage() {
+static UI_COLD void buildKeyboardPage() {
 #if KB_BL_DIMMABLE
   // Keyboard backlight (#84, the M9 since #664): a live slider plus one-tap presets.
   // Hidden on the older T-Deck keyboards, which have no controllable backlight (#382).
@@ -23920,7 +23920,7 @@ static void buildKeyboardPage() {
 #endif
 }
 
-static void buildDeviceSettings(int sec) {
+static UI_COLD void buildDeviceSettings(int sec) {
   // One page per section, each on the settings kit.
   switch (sec) {
     case DSEC_DISPLAY:  buildDisplayPage();  break;
@@ -24886,7 +24886,7 @@ static void bleKbdBuildPage(bool ble_active) {
 }
 #endif  // CAP_BLE_KEYBOARD
 
-static void buildBluetoothSettings() {
+static UI_COLD void buildBluetoothSettings() {
 #if !CAP_BT_SETUP
   {   // the browser build: the page's bar picks the node and the link (CAP_BT_SETUP)
     lv_obj_t* c = setCard("");
@@ -25927,7 +25927,7 @@ static void mqttSaveCb(lv_event_t* e) {
 }
 #endif // ESP32 && MULTI_TRANSPORT_COMPANION
 
-static void buildMqttSettings() {
+static UI_COLD void buildMqttSettings() {
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
   // Read before enabling: what leaves the device, and the consent that unlocks it.
   {
@@ -26032,7 +26032,7 @@ static void buildMqttSettings() {
 #endif
 }
 
-static void buildWifiSettings() {
+static UI_COLD void buildWifiSettings() {
 #if !CAP_WIFI_SETUP
   {   // the browser build: online through the computer, the node chosen in the page's bar
     lv_obj_t* c = setCard("");
@@ -30037,7 +30037,7 @@ static void batteryEstimateText(const uint32_t* eps, const uint16_t* mvs, int n,
   const int mn = (int)(s / 60);
   snprintf(out, cap, "Est. life: %dd %dh %dm", d, h, mn);
 }
-static void openBatteryChartWindow() {
+static UI_COLD void openBatteryChartWindow() {
   if (s_batt_chart_root) return;
   const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
   const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
@@ -49819,7 +49819,7 @@ static void langChosenCb(lv_event_t* e) {
   if (g_lv.task) g_lv.task->rebootDevice();
 }
 
-static void buildLanguageSettings() {
+static UI_COLD void buildLanguageSettings() {
   lv_obj_t* c = setCard("");
   setNote(c, "Tap a language; the device reboots to apply.");
   const uint8_t cur = i18nGetLang();
@@ -50310,7 +50310,7 @@ static void reportPingToggleCb(lv_event_t* e) {
 }
 
 // ---- Settings > Device (About merged in, #596) -----------------------------------------
-static void buildAboutSettings() {
+static UI_COLD void buildAboutSettings() {
   // #596: what this unit is, and the hardware the firmware could not be sure of, ahead
   // of the firmware/update block that used to be the About page.
   {
@@ -52549,7 +52549,7 @@ static const char* msgScopeRegionName(const UITask::UIMessage& m, char* home, si
   return nullptr;
 }
 
-static void openMessageInfoPopup(int msg_idx) {
+static UI_COLD void openMessageInfoPopup(int msg_idx) {
   if (!g_lv.task) return;
   UITask::UIMessage m;
   if (!g_lv.task->getMessageByIndex(msg_idx, m)) return;
@@ -60064,7 +60064,7 @@ static void lockHintText(char* out, size_t cap) {
 
 // Build the overlay if needed and bring it to the front. Idempotent: a second
 // call just re-foregrounds it (no wallpaper re-decode).
-static void lockscreenShow() {
+static UI_COLD void lockscreenShow() {
   // The status bar shares lv_layer_top; the overlay is opaque and in front of it.
   if (g_statusbar.root) {
     lv_obj_set_style_bg_opa(g_statusbar.root, LV_OPA_TRANSP, LV_PART_MAIN);
@@ -61829,7 +61829,7 @@ static void backupFactoryResetCb(lv_event_t* e) {
   showConfirm(TR("Factory reset?\n\nErases identity, contacts,\nchannels, messages, Wi-Fi\nand every setting. This\ncannot be undone."), TR("Erase all"), doFactoryReset);
 }
 
-static void buildBackupsSettings() {
+static UI_COLD void buildBackupsSettings() {
   // One backup file. Timestamped, every export is a new snapshot; without, it reuses
   // the fixed name the MeshCore app reads and writes.
   {
@@ -68546,7 +68546,7 @@ static void luaStoreOpenBtnCb(lv_event_t* e) {
 }
 #endif  // STORE_CAT_UI
 
-static void luaStoreRebuildList() {
+static UI_COLD void luaStoreRebuildList() {
   luaStoreCountUpdates();
   if (!s_luastore_list) return;
 #if STORE_CAT_UI
@@ -69368,7 +69368,7 @@ static void luaStoreRebuildList() {
   }
 }
 
-static void openLuaStorePage() {
+static UI_COLD void openLuaStorePage() {
   luaStoreTablesReady();
   closeLuaStorePage();
   const lv_coord_t sw = lv_disp_get_hor_res(nullptr), sh = lv_disp_get_ver_res(nullptr);
@@ -70344,7 +70344,7 @@ static lv_obj_t* appDrawerReturnFocus(lv_obj_t* root) {
 
 // Open an app by its drawer action, from a tile or an App widget on Home. `e` is the
 // tap that asked (the tool openers check it is a click).
-static void appLaunch(int act, lv_event_t* e) {
+static UI_COLD void appLaunch(int act, lv_event_t* e) {
   // Tools open OVER the drawer (do NOT close it), so dismissing them returns to
   // the drawer where they were launched — not Home.
 #if CAP_LUA_APPS
@@ -80980,7 +80980,7 @@ static lv_obj_t* themeChoiceTile(lv_obj_t* parent, lv_coord_t w, const char* lab
   return b;
 }
 
-static void buildThemeSettings() {
+static UI_COLD void buildThemeSettings() {
   lv_obj_t* page = s_settings_inline_parent;
   lv_obj_t* root = s_settings_sheet;
   if (!page || !root) return;
@@ -82685,7 +82685,7 @@ static void kbSendKeyCb(lv_event_t* e) {
 }
 #endif  // HAS_TDISPLAY_P4
 
-static void buildUiTree() {
+static UI_COLD void buildUiTree() {
   // Always boot to the Home tab (the last-used tab is no longer restored).
   uint8_t saved_tab = HOME_TAB_INDEX;
 
@@ -83654,7 +83654,7 @@ static void telemClearCb(lv_event_t* e) {
   showConfirm(TR("Clear telemetry history for this node?"), TR("Clear"), telemClearConfirmed);
 }
 
-static void openTelemetryWindow(const uint8_t* key6, const char* name, int state) {
+static UI_COLD void openTelemetryWindow(const uint8_t* key6, const char* name, int state) {
   if (s_telemetry_root) { popupClose(&s_telemetry_root); }
   s_telem_now_ta = s_telem_past_ta = nullptr;
   if (key6 && key6 != s_telem_node) memcpy(s_telem_node, key6, 6);
@@ -86803,7 +86803,7 @@ static void appPermsOpenCb(lv_event_t* e) {
   navMarkDirty();
 }
 
-static void buildAppPermsSettings() {
+static UI_COLD void buildAppPermsSettings() {
   lv_obj_t* intro = setCard("");
   setNote(intro, "What each installed app is allowed to do. Anything an app sends goes out "
                  "under your node name and cannot be told apart from a message you "
@@ -89818,7 +89818,7 @@ void UITask::allocMessageStore() {
   }
 }
 
-void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs) {
+UI_COLD void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs) {
   _display    = display;
   _sensors    = sensors;
   _node_prefs = node_prefs;
