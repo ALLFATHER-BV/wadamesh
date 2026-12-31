@@ -10,12 +10,15 @@
   /bug            a form that opens a post in the wadamesh #bug-reports forum
   /notify         buttons to switch the release pings on and off
   /optin-post     (Manage Server only) posts the opt-in message and remembers it
+  @WADABOT        from someone in config "boss_ids": a cheerful acknowledgement from
+                  boss_replies.json (never one of the last 10)
 
 Config: config.json next to this file (no secrets). Token: $WADABOT_TOKEN.
 State (the opt-in message id): state.json next to this file.
-Intents: guilds + guild reactions only; no message content, no member list.
+Intents: guilds, guild reactions and guild messages (to see an @mention); no message
+content, no member list.
 """
-import asyncio, html, json, os, re, time, urllib.request
+import asyncio, html, json, os, random, re, time, urllib.request
 
 import discord
 from discord import app_commands
@@ -23,6 +26,8 @@ from discord import app_commands
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json"), encoding="utf-8"))
 FAQ = json.load(open(os.path.join(HERE, "faq.json"), encoding="utf-8"))
+BOSS_REPLIES = json.load(open(os.path.join(HERE, "boss_replies.json"), encoding="utf-8"))
+BOSS_IDS = {int(x) for x in CFG.get("boss_ids", [])}
 STATE_PATH = os.path.join(HERE, "state.json")
 GUILD = discord.Object(id=int(CFG["guild"]))
 DOCS_URL = CFG.get("docs_url", "https://wadamesh.com/docs.html")
@@ -73,6 +78,7 @@ def refresh_docs():
 intents = discord.Intents.none()
 intents.guilds = True
 intents.guild_reactions = True
+intents.guild_messages = True   # to see a direct @mention; the text itself is not needed
 
 
 class Wadabot(discord.Client):
@@ -122,6 +128,33 @@ async def set_role(member, role_name, on):
         return "ok"
     except discord.Forbidden:
         return "forbidden"
+
+
+# ---- @WADABOT from the boss ------------------------------------------------------
+_boss_recent = []      # the last 10 replies, never repeated
+_boss_last_at = 0.0
+
+
+@bot.event
+async def on_message(m: discord.Message):
+    global _boss_last_at
+    if m.author.bot or m.author.id not in BOSS_IDS:
+        return
+    me = m.guild.me if m.guild else None
+    to_me = any(u.id == bot.user.id for u in m.mentions) or bool(
+        me and any(r.managed and r in me.roles for r in m.role_mentions))   # "@WADABOT" picked as the role
+    if not to_me:
+        return
+    if m.mention_everyone or time.time() - _boss_last_at < 2:
+        return
+    _boss_last_at = time.time()
+    pick = random.choice([r for r in BOSS_REPLIES if r not in _boss_recent] or BOSS_REPLIES)
+    _boss_recent.append(pick)
+    del _boss_recent[:-10]
+    try:
+        await m.reply(pick, mention_author=False)
+    except discord.HTTPException as e:
+        print("boss reply failed:", e)
 
 
 # ---- reaction roles ------------------------------------------------------------
