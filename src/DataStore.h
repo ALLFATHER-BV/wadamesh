@@ -85,10 +85,16 @@ public:
   // #822: when loadContacts() stopped on a read error with whole records still in the
   // file, the table in RAM is only part of the list, and any save would throw the
   // unread rest away. Saves are held back until a restart reads the file in full.
-  // The value is the number of records the file held; 0 = the load was complete.
+  // The value is the number of records the file held (1 when it would not even open);
+  // 0 = the load was complete.
   uint32_t contactsLoadFloor() const { return _contacts_floor; }
 private:
   uint32_t _contacts_floor = 0;
+#if defined(ESP32)
+  bool _channels_unread = false;   // /channels2 holds channels loadChannels() could not read
+  bool fileListed(FILESYSTEM* fs, const char* filename);   // by directory entry, opens nothing
+  File openList(FILESYSTEM* fs, const char* filename, bool& unreadable);   // retries an open that fails
+#endif
 public:
   void loadChannels(DataStoreHost* host);
   void saveChannels(DataStoreHost* host);

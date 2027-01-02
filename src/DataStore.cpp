@@ -576,6 +576,38 @@ bool DataStore::savePrefs(const NodePrefs& _prefs, double node_lat, double node_
   return false;
 }
 
+#if defined(ESP32)
+// exists() is itself an open for reading, so it also says "no" for a file that is there
+// but would not open. The directory entry tells the two apart.
+bool DataStore::fileListed(FILESYSTEM* fs, const char* filename) {
+  File dir = fs->open(_root[0] ? _root : "/", "r");
+  if (!dir || !dir.isDirectory()) return false;
+  const char* want = _rp(filename);
+  bool found = false;
+  while (!found) {
+    String path = dir.getNextFileName();
+    if (path.length() == 0) break;
+    found = strcmp(path.c_str(), want) == 0;
+  }
+  dir.close();
+  return found;
+}
+
+File DataStore::openList(FILESYSTEM* fs, const char* filename, bool& unreadable) {
+  // SPIFFS opens any name it cannot find as a directory, so a handle alone proves nothing.
+  auto opened = [](File& f) { return f && !f.isDirectory(); };
+  unreadable = false;
+  File f = openRead(fs, filename);
+  if (opened(f) || !fileListed(fs, filename)) return f;
+  for (int i = 0; i < 3 && !opened(f); i++) {
+    delay(50);
+    f = openRead(fs, filename);
+  }
+  unreadable = !opened(f);
+  return unreadable ? File() : f;
+}
+#endif
+
 void DataStore::loadContacts(DataStoreHost* host) {
 #if defined(ESP32)
   // Recover an atomic-save swap interrupted by power loss: if the live file is gone but the
@@ -594,8 +626,17 @@ void DataStore::loadContacts(DataStoreHost* host) {
     }
   }
 #endif
-File file = openRead(_getContactsChannelsFS(), "/contacts3");
     _contacts_floor = 0;
+#if defined(ESP32)
+    bool unreadable;
+    File file = openList(_getContactsChannelsFS(), "/contacts3", unreadable);
+    if (unreadable) {
+      _contacts_floor = 1;   // how many it holds is unknown; any value holds the saves back
+      Serial.println("[CONTACTS] the list is there but does not open; saves are held back until a restart reads it");
+    }
+#else
+    File file = openRead(_getContactsChannelsFS(), "/contacts3");
+#endif
     if (file) {
       static const size_t REC = 152;     // MUST match the record packing in saveContacts
       const size_t fsz = file.size();
@@ -791,7 +832,7 @@ void DataStore::saveContacts(DataStoreHost* host, bool (*filter)(const ContactIn
     // the card. Any save would replace the records that could not be read, even one
     // with as many contacts (auto-add refills the table), so none is made until the
     // next start reads the file in full.
-    Serial.printf("[CONTACTS] save held back: the list (%u contacts) could not be read in full\n",
+    Serial.printf("[CONTACTS] save held back: the list (at least %u contacts) could not be read in full\n",
                   (unsigned)_contacts_floor);
     return;
   }
@@ -926,8 +967,22 @@ void DataStore::saveContacts(DataStoreHost* host, bool (*filter)(const ContactIn
 }
 
 void DataStore::loadChannels(DataStoreHost* host) {
+#if defined(ESP32)
+    FILESYSTEM* cfs = _getContactsChannelsFS();
+    // A save interrupted between removing the old list and renaming the new one.
+    if (fileExists(cfs, "/channels2.tmp")) {
+      if (!fileListed(cfs, "/channels2")) renameFile(cfs, "/channels2.tmp", "/channels2");
+      else                                removeRooted(cfs, "/channels2.tmp");
+    }
+    File file = openList(cfs, "/channels2", _channels_unread);
+    if (_channels_unread) Serial.println("[CHANNELS] the list is there but does not open");
+#else
     File file = openRead(_getContactsChannelsFS(), "/channels2");
+#endif
     if (file) {
+#if defined(ESP32)
+      const size_t whole = file.size() / (4 + 32 + 32);
+#endif
       bool full = false;
       uint8_t channel_idx = 0;
       while (!full) {
@@ -938,7 +993,15 @@ void DataStore::loadChannels(DataStoreHost* host) {
         success = success && (file.read((uint8_t *)ch.name, 32) == 32);
         success = success && (file.read((uint8_t *)ch.channel.secret, 32) == 32);
 
-        if (!success) break; // EOF
+        if (!success) {   // EOF, or a read error with whole records still unread
+#if defined(ESP32)
+          if (channel_idx < whole) {
+            _channels_unread = true;
+            Serial.printf("[CHANNELS] read stopped at record %u of %u\n", (unsigned)channel_idx, (unsigned)whole);
+          }
+#endif
+          break;
+        }
 
         if (host->onChannelLoaded(channel_idx, ch)) {
           channel_idx++;
@@ -958,8 +1021,16 @@ void DataStore::saveChannels(DataStoreHost* host) {
     return;
   }
 #endif
-  File file = openWrite(_getContactsChannelsFS(), "/channels2");
+#if defined(ESP32)
+  // Written beside the live list and swapped in once complete, like the contacts: opening
+  // the live file for writing empties it, so a power cut there cost every channel (#1034).
+  const char* target = "/channels2.tmp";
+#else
+  const char* target = "/channels2";
+#endif
+  File file = openWrite(_getContactsChannelsFS(), target);
   if (file) {
+    bool ok = true;
     uint8_t channel_idx = 0;
     ChannelDetails ch;
     uint8_t unused[4];
@@ -970,10 +1041,28 @@ void DataStore::saveChannels(DataStoreHost* host) {
       success = success && (file.write((uint8_t *)ch.name, 32) == 32);
       success = success && (file.write((uint8_t *)ch.channel.secret, 32) == 32);
 
-      if (!success) break; // write failed
+      if (!success) { ok = false; break; } // write failed
       channel_idx++;
     }
     file.close();
+#if defined(ESP32)
+    FILESYSTEM* cfs = _getContactsChannelsFS();
+    if (!ok) { removeRooted(cfs, target); return; }   // the live list stays as it was
+    // The list on disk holds channels this session never read. Set it aside instead of
+    // refusing the save, so a channel can still be added again if it never reads.
+    if (_channels_unread) {
+      if (!fileListed(cfs, "/channels2.bad") && !renameFile(cfs, "/channels2", "/channels2.bad")) {
+        removeRooted(cfs, target);
+        Serial.println("[CHANNELS] save held back: the unread list could not be set aside");
+        return;
+      }
+      _channels_unread = false;
+    }
+    removeRooted(cfs, "/channels2");               // rename does not replace an existing file
+    renameFile(cfs, target, "/channels2");         // if this fails, loadChannels adopts the temp
+#else
+    (void)ok;
+#endif
   }
 }
 
