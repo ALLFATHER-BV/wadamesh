@@ -33,6 +33,11 @@ sudo rm -f /etc/polkit-1/rules.d/50-wadamesh-radio.rules
 sudo rm -f /usr/share/applications/wadamesh.desktop /etc/sudoers.d/wadamesh \
   /etc/xdg/menus/applications-merged/wadamesh-radio.menu /usr/share/desktop-directories/wadamesh-radio.directory
 sudo rm -rf /usr/local/share/wadamesh
+# The radio's companion, if it's the one install.sh put there and not a package's.
+if ! dpkg -S /usr/lib/raspberrypimc/companion/program >/dev/null 2>&1; then
+  sudo rm -f /usr/lib/raspberrypimc/companion/program /usr/local/lib/systemd/system/raspberrypimc-companion.service
+  sudo systemctl daemon-reload
+fi
 rm -f "$HOME/.config/autostart/wadamesh.desktop"
 # The launcher icon: the .deb owns the same files, so leave them if it's installed.
 if [ "$DEB" = 0 ] && [ -d /usr/share/APPLaunch ]; then

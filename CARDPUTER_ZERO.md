@@ -150,32 +150,19 @@ All screenshots are the real 320x170 LCD output, shown at 2x.
 |---|---|
 | **M5Stack Cardputer Zero** | Raspberry Pi OS (Debian 13 "trixie") as shipped, 64-bit |
 | **Cap LoRa-1262** | SX1262 radio + GPS on the top EXT bus |
-| **MeshCoreRPI** | [engperini/MeshCoreRPI](https://github.com/engperini/MeshCoreRPI), the MeshCore companion that drives the Cap's radio, set up with its TCP server on port 5000 |
 | A computer | To copy files over (`scp`) or to build from source |
 
-WADAMESH talks to the radio through MeshCoreRPI's companion protocol, exactly like the
-MeshCore phone app does. The `.deb` recommends MeshCoreRPI's package
-(`raspberrypimc-native-companion`), but it isn't in any apt repository yet, so build it
-once on a Linux arm64 machine (or an arm64 container) and copy it over:
+WADAMESH talks to the radio through [MeshCoreRPI](https://github.com/engperini/MeshCoreRPI)'s
+companion, exactly like the MeshCore phone app does. It's included, in the `.deb` and in the
+archive: there's nothing else to install. If you installed MeshCoreRPI's own package
+(`raspberrypimc-native-companion`) for an older WADAMESH, the `.deb` replaces it and keeps
+its settings and identity.
 
-```sh
-git clone https://github.com/engperini/MeshCoreRPI && cd MeshCoreRPI
-bash RaspberryPiMC/build_deb.sh companion     # -> RaspberryPiMC/dist/raspberrypimc-native-companion_*_arm64.deb
-```
-
-On the Zero, install it; WADAMESH sets it up for the Cap by itself:
-
-```sh
-sudo apt install ./raspberrypimc-native-companion_*_arm64.deb
-```
-
-That happens through `wadamesh-zero-setup-radio --auto`, which installing or upgrading
-WADAMESH runs, the .deb runs again whenever the companion or i2c-tools is installed or
-upgraded (a dpkg trigger), and boot mode runs before each start. It does the setup when
-the companion isn't set up yet (no `companion.env`, or the untouched example the companion
-package puts there), and redoes it when the setup is out of date: a newer WADAMESH changed
-it, the companion build changed, or i2c-tools arrived. Otherwise it returns at once. It
-never overwrites a `companion.env` that isn't its own or that you've edited since; it says
+WADAMESH sets it up for the Cap by itself, through `wadamesh-zero-setup-radio --auto`, which
+installing or upgrading WADAMESH runs and boot mode runs before each start. It does the setup
+when there is none yet (no `companion.env`, or an untouched example), and redoes it when it's
+out of date: a newer WADAMESH changed it, or the companion did. Otherwise it returns at once.
+It never overwrites a `companion.env` that isn't its own or that you've edited since; it says
 so instead. Run `wadamesh-zero-setup-radio` (no option) to set it up by hand at any time.
 
 `wadamesh-zero-setup-radio` writes
@@ -206,8 +193,8 @@ radio under that app; WADAMESH has no radio until the other app closes.
 > RESET on GPIO26, BUSY on GPIO22, IRQ on GPIO23 and DIO2 for the RF switch, with no
 > TXEN/RXEN. The Cap is powered by a PI4IOE5V6408 at I²C1 0x43 (P0 high) and needs the 5 V
 > EXT rail on (`/sys/class/leds/ext_5v_out/brightness`). The Cap's TCXO runs at 3.0 V;
-> MeshCoreRPI builds without the `RPI_TCXO_MV` setting use 1.8 V and the radio stays
-> deaf (the setup script warns about this).
+> MeshCoreRPI's
+> own builds always use 1.8 V, so the included one adds the `RPI_TCXO_MV` setting.
 > The preinstalled `meshzero.service` (its own meshtasticd) grabs GPIO 22/23/26 too, and
 > the radio then receives but never transmits. It stops while the companion runs and, if
 > it's enabled, starts again when WADAMESH closes. Older WADAMESH versions disabled it; to
@@ -706,6 +693,7 @@ A proxy in WADAMESH, so it and the phone app can use the radio at once, is plann
 | `/usr/local/share/wadamesh/fonts/` (`.deb`: `/usr/share/wadamesh/fonts/`) | the desktop app's fonts (Montserrat, Lucide icons) and their licenses |
 | `/usr/local/bin/wadamesh-cli` | the command line client |
 | `/usr/local/bin/wadamesh-zero-setup-radio` | sets up MeshCoreRPI's companion for the Cap |
+| `/usr/lib/raspberrypimc/companion/program`, `raspberrypimc-companion.service` | the companion and its service |
 | `/usr/local/bin/wadamesh-radio` | starts the companion when a WADAMESH opens and stops it when the last one closes |
 | `/etc/polkit-1/rules.d/50-wadamesh-radio.rules` (`.deb`: `/usr/share/polkit-1/rules.d/`) | lets the `spi` group start and stop the companion, and open its port for the phone app link, without a password |
 | `/etc/raspberrypimc/companion.env`, `/etc/systemd/system/raspberrypimc-companion.service.d/cardputer-zero-cap.conf` | the companion's Cap settings and power-up, written by `wadamesh-zero-setup-radio` |
@@ -746,6 +734,7 @@ including ones plugged in or paired later), `--rotate 180`.
 | Another app can't use the Cap (camillia-mt: "TX failed") | MeshCoreRPI's companion still has it, or left its pins exported. `wadamesh-radio status` shows who holds GPIO22, 23 and 26; close WADAMESH, or `wadamesh-radio down` if it's closed. Older setups started the companion at boot and didn't free the pins: `wadamesh-zero-setup-radio` fixes both |
 | WADAMESH has no radio while another radio app is open | That app has the Cap; WADAMESH leaves it alone (`wadamesh-radio up` names it). Close the other app, then reopen WADAMESH |
 | "couldn't start raspberrypimc-companion" | Your user isn't in the `spi` group, or the polkit rule is missing: `sudo usermod -aG spi $USER` and log in again |
+| "No Cap LoRa-1262 found" | The Cap isn't attached or seated: switch the Zero off, attach it, and start again |
 | "companion not answering" in the boot log | MeshCoreRPI isn't up yet, or not on port 5000. `systemctl status raspberrypimc-companion`; `wadamesh-zero-setup-radio` sets it up and checks it |
 | Radio neither receives nor transmits | The TCXO voltage: the Cap needs 3.0 V (`"tcxo_voltage":6` in `journalctl -u raspberrypimc-companion \| grep radio-diag`). Run `wadamesh-zero-setup-radio`; it warns if your MeshCoreRPI build can't set it |
 | No sound | `journalctl -u wadamesh-zero \| grep audio` should name a PipeWire sink or the ES8389 card. Check Settings > Sound is on, and the system volume (launcher Settings, or `wpctl status`) isn't 0 or muted |

@@ -187,6 +187,9 @@ web/node/LinuxTcpSerialInterface.* and web/node/SX1262LinuxRadio.*)
     MIT License — https://github.com/engperini/MeshCoreRPI
     Adapted from host/rpi_native_cli/src at commit f68e48d; the adapted files
     keep the MIT license notice.
+    Its companion program, built from that commit with one change
+    (scripts/build/patch_meshcorerpi_tcxo.py), is also included in the Cardputer
+    Zero's .deb and tarball, with its license text.
 
 base64 (densaugeo/base64_arduino; MeshCore's BaseChatMesh uses it, fetched by
 web/fetch-deps.sh for the native wadamesh-node build)

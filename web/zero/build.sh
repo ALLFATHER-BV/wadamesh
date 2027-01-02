@@ -11,7 +11,7 @@ set -e
 ZERO="$(cd "$(dirname "$0")" && pwd)"; WEB="$(dirname "$ZERO")"
 # Always: it only re-fetches a dep whose pinned ref changed. zero-release.sh keeps third_party
 # in a Docker volume, so a Mesh.h-exists check built beta_111 against the old core pin.
-"$WEB/fetch-deps.sh"
+WADA_COMPANION=1 "$WEB/fetch-deps.sh"
 TC="$ZERO/aarch64-toolchain.cmake"
 cmake -S "$WEB" -B "$WEB/build-zero-arm64" -G Ninja -DCMAKE_BUILD_TYPE=Release -DWADA_ZERO=ON -DWADA_FW_TAG="${WADA_FW_TAG:-}" -DCMAKE_TOOLCHAIN_FILE="$TC" >/dev/null
 cmake --build "$WEB/build-zero-arm64" --target wadamesh-host
@@ -22,9 +22,14 @@ cmake --build "$WEB/build-zero-arm64" --target wadamesh-host
 cmake -S "$WEB" -B "$WEB/build-gtk-arm64" -G Ninja -DCMAKE_BUILD_TYPE=Release -DWADA_GTK=ON -DWADA_GTK_ZERO=ON \
       -DWADA_FW_TAG="${WADA_FW_TAG:-}" -DCMAKE_TOOLCHAIN_FILE="$TC" -DCMAKE_EXE_LINKER_FLAGS= >/dev/null
 cmake --build "$WEB/build-gtk-arm64" --target wadamesh-host
+# The radio's companion (MeshCoreRPI), which WADAMESH needs for the Cap LoRa-1262.
+cmake -S "$ZERO/companion" -B "$WEB/build-companion-arm64" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$TC" >/dev/null
+cmake --build "$WEB/build-companion-arm64"
 OUT="$ZERO/out/wadamesh-zero"; rm -rf "$ZERO/out"; mkdir -p "$OUT/fonts"
 aarch64-linux-gnu-strip -o "$OUT/wadamesh-zero" "$WEB/build-zero-arm64/wadamesh-host"
 aarch64-linux-gnu-strip -o "$OUT/wadamesh-gtk" "$WEB/build-gtk-arm64/wadamesh-gtk"
+aarch64-linux-gnu-strip -o "$OUT/raspberrypimc-companion" "$WEB/build-companion-arm64/raspberrypimc-companion"
+cp "$WEB/third_party/MeshCoreRPI/license.txt" "$OUT/MeshCoreRPI-license.txt"
 cp "$WEB/build-gtk-arm64/fonts/"*.ttf "$WEB/build-gtk-arm64/fonts/FONT_LICENSES.txt" "$OUT/fonts/"
 cp -r "$ZERO/dist/." "$OUT/"
 cp "$WEB/../scripts/build/make_cities.py" "$OUT/"

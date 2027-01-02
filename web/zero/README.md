@@ -14,6 +14,7 @@ WADAMESH on the Cardputer Zero (Raspberry Pi CM0, Linux): the user guide is
 | `zero_sys.cpp`, `zero_term.cpp` | system facts; the canvas and terminal font for the overlays |
 | `gen_help.py`, `gen_font.py` | generate `zero_help.h` and `zero_font.h` |
 | `build.sh`, `aarch64-toolchain.cmake` | cross build and packaging |
+| `companion/` | builds MeshCoreRPI's companion, the program that drives the Cap's radio, from a pinned source (`web/fetch-deps.sh`) |
 | `make-deb.sh` | packs the build into `out/wadamesh_<N>_arm64.deb` (called by `build.sh`) |
 | `dist/` | what goes on the device: installer and uninstaller, service and its wrapper, wadamesh-cli, launcher entries, example hook |
 | `packaging/` | the CardputerZero app store listing: `app-builder.json`, icon, screenshots |

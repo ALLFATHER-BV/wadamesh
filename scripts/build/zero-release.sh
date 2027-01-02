@@ -70,8 +70,9 @@ else
                --exclude=./.git --exclude=./out --exclude=./web/zero/out . | (cd /w && tar xf -)
       cd /w && git init -q . && git config --global --add safe.directory "*"
       ln -s /deps web/third_party
-      mkdir -p /build/zero /build/gtk
+      mkdir -p /build/zero /build/gtk /build/companion
       ln -s /build/zero web/build-zero-arm64 && ln -s /build/gtk web/build-gtk-arm64
+      ln -s /build/companion web/build-companion-arm64
       web/zero/build.sh
       cp web/zero/out/wadamesh-zero.tar.gz web/zero/out/wadamesh_*_arm64.deb /out/
     '
@@ -85,6 +86,9 @@ for p in wadamesh-zero wadamesh-gtk; do
   [ "${n:-0}" -gt 0 ] || { echo "ERROR: $p does not embed $TAG" >&2; exit 1; }
 done
 ls "$CHK/wadamesh-zero/fonts/"*.ttf >/dev/null 2>&1 || { echo "ERROR: the desktop app's fonts are missing" >&2; exit 1; }
+# The radio's companion must be able to power the Cap's 3.0 V TCXO.
+grep -qa RPI_TCXO_MV "$CHK/wadamesh-zero/raspberrypimc-companion" ||
+  { echo "ERROR: the radio's companion is missing, or can't set the TCXO voltage" >&2; exit 1; }
 DEB="$(cd "$OUT" && ls wadamesh_*_arm64.deb 2>/dev/null | head -1)"
 [ -n "$DEB" ] || { echo "ERROR: the .deb was not built" >&2; exit 1; }
 (cd "$OUT" && shasum -a 256 wadamesh-zero.tar.gz > wadamesh-zero.tar.gz.sha256 &&

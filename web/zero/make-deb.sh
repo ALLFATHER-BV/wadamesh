@@ -36,6 +36,10 @@ for f in wadamesh-zero wadamesh-gtk; do install -m 755 "$SRC/$f" "$B/$f"; done
 for f in wadamesh-zero-run wadamesh-hdmi wadamesh-cli wadamesh-launch wadamesh-zero-setup-radio wadamesh-radio; do
   sed 's#/usr/local/bin/#/usr/bin/#g' "$SRC/$f" > "$B/$f"; chmod 755 "$B/$f"
 done
+# The radio's companion, where MeshCoreRPI's own package has it (the two conflict).
+install -D -m 755 "$SRC/raspberrypimc-companion" "$PKG/usr/lib/raspberrypimc/companion/program"
+install -m 644 "$SRC/raspberrypimc-companion.service" "$PKG/usr/lib/systemd/system/raspberrypimc-companion.service"
+install -m 644 "$SRC/MeshCoreRPI-license.txt" "$PKG/usr/share/doc/wadamesh/MeshCoreRPI-license.txt"
 # One unit per user (the image's default user differs: pi, or whoever set the Zero up).
 sed -e 's#/usr/local/bin/#/usr/bin/#g' -e 's/^User=pi$/User=%i/' \
     -e 's/^Description=\(.*\)$/Description=\1 (as %i)/' \
@@ -62,6 +66,12 @@ Copyright: ALLFATHER BV
 License: GPL-3.0-or-later
  On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
 
+Files: usr/lib/raspberrypimc/companion/program
+Copyright: 2025 Scott Powell / rippleradios.com (MeshCoreRPI: https://github.com/engperini/MeshCoreRPI)
+License: MIT
+ The full text is in /usr/share/doc/wadamesh/MeshCoreRPI-license.txt.
+ Built with a change to set the TCXO voltage (scripts/build/patch_meshcorerpi_tcxo.py).
+
 Files: usr/share/wadamesh/fonts/Montserrat-*.ttf
 Copyright: 2011 The Montserrat Project Authors (https://github.com/JulietaUla/Montserrat)
 License: OFL-1.1
@@ -81,8 +91,11 @@ Version: $VER
 Architecture: arm64
 Maintainer: ALLFATHER-BV <hey@allfather.io>
 Installed-Size: $SIZE
-Depends: libc6, libstdc++6, python3, libgtkmm-3.0-1t64, libfontconfig1, libcurl4t64, ca-certificates
-Recommends: raspberrypimc-native-companion, i2c-tools, polkitd, gpiod
+Depends: libc6, libstdc++6, python3, libgtkmm-3.0-1t64, libfontconfig1, libcurl4t64, ca-certificates, i2c-tools, polkitd
+Recommends: gpiod
+Provides: raspberrypimc-native-companion
+Conflicts: raspberrypimc-native-companion
+Replaces: raspberrypimc-native-companion
 Section: hamradio
 Priority: optional
 Homepage: https://github.com/ALLFATHER-BV/wadamesh
@@ -91,9 +104,9 @@ Description: WADAMESH MeshCore client for the M5Stack Cardputer Zero
  and keyboard, using its LoRa companion radio. Starts from the launcher; boot
  mode (owns the LCD from power-on) is one command:
    sudo systemctl enable --now wadamesh-zero@\$USER
- The radio is MeshCoreRPI's companion (raspberrypimc-native-companion);
- it's set up for the Cap LoRa-1262 automatically, and kept up to date when
- either package changes. wadamesh-zero-setup-radio does it again by hand.
+ The radio is MeshCoreRPI's companion, which is included (it replaces the
+ raspberrypimc-native-companion package). It's set up for the Cap LoRa-1262
+ automatically; wadamesh-zero-setup-radio does it again by hand.
  The companion runs only while WADAMESH is open, so other apps can use the
  Cap the rest of the time.
  Also included: wadamesh-cli for SSH and bots, and WADAMESH as a desktop app
@@ -115,12 +128,9 @@ if [ "$1" = configure ]; then
   fi
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
-    /usr/bin/wadamesh-zero-setup-radio --auto || true   # MeshCoreRPI not set up yet, or out of date
+    /usr/bin/wadamesh-zero-setup-radio --auto || true   # first setup, or out of date
     systemctl try-restart 'wadamesh-zero@*.service' || true
   fi
-elif [ "$1" = triggered ] && [ -d /run/systemd/system ]; then
-  # MeshCoreRPI's companion or i2c-tools was installed or upgraded (DEBIAN/triggers).
-  /usr/bin/wadamesh-zero-setup-radio --auto || true
 fi
 exit 0
 EOF
@@ -139,8 +149,6 @@ set -e
 if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
 exit 0
 EOF
-# Re-check the radio setup whenever MeshCoreRPI or i2c-tools is installed or upgraded.
-printf 'interest-noawait /usr/lib/raspberrypimc\ninterest-noawait /usr/sbin/i2cset\n' > "$PKG/DEBIAN/triggers"
 chmod 755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/prerm" "$PKG/DEBIAN/postrm"
 
 DEB="$ZERO/out/wadamesh_${VER}_arm64.deb"

@@ -108,7 +108,7 @@ zero_docker_stop() {
 zero_build() {
   local tag="${WADA_FW_TAG:-$(git -C "$ROOT" describe --tags --match 'beta_*' --dirty 2>/dev/null || echo local)}"
   if [ "$FULLCLEAN" = true ]; then
-    rm -rf "$ROOT/web/build-zero-arm64" "$ROOT/web/build-gtk-arm64" "$ROOT/web/zero/out"
+    rm -rf "$ROOT/web/build-zero-arm64" "$ROOT/web/build-gtk-arm64" "$ROOT/web/build-companion-arm64" "$ROOT/web/zero/out"
     export ZERO_CLEAN=1   # zero-release.sh: empty the cached build folders too
   fi
   echo "[ZERO] $(env_label "$ZERO_ENV"): building $tag"

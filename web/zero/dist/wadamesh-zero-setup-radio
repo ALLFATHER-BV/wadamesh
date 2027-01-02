@@ -9,8 +9,7 @@
 #   --auto    only when needed: the companion isn't set up yet (no env, or its untouched
 #             example), or this setup is ours and out of date (a newer SETUP_VERSION, a
 #             different companion build, i2c-tools added, our files changed). Files edited
-#             by hand are left alone. The installers, the package triggers (companion or
-#             i2c-tools upgrades) and the boot service run it this way.
+#             by hand are left alone. The installers and the boot service run it this way.
 set -e
 ENV=/etc/raspberrypimc/companion.env
 EXAMPLE=/usr/share/raspberrypimc/companion.env.example
@@ -134,11 +133,8 @@ fi
 
 if ! systemctl cat raspberrypimc-companion.service >/dev/null 2>&1; then
   cat >&2 <<'EOF'
-MeshCoreRPI's companion isn't installed (no raspberrypimc-companion.service).
-Build and install it on a Linux arm64 machine (https://github.com/engperini/MeshCoreRPI):
-  bash RaspberryPiMC/build_deb.sh companion
-  sudo apt install ./RaspberryPiMC/dist/raspberrypimc-native-companion_*_arm64.deb
-then run wadamesh-zero-setup-radio again.
+The radio's companion isn't installed (no raspberrypimc-companion.service). It comes with
+WADAMESH: install WADAMESH again, then run wadamesh-zero-setup-radio.
 EOF
   exit 1
 fi
@@ -175,7 +171,7 @@ if [ "$WAS_RUNNING" = 0 ] && ! "$RADIO" pins-free; then
   echo "Set up; the radio check is skipped while that app runs." >&2
   exit 0
 fi
-systemctl restart raspberrypimc-companion.service
+systemctl restart raspberrypimc-companion.service || true   # checked below, which also stops its retries
 echo "Starting the companion..."
 i=0
 while [ $i -lt 15 ]; do
@@ -184,7 +180,11 @@ while [ $i -lt 15 ]; do
 done
 DIAG=$(journalctl -u raspberrypimc-companion --since "-1min" --no-pager -o cat 2>/dev/null | grep 'radio-diag' | tail -n 1)
 if ! systemctl is-active --quiet raspberrypimc-companion.service || ! ss -tln 2>/dev/null | grep -q ':5000 '; then
-  echo "The companion didn't come up. Check: journalctl -u raspberrypimc-companion" >&2
+  if ! i2cget -y 1 0x43 0x05 >/dev/null 2>&1; then
+    echo "No Cap LoRa-1262 found: attach it with the Zero switched off. WADAMESH uses it the next time it opens." >&2
+  else
+    echo "The companion didn't come up. Check: journalctl -u raspberrypimc-companion" >&2
+  fi
   [ "$WAS_RUNNING" = 1 ] || "$RADIO" down || true
   exit 1
 fi

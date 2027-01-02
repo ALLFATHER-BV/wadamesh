@@ -20,6 +20,12 @@ sudo install -m 644 fonts/* /usr/local/share/wadamesh/fonts/
 # the spi group do that without a password (and nothing else).
 sudo install -D -m 644 50-wadamesh-radio.rules /etc/polkit-1/rules.d/50-wadamesh-radio.rules
 id -nG | grep -qw spi || { sudo usermod -aG spi "$USER"; echo "Added $USER to the spi group (log in again for it to count)."; }
+# The radio's companion (MeshCoreRPI), unless a package already put one there.
+if ! dpkg -S /usr/lib/raspberrypimc/companion/program >/dev/null 2>&1; then
+  sudo install -D -m 755 raspberrypimc-companion /usr/lib/raspberrypimc/companion/program
+  sudo install -D -m 644 raspberrypimc-companion.service /usr/local/lib/systemd/system/raspberrypimc-companion.service
+  sudo install -D -m 644 MeshCoreRPI-license.txt /usr/local/share/wadamesh/MeshCoreRPI-license.txt
+fi
 # The service runs as the user who installs it (the image's default is pi).
 SVC=$(mktemp); sed "s/^User=pi$/User=$USER/" wadamesh-zero.service > "$SVC"
 sudo install -m 644 "$SVC" /etc/systemd/system/wadamesh-zero.service; rm -f "$SVC"
@@ -46,14 +52,13 @@ if [ -d /usr/share/APPLaunch ]; then
 fi
 dpkg -s libgtkmm-3.0-1t64 >/dev/null 2>&1 || sudo apt-get install -y libgtkmm-3.0-1t64
 dpkg -s libcurl4t64 >/dev/null 2>&1 || sudo apt-get install -y libcurl4t64 ca-certificates   # http/https
+dpkg -s i2c-tools >/dev/null 2>&1 || sudo apt-get install -y i2c-tools   # powers the Cap
 sudo systemctl daemon-reload
-sudo /usr/local/bin/wadamesh-zero-setup-radio --auto || true   # MeshCoreRPI not set up yet, or out of date
+sudo /usr/local/bin/wadamesh-zero-setup-radio --auto || true   # first setup, or out of date
 if [ "$MODE" = boot ]; then sudo systemctl enable wadamesh-zero; else sudo systemctl disable --now wadamesh-zero 2>/dev/null || true; sudo systemctl restart APPLaunch.service 2>/dev/null || true; fi
 echo
 echo "Installed ($MODE mode)."
 [ "$MODE" = launcher ] || echo "  LCD now:       sudo systemctl restart wadamesh-zero"
-systemctl cat raspberrypimc-companion.service >/dev/null 2>&1 ||
-  echo "  Radio:         install MeshCoreRPI's companion, then: wadamesh-zero-setup-radio"
 echo "  From SSH:      wadamesh-cli status | wadamesh-cli tail | wadamesh-cli send '#public' 'hi'"
 echo "  Bot hook:      cp $DATA/hooks/on-message.example $DATA/hooks/on-message"
 echo "  HDMI desktop:  WADAMESH in the desktop menu, or wadamesh-hdmi --start / --stop / --autostart on|off"
