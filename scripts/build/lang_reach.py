@@ -332,6 +332,12 @@ V4_ENGLISH_ONLY = {
     "airtime",
 }
 
+# A downloaded file that is still over the device's buffer runs these in English as well
+# (pack-lang.py's fallback only; the V4 has room, so its baked table keeps them). RF
+# Monitor and Wardrive, the same radio diagnostic set: with the 2027-01-02 merges (#983,
+# #1052) the Polish file was 736 B over.
+DOWNLOAD_ENGLISH_ONLY = V4_ENGLISH_ONLY | {"monitor", "wardrive"}
+
 # Firmware texts whose code is compiled out of the 2 MB V4 (the source scan cannot see
 # #if). oracle_missing() fails the V4 build if one of them is in its objects after all.
 V4_FIRMWARE_ABSENT = {
