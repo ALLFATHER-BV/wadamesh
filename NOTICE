@@ -64,6 +64,11 @@ RadioLib
     The SX1262 airtime estimate adapts RadioLib's LoRa calculation under the
     MIT terms reproduced above.
 
+PubSubClient (the MQTT bridge's client: firmware, and the Linux apps through
+web/fetch-deps.sh)
+    Copyright (c) 2008-2020 Nicholas O'Leary
+    MIT License — https://github.com/knolleary/PubSubClient
+
 Noto Color Emoji (emoji glyph artwork, baked to image data)
     Copyright (c) Google, Inc.
     SIL Open Font License 1.1 — https://github.com/googlefonts/noto-emoji
@@ -169,6 +174,27 @@ src/ui-touch/spell_dict_en.h)
     CC-BY-SA-4.0 — https://github.com/hermitdave/FrequencyWords
     Cleaned and extended (mesh vocabulary, contractions) by
     scripts/build/build_spell_wordlist.py; the list stays under CC-BY-SA-4.0.
+
+libcurl (HTTP and HTTPS for the native desktop and Cardputer Zero builds,
+web/compat/src/http_host.cpp; linked dynamically from the system, not vendored)
+    Copyright (c) Daniel Stenberg and many contributors
+    curl license (MIT/X derivative) — https://curl.se/docs/copyright.html
+
+MeshCoreRPI (wadamesh-node's TCP companion server and SX1262 Linux driver,
+web/node/LinuxTcpSerialInterface.* and web/node/SX1262LinuxRadio.*)
+    Copyright (c) 2025 Scott Powell / rippleradios.com, with modifications by
+    Bernhard Marker to run the base code on a native Raspberry Pi
+    MIT License — https://github.com/engperini/MeshCoreRPI
+    Adapted from host/rpi_native_cli/src at commit f68e48d; the adapted files
+    keep the MIT license notice.
+    Its companion program, built from that commit with one change
+    (scripts/build/patch_meshcorerpi_tcxo.py), is also included in the Cardputer
+    Zero's .deb and tarball, with its license text.
+
+base64 (densaugeo/base64_arduino; MeshCore's BaseChatMesh uses it, fetched by
+web/fetch-deps.sh for the native wadamesh-node build)
+    Copyright (c) 2016 Densaugeo
+    MIT License — https://github.com/Densaugeo/base64_arduino
 
 IoTThinks PowerSaving Arduino Core 2.0.17 (optional ESP32-S3 light sleep builds)
     Based on Arduino ESP32 2.0.17 (LGPL-2.1-or-later) and ESP-IDF 4.4.7.

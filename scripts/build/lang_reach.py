@@ -286,10 +286,12 @@ def _libdeps(root, rel):
     return hits[0] if hits else None
 
 
-def src_files(root):
+def src_files(root, desktop=False):
     pats = ['src/**/*.c', 'src/**/*.cpp', 'src/**/*.h', 'src/**/*.hpp', 'src/**/*.ino',
             'include/**/*.h', 'lib/**/*.c', 'lib/**/*.cpp', 'lib/**/*.h',
             'variants/heltec_v4/**/*.h', 'variants/heltec_v4/**/*.cpp']
+    if desktop:   # the GTK desktop (and the Zero's) looks its own labels up through tr()/TR()
+        pats += ['web/gtk/**/*.cpp', 'web/gtk/**/*.h']
     files = set()
     for p in pats:
         files.update(glob.glob(os.path.join(root, p), recursive=True))
@@ -385,7 +387,7 @@ def lua_sources_for_table(root, v4_table=True, skip_ids=frozenset()):
     return out
 
 
-def reachable_keys(root, allkeys, v4_table=True, skip_ids=frozenset()):
+def reachable_keys(root, allkeys, v4_table=True, skip_ids=frozenset(), desktop=False):
     """The subset of allkeys (str) some source or Lua app can look up. Raises
     RuntimeError when an input it depends on is missing, rather than trimming blind."""
     lvsym = _libdeps(root, 'lvgl/src/font/lv_symbol_def.h')
@@ -393,7 +395,7 @@ def reachable_keys(root, allkeys, v4_table=True, skip_ids=frozenset()):
         raise RuntimeError('lv_symbol_def.h not found under .pio/libdeps (build any env once)')
     macros_raw = {}
     scan_file(file_tokens(lvsym), macros_raw)
-    files = src_files(root)
+    files = src_files(root, desktop)
     if v4_table:
         # The Store's category names (#1006) are not compiled into the 2 MB V4, whose
         # picker shows no headings: ~15 KB of translations it cannot use. The oracle

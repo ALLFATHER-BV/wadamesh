@@ -20,7 +20,7 @@ cd "$(dirname "$0")"
 WEB="$(pwd)"
 SELF="$WEB/$(basename "$0")"   # "$0" may be relative to where we were called from
 target="${1:-host}"; shift || true
-[ -f third_party/meshcore/src/Mesh.h ] || ./fetch-deps.sh
+[ -f third_party/meshcore/src/Mesh.h ] && [ -f third_party/PubSubClient/src/PubSubClient.h ] || ./fetch-deps.sh
 case "$target" in
   host|run)
     cmake -S "$WEB" -B "$WEB/build-host" -G Ninja -DCMAKE_BUILD_TYPE="${WADA_BUILD_TYPE:-RelWithDebInfo}" >/dev/null

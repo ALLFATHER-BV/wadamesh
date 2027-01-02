@@ -9,6 +9,7 @@
 //   letters     type, as on the Pager's QWERTY (M / C / H / A / S jump tabs)
 #include <Arduino.h>
 #include <SPI.h>
+#include <SD.h>
 #include <time.h>
 #include "SimPagerBoard.h"
 #include "helpers/input/PagerKeyboard.h"
@@ -22,6 +23,12 @@ struct SimSoftClock : mesh::RTCClock {   // what the Pager's PCF85063A falls bac
 }
 HardwareRtcClock hw_rtc(s_soft_clock);   // never begun: reads "no chip" in About
 SPIClass* tloraPagerSharedSPI() { return nullptr; }
+
+// The slot is never empty on a native build: the card is a folder (web/compat/SD.h).
+TLoraPagerBoard::SdCardState TLoraPagerBoard::sdCardState() {
+  return sdCardPresent() ? SdCardState::Present : SdCardState::Absent;
+}
+bool TLoraPagerBoard::sdCardPresent() { return SD.cardType() != CARD_NONE; }
 void tloraPagerGpsPowerDown() {}
 
 int cardKbReadKey();   // web/platform/WebKeyboard.cpp: the host keyboard's queue
@@ -95,7 +102,8 @@ bool pagerEncoderClickHeld() {
   return false;
 }
 
-// The SD-migration hooks main.cpp provides on the device: no card in the simulator.
+// The SD-migration hooks main.cpp provides on the device: the simulator's card is a
+// folder beside its data, so nothing moves there.
 bool g_sd_migration_blocked = false;
 bool g_full_data_on_sd = false;
 bool g_contacts_on_sd = false;

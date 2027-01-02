@@ -25,6 +25,24 @@
 #include "WiFiConfig.h"
 #if defined(ESP32) && defined(HAS_TOUCH_UI)
 #include "helpers/esp32/TouchPrefsStore.h"
+#elif defined(ESP32)
+#include <Preferences.h>
+// No touch UI, so no settings store of its own (web/node's wadamesh-node): the one value
+// kept there, the AGC reset interval, goes straight to NVS.
+static size_t touchPrefsGetBlob(const char* key, uint8_t* out, size_t maxlen) {
+  Preferences p;
+  if (!p.begin("mesh", true)) return 0;
+  const size_t n = p.isKey(key) ? p.getBytes(key, out, maxlen) : 0;
+  p.end();
+  return n;
+}
+static bool touchPrefsSetBlob(const char* key, const uint8_t* data, size_t len) {
+  Preferences p;
+  if (!p.begin("mesh", false)) return false;
+  const bool ok = p.putBytes(key, data, len) == len;
+  p.end();
+  return ok;
+}
 #endif
 #ifdef ESP32
 #if defined(WIFI_SSID) || defined(MULTI_TRANSPORT_COMPANION)
@@ -1692,6 +1710,7 @@ void MyMesh::advanceHistoryClientsAfterV3Broadcast(uint32_t seq) {
 // (#975, KiekR). So only apps that asked for live pushes (mccli / meshcomod clients) get it
 // now, and their history cursor moves past it; every other app takes it from the queue.
 void MyMesh::pushLiveToLiveClients(const uint8_t frame[], int len, uint32_t hist_seq) {
+#if !defined(WADA_NODE)   // wadamesh-node (web/node): one TCP transport, no multi-transport interface
   MultiTransportCompanionInterface* mt = MultiTransportCompanionInterface::instance();
   if (mt && (const void*)mt == (const void*)_serial) {
     auto wants_live = [](const char* client_id, void* ctx) {
@@ -1703,6 +1722,7 @@ void MyMesh::pushLiveToLiveClients(const uint8_t frame[], int len, uint32_t hist
     }
     return;
   }
+#endif
   if (_serial->writeFrameToAll(frame, len) == (size_t)len && hist_seq != 0 &&
       _serial->companionUnsolicitedPushesBroadcastToAll()) {
     advanceHistoryClientsAfterV3Broadcast(hist_seq);
@@ -2635,7 +2655,7 @@ void MyMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
 // exactly. A fixed displacement instead looks like a node that simply sits
 // somewhere else, which is what a manually-set location already looks like.
 void MyMesh::advertPosition(double& lat, double& lon) const {
-#if defined(ESP32)
+#if defined(ESP32) && !defined(WADA_NODE)   // wadamesh-node has no touch prefs (no location fuzz)
   const uint16_t r = touchPrefsGetGpsFuzzM();
   if (r == 0 || (lat == 0 && lon == 0)) return;
   // Bearing and distance are derived from the public key AND the chosen radius,

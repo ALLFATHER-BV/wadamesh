@@ -1,0 +1,13 @@
+# MeshCoreRPI's companion: the Cap LoRa-1262's radio, for WADAMESH. Not enabled at boot:
+# wadamesh-radio starts it when a WADAMESH opens and stops it when the last one closes. The
+# Cap's power-up and pin checks are in the drop-in wadamesh-zero-setup-radio writes.
+[Unit]
+Description=MeshCoreRPI companion (Cap LoRa-1262 radio)
+
+[Service]
+Type=simple
+StateDirectory=raspberrypimc
+Environment=MESHCORE_DATA_DIR=/var/lib/raspberrypimc/userdata
+ExecStart=/usr/lib/raspberrypimc/companion/program
+Restart=always
+RestartSec=5

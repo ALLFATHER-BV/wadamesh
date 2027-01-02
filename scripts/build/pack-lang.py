@@ -65,14 +65,15 @@ def main():
                 reach = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(reach)
             # Every Store app's texts, not the V4 table's subset: the V4 skips the apps it
-            # cannot run or runs in English, but a downloaded file serves every board.
-            keep = reach.reachable_keys(root, set(final), v4_table=False)
+            # cannot run or runs in English, but a downloaded file serves every board,
+            # the GTK desktop's own labels included.
+            keep = reach.reachable_keys(root, set(final), v4_table=False, desktop=True)
             out = render(header, final, order, keep)
             if len(out) > HARD_CAP:
                 # A fully translated language can outgrow the buffer (Polish, v37). Those
                 # files run the radio diagnostic apps in English, like the V4, rather than
                 # not downloading at all.
-                keep = reach.reachable_keys(root, set(final), v4_table=False,
+                keep = reach.reachable_keys(root, set(final), v4_table=False, desktop=True,
                                             skip_ids=reach.V4_ENGLISH_ONLY)
                 out = render(header, final, order, keep)
                 print("lang: %s: the diagnostic apps stay English to fit" % os.path.basename(path))

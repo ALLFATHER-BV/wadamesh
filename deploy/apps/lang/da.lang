@@ -2597,6 +2597,11 @@ Searching…	Søger…
 Position found	Position fundet
 Scrolling	Rullende
 Fixed	Fast
+Set in the system Settings	Indstilles i systemets Indstillinger
+These follow the system Settings.	Disse følger systemets Indstillinger.
+Volume follows the system Settings.	Lydstyrken følger systemets Indstillinger.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi hører til systemet: slå det til og fra og tilslut netværk i systemets indstillinger eller med nmtui i skallen.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth hører til systemet: slå det til og fra og par enheder i systemets indstillinger eller med bluetoothctl i skallen.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Mellem disse tidspunkter hver dag kommer beskeder uden lyd, vibration eller tændt skærm.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Forstyr ikke, indtil du slår det fra. Forstyr ikke-knappen i kontrolpanelet gør det samme.
 press the top BOOT button to unlock	tryk på den øverste BOOT-knap for at låse op
@@ -2873,6 +2878,38 @@ s	s
 this radio	denne radio
 waiting for the answer	venter på svaret
 yes	ja
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Opdatering tilgængelig: %s\nDu har %s. Opdater WADAMESH i CardputerZero-butikken.
+Up to date (%s)	Opdateret (%s)
+Version %s\nNot in the CardputerZero store yet.	Version %s\nIkke i CardputerZero-butikken endnu.
+Version %s\nCouldn't reach the CardputerZero store	Version %s\nKunne ikke nå CardputerZero-butikken
+Version %s\nChecking the CardputerZero store…	Version %s\nTjekker CardputerZero-butikken…
+Add to contacts	Føj til kontakter
+Quit	Afslut
+%dh %02dm left	%dt %02dm tilbage
+%dm left	%dm tilbage
+Update available	Opdatering tilgængelig
+not found	ikke fundet
+timed out	tiden løb ud
+Show password	Vis adgangskode
+This network needs a user name (802.1X): set it up in the system's network settings.	Dette netværk kræver et brugernavn (802.1X): sæt det op i systemets netværksindstillinger.
+No Wi-Fi adapter found.	Ingen Wi-Fi-adapter fundet.
+Turned off by a hardware switch	Slået fra med en hardwarekontakt
+Not connected	Ikke forbundet
+NetworkManager does not let this user change the network.	NetworkManager lader ikke denne bruger ændre netværket.
+Disconnect	Afbryd
+Forget %s?	Glem %s?
+Pairing…	Parrer…
+bluetoothctl ended	bluetoothctl stoppede
+%s not available	%s ikke tilgængelig
+Paired, but not connected	Parret, men ikke forbundet
+Does the other device show this code?	Viser den anden enhed denne kode?
+Enter the device's PIN:	Indtast enhedens PIN:
+Enter the passkey the device shows:	Indtast den adgangsnøgle, enheden viser:
+Keyboards paired here work in the WADAMESH app too.	Tastaturer parret her virker også i WADAMESH-appen.
+Devices	Enheder
+Other devices	Andre enheder
+No devices found	Ingen enheder fundet
+connected	forbundet
 A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Et stærkt signal i nærheden kan gøre modtageren døv for svage. Dette kalibrerer den igen med mellemrum, hvilket tager få millisekunder. Prøv 4 s, hvis enheden hører mindre end andre ved siden af.
 Auto-rotate	Roter automatisk
 Auto-rotate off. Restarting to apply it	Automatisk rotation fra. Genstarter for at anvende det
@@ -3367,3 +3404,7 @@ Also in chats, settings pages and tools.	Også i chats, indstillingssider og væ
 Back button on the navigation bar	Tilbageknap på navigationslinjen
 Closes the open page; on a tab, goes Home.	Lukker den åbne side; på en fane går den til Hjem.
 Restarting to apply it…	Genstarter for at anvende det…
+Pick a chat	Vælg en chat
+Pick a contact	Vælg en kontakt
+Pick a setting	Vælg en indstilling
+Show the list	Vis listen

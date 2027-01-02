@@ -14,10 +14,8 @@
 #include <emscripten/fetch.h>
 #include <emscripten/threading.h>
 #else
-#include <netdb.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <unistd.h>
+#include <curl/curl.h>
+#include <mutex>
 #endif
 
 #if !defined(WADA_TILE_SERVER) || !defined(WADA_STORE_BASE)
@@ -85,8 +83,11 @@ void wadaNetSetOnline(bool online) { g_online.store(online ? 1 : 0); }
 #if defined(__EMSCRIPTEN__)
 extern "C" EMSCRIPTEN_KEEPALIVE void wadaWebOnline(int up) { wadaNetSetOnline(up != 0); }
 
+// Redirects: the browser's fetch follows them itself (max_redirects is not used).
 int wadaHttpRequest(const char* method, const std::string& url, const std::vector<std::string>& headers,
-                    const uint8_t* body, size_t body_len, uint32_t timeout_ms, WadaHttpReply& out) {
+                    const uint8_t* body, size_t body_len, uint32_t timeout_ms, WadaHttpReply& out,
+                    int max_redirects) {
+  (void)max_redirects;
   out = WadaHttpReply();
   const Route* route = nullptr;
   std::string rest;
@@ -149,79 +150,127 @@ int wadaHttpRequest(const char* method, const std::string& url, const std::vecto
   return status > 0 ? status : HTTPC_ERROR_CONNECTION_LOST;
 }
 
-#else  // native: HTTP/1.0 straight to the tile server
+#else  // native: libcurl straight to the server, http:// and https://
+
+namespace {
+constexpr size_t kMaxBody = 4u * 1024 * 1024;
+struct Sink { std::vector<uint8_t>* body; bool over = false; };
+size_t onBody(char* p, size_t sz, size_t n, void* ud) {
+  Sink* s = static_cast<Sink*>(ud);
+  const size_t len = sz * n;
+  if (s->body->size() + len > kMaxBody) { s->over = true; return 0; }   // ends the transfer
+  s->body->insert(s->body->end(), (const uint8_t*)p, (const uint8_t*)p + len);
+  return len;
+}
+int curlError(CURLcode rc) {
+  switch (rc) {
+    case CURLE_OPERATION_TIMEDOUT: return HTTPC_ERROR_READ_TIMEOUT;
+    case CURLE_SEND_ERROR: return HTTPC_ERROR_SEND_HEADER_FAILED;
+    case CURLE_RECV_ERROR:
+    case CURLE_GOT_NOTHING:
+    case CURLE_PARTIAL_FILE: return HTTPC_ERROR_CONNECTION_LOST;
+    case CURLE_OUT_OF_MEMORY: return HTTPC_ERROR_TOO_LESS_RAM;
+    default: return HTTPC_ERROR_CONNECTION_REFUSED;   // DNS, connect, TLS (a bad certificate)
+  }
+}
+}  // namespace
 
 static int nativeRequest(const char* method, const std::string& url, const std::vector<std::string>& headers,
-                         const uint8_t* body, size_t body_len, uint32_t timeout_ms, WadaHttpReply& out);
+                         const uint8_t* body, size_t body_len, uint32_t timeout_ms, int max_redirects,
+                         WadaHttpReply& out);
 int wadaHttpRequest(const char* method, const std::string& url, const std::vector<std::string>& headers,
-                    const uint8_t* body, size_t body_len, uint32_t timeout_ms, WadaHttpReply& out) {
-  const int code = nativeRequest(method, url, headers, body, body_len, timeout_ms, out);
+                    const uint8_t* body, size_t body_len, uint32_t timeout_ms, WadaHttpReply& out,
+                    int max_redirects) {
+  const int code = nativeRequest(method, url, headers, body, body_len, timeout_ms, max_redirects, out);
   dbg(url, code, out.body.size());
   return code;
 }
+// One hop per curl_easy_perform: each redirect target is classified again, so a redirect
+// cannot reach what a direct request may not.
 static int nativeRequest(const char* method, const std::string& url, const std::vector<std::string>& headers,
-                         const uint8_t* body, size_t body_len, uint32_t timeout_ms, WadaHttpReply& out) {
+                         const uint8_t* body, size_t body_len, uint32_t timeout_ms, int max_redirects,
+                         WadaHttpReply& out) {
   out = WadaHttpReply();
-  const Route* route = nullptr;
-  std::string rest;
-  const Way way = classify(url, &route, rest);
-  if (way == Way::Refused || !wadaNetOnline()) return HTTPC_ERROR_CONNECTION_REFUSED;
-  // Natively straight to the server, http:// only (no TLS here).
-  const std::string full = way == Way::Proxied ? std::string(route->base) + rest : url;
-  if (full.compare(0, 7, "http://") != 0) return HTTPC_ERROR_CONNECTION_REFUSED;
-  const size_t slash = full.find('/', 7);
-  std::string hostport = full.substr(7, slash == std::string::npos ? std::string::npos : slash - 7), port = "80";
-  rest = slash == std::string::npos ? "/" : full.substr(slash);
-  const size_t colon = hostport.find(':');
-  std::string host = hostport;
-  if (colon != std::string::npos) { host = hostport.substr(0, colon); port = hostport.substr(colon + 1); }
-  addrinfo hints{}, *ai = nullptr;
-  hints.ai_socktype = SOCK_STREAM;
-  if (getaddrinfo(host.c_str(), port.c_str(), &hints, &ai) != 0 || !ai) return HTTPC_ERROR_CONNECTION_REFUSED;
-  int fd = -1;
-  for (addrinfo* p = ai; p && fd < 0; p = p->ai_next) {
-    fd = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
-    if (fd < 0) continue;
-    timeval tv{};
-    const uint32_t ms = timeout_ms > 8000 ? timeout_ms : 8000;
-    tv.tv_sec = ms / 1000; tv.tv_usec = (ms % 1000) * 1000;
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    if (connect(fd, p->ai_addr, p->ai_addrlen) != 0) { close(fd); fd = -1; }
+  static std::once_flag s_init;
+  std::call_once(s_init, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+  std::string verb = method && *method ? method : "GET";
+  std::string cur = url;
+  for (int hop = 0;; ++hop) {
+    const Route* route = nullptr;
+    std::string rest;
+    const Way way = classify(cur, &route, rest);
+    if (way == Way::Refused || !wadaNetOnline()) return HTTPC_ERROR_CONNECTION_REFUSED;
+    const std::string full = way == Way::Proxied ? std::string(route->base) + rest : cur;
+    CURL* c = curl_easy_init();
+    if (!c) return HTTPC_ERROR_TOO_LESS_RAM;
+    curl_slist* hl = nullptr;
+    bool ua = false;
+    for (const std::string& h : headers) {
+      if (strncasecmp(h.c_str(), "User-Agent:", 11) == 0) ua = true;
+      hl = curl_slist_append(hl, h.c_str());
+    }
+    if (!ua) hl = curl_slist_append(hl, "User-Agent: wadamesh-web (https://github.com/ALLFATHER-BV/wadamesh)");
+    hl = curl_slist_append(hl, "Expect:");   // no 100-continue round trip before a body
+    out.body.clear();
+    Sink sink{&out.body};
+    // As the socket path before it: each wait (connect, a read) gets the caller's timeout,
+    // at least 8 s; the whole request at most 3 minutes (a Store download).
+    const long wait_ms = timeout_ms > 8000 ? (long)timeout_ms : 8000L;
+    curl_easy_setopt(c, CURLOPT_URL, full.c_str());
+    curl_easy_setopt(c, CURLOPT_HTTPHEADER, hl);
+    curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);   // called from worker threads
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, wait_ms);
+    curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, (wait_ms + 999) / 1000);
+    curl_easy_setopt(c, CURLOPT_TIMEOUT, 180L);
+    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 0L);
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);   // the system's CA store
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
+#if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
+#else
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+#endif
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, onBody);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, &sink);
+    if (verb == "GET") {
+      curl_easy_setopt(c, CURLOPT_HTTPGET, 1L);
+    } else if (verb == "HEAD") {
+      curl_easy_setopt(c, CURLOPT_NOBODY, 1L);
+    } else {
+      if (body && body_len) {
+        curl_easy_setopt(c, CURLOPT_POSTFIELDS, (const char*)body);
+        curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)body_len);
+      } else if (verb == "POST") {
+        curl_easy_setopt(c, CURLOPT_POSTFIELDS, "");
+        curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)0);
+      }
+      if (verb != "POST") curl_easy_setopt(c, CURLOPT_CUSTOMREQUEST, verb.c_str());
+    }
+    const CURLcode rc = curl_easy_perform(c);
+    long status = 0;
+    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+    const char* next = nullptr;
+    curl_easy_getinfo(c, CURLINFO_REDIRECT_URL, &next);
+    const std::string next_url = next ? next : "";
+    curl_easy_cleanup(c);
+    curl_slist_free_all(hl);
+    // A reply over the limit keeps what fit, as the socket path did.
+    if (rc != CURLE_OK && !(rc == CURLE_WRITE_ERROR && sink.over && status > 0)) return curlError(rc);
+    if (status <= 0) return HTTPC_ERROR_NO_HTTP_SERVER;
+    out.status = (int)status;
+    out.location = cur;
+    if (status >= 300 && status < 400 && hop < max_redirects && !next_url.empty()) {
+      // 303, and a POST answered 301/302, continue as a GET without the body (as browsers do).
+      if (status == 303 || ((status == 301 || status == 302) && verb == "POST")) {
+        verb = "GET";
+        body = nullptr;
+        body_len = 0;
+      }
+      cur = next_url;
+      continue;
+    }
+    return (int)status;
   }
-  freeaddrinfo(ai);
-  if (fd < 0) return HTTPC_ERROR_CONNECTION_REFUSED;
-  std::string req = std::string(method && *method ? method : "GET") + " " + rest + " HTTP/1.0\r\nHost: " + hostport +
-                    "\r\nConnection: close\r\n";
-  bool ua = false;
-  for (const std::string& h : headers) {
-    if (strncasecmp(h.c_str(), "User-Agent:", 11) == 0) ua = true;
-    req += h + "\r\n";
-  }
-  if (!ua) req += "User-Agent: wadamesh-web (https://github.com/ALLFATHER-BV/wadamesh)\r\n";
-  if (body && body_len) req += "Content-Length: " + std::to_string(body_len) + "\r\n";
-  req += "\r\n";
-  bool ok = send(fd, req.data(), req.size(), 0) == (ssize_t)req.size();
-  if (ok && body && body_len) ok = send(fd, body, body_len, 0) == (ssize_t)body_len;
-  std::vector<uint8_t> raw;
-  uint8_t buf[8192];
-  while (ok) {
-    const ssize_t n = recv(fd, buf, sizeof buf, 0);
-    if (n <= 0) break;
-    raw.insert(raw.end(), buf, buf + n);
-    if (raw.size() > 4u * 1024 * 1024) break;
-  }
-  close(fd);
-  if (!ok) return HTTPC_ERROR_SEND_HEADER_FAILED;
-  // "HTTP/1.x NNN ...\r\n" headers "\r\n\r\n" body (HTTP/1.0: no chunking)
-  const std::string head(raw.begin(), raw.begin() + (long)std::min<size_t>(raw.size(), 16384));
-  const size_t eoh = head.find("\r\n\r\n");
-  if (raw.size() < 12 || eoh == std::string::npos) return HTTPC_ERROR_CONNECTION_LOST;
-  const int status = atoi(head.c_str() + 9);
-  if (status <= 0) return HTTPC_ERROR_NO_HTTP_SERVER;
-  out.status = status;
-  out.body.assign(raw.begin() + (long)(eoh + 4), raw.end());
-  out.location = url;
-  return status;
 }
 #endif

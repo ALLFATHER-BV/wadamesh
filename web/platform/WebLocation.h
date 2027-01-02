@@ -11,6 +11,8 @@
 //            the UI has the GPS switched on, and asked for only on a tap when the page
 //            has no decision from the visitor yet (never on page load)
 //   native   WADA_GPS="lat,lon" in the environment, or no fix at all
+//   Zero     the Cardputer Zero (its LCD app and its HDMI desktop app): gpsd or the Cap's
+//            receiver (web/zero/zero_gps.cpp)
 //
 // Denied or unavailable is simply "no fix" (the UI's "searching"); nothing retries in a
 // loop. Where the position may go from here is WebMesh.cpp's syncAdvertPosition (the
@@ -24,7 +26,7 @@ public:
   long getLatitude() override;            // micro-degrees, as MicroNMEA reports them
   long getLongitude() override;
   long getAltitude() override;            // millimetres (0 when the host gives none)
-#if defined(WADA_ZERO)
+#if defined(WADA_ZERO) || defined(WADA_ZERO_DESKTOP)
   long satellitesCount() override;   // the Cap's GPS receiver (web/zero/zero_gps.cpp)
 #else
   long satellitesCount() override { return 0; }   // a browser fix has no satellites to count

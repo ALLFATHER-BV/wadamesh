@@ -20,7 +20,8 @@
 //            proxies (web/scripts/serve.py; web/deploy/nginx-snippet.conf for the site).
 //            A same-origin reply needs no CORS and satisfies COEP. Calls from the
 //            browser main thread fail at once (a synchronous fetch would block the page).
-//   native   plain HTTP/1.0 over a socket straight to the server (http:// only);
+//   native   libcurl straight to the server, http:// and https:// (the certificate
+//            checked against the system's CA store; a bad one fails the request);
 //            off in --headless runs unless WADA_NET=1, so the smoke tour stays offline.
 #include <stddef.h>
 #include <stdint.h>
@@ -32,12 +33,13 @@ struct WadaHttpReply {
   std::vector<uint8_t> body;
   std::string location;           // final URL after redirects (informational)
 };
-// method "GET"/"POST"; body may be null. Returns the HTTP status (> 0) or an
-// HTTPC_ERROR_* code (< 0). headers: "Name: value" lines the UI added.
+// method "GET"/"POST"/...; body may be null. Returns the HTTP status (> 0) or an
+// HTTPC_ERROR_* code (< 0). headers: "Name: value" lines the UI added. max_redirects:
+// how many 3xx replies to follow (HTTPClient::setFollowRedirects); 0 hands the 3xx back.
 int wadaHttpRequest(const char* method, const std::string& url,
                     const std::vector<std::string>& headers,
                     const uint8_t* body, size_t body_len, uint32_t timeout_ms,
-                    WadaHttpReply& out);
+                    WadaHttpReply& out, int max_redirects = 0);
 
 // Is the network up? WiFi.status() answers WL_CONNECTED from this (the browser is online),
 // which is what the UI's tile download checks; WiFi.localIP() stays 0.0.0.0, so the

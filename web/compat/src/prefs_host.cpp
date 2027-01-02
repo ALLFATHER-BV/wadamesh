@@ -193,16 +193,51 @@ extern "C" esp_err_t nvs_get_stats(const char*, nvs_stats_t* s) {
   return ESP_OK;
 }
 extern "C" esp_err_t nvs_flash_init(void) { return ESP_OK; }
+// A handle names its namespace (1-based index into g_handles); handles are never freed,
+// there are only a few namespaces.
+static std::vector<std::string> g_handles;
+static const std::string* handleNs(nvs_handle_t h) {
+  return (h >= 1 && h <= g_handles.size()) ? &g_handles[h - 1] : nullptr;
+}
 extern "C" esp_err_t nvs_open(const char* name, nvs_open_mode_t mode, nvs_handle_t* out) {
   std::lock_guard<std::recursive_mutex> lk(g_mx);
   load();
   if (!name) return ESP_ERR_NVS_NOT_FOUND;
   if (mode == NVS_READONLY && !g_db.count(name)) return ESP_ERR_NVS_NOT_FOUND;
   if (mode != NVS_READONLY) g_db[name];
-  if (out) *out = 1;
+  size_t i = 0;
+  while (i < g_handles.size() && g_handles[i] != name) i++;
+  if (i == g_handles.size()) g_handles.push_back(name);
+  if (out) *out = (nvs_handle_t)(i + 1);
   return ESP_OK;
 }
 extern "C" void nvs_close(nvs_handle_t) {}
+extern "C" esp_err_t nvs_get_blob(nvs_handle_t h, const char* key, void* out, size_t* len) {
+  std::lock_guard<std::recursive_mutex> lk(g_mx);
+  const std::string* ns_name = handleNs(h);
+  if (!ns_name || !keyOk(key) || !len) return ESP_ERR_NVS_NOT_FOUND;
+  auto& ns = g_db[*ns_name]; auto it = ns.find(key);
+  if (it == ns.end() || it->second.type != PT_BLOB) return ESP_ERR_NVS_NOT_FOUND;
+  const size_t n = it->second.data.size();
+  if (!out) { *len = n; return ESP_OK; }
+  if (*len < n) { *len = n; return ESP_ERR_NVS_INVALID_LENGTH; }
+  memcpy(out, it->second.data.data(), n);
+  *len = n;
+  return ESP_OK;
+}
+extern "C" esp_err_t nvs_set_blob(nvs_handle_t h, const char* key, const void* value, size_t len) {
+  std::lock_guard<std::recursive_mutex> lk(g_mx);
+  const std::string* ns_name = handleNs(h);
+  if (!ns_name || !keyOk(key) || (!value && len)) return ESP_ERR_NVS_NOT_FOUND;
+  Entry e; e.type = PT_BLOB; e.data.assign((const uint8_t*)value, (const uint8_t*)value + len);
+  g_db[*ns_name][key] = std::move(e);
+  return ESP_OK;
+}
+extern "C" esp_err_t nvs_commit(nvs_handle_t) {
+  std::lock_guard<std::recursive_mutex> lk(g_mx);
+  save();
+  return ESP_OK;
+}
 extern "C" esp_err_t nvs_flash_erase(void) {
   std::lock_guard<std::recursive_mutex> lk(g_mx);
   g_db.clear(); g_loaded = true; save();

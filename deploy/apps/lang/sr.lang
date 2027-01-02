@@ -2558,6 +2558,11 @@ Searching…	Тражење…
 Position found	Положај пронађен
 Scrolling	Померање
 Fixed	Фиксно
+Set in the system Settings	Подешава се у системским Подешавањима
+These follow the system Settings.	Прате системска Подешавања.
+Volume follows the system Settings.	Јачина звука прати системска Подешавања.
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.	Wi-Fi припада систему: укључујте га и повезујте се на мреже у системским подешавањима или помоћу nmtui у љусци.
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.	Bluetooth припада систему: укључујте га и упарујте уређаје у системским подешавањима или помоћу bluetoothctl у љусци.
 Between these times every day, messages arrive without a sound, a buzz or a lit screen.	Сваког дана између ових времена поруке стижу без звука, вибрације и паљења екрана.
 Do Not Disturb until you switch it off. The DND chip in the control panel does the same.	Не узнемиравај док то не искључиш. Плочица DND на контролној табли ради исто.
 press the top BOOT button to unlock	притисните горње дугме BOOT да откључате
@@ -2835,6 +2840,38 @@ s	с
 this radio	овај радио
 waiting for the answer	чекање одговора
 yes	да
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.	Доступно ажурирање: %s\nИмате %s. Ажурирајте WADAMESH у CardputerZero продавници.
+Up to date (%s)	Ажурно (%s)
+Version %s\nNot in the CardputerZero store yet.	Верзија %s\nЈош није у CardputerZero продавници.
+Version %s\nCouldn't reach the CardputerZero store	Верзија %s\nCardputerZero продавница није доступна
+Version %s\nChecking the CardputerZero store…	Верзија %s\nПровера CardputerZero продавнице…
+Add to contacts	Додај у контакте
+Quit	Изађи
+%dh %02dm left	преостало %d ч %02d мин
+%dm left	преостало %d мин
+Update available	Доступно ажурирање
+not found	није пронађено
+timed out	истекло време
+Show password	Прикажи лозинку
+This network needs a user name (802.1X): set it up in the system's network settings.	Ова мрежа тражи корисничко име (802.1X): подесите је у мрежним подешавањима система.
+No Wi-Fi adapter found.	Није пронађен Wi-Fi адаптер.
+Turned off by a hardware switch	Искључено хардверским прекидачем
+Not connected	Није повезано
+NetworkManager does not let this user change the network.	NetworkManager не дозвољава овом кориснику да мења мрежу.
+Disconnect	Прекини везу
+Forget %s?	Заборавити %s?
+Pairing…	Упаривање…
+bluetoothctl ended	bluetoothctl се угасио
+%s not available	%s није доступно
+Paired, but not connected	Упарено, али није повезано
+Does the other device show this code?	Да ли други уређај приказује овај код?
+Enter the device's PIN:	Унесите PIN уређаја:
+Enter the passkey the device shows:	Унесите кључ који уређај приказује:
+Keyboards paired here work in the WADAMESH app too.	Тастатуре упарене овде раде и у апликацији WADAMESH.
+Devices	Уређаји
+Other devices	Други уређаји
+No devices found	Нема пронађених уређаја
+connected	повезано
 A strong signal nearby can leave the receiver deaf to weak ones. This recalibrates it every so often, which takes a few milliseconds. Try 4 s if the device hears less than others beside it.	Јак сигнал у близини може да учини пријемник глувим за слабе. Ово га повремено поново калибрише за неколико милисекунди. Пробајте 4 s ако уређај чује мање од других поред њега.
 Auto-rotate	Аутоматско окретање
 Auto-rotate off. Restarting to apply it	Аутоматско окретање искључено. Поновно покретање ради примене
@@ -3330,3 +3367,7 @@ Also in chats, settings pages and tools.	И у ћаскањима, на стра
 Back button on the navigation bar	Дугме Назад на траци за навигацију
 Closes the open page; on a tab, goes Home.	Затвара отворену страницу; на картици иде на Почетну.
 Restarting to apply it…	Поновно покретање ради примене…
+Pick a chat	Изаберите ћаскање
+Pick a contact	Изаберите контакт
+Pick a setting	Изаберите подешавање
+Show the list	Прикажи листу

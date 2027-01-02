@@ -12,6 +12,9 @@ void wadaHostFsTouched();
 unsigned wadaHostFsGeneration();
 // mkdir -p
 bool wadaHostMkdirs(const std::string& path);
+// The folder the native builds use as the microSD card (compat/SD.h): $WADA_CARD_DIR,
+// else <data dir>/card. Created on first use. Empty in a browser (no card).
+const std::string& wadaHostCardDir();
 
 #if defined(WADA_NO_THREADS)
 // The no-threads browser build (web/compat/src/freertos_coop.cpp): FreeRTOS tasks are

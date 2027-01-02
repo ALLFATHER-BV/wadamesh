@@ -2,7 +2,7 @@
 #pragma once
 #include <stdlib.h>
 // T-LoRa Pager simulator: the Pager board the UI's TLORA_PAGER branches talk to, on
-// top of the web board. A pack at 76 %, no USB, no card, the radio of the web board.
+// top of the web board. A pack at 76 %, no USB, a folder for a card, the radio of the web board.
 #include "../platform/WebBoard.h"
 #include "../../src/helpers/HardwareRtcClock.h"
 #if defined(WADA_ZERO)
@@ -102,8 +102,8 @@ public:
   void setChargeCare(bool) {}
   bool chargeCareHold() const { return simCareHold(); }
   bool enterShipMode() { return false; }
-  SdCardState sdCardState() { return SdCardState::Absent; }
-  bool sdCardPresent() { return false; }
+  SdCardState sdCardState();   // SimPager.cpp: the card folder (web/compat/SD.h)
+  bool sdCardPresent();
   bool setSdCardPower(bool) { return true; }
   bool resetSdCardPower() { return true; }
   void setAmpEnabled(bool) {}
