@@ -52704,7 +52704,11 @@ static lv_obj_t* s_trace_result_root   = nullptr;
 static bool      s_trace_route_pending = false;
 // The desktop asked (wadaDeskMsgTrace): the result waits for it, not the LVGL card.
 static bool      s_trace_route_desk    = false;
+#if defined(WADA_GTK)
 static char      s_trace_route_body[512];   // onTracePingResult's body
+#else
+static char      s_trace_route_body[1];     // only the desktop asks (s_trace_route_desk)
+#endif
 static bool      s_trace_route_ready   = false;
 
 static void closeTraceResultPopup() {

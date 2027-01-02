@@ -216,11 +216,21 @@ void raClearViewPtrs() {
 // Headless: the desktop (GTK) draws the pages from s_ra; nothing here builds LVGL.
 bool      s_ra_headless = false;
 bool      s_ra_reboot_offer = false;   // headless: a radio save asks for a reboot
-char      s_ra_note[160] = "";         // the login page's note, for the desktop
+// The login page's note, for the desktop (GTK draws it from here). The firmware hands the
+// text straight to the label, so it keeps no copy: one byte, not 160, on every board.
+#if defined(WADA_GTK)
+char      s_ra_note[160] = "";
+#else
+char      s_ra_note[1] = "";
+#endif
 
 void raLoginNote(const char* t) {
-  snprintf(s_ra_note, sizeof s_ra_note, "%s", t ? t : "");
-  if (s_ra_login_note && lv_obj_is_valid(s_ra_login_note)) lv_label_set_text(s_ra_login_note, s_ra_note);
+  if (!t) t = "";
+#if defined(WADA_GTK)
+  snprintf(s_ra_note, sizeof s_ra_note, "%s", t);
+  t = s_ra_note;
+#endif
+  if (s_ra_login_note && lv_obj_is_valid(s_ra_login_note)) lv_label_set_text(s_ra_login_note, t);
 }
 
 bool raFieldShown(int f) {
@@ -923,8 +933,13 @@ void raLoginSend(const char* pw, bool remember) {
 }
 void raLoginSubmit(bool guest) {
   if (!s_ra || s_ra->logging_in) return;
-  const char* pw = "";
-  if (!guest && s_ra_login_ta) { kbMirrorSyncToReal(); pw = lv_textarea_get_text(s_ra_login_ta); }
+  // Copied before hideKb(): on mirror-keyboard boards it sets the field's text again, which
+  // can free the buffer lv_textarea_get_text() pointed at.
+  char pw[64] = "";
+  if (!guest && s_ra_login_ta) {
+    kbMirrorSyncToReal();
+    snprintf(pw, sizeof pw, "%s", lv_textarea_get_text(s_ra_login_ta));
+  }
   const bool remember = s_ra_login_sw && lv_obj_has_state(s_ra_login_sw, LV_STATE_CHECKED);
   hideKb();
   raLoginSend(pw, remember);

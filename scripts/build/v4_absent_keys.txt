@@ -30,6 +30,7 @@ Advert policy saved
 After a cold start
 All sides
 Allow open networks for it
+Also heard via
 Always on: e-paper keeps showing its last frame.
 Always use the external antenna (MMCX)
 Always use the external antenna?\n\nThe radio will start on the external (MMCX) socket at every boot. Transmitting without an antenna attached can damage the radio.\n\nOnly turn this on if your external antenna stays connected.
@@ -71,6 +72,7 @@ Blocked list
 Blocking unsupported
 Bluetooth already off
 Bluetooth already on
+Bluetooth belongs to the system: switch it and pair devices in the system's settings, or with bluetoothctl in the shell.
 Bluetooth deferred; retry from Settings
 Bluetooth unavailable; retry from Settings
 Bluetooth will start after Wi-Fi connects or times out.
@@ -110,6 +112,7 @@ Colourful chat bubbles
 Community preset (meshcomod web)
 Connect Wi-Fi to reload tiles
 Connect to Wi-Fi
+Connect to Wi-Fi first: the language is downloaded from the Store.
 Connect to Wi-Fi to download the emoji pack.
 Console not available on this build
 Contacts are on internal flash.
@@ -147,6 +150,7 @@ Download emoji pack
 Download the emoji pack over Wi-Fi. A microSD card is required.
 Downloading emoji pack…
 Downloading map tiles…\n\nKeep Wi-Fi connected.\nTiles appear as they arrive\nand are saved for offline use.
+Downloading the language…
 Drawing %d mA · %d mW
 Duty meter
 Edge scroll
@@ -219,6 +223,7 @@ Incoming message blink
 Init…
 Install GPS Compass from the Store to calibrate
 Internal (on-board)\nExternal (MMCX)\nAuto (legacy, per transmit)
+It can also scan the radio band around the mesh channel, which takes this node off the mesh for a moment.
 It resumes 3 °C below the limit.
 Join a hashtag channel
 Join a private channel
@@ -252,6 +257,7 @@ Letters move the highlight when no text field is focused; they still type in tex
 Letters only
 Lifting the Pager off the table turns the screen on (a locked Pager shows its lock screen). Only after it lay still, so it stays dark in a bag or pocket.
 Lifting the device off the table turns the screen on (a locked device shows its lock screen). Only after it lay still, so it stays dark in a bag or pocket.
+Light sleep (experimental)
 Lights the keyboard and wakes the screen when a message arrives.
 Lights the keyboard when a message arrives.
 LilyGo fits 1500 mAh. Change it only for a different pack.
@@ -329,6 +335,7 @@ Nothing to copy: no internal profile on this device
 Notification sound set
 Now in %s
 Objects
+Observer
 Off shows who wrote and how many, not what.
 Off: Enter adds a new line, and Send sends.
 Offline
@@ -366,6 +373,7 @@ Power off?
 Powering off… click trackball to wake
 Powering off… hold the power key to switch on
 Powering off… press reset to wake
+Powering off… press the power key to turn on
 Powering off… press the top BOOT button to wake
 Press a key…
 Previous page
@@ -388,6 +396,7 @@ Record track
 Recording needs an SD card
 Recording track
 Reformat SD as MESHCOMOD (FAT32)?\nALL data on the card will be erased.
+Region code
 Region scope (#tag) for this channel.\nBlank = use the default scope.
 Replace
 Replace the installed emoji pack? A custom pack may be overwritten.
@@ -459,6 +468,7 @@ Set an SSID first
 Set as background
 Set as notification sound
 Set as wallpaper
+Set in the system Settings
 Set the battery to %u mAh?\nOnly if that is the pack fitted. The percentage and time left are recalculated and settle over the next full charge.
 Shift + click
 Shift + click: brightness
@@ -507,7 +517,9 @@ The defaults are the safe ones for this battery. Anything past them asks first.
 The fuel gauge did not take the new capacity
 The fuel gauge is already set to this
 The percentage comes from the battery's fuel gauge, which learns the pack by itself.
+The server's code for your area, often an airport code such as BRU
 The tab keys, over the navigation bar's icons.
+These follow the system Settings.
 This SD card has Windows malware on it, like the worm some ThinkNode M9 cards shipped with. It cannot run on this radio, but it will on a Windows PC. Before the card goes in a computer, remove it with SD Scan or, safest, format the card.
 This help
 Tile reload needs Wi-Fi build
@@ -540,10 +552,14 @@ Unlocking…
 Unread %d
 Unread %d\nRAM %u%%  ·  PSRAM %u%%
 Unsupported WAV (need 16-bit PCM)
+Up to date (%s)
+Update available: %s\nYou have %s. Update WADAMESH in the CardputerZero store.
 Update bin saved to SD
 Update via the Launcher
 Update via the Launcher / flasher.wadamesh.com.
+Upload packets as an observer
 Upload, download, or delete files from a browser on the same Wi-Fi.
+Uploads every packet this radio hears, with its signal, the way MeshCore observers feed CoreScope. Channels the server knows can be read there. No position is sent. The server's operator gives you the broker and a login.
 Use anyway
 Use external
 Use the I2C bus and raw GPS data
@@ -552,7 +568,11 @@ Use the trackball
 Used today %d mAh · yesterday %s
 Uses the external socket instead of the on-board antenna. Only with an antenna fitted.
 Using the older keyboard protocol
+Version %s\nChecking the CardputerZero store…
+Version %s\nCouldn't reach the CardputerZero store
+Version %s\nNot in the CardputerZero store yet.
 Vibration
+Volume follows the system Settings.
 W A S D,  Q / E
 Waiting for browser
 Waiting for phone
@@ -561,6 +581,7 @@ Wallpaper dimming
 Warns at 20%, again at 10%, and enters deep sleep at 3% so the battery is never run flat.
 Warns with a vibration at 20%, again at 10%, and switches the Pager off at 3%, so the battery is never run flat.
 Wi-Fi and Bluetooth unavailable; retry from Settings
+Wi-Fi belongs to the system: switch it and join networks in the system's settings, or with nmtui in the shell.
 Wi-Fi is not enabled in this build.
 Wi-Fi isn't available on this build.
 Wi-Fi off, new map areas can't download
@@ -574,6 +595,7 @@ Wi-Fi unavailable; Bluetooth restored
 Wi-Fi unavailable; retry from Settings
 With a cities.bin boundary file on the SD card, Home shows the city you are in instead of the node name.
 With cities.bin in /var/lib/wadamesh-zero, Home shows the city you are in instead of the node name.
+With the battery saver on, the chip sleeps between tasks while the screen is off, Wi-Fi and Bluetooth are off and it runs on battery. LoRa still wakes it.
 Zoom: map levels only
 cities.bin could not be read
 double-press OK to unlock
@@ -612,3 +634,4 @@ tap the language key (e.g. EN) on the keyboard to cycle the ones you enable
 tap to calibrate
 tap to cancel
 then stop
+timed out
