@@ -225,8 +225,8 @@ sudo systemctl disable --now wadamesh-zero@$USER   # and off again
 ```
 
 The programs go in `/usr/bin`, the boot service is `wadamesh-zero@.service`, and your
-data folder `/var/lib/wadamesh-zero` is made for you. The HDMI desktop menu entry appears
-the first time WADAMESH starts; `wadamesh-hdmi --autostart on` opens it at every login.
+data folder `/var/lib/wadamesh-zero` is made for you. WADAMESH is in the HDMI desktop's menu,
+under **Radio**, as soon as it's installed; `wadamesh-hdmi --autostart on` opens it at every login.
 Updating is installing the newer package (or updating it in the store; WADAMESH tells you
 when the store has one). `sudo apt remove
 wadamesh` removes it and keeps your data.
@@ -337,7 +337,7 @@ fine for `htop`, `ping`, `nmcli` and `journalctl -f`, less so for a text editor.
 > welcome.
 
 Plug a monitor or TV into the HDMI port and log in to the desktop. Open **WADAMESH** from
-the desktop menu (the Raspberry icon, top left, under **Internet**). It opens as a desktop
+the desktop menu (the Raspberry icon, top left, under **Radio**). It opens as a desktop
 app with WADAMESH's own look (your theme, its fonts and icons), in a window you can resize,
 maximize or make full screen (`F11`). It starts at 1024x640, or 1280x800 on a screen 1000
 pixels or more tall, where everything is a quarter bigger. It has:

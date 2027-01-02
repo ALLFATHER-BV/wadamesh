@@ -125,6 +125,11 @@ if [ "$1" = configure ]; then
     install -d -o "$U" -g "$G" "$D" "$D/hooks" "$D/logs" "$D/card" "$D/card/maps"
     [ -e "$D/hooks/on-message.example" ] ||
       install -m 755 -o "$U" -g "$G" /usr/share/wadamesh/hooks/on-message.example "$D/hooks/"
+    # The desktop menu's Radio entry, in this user's home and as them (a package may not
+    # write /usr/share/applications). Other users get it when they first open WADAMESH.
+    H=$(getent passwd "$U" | cut -d: -f6)
+    [ ! -d "$H" ] || runuser -u "$U" -- env -u XDG_DATA_HOME -u XDG_CONFIG_HOME HOME="$H" \
+      /usr/bin/wadamesh-hdmi --menu || true
   fi
   if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true

@@ -12,8 +12,8 @@
 #                            until the screen is plugged in again.
 #   wadamesh-hdmi --autostart on|off   run --watch at login; on starts it now as well, off
 #                            stops it (an open WADAMESH stays open)
-#   wadamesh-hdmi --menu     put WADAMESH in this user's desktop menu (.deb install; the
-#                            LCD version and the launcher icon do it at each start)
+#   wadamesh-hdmi --menu     put WADAMESH in this user's desktop menu, under Radio (the .deb's
+#                            install does it, and the LCD version and launcher icon at each start)
 #   WADA_FULLSCREEN=1 wadamesh-hdmi   open maximized
 BIN=$(dirname "$(readlink -f "$0")")
 SHARE=/usr/share/wadamesh   # the .deb's copy of the desktop menu entry
