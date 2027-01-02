@@ -126,6 +126,7 @@ public:
   void resetPathTo(ContactInfo& recipient);
   int uiContactIdxByPubKey(const uint8_t pub_key[32]);
   bool uiResetContactPath(const uint8_t pub_key[32]);
+  bool uiSetContactPath(const uint8_t pub_key[32], const uint8_t* path, uint8_t path_len);
   bool uiShareContact(const uint8_t pub_key[32]);       // companion: CMD_SHARE_CONTACT; demo: false
   bool uiSetContactGps(const uint8_t pub_key[32], int32_t lat_e6, int32_t lon_e6);
   bool uiAddManualContact(const uint8_t pub_key[32], const char* name);
@@ -153,6 +154,11 @@ public:
 
   // ---- channels -----------------------------------------------------------------
   bool getChannel(int idx, ChannelDetails& dest);
+  // Channel datagrams (wada.mesh.send_data): the browser board has no air to put them on.
+  bool sendGroupData(mesh::GroupChannel& channel, uint8_t* path, uint8_t path_len, uint16_t data_type,
+                     const uint8_t* data, int data_len) {
+    (void)channel; (void)path; (void)path_len; (void)data_type; (void)data; (void)data_len; return false;
+  }
   int findFirstEmptyChannelSlot();
   bool uiAddOrUpdateChannel(int idx, const char* name, const uint8_t secret16[16]);
   bool uiDeleteChannel(int idx);
@@ -180,6 +186,9 @@ public:
 
   // ---- repeats heard + RX metadata -------------------------------------------------
   uint32_t uiLastSentFp() const { return _last_sent_fp; }
+  bool uiLastSentHash(uint8_t out[8]) const { (void)out; return false; }   // as MyMesh.h; the stand-in has no packet
+  struct UiSentRec { uint8_t hash[8]; uint32_t fp; uint32_t epoch; bool is_chan; uint8_t chan_id[8]; };
+  bool uiSentGet(uint8_t i, UiSentRec& out) const { (void)i; (void)out; return false; }
   uint8_t uiRepeatsForFp(uint32_t fp) const;
   uint8_t uiRepeatHopCount(uint32_t fp) const;
   uint8_t uiRepeatHop(uint32_t fp, uint8_t idx, uint8_t* out, uint8_t out_sz) const;
@@ -221,6 +230,8 @@ public:
   bool hasUIRequestPending() const { return _ui_pending_kind != UiReqKind::None; }
   uint32_t uiSendTracePing(const uint8_t pub_key[32]);
   uint32_t uiSendTraceRoute(const ContactInfo& c);
+  uint32_t uiSendTraceAlong(const uint8_t* route, uint8_t bytes, uint8_t hop_sz) { (void)route; (void)bytes; (void)hop_sz; return 0; }
+  uint8_t uiLastTraceRoute(const uint8_t** route, uint8_t* hop_sz) const { static uint8_t z[1]; *route = z; *hop_sz = 1; return 0; }
   uint32_t uiSendSignalProbe();
 
   // ---- Discover app (active node discovery) --------------------------------------------
@@ -262,6 +273,7 @@ public:
     uint8_t  last_hop_sz;   // the repeater heard: the flood path's last hash (0 = none)
     uint8_t  last_hop[4];
     uint8_t  path[UI_RXLOG_PATH_MAX];
+    uint8_t  hash[8];       // MeshCore packet hash, as MyMesh.h (left zero here: no raw hash yet)
   };
   static const int UI_RXLOG_MAX = 16;
   uint32_t uiRxLogSeq() const { return _rxlog_seq; }     // receptions pushed since start
@@ -283,6 +295,7 @@ public:
   unsigned long getRemainingTxBudget() const { return 0; }
   bool isRadioReceiving() const { return false; }
   int getProtoNumClients() const { return 0; }
+  uint32_t msSinceClientActivity() const { return 0xFFFFFFFFu; }
 
   // ---- on-device terminal -----------------------------------------------------------------
   static void setTerminalSink(void (*cb)(const char* line));

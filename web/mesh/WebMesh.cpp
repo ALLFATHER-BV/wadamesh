@@ -282,6 +282,17 @@ bool MyMesh::uiResetContactPath(const uint8_t pub_key[32]) {
   if (_backend) _backend->contactPathReset(pub_key);
   return true;
 }
+bool MyMesh::uiSetContactPath(const uint8_t pub_key[32], const uint8_t* path, uint8_t path_len) {
+  ContactInfo* slot = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
+  if (!slot) return false;
+  const size_t bytes = (size_t)(path_len & 0x3F) * (size_t)(((path_len >> 6) & 0x03) + 1);
+  if (bytes > sizeof(slot->out_path) || (bytes && !path)) return false;
+  memset(slot->out_path, 0, sizeof(slot->out_path));
+  if (bytes) memcpy(slot->out_path, path, bytes);
+  slot->out_path_len = path_len;
+  if (_backend) _backend->contactChanged(*slot);
+  return true;
+}
 bool MyMesh::uiShareContact(const uint8_t pub_key[32]) {
   if (!_backend || !lookupContactByPubKey(pub_key, PUB_KEY_SIZE)) return false;
   return _backend->shareContact(pub_key);
@@ -1134,6 +1145,7 @@ void MyMesh::beRxRaw(int8_t snr_q4, int8_t rssi, const uint8_t* raw, size_t len)
   r.len = (uint8_t)(len > 255 ? 255 : len);
   r.org_kind = org_kind;
   memcpy(r.org, org, 4);
+  memset(r.hash, 0, sizeof r.hash);
   r.path_hash_sz = v.hash_sz;
   r.path_bytes = 0;
   r.last_hop_sz = 0;

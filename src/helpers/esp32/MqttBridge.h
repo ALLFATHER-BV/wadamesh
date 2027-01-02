@@ -1,4 +1,5 @@
 #pragma once
+#include "../../ui-touch/device_caps.h"   // CAP_MQTT_OBSERVER
 #if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
 
 #include <Arduino.h>
@@ -46,6 +47,10 @@ public:
     void loop() {}
     void publishDM(const char*, const uint8_t*, float, uint8_t, uint32_t, const char*) {}
     void publishChannel(int, const char*, float, uint8_t, uint32_t, const char*) {}
+    void setObserverIdentity(const char*, const char*, const char*) {}
+    void publishRaw(const uint8_t*, int, float, int, const char*, uint8_t, char, int) {}
+    static void saveObserver(bool, const char*) {}
+    bool observerOn() const { return false; }
     bool enabled() const { return false; }
     void getStatus(MqttBridgeStatus& out) const { out = MqttBridgeStatus{}; }
     static void saveConfig(const char*, uint16_t, const char*, const char*,
@@ -107,6 +112,17 @@ public:
     void publishChannel(int channelIdx, const char* channelName,
                         float snr, uint8_t hops, uint32_t ts, const char* text);
 
+    // Observer upload (beta_117): every packet this radio receives, as the raw bytes with
+    // their signal, in the format MeshCore observers send to CoreScope and LetsMesh
+    // (meshcoretomqtt): topic meshcore/{IATA}/{PUBKEY}/packets, plus .../status online/offline
+    // (the will). Plain JSON whatever the encryption key, since the server must read it.
+    // Opt-in, own switch; no position is ever sent, which suits a radio in a fixed place.
+    void setObserverIdentity(const char* pubHex64, const char* name, const char* fw);
+    void publishRaw(const uint8_t* raw, int len, float snr, int rssi, const char* hash16,
+                    uint8_t ptype, char route, int payloadLen);
+    static void saveObserver(bool on, const char* iata);
+    bool observerOn() const { return CAP_MQTT_OBSERVER && _enabled && _observer; }
+
     bool enabled() const { return _enabled; }
     void getStatus(MqttBridgeStatus& out) const;
 
@@ -132,6 +148,11 @@ private:
     uint8_t  _key[32]     = {};    // SHA-256(psk), valid when _encOn
     bool     _encOn       = false;
     uint16_t _port        = 1883;
+    bool     _observer    = false;
+    char     _iata[8]     = {};
+    char     _obsPub[65]  = {};
+    char     _obsName[33] = {};
+    char     _obsFw[40]   = {};
     uint32_t _lastReconnectMs = 0;
     // True while the one-shot connect task owns _mqtt/_wc. The loop thread must
     // not touch either until it clears (PubSubClient is not thread-safe). Atomic:

@@ -113,3 +113,5 @@ CONFIG_CACHE_L2_CACHE_256KB=y
 CONFIG_CACHE_L2_CACHE_LINE_64B=n
 CONFIG_CACHE_L2_CACHE_LINE_128B=y
 
+# Frequency scaling while the screen is dark (setCpuForScreen, beta_117). No light sleep.
+CONFIG_PM_ENABLE=y

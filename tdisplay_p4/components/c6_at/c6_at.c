@@ -965,8 +965,11 @@ static void worker_link_stalled(void) {
 
 // Reset the C6 through the boot path and, on success, rejoin the last network. Worker-only: the
 // worker owns all SDIO access, so nothing else can touch slot 1 while it is torn down.
+static unsigned s_reset_total = 0;
+unsigned c6at_reset_total(void) { return s_reset_total; }
 static void worker_link_recover(void) {
     const uint32_t now = now_ms();
+    ++s_reset_total;
     const unsigned attempt = (unsigned)s_health.resets + 1;
     c6h_on_reset(&s_health, now);      // arms the backoff for the NEXT attempt, success or not
     printf("[C6AT] reset attempt %u: SDIO down, C6 reset, AT bring-up\n", attempt);

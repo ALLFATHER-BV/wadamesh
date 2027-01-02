@@ -20,3 +20,6 @@ idf_component_register(
 )
 target_compile_options(${COMPONENT_LIB} PRIVATE -w
   -include "${REPO}/variants/tdisplay_p4/tdisplay_p4_compat.h")   # adcAttachPin() shim (arduino 3.x dropped it)
+# UITask.cpp (the UI logic) at -Os, as on the T-Display P4: at the project's -O2 this image passed
+# its 4 MB app slot in beta_116 (0x400c20). The rest of the app keeps -O2.
+set_source_files_properties("${APP}/ui-touch/UITask.cpp" PROPERTIES COMPILE_OPTIONS "-Os")

@@ -174,6 +174,8 @@ int main() {
   assert(acc(ROOT_INTERNAL, "/meshcore-2026-09-19.json", false) == A_WRITE);
   assert(acc(ROOT_INTERNAL, "/wadamesh-crash.elf", false) == A_WRITE);
   assert(acc(ROOT_INTERNAL, "/wadamesh-crash.elf.txt", false) == A_WRITE);
+  assert(acc(ROOT_INTERNAL, "/wadamesh-crash.elf.gz", false) == A_WRITE);      // #99
+  assert(acc(ROOT_INTERNAL, "/wadamesh-crash.elf.gz.txt", false) == A_WRITE);
   assert(acc(ROOT_INTERNAL, "/identity/_main.id", false) == A_READ);
   assert(acc(ROOT_INTERNAL, "/contacts3", false) == A_READ);
   assert(acc(ROOT_INTERNAL, "/new_prefs", false) == A_READ);

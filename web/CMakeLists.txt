@@ -206,6 +206,13 @@ set(WADA_HOST_BOARD "" CACHE STRING "host build flavour: empty = the web board, 
 if(WADA_HOST_BOARD STREQUAL "m9")
   list(APPEND WADA_APP_DEFS HAS_M9_KEYBOARD=1)   # the key path only; HAS_THINKNODE_M9 is the hardware
 endif()
+# WADA_HOST_BOARD=x2: the MeshPager X2's key path (MPX2_KEYS: focus navigation and typing
+# with the D-pad on the on-screen keyboard), fed by platform/WebMpx2Keys.cpp. Run it with
+# --size 320x240. The host keys are the X2's only input, so the CardKB path is left out.
+if(WADA_HOST_BOARD STREQUAL "x2")
+  list(APPEND WADA_APP_DEFS MPX2_KEYS=1)
+  list(REMOVE_ITEM WADA_APP_DEFS HAS_CARDKB=1)
+endif()
 
 # T-LoRa Pager simulator (-DWADA_SIM_PAGER=ON): the host build laid out as the Pager —
 # 480x222, no touch, the keyboard + rotary encoder as the only input, the Pager's own
@@ -267,6 +274,7 @@ add_executable(wadamesh-host ${APP_SRCS} ${WEB_SRCS})
 target_include_directories(wadamesh-host PRIVATE
   ${WEB}/mesh ${WEB}/platform     # <target.h> + the MyMesh stand-in
   $<$<STREQUAL:${WADA_HOST_BOARD},m9>:${REPO}/variants/thinknode_m9>   # <M9Keyboard.h>
+  $<$<STREQUAL:${WADA_HOST_BOARD},x2>:${REPO}/variants/meshpager_x2>   # <MeshPagerX2Keys.h>
   ${WADA_COMPAT_INC}
   ${SRC} ${UI} ${REPO}/include
   ${CORE}

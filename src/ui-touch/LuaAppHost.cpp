@@ -39,6 +39,8 @@ extern const lv_font_t* luaHostFontForSize(int size_class);       // 12/14/16 ->
 extern const lv_font_t* luaHostBoldFontForSize(int size_class);   // the SemiBold face of a size class
 extern void             luaHostToast(const char* msg, int ms);    // showAlert passthrough
 extern bool             luaHostBeep();
+extern void             luaHostNotify(const char* title, const char* text, bool urgent);
+extern bool             luaHostMeshSendData(const char* chan_name, const uint8_t* data, size_t len);
 extern void             luaHostSetSelectionGlow(lv_obj_t* obj, bool selected);
 extern uint32_t         luaHostPanelColor();                      // wada.ui.panel defaults (live theme)
 extern uint32_t         luaHostBorderColor();
@@ -67,6 +69,12 @@ extern void             luaHostAudioStatus(uint32_t owner, char* state, size_t s
                                            char* source, size_t source_cap,
                                            char* format, size_t format_cap,
                                            char* error, size_t error_cap);
+#if CAP_LUA_AUDIO_STREAM
+extern bool             luaHostAudioStream(const char* url, uint32_t owner,
+                                           char* error, size_t error_cap);   // #823 internet radio
+extern void             luaHostAudioStreamInfo(uint32_t owner, char* title, size_t title_cap,
+                                               bool* buffering);
+#endif
 #endif
 #if CAP_LUA_SD_READ
 extern fs::FS*          luaHostSdFs(bool* busy);                  // mounted physical SD, or null
@@ -82,6 +90,11 @@ extern int  luaHostContactAt(int idx, char* name, size_t name_cap, int* type, ui
                              double* lat, double* lon, char* pk_hex, size_t pk_cap,
                              int32_t* lat_e6, int32_t* lon_e6);
 #define LUA_RX_PATH_MAX 64   // MyMesh::UI_RXLOG_PATH_MAX
+extern bool luaHostRxLogHash(int idx, char* out17);
+extern int  luaHostSentAt(int idx, char* hash17, uint32_t* fp, uint32_t* epoch, char* chan, size_t chan_cap);
+extern bool luaHostContactKey(int idx, char* out65);
+extern void luaHostSelfKey(char* out65);
+extern int  luaHostContactPath(int idx, char (*out)[9], int max);
 extern int  luaHostRxLogAt(int idx, uint32_t* ms_ago, int* ptype, int* rssi, float* snr, int* hops,
                            int* route, int* len, int* org_kind, char* org_hex, size_t org_cap,
                            uint32_t* at_ms = nullptr, uint8_t* path = nullptr,
@@ -96,6 +109,7 @@ extern void luaHostTextPrompt(const char* title, const char* initial, void (*cb)
                               uint32_t max_len);
 extern void luaHostEmojiPick(void (*cb)(const char*));
 extern void luaHostTextPromptDismiss();
+extern int luaHostRadioScan(float from, float to, float step, int16_t* out, int max);
 extern void luaHostRadioStats(float* rssi, float* noise, uint32_t* rx_air_s, uint32_t* tx_air_s,
                               uint32_t* rx_pkts, uint32_t* rx_err, int* budget_ms);
 extern void luaHostRadioStats2(uint32_t* rx_evt, uint32_t* rx_drop, uint32_t* tx_pkts,
@@ -124,12 +138,15 @@ extern bool luaHostReadPerm(const char* app_id);                             // 
 extern void luaHostRequestSendPerm(const char* app_id, const char* app_name); // raises the consent prompt
 extern bool luaHostMeshSendChannel(const char* chan_name, const char* text);
 extern uint32_t luaHostLastSentFp();
+extern bool luaHostLastSentHash(char* out17);
 extern uint8_t  luaHostRepeatsForFp(uint32_t fp);
 extern uint8_t  luaHostRepeatHop(uint32_t fp, uint8_t idx, uint8_t* out, uint8_t cap);
 #define LUA_PING_MAX_HOPS 63
 extern uint32_t luaHostMeshPing(const char* who, const char** err);
 extern bool luaHostPingTakeResult(int8_t* their_snr, int8_t* our_snr, uint8_t* extra_hops, int8_t* extra);
 extern void luaHostPingCancel();
+extern int  luaHostPingRoute(char (*out)[9], int max);
+extern uint32_t luaHostMeshTrace(const uint8_t* route, uint8_t bytes, uint8_t hop_sz, const char** err);
 extern bool luaHostMeshSendDM(const char* to_name, const char* text, bool* was_room);
 extern int  luaHostMeshChannelNames(char out[][32], int max_n);
 extern int  luaHostDmSendPerm(const char* app_id);
@@ -145,9 +162,13 @@ extern int   luaHostMapPlaced(void* v);
 extern void  luaHostMapToScreen(void* v, double lat, double lon, int* px, int* py);
 extern void  luaHostMapToLatLon(void* v, int px, int py, double* lat, double* lon);
 extern void  luaHostMapClearOverlay(void* v);
-extern int   luaHostMapMarker(void* v, double lat, double lon, uint32_t color, int size);
+extern int   luaHostMapMarker(void* v, double lat, double lon, uint32_t color, int size, int32_t id);
 extern int   luaHostMapLine(void* v, double la1, double lo1, double la2, double lo2,
-                            uint32_t color, int width);
+                            uint32_t color, int width, uint8_t opa);
+extern int   luaHostMapPolyline(void* v, const double* lat, const double* lon, int n,
+                                uint32_t color, int width, uint8_t opa);
+extern int   luaHostMapLabel(void* v, double lat, double lon, const char* text, uint32_t color);
+extern int   luaHostMapHit(void* v, int x, int y, int radius, int32_t* id);
 extern int      luaHostProbePerm(const char* app_id);
 extern void     luaHostRequestProbePerm(const char* app_id, const char* app_name);
 #if CAP_LUA_HW
@@ -287,6 +308,14 @@ struct Host {
   AppTimer    timers[kMaxTimers];
   bool        in_lua = false;        // re-entrancy guard (dismiss from inside a callback)
   bool        want_close = false;
+  bool        error_close = false;   // the close came from an error: never into the background
+  // Service mode (beta_117): wada.sys.background(true) lets the app keep running when its
+  // page is closed -- no UI, timers at most every 10 s, packets, messages and channel
+  // data still delivered -- until the user opens it again (the page comes back with the
+  // state intact) or opens another app (the service ends). One at a time.
+  bool        bg_allowed = false;
+  bool        background = false;
+  uint32_t    tick_period = 0;       // the on_tick period to restore when the page returns
   uint32_t    generation = 0;      // resource ownership across close/reopen
   char        id[24]    = "";
   char        title[32] = "";
@@ -373,6 +402,7 @@ bool guardedCall(Host* h, int nargs) {
     luaHostToast(msg, 2600);
     lua_pop(L, 1);
     h->want_close = true;                       // unwind AFTER we leave Lua
+    h->error_close = true;                      // an error never sends the app to the background
     return false;
   }
   return true;
@@ -1184,6 +1214,29 @@ int sysDatetime(lua_State* L) {
 // a melody engine an app could not rely on: the return value lets an app fall
 // back to a visual cue instead of silently doing nothing.
 int sysBeep(lua_State* L) { lua_pushboolean(L, luaHostBeep()); return 1; }
+// wada.sys.notify{title=, text=, urgent=} -> ok, err   (beta_117)
+// Tells the user something happened while they were not looking: the message chime (the
+// mention chime when urgent), the buzz where there is a motor, the screen woken when it
+// is dark and not locked, and the text as a notice. Do Not Disturb and Sound off apply as
+// they do to messages. At most one every 10 seconds per device ("too fast" otherwise).
+int sysNotify(lua_State* L) {
+  luaL_checktype(L, 1, LUA_TTABLE);
+  static uint32_t s_last_ms = 0;
+  const uint32_t now = millis();
+  if (s_last_ms && now - s_last_ms < 10000) { lua_pushboolean(L, 0); lua_pushstring(L, "too fast"); return 2; }
+  lua_getfield(L, 1, "title");  const char* title = lua_tostring(L, -1);
+  lua_getfield(L, 1, "text");   const char* text = lua_tostring(L, -1);
+  lua_getfield(L, 1, "urgent"); const bool urgent = lua_toboolean(L, -1);
+  char t[48] = "", x[120] = "";
+  if (title) snprintf(t, sizeof t, "%s", title);
+  if (text) snprintf(x, sizeof x, "%s", text);
+  lua_pop(L, 3);
+  if (!t[0] && !x[0]) { lua_pushboolean(L, 0); lua_pushstring(L, "empty"); return 2; }
+  s_last_ms = now;
+  luaHostNotify(t, x, urgent);
+  lua_pushboolean(L, 1);
+  return 1;
+}
 
 // wada.sys.caps() -> what THIS board actually offers. Apps must branch on this
 // rather than assume: the extended SDK is absent on low-resource boards (see
@@ -1205,6 +1258,8 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, CAP_LUA_AUDIO);    lua_setfield(L, -2, "audio_mp3");
   lua_pushboolean(L, CAP_LUA_AUDIO && CAP_LUA_SD_READ);
   lua_setfield(L, -2, "audio_sd");
+  lua_pushboolean(L, CAP_LUA_AUDIO_STREAM);
+  lua_setfield(L, -2, "audio_stream");   // wada.audio.play("http://...") (#823)
   // Feature flags for the calls added after the first extended SDK shipped, so
   // an app can degrade instead of erroring on firmware that predates them.
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "discover");   // wada.mesh.discover
@@ -1215,8 +1270,21 @@ int sysCaps(lua_State* L) {
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "packets");    // app.on_packet
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "paths");      // repeater hashes in packets, messages, repeats()
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "last_hop");   // rx_log/on_packet last_hop, paths up to 64 bytes
+  // beta_117
+  lua_pushboolean(L, 1);                lua_setfield(L, -2, "hash");       // packet hashes: send()'s 3rd value, rx_log/on_packet hash, mesh.sent()
+  lua_pushboolean(L, 1);                lua_setfield(L, -2, "keys");       // contacts()/self() `key` (64 hex) and contacts() `path`
+  lua_pushboolean(L, 1);                lua_setfield(L, -2, "notify");     // wada.sys.notify
+  lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "channel_data"); // wada.mesh.send_data + app.on_channel_data
+  lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "trace");      // wada.mesh.trace + on_ping route
+  lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "map2");       // map:polyline / label / hit, line opacity, marker id
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "i2c");        // wada.i2c (permission: hardware)
   lua_pushboolean(L, CAP_LUA_HW);       lua_setfield(L, -2, "gps_nmea");   // wada.gps.nmea (same permission)
+#if defined(HAS_TANMATSU)
+  lua_pushboolean(L, 0);                lua_setfield(L, -2, "radio_scan");
+#else
+  lua_pushboolean(L, CAP_LUA_HW && CAP_RADIO_TOOLS); lua_setfield(L, -2, "radio_scan");   // wada.radio.scan (same permission)
+#endif   // wada.radio.scan (same permission)
+  lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "background"); // wada.sys.background / in_background
   lua_pushboolean(L, CAP_LUA_SDK_EXT);  lua_setfield(L, -2, "ping");       // wada.mesh.ping + app.on_ping
   lua_pushboolean(L, 1);                lua_setfield(L, -2, "measure");    // ui.text_w / text_lines
   lua_pushboolean(L, CAP_SENSORS);      lua_setfield(L, -2, "sensors");    // wada.sys.env
@@ -1395,6 +1463,21 @@ int geoCardinal(lua_State* L) {
 // wada.sys.keep_awake(on) — for an app that is measuring rather than showing:
 // holds the screen on and keeps on_tick running. Cleared automatically when the
 // app closes. Use it around a calibration or a capture, not for the whole app.
+#if CAP_LUA_SDK_EXT
+// wada.sys.background(on) (beta_117): keep running when the page is closed (Host::bg_allowed).
+// Returns the previous setting. wada.sys.in_background() -> true while the page is closed.
+int sysBackground(lua_State* L) {
+  if (!s_h) return 0;
+  const bool prev = s_h->bg_allowed;
+  if (lua_gettop(L) >= 1) s_h->bg_allowed = lua_toboolean(L, 1) != 0;
+  lua_pushboolean(L, prev);
+  return 1;
+}
+int sysInBackground(lua_State* L) {
+  lua_pushboolean(L, s_h && s_h->background);
+  return 1;
+}
+#endif
 int sysKeepAwake(lua_State* L) {
   const bool on = lua_isnoneornil(L, 1) ? true : lua_toboolean(L, 1);
   luaHostKeepAwake(on);
@@ -1690,9 +1773,52 @@ int meshSend(lua_State* L) {
   lua_pushboolean(L, ok);
   if (!ok) { lua_pushstring(L, "no such channel"); return 2; }
   // Second return: the fingerprint of what just went out, for wada.mesh.repeats().
+  // Third (beta_117): its MeshCore packet hash, 16 hex digits, for a CoreScope lookup.
   // Additive -- an app that only reads the first value is unaffected.
   lua_pushinteger(L, (lua_Integer)luaHostLastSentFp());
-  return 2;
+  char hash[17];
+  if (luaHostLastSentHash(hash)) lua_pushstring(L, hash); else lua_pushnil(L);
+  return 3;
+}
+
+// The 2-byte tag an app's channel datagrams carry, from its id (luaAppChannelData).
+static uint16_t appDataTag(const char* id) {
+  uint16_t h = 0x9DC5;
+  for (const char* p = id; p && *p; ++p) h = (uint16_t)((h ^ (uint8_t)*p) * 0x0193);
+  return h;
+}
+// wada.mesh.send_data(chan, data) -> ok, err   (beta_117)
+// A datagram (a string of up to 150 bytes) to everyone on the channel who runs this
+// same app: their app.on_channel_data{channel, data, snr, hops} gets it. Nothing shows
+// in the chat, so it is the way to send state (a position, a status, a marker) rather
+// than talk. Same permission as send(); its own budget: 4 at once, then one every 15 s.
+static MeshSendBudget s_mesh_data_budget = { 4, 15000, 0, 0 };
+int meshSendData(lua_State* L) {
+  const char* chan = luaL_checkstring(L, 1);
+  size_t len = 0;
+  const char* data = luaL_checklstring(L, 2, &len);
+  if (!s_h) { lua_pushboolean(L, 0); lua_pushstring(L, "no app"); return 2; }
+  if (len == 0 || len > 150) { lua_pushboolean(L, 0); lua_pushstring(L, "bad length"); return 2; }
+  const int perm = luaHostSendPerm(s_h->id);
+  if (perm != 1) {
+    if (perm == 0) luaHostRequestSendPerm(s_h->id, s_h->id);
+    lua_pushboolean(L, 0);
+    lua_pushstring(L, perm == 0 ? "permission requested" : "permission denied");
+    return 2;
+  }
+  const uint32_t now = millis();
+  if (const uint32_t wait_s = s_mesh_data_budget.waitS(now)) {
+    lua_pushboolean(L, 0); lua_pushstring(L, "rate limited"); lua_pushinteger(L, (lua_Integer)wait_s); return 3;
+  }
+  uint8_t buf[160];
+  const uint16_t tag = appDataTag(s_h->id);
+  buf[0] = 'w'; buf[1] = 'A'; buf[2] = (uint8_t)(tag >> 8); buf[3] = (uint8_t)tag;
+  memcpy(buf + 4, data, len);
+  const bool ok = luaHostMeshSendData(chan, buf, len + 4);
+  if (ok) s_mesh_data_budget.spend();
+  lua_pushboolean(L, ok);
+  if (!ok) { lua_pushstring(L, "no such channel"); return 2; }
+  return 1;
 }
 
 // wada.mesh.repeats(fp) -> n
@@ -1885,6 +2011,38 @@ int i2cWrite(lua_State* L) {
 // sentences the receiver sent | nil, reason. The copy starts with the first call
 // (which may return an empty list) and stops when the app closes. Empty on a board
 // without a GPS, or one whose GPS is off.
+// wada.radio.scan{from=, to=, step=} (beta_117) -> {from=, step=, dbm={...}} or nil, err.
+// MHz; default the mesh channel +-0.5 MHz in 25 kHz steps; at most 64 bins a call.
+// The node is off the mesh for the ~0.35 s it takes. Permission: hardware.
+#if !defined(HAS_TANMATSU)
+int radioScan(lua_State* L) {
+  if (!hwAllowed(L)) return 2;
+  float freq = 869.5f, bw = 0; int sf = 0, duty = 0; uint32_t a, b, c;
+  luaHostRadioStats2(&a, &b, &c, &freq, &bw, &sf, &duty);
+  float from = freq - 0.5f, to = freq + 0.5f, step = 0.025f;
+  if (lua_istable(L, 1)) {
+    lua_getfield(L, 1, "from"); if (lua_isnumber(L, -1)) from = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+    lua_getfield(L, 1, "to");   if (lua_isnumber(L, -1)) to   = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+    lua_getfield(L, 1, "step"); if (lua_isnumber(L, -1)) step = (float)lua_tonumber(L, -1); lua_pop(L, 1);
+  }
+  if (step < 0.005f) step = 0.005f;
+  int16_t v[64];
+  const int n = luaHostRadioScan(from, to, step, v, 64);
+  if (n < 0) {
+    lua_pushnil(L);
+    lua_pushstring(L, n == -1 ? "busy" : n == -2 ? "not supported" : "bad range");
+    return 2;
+  }
+  lua_createtable(L, 0, 3);
+  lua_pushnumber(L, from); lua_setfield(L, -2, "from");
+  lua_pushnumber(L, step); lua_setfield(L, -2, "step");
+  lua_createtable(L, n, 0);
+  for (int i = 0; i < n; ++i) { lua_pushinteger(L, v[i]); lua_rawseti(L, -2, i + 1); }
+  lua_setfield(L, -2, "dbm");
+  return 1;
+}
+
+#endif
 int gpsNmea(lua_State* L) {
   if (!hwAllowed(L)) return 2;
   luaHostGpsTap(true);
@@ -1940,6 +2098,15 @@ static void pingPollCb(lv_timer_t* t) {
     lua_pushnumber(L, (double)their / 4.0);     lua_rawseti(L, -2, 1);
     for (int i = 0; i < extra_n; i++) { lua_pushnumber(L, (double)extra[i] / 4.0); lua_rawseti(L, -2, i + 2); }
     lua_setfield(L, -2, "hop_snr");
+    // beta_117: the repeater at each step, as hex, in the same order as hop_snr (the
+    // route out, the target, and back). hop_snr[i] is how well route[i] heard the trace.
+    {
+      static char hops[LUA_PING_MAX_HOPS + 1][9];
+      const int rn = luaHostPingRoute(hops, LUA_PING_MAX_HOPS + 1);
+      lua_createtable(L, rn, 0);
+      for (int i = 0; i < rn; i++) { lua_pushstring(L, hops[i]); lua_rawseti(L, -2, i + 1); }
+      lua_setfield(L, -2, "route");
+    }
   } else {
     lua_pushstring(L, "no reply"); lua_setfield(L, -2, "err");
   }
@@ -1973,14 +2140,64 @@ int meshPing(lua_State* L) {
   return 1;
 }
 
+// wada.mesh.trace({"a4", "3e", ...}) -> tag | nil, reason   (beta_117)
+// A trace along the hops given, every one the same size (2, 4 or 8 hex digits). The
+// trace ends where its last forwarder is heard, so for the answer to come back list
+// the route out and back again ({"a4", "3e", "a4"}). Same permission, pacing and
+// app.on_ping as ping().
+int meshTrace(lua_State* L) {
+  luaL_checktype(L, 1, LUA_TTABLE);
+  if (!s_h) { lua_pushnil(L); lua_pushstring(L, "no app"); return 2; }
+  const int perm = luaHostProbePerm(s_h->id);
+  if (perm != 1) {
+    if (perm == 0) luaHostRequestProbePerm(s_h->id, s_h->id);
+    lua_pushnil(L);
+    lua_pushstring(L, perm == 0 ? "permission requested" : "permission denied");
+    return 2;
+  }
+  const uint32_t now = millis();
+  if (s_h->mesh_last_probe_ms && (uint32_t)(now - s_h->mesh_last_probe_ms) < kMeshProbeMinGapMs) {
+    lua_pushnil(L); lua_pushstring(L, "too fast"); return 2;
+  }
+  if (s_ping_poll) { lua_pushnil(L); lua_pushstring(L, "radio busy"); return 2; }
+  uint8_t route[64]; uint8_t bytes = 0, hop_sz = 0;
+  const int n = (int)lua_rawlen(L, 1);
+  for (int i = 1; i <= n; i++) {
+    lua_rawgeti(L, 1, i);
+    size_t hl = 0;
+    const char* hx = lua_tolstring(L, -1, &hl);
+    const uint8_t sz = (uint8_t)(hl / 2);
+    bool good = hx && hl % 2 == 0 && (sz == 1 || sz == 2 || sz == 4) && (!hop_sz || sz == hop_sz) &&
+                bytes + sz <= sizeof route;
+    for (size_t k = 0; good && k < hl; k++) good = isxdigit((unsigned char)hx[k]) != 0;
+    if (!good) { lua_pop(L, 1); lua_pushnil(L); lua_pushstring(L, "bad route"); return 2; }
+    hop_sz = sz;
+    for (uint8_t b = 0; b < sz; b++) {
+      char two[3] = { hx[b * 2], hx[b * 2 + 1], 0 };
+      route[bytes++] = (uint8_t)strtoul(two, nullptr, 16);
+    }
+    lua_pop(L, 1);
+  }
+  if (!bytes) { lua_pushnil(L); lua_pushstring(L, "bad route"); return 2; }
+  const char* err = nullptr;
+  const uint32_t tag = luaHostMeshTrace(route, bytes, hop_sz, &err);
+  if (!tag) { lua_pushnil(L); lua_pushstring(L, err ? err : "radio busy"); return 2; }
+  s_h->mesh_last_probe_ms = now;
+  s_ping_tag = tag;
+  s_ping_sent_ms = now;
+  s_ping_poll = lv_timer_create(pingPollCb, 100, nullptr);
+  lua_pushinteger(L, (lua_Integer)tag);
+  return 1;
+}
+
 // ---- wada.map: the firmware's own slippy map, inside an app --------------
 //
 // Before this an app could draw geography only on a bare canvas: no basemap, no
 // projection, no tile cache. Now it gets the real thing -- the same OSM tiles,
 // the same Web Mercator projection and the same on-disk cache the Map tab uses.
 //
-// ONE view per app. Each one owns a pool of up to four decoded 256x256 tiles,
-// which is 512 KB of PSRAM; letting an app open them in a loop would be a
+// ONE view per app. Each one owns a pool of up to six decoded 256x256 tiles,
+// which is 768 KB of PSRAM; letting an app open them in a loop would be a
 // straightforward way to exhaust the board. :close() disposes of one early
 // rather than waiting for the collector.
 struct MapUd { void* v; uint32_t gen; };
@@ -2029,21 +2246,69 @@ int mpZoom(lua_State* L) {
   lua_pushinteger(L, luaHostMapZoom(u->v));
   return 1;
 }
+// map:marker(lat, lon [, color [, size [, id]]]) -> drawn
+// `id` (beta_117, a non-zero integer) makes the marker findable with map:hit().
 int mpMarker(lua_State* L) {
   MapUd* u = checkMap(L);
   if (!u->v) return 0;
   lua_pushboolean(L, luaHostMapMarker(u->v, luaL_checknumber(L, 2), luaL_checknumber(L, 3),
                                       (uint32_t)luaL_optinteger(L, 4, 0x15B6A6),
-                                      (int)luaL_optinteger(L, 5, 8)));
+                                      (int)luaL_optinteger(L, 5, 8),
+                                      (int32_t)luaL_optinteger(L, 6, 0)));
   return 1;   // false = the point is outside the view, so nothing was drawn
 }
+static uint8_t mapOpaArg(lua_State* L, int idx) {
+  const lua_Integer o = luaL_optinteger(L, idx, 255);
+  return (uint8_t)(o < 30 ? 30 : (o > 255 ? 255 : o));
+}
+// map:line(lat1, lon1, lat2, lon2 [, color [, width [, opacity 30..255]]]) -> drawn
 int mpLine(lua_State* L) {
   MapUd* u = checkMap(L);
   if (!u->v) return 0;
   lua_pushboolean(L, luaHostMapLine(u->v, luaL_checknumber(L, 2), luaL_checknumber(L, 3),
                                     luaL_checknumber(L, 4), luaL_checknumber(L, 5),
                                     (uint32_t)luaL_optinteger(L, 6, 0x15B6A6),
-                                    (int)luaL_optinteger(L, 7, 2)));
+                                    (int)luaL_optinteger(L, 7, 2), mapOpaArg(L, 8)));
+  return 1;
+}
+// map:polyline({lat1, lon1, lat2, lon2, ...} [, color [, width [, opacity]]]) -> drawn
+// (beta_117) One object for a whole route or track, up to 256 points.
+int mpPolyline(lua_State* L) {
+  MapUd* u = checkMap(L);
+  if (!u->v) return 0;
+  luaL_checktype(L, 2, LUA_TTABLE);
+  int n = (int)(lua_rawlen(L, 2) / 2);
+  if (n > 256) n = 256;
+  if (n < 2) { lua_pushboolean(L, 0); return 1; }
+  double* lat = (double*)lua_newuserdatauv(L, sizeof(double) * 2 * n, 0);   // freed by the GC
+  double* lon = lat + n;
+  for (int i = 0; i < n; i++) {
+    lua_rawgeti(L, 2, 2 * i + 1); lat[i] = lua_tonumber(L, -1); lua_pop(L, 1);
+    lua_rawgeti(L, 2, 2 * i + 2); lon[i] = lua_tonumber(L, -1); lua_pop(L, 1);
+  }
+  lua_pushboolean(L, luaHostMapPolyline(u->v, lat, lon, n,
+                                        (uint32_t)luaL_optinteger(L, 3, 0x15B6A6),
+                                        (int)luaL_optinteger(L, 4, 2), mapOpaArg(L, 5)));
+  return 1;
+}
+// map:label(lat, lon, text [, color]) -> drawn (beta_117)
+int mpLabel(lua_State* L) {
+  MapUd* u = checkMap(L);
+  if (!u->v) return 0;
+  lua_pushboolean(L, luaHostMapLabel(u->v, luaL_checknumber(L, 2), luaL_checknumber(L, 3),
+                                     luaL_checkstring(L, 4), (uint32_t)luaL_optinteger(L, 5, 0xE6EDF3)));
+  return 1;
+}
+// map:hit(x, y [, radius]) -> id | nil (beta_117). x, y inside the view.
+int mpHit(lua_State* L) {
+  MapUd* u = checkMap(L);
+  int32_t id = 0;
+  if (u->v && luaHostMapHit(u->v, (int)luaL_checkinteger(L, 2), (int)luaL_checkinteger(L, 3),
+                            (int)luaL_optinteger(L, 4, 14), &id)) {
+    lua_pushinteger(L, id);
+    return 1;
+  }
+  lua_pushnil(L);
   return 1;
 }
 int mpClear(lua_State* L) { MapUd* u = checkMap(L); if (u->v) luaHostMapClearOverlay(u->v); return 0; }
@@ -2631,10 +2896,22 @@ static int audioError(lua_State* L, const char* error) {
 
 // wada.audio.play(name) resolves inside /apps/<id>.d on the board's active
 // storage backend. An explicit sd:/... path is available only with sd_list.
+// An http:// URL plays an Icecast/Shoutcast MP3 stream (caps.audio_stream).
 int audioPlay(lua_State* L) {
   if (!s_h) return audioError(L, "closed");
   size_t requested_len = 0;
   const char* requested = luaL_checklstring(L, 1, &requested_len);
+  if (!strncasecmp(requested, "http://", 7) || !strncasecmp(requested, "https://", 8)) {
+#if CAP_LUA_AUDIO_STREAM
+    char error[40] = "";
+    if (!luaHostAudioStream(requested, s_h->generation, error, sizeof error))
+      return audioError(L, error[0] ? error : "playback failed");
+    lua_pushboolean(L, 1);
+    return 1;
+#else
+    return audioError(L, "streaming not supported");
+#endif
+  }
   fs::FS* fs = nullptr;
   char path[224] = "";
   const char* source = "app";
@@ -2694,6 +2971,16 @@ int audioStatus(lua_State* L) {
   lua_pushstring(L, source); lua_setfield(L, -2, "source");
   lua_pushstring(L, format); lua_setfield(L, -2, "format");
   if (error[0]) { lua_pushstring(L, error); lua_setfield(L, -2, "error"); }
+#if CAP_LUA_AUDIO_STREAM
+  if (!strcmp(source, "net")) {
+    char title[96];
+    bool buffering = false;
+    luaHostAudioStreamInfo(s_h ? s_h->generation : 0, title, sizeof title, &buffering);
+    if (title[0]) { lua_pushstring(L, title); lua_setfield(L, -2, "title"); }
+    lua_pushboolean(L, buffering && !strcmp(state, "playing"));
+    lua_setfield(L, -2, "buffering");
+  }
+#endif
   return 1;
 }
 #endif
@@ -3057,9 +3344,22 @@ int meshContacts(lua_State* L) {
   for (int i = (offset > 0 ? offset : 0), out = 0; out < limit; i++) {
     if (!luaHostContactAt(i, name, sizeof name, &type, &ago, &lat, &lon, pk, sizeof pk,
                           &lat6, &lon6)) break;
-    lua_createtable(L, 0, 10);
+    lua_createtable(L, 0, 12);
     lua_pushstring(L, name);          lua_setfield(L, -2, "name");
     lua_pushstring(L, pk);            lua_setfield(L, -2, "pubkey");
+    {   // `key`: the whole public key, 64 hex digits (beta_117)
+      char key[65];
+      if (luaHostContactKey(i, key)) { lua_pushstring(L, key); lua_setfield(L, -2, "key"); }
+    }
+    {   // `path`: the stored route to it, first repeater first (beta_117); absent = flood
+      static char hops[64][9];
+      const int pn = luaHostContactPath(i, hops, 64);
+      if (pn >= 0) {
+        lua_createtable(L, pn, 0);
+        for (int k = 0; k < pn; k++) { lua_pushstring(L, hops[k]); lua_rawseti(L, -2, k + 1); }
+        lua_setfield(L, -2, "path");
+      }
+    }
     lua_pushinteger(L, type);         lua_setfield(L, -2, "type");
     lua_pushinteger(L, (lua_Integer)ago); lua_setfield(L, -2, "ago_s");
     lua_pushnumber(L, lat);           lua_setfield(L, -2, "lat");
@@ -3088,16 +3388,41 @@ int meshContacts(lua_State* L) {
 // `last_hop` (floods with at least one hop) is the repeater our radio actually
 // heard: the last hash of the full path, kept even when `path` is capped. With
 // `snr`/`rssi` it gives a per-repeater link reading.
+// `hash` (beta_117) is the frame's MeshCore packet hash, 16 hex digits: the key a
+// CoreScope server looks a packet up by (/api/traces/<hash>).
 struct LuaRxRec {
   uint32_t at, ago; int ptype, rssi, hops, route, len, kind; float snr; char org[12];
   uint8_t path[LUA_RX_PATH_MAX], path_bytes, path_sz, last_hop[4], last_hop_sz;
+  char hash[17];
 };
 static bool luaRxGet(int idx, LuaRxRec& r) {
-  return luaHostRxLogAt(idx, &r.ago, &r.ptype, &r.rssi, &r.snr, &r.hops,
-                        &r.route, &r.len, &r.kind, r.org, sizeof r.org, &r.at,
-                        r.path, &r.path_bytes, &r.path_sz, r.last_hop, &r.last_hop_sz) != 0;
+  if (luaHostRxLogAt(idx, &r.ago, &r.ptype, &r.rssi, &r.snr, &r.hops,
+                     &r.route, &r.len, &r.kind, r.org, sizeof r.org, &r.at,
+                     r.path, &r.path_bytes, &r.path_sz, r.last_hop, &r.last_hop_sz) == 0) return false;
+  luaHostRxLogHash(idx, r.hash);
+  return true;
 }
 void pushPacketTable(lua_State* L, const LuaRxRec& r);
+// wada.mesh.sent() -> newest-first list of the messages this node sent as floods,
+// from any screen, not only this app (beta_117). Each: `hash` (the MeshCore packet
+// hash, for a CoreScope lookup), `fp` (for repeats()), `at` (epoch seconds), and
+// `channel` (its name) for a channel message or `dm = true`. No text.
+int meshSent(lua_State* L) {
+  lua_newtable(L);
+  char hash[17], chan[32]; uint32_t fp, at;
+  for (int i = 0, out = 0; i < 8; i++) {
+    const int k = luaHostSentAt(i, hash, &fp, &at, chan, sizeof chan);
+    if (!k) break;
+    lua_createtable(L, 0, 4);
+    lua_pushstring(L, hash);               lua_setfield(L, -2, "hash");
+    lua_pushinteger(L, (lua_Integer)fp);   lua_setfield(L, -2, "fp");
+    lua_pushinteger(L, (lua_Integer)at);   lua_setfield(L, -2, "at");
+    if (k == 1) { lua_pushstring(L, chan); lua_setfield(L, -2, "channel"); }
+    else        { lua_pushboolean(L, 1);   lua_setfield(L, -2, "dm"); }
+    lua_rawseti(L, -2, ++out);
+  }
+  return 1;
+}
 int meshRxLog(lua_State* L) {
   lua_newtable(L);
   LuaRxRec r;
@@ -3129,7 +3454,7 @@ bool        s_pkt_primed = false;
 
 // One rx_log / on_packet entry (the same table for both).
 void pushPacketTable(lua_State* L, const LuaRxRec& r) {
-  lua_createtable(L, 0, 11);
+  lua_createtable(L, 0, 12);
   lua_pushinteger(L, (lua_Integer)r.ago);  lua_setfield(L, -2, "ago_ms");
   lua_pushinteger(L, r.ptype);             lua_setfield(L, -2, "type");
   lua_pushinteger(L, r.rssi);              lua_setfield(L, -2, "rssi");
@@ -3137,6 +3462,7 @@ void pushPacketTable(lua_State* L, const LuaRxRec& r) {
   lua_pushinteger(L, r.hops);              lua_setfield(L, -2, "hops");
   lua_pushinteger(L, r.route);             lua_setfield(L, -2, "route");
   lua_pushinteger(L, r.len);               lua_setfield(L, -2, "len");
+  if (r.hash[0]) { lua_pushstring(L, r.hash); lua_setfield(L, -2, "hash"); }
   if (r.kind == 1) {
     lua_pushstring(L, r.org); lua_setfield(L, -2, "pubkey");
   } else if (r.kind == 2 && strlen(r.org) >= 4) {
@@ -3241,9 +3567,10 @@ int meshStats(lua_State* L) {
 int meshSelf(lua_State* L) {
   char name[36], pk[12]; double lat, lon; int32_t lat6, lon6;
   luaHostSelfInfo(name, sizeof name, &lat, &lon, pk, sizeof pk, &lat6, &lon6);
-  lua_createtable(L, 0, 6);
+  lua_createtable(L, 0, 7);
   lua_pushstring(L, name);  lua_setfield(L, -2, "name");
   lua_pushstring(L, pk);    lua_setfield(L, -2, "pubkey");
+  { char key[65]; luaHostSelfKey(key); lua_pushstring(L, key); lua_setfield(L, -2, "key"); }
   lua_pushnumber(L, lat);   lua_setfield(L, -2, "lat");
   lua_pushnumber(L, lon);   lua_setfield(L, -2, "lon");
   lua_pushinteger(L, lat6); lua_setfield(L, -2, "lat_e6");
@@ -3290,7 +3617,14 @@ int meshDiscovered(lua_State* L) {
 int meshDiscoverClear(lua_State* L) { (void)L; luaHostDiscoverClear(); return 0; }
 
 // ---- wada.net: one in-flight async http_get per app ----
+// The largest answer one request may take. 96 KB on the boards with the extended SDK
+// (8 MB PSRAM) since beta_117: a CoreScope observer list is about 42 KB. The buffer is
+// PSRAM, allocated per request and freed with it.
+#if CAP_LUA_SDK_EXT
+constexpr size_t kNetCapMax = 96 * 1024;
+#else
 constexpr size_t kNetCapMax = 32 * 1024;
+#endif
 constexpr size_t kNetHdrMax = 3 * 1024;   // a bearer JWT alone is over 1 KB
 char     s_net_url[320];
 char     s_net_method[8] = "";      // set = wada.net.request (real status); "" = http_get/post
@@ -3736,12 +4070,17 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, sysToast);  lua_setfield(L, -2, "toast");
   lua_pushcfunction(L, sysLock);   lua_setfield(L, -2, "lock");
   lua_pushcfunction(L, sysKeepAwake); lua_setfield(L, -2, "keep_awake");
+#if CAP_LUA_SDK_EXT
+  lua_pushcfunction(L, sysBackground);   lua_setfield(L, -2, "background");
+  lua_pushcfunction(L, sysInBackground); lua_setfield(L, -2, "in_background");
+#endif
   lua_pushcfunction(L, sysBoard);  lua_setfield(L, -2, "board");
   lua_pushcfunction(L, sysTr);     lua_setfield(L, -2, "tr");      // #257
   lua_pushcfunction(L, sysRandom); lua_setfield(L, -2, "random");
   lua_pushcfunction(L, sysEpoch);    lua_setfield(L, -2, "epoch");     // #245
   lua_pushcfunction(L, sysDatetime); lua_setfield(L, -2, "datetime");  // #245
   lua_pushcfunction(L, sysBeep);     lua_setfield(L, -2, "beep");      // #245
+  lua_pushcfunction(L, sysNotify);   lua_setfield(L, -2, "notify");    // beta_117
   lua_pushcfunction(L, sysCaps);     lua_setfield(L, -2, "caps");      // feature detection
 #if CAP_LUA_SDK_EXT
   lua_pushcfunction(L, sysBattery);  lua_setfield(L, -2, "battery");
@@ -3821,6 +4160,7 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, meshContacts); lua_setfield(L, -2, "contacts");
   lua_pushcfunction(L, meshContactCount); lua_setfield(L, -2, "contact_count");
   lua_pushcfunction(L, meshRxLog);    lua_setfield(L, -2, "rx_log");
+  lua_pushcfunction(L, meshSent);     lua_setfield(L, -2, "sent");
   lua_pushcfunction(L, meshStats);    lua_setfield(L, -2, "stats");
   lua_pushcfunction(L, meshSelf);     lua_setfield(L, -2, "self");
   lua_pushcfunction(L, meshDiscovered);    lua_setfield(L, -2, "discovered");
@@ -3835,6 +4175,8 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, meshSend);     lua_setfield(L, -2, "send");      // consent-gated (channels)
   lua_pushcfunction(L, meshRepeats);  lua_setfield(L, -2, "repeats");   // repeaters heard rebroadcasting a send
   lua_pushcfunction(L, meshPing);     lua_setfield(L, -2, "ping");      // consent-gated (transmits)
+  lua_pushcfunction(L, meshTrace);    lua_setfield(L, -2, "trace");     // consent-gated (transmits)
+  lua_pushcfunction(L, meshSendData); lua_setfield(L, -2, "send_data"); // consent-gated (transmits)
   lua_pushcfunction(L, meshSendDm);   lua_setfield(L, -2, "send_dm");   // consent-gated (DMs + rooms)
   lua_pushcfunction(L, meshChannels); lua_setfield(L, -2, "channels");  // names only, no secrets
   lua_pushcfunction(L, meshDiscover); lua_setfield(L, -2, "discover");  // consent-gated (transmits)
@@ -3851,6 +4193,11 @@ void openWada(lua_State* L) {
   lua_newtable(L);                                       // wada.gps (permission: hardware)
   lua_pushcfunction(L, gpsNmea);     lua_setfield(L, -2, "nmea");
   lua_setfield(L, -2, "gps");
+#if CAP_RADIO_TOOLS && !defined(HAS_TANMATSU)            // the Tanmatsu's LoRa bridge has no raw radio to sweep
+  lua_newtable(L);                                       // wada.radio (permission: hardware)
+  lua_pushcfunction(L, radioScan);   lua_setfield(L, -2, "scan");
+  lua_setfield(L, -2, "radio");
+#endif
 #endif
 
 #if defined(ESP32)
@@ -3884,6 +4231,9 @@ void openWada(lua_State* L) {
   lua_pushcfunction(L, mpZoom);     lua_setfield(L, -2, "zoom");
   lua_pushcfunction(L, mpMarker);   lua_setfield(L, -2, "marker");
   lua_pushcfunction(L, mpLine);     lua_setfield(L, -2, "line");
+  lua_pushcfunction(L, mpPolyline); lua_setfield(L, -2, "polyline");
+  lua_pushcfunction(L, mpLabel);    lua_setfield(L, -2, "label");
+  lua_pushcfunction(L, mpHit);      lua_setfield(L, -2, "hit");
   lua_pushcfunction(L, mpClear);    lua_setfield(L, -2, "clear");
   lua_pushcfunction(L, mpRedraw);   lua_setfield(L, -2, "redraw");
   lua_pushcfunction(L, mpTiles);    lua_setfield(L, -2, "tiles");
@@ -3981,7 +4331,7 @@ void hostTeardown();   // fwd
 // 3) lifecycle
 // ---------------------------------------------------------------------------
 lv_obj_t* luaAppBody() { return s_h ? s_h->body : nullptr; }
-bool luaAppIsOpen() { return s_h != nullptr; }
+bool luaAppIsOpen() { return s_h != nullptr && !s_h->background; }   // a background service has no page
 
 // Both write the store from the UI thread, where a SPIFFS garbage collection can stall
 // for seconds: under the watchdog guard, like the 30 s flush in the tick.
@@ -4052,12 +4402,31 @@ static void deliverMessage(const char* kind, const char* channel, const char* se
 #endif
 
 bool luaAppKey(int key) {
-  if (!s_h || !s_h->L || key <= 0) return false;
+  if (!s_h || !s_h->L || s_h->background || key <= 0) return false;
   sendKey(key);
   return true;
 }
 
 #if CAP_LUA_SDK_EXT
+// Channel datagrams (beta_117). On air: "wA", then a tag from the app's id, then the
+// app's bytes, in MeshCore's developer data type, so apps only ever see their own and
+// the phone apps see an ordinary datagram. Received ones go to app.on_channel_data
+// under the same read permission as channel messages.
+void luaAppChannelData(const char* chan, const uint8_t* d, size_t n, int8_t snr_q4, uint8_t hops) {
+  if (!s_h || !s_h->L || n < 4) return;
+  const uint16_t tag = appDataTag(s_h->id);
+  if (d[2] != (uint8_t)(tag >> 8) || d[3] != (uint8_t)tag) return;
+  if (!luaHostReadPerm(s_h->id)) return;
+  if (!pushCallback(s_h, "on_channel_data")) return;
+  lua_State* L = s_h->L;
+  lua_createtable(L, 0, 4);
+  lua_pushstring(L, chan ? chan : "");                   lua_setfield(L, -2, "channel");
+  lua_pushlstring(L, (const char*)d + 4, n - 4);         lua_setfield(L, -2, "data");
+  lua_pushnumber(L, (double)snr_q4 / 4.0);               lua_setfield(L, -2, "snr");
+  lua_pushinteger(L, hops);                              lua_setfield(L, -2, "hops");
+  guardedCall(s_h, 1);
+  serviceDeferredClose();
+}
 void luaAppMessage(const char* kind, const char* channel, const char* sender, const char* text,
                    int hops, const uint8_t* path, uint8_t path_bytes, uint8_t path_hash_sz) {
   deliverMessage(kind, channel, sender, text, hops, path, path_bytes, path_hash_sz);
@@ -4065,7 +4434,7 @@ void luaAppMessage(const char* kind, const char* channel, const char* sender, co
 #endif
 
 void luaAppSteer(int dx, int dy) {
-  if (!s_h) return;
+  if (!s_h || s_h->background) return;
   const char* dir = (dy < 0) ? "up" : (dy > 0) ? "down" : (dx < 0) ? "left" : (dx > 0) ? "right" : nullptr;
   if (dir) sendInput("swipe", dir, 0, 0);
 }
@@ -4086,7 +4455,7 @@ void luaAppPress() {
 // display-only apps (Airtime, RF Monitor) otherwise ate every key into a
 // callback that doesn't exist.
 bool luaAppHasOnInput() {
-  if (!s_h || !s_h->L) return false;
+  if (!s_h || !s_h->L || s_h->background) return false;
   if (!pushCallback(s_h, "on_input")) return false;
   lua_pop(s_h->L, 1);
   return true;
@@ -4113,6 +4482,59 @@ static void luaAppRootDeletedCb(lv_event_t* e) {
   // Root died (async delete completed) — the lv objects are gone; the Lua
   // state was already closed in hostTeardown().
 }
+
+static void buildPage(Host* h) {
+  // UI scaffold: full-screen overlay + a slim "< title" bar. The title identifies
+  // the app briefly, then collapses to Back-only so it cannot cover app content.
+  h->root = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(h->root);
+  lv_obj_set_size(h->root, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
+  // The app's logical ground is black, the same ground the rest of the night
+  // firmware paints (COLOR_BG in UITask.cpp) — an app page must not read as a
+  // lighter panel floating over the UI. luaInkColor() maps it to paper-white on
+  // the 1-bit e-paper boards and leaves it black everywhere else. Apps that want
+  // a raised surface draw one (wada.ui.colors.panel).
+  lv_obj_set_style_bg_color(h->root, lv_color_hex(luaInkColor(0x000000)), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(h->root, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_clear_flag(h->root, LV_OBJ_FLAG_SCROLLABLE);
+  // A plain lv_obj is CLICKABLE by default, and it has to stay so (it is the
+  // overlay that keeps touches off the screen underneath) — but it must not be
+  // a keyboard-nav focus target either: with only the body excluded, navCollect
+  // simply promoted the root and drew a cursor around the whole app (seen on the M9).
+  lv_obj_add_flag(h->root, NAV_PASSTHRU_FLAG);
+  lv_obj_add_event_cb(h->root, luaAppRootDeletedCb, LV_EVENT_DELETE, nullptr);
+
+  h->body = lv_obj_create(h->root);
+  lv_obj_remove_style_all(h->body);
+  // Install the page chrome BEFORE measuring it. appPageBeginSlim is what puts
+  // the bar into its slim state, so reading the height first measured the
+  // OUTGOING page's bar: launching an app from a tall-bar page sized the body
+  // for a tall bar and left a dead strip under the slim one (and the reverse
+  // overlapped). Same #236 reasoning, one step earlier.
+  snprintf(s_bar_title, sizeof s_bar_title, "%s", h->title);
+  appPageBeginSlim(s_bar_title, &luaAppDismiss);
+  // Ask for the bar's real height rather than assuming the 44 it happens to be
+  // at the default status-bar size and 100% UI scale (#236).
+  const int bar_h = (int)luaHostAppBarH();
+  h->body_w = lv_disp_get_hor_res(nullptr);
+  h->body_h = lv_disp_get_ver_res(nullptr) - bar_h;
+  lv_obj_set_pos(h->body, 0, bar_h);
+  lv_obj_set_size(h->body, h->body_w, h->body_h);
+  lv_obj_clear_flag(h->body, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(h->body, LV_OBJ_FLAG_CLICKABLE);
+  // Clickable for touch, but never a keyboard-nav focus target: on the M9 the
+  // nav collector harvested this body as a leaf and outlined the whole app.
+  // The flag leaves the app's own buttons reachable (see AppPage.h).
+  lv_obj_add_flag(h->body, NAV_PASSTHRU_FLAG);
+  lv_obj_add_event_cb(h->body, gestureCb, LV_EVENT_GESTURE, nullptr);
+  lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_PRESSED, nullptr);
+  lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_RELEASED, nullptr);
+  for (lv_event_code_t c : { LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_PRESS_LOST,
+                             LV_EVENT_LONG_PRESSED, LV_EVENT_RELEASED })
+    lv_obj_add_event_cb(h->body, tapCb, c, nullptr);
+
+}
+
 
 namespace {
 void hostTeardown() {
@@ -4200,13 +4622,80 @@ bool luaWidgetGet(const char* app_id, LuaWidgetSnap* out) {
 }
 #endif
 
+#if CAP_LUA_SDK_EXT   // service mode: the apps that use it need the extended SDK (Team)
+// Service mode: the page goes, the state stays (see Host::bg_allowed).
+static void hostBackground() {
+  Host* h = s_h;
+  if (!h || h->background) return;
+#if CAP_LUA_AUDIO
+  luaHostAudioStop(h->generation, true);
+#endif
+  luaHostTextPromptDismiss();
+  if (h->L && h->prompt_cb != LUA_NOREF) luaL_unref(h->L, LUA_REGISTRYINDEX, h->prompt_cb);
+  h->prompt_cb = LUA_NOREF;
+  luaHostKeepAwake(false);
+  if (h->title_timer) { lv_timer_del(h->title_timer); h->title_timer = nullptr; }
+#if CAP_LUA_SDK_EXT
+  destroyLiveMapView();
+#endif
+  s_ui_gen++;                       // every widget handle the app still holds goes inert
+  if (pushCallback(h, "on_background")) guardedCall(h, 0);
+  if (h->root) appPageDeleteRootAsync(h->root);
+  h->root = nullptr; h->body = nullptr;
+  appPageEnd(&luaAppDismiss);
+  h->background = true;
+  // Slow timers only: a service must not keep the processor busy.
+  if (h->timer) {
+    h->tick_period = h->timer->period;
+    if (h->timer->period < 10000) lv_timer_set_period(h->timer, 10000);
+  }
+  for (int i = 0; i < Host::kMaxTimers; i++)
+    if (h->timers[i].t && h->timers[i].t->period < 10000) lv_timer_set_period(h->timers[i].t, 10000);
+  char msg[72];
+  snprintf(msg, sizeof msg, "%s keeps running in the background", h->title);
+  luaHostToast(msg, 1800);
+  Serial.printf("[LUAAPP] %s in the background\n", h->id);
+}
+// The service's page comes back: same state, on_open again to build the UI.
+static void hostResume() {
+  Host* h = s_h;
+  if (!h || !h->background) return;
+  h->background = false;
+  buildPage(h);
+  h->title_timer = lv_timer_create(titleTimerCb, kAppTitleMs, nullptr);
+  if (h->title_timer) lv_timer_set_repeat_count(h->title_timer, 1);
+  if (h->timer && h->tick_period) lv_timer_set_period(h->timer, h->tick_period);
+  // Named timers keep the 10 s floor; the app sets them again from on_open if it wants.
+  if (pushCallback(h, "on_open")) {
+    lua_pushinteger(h->L, h->body_w);
+    lua_pushinteger(h->L, h->body_h);
+    guardedCall(h, 2);
+  }
+  serviceDeferredClose();
+}
+bool luaAppInBackground(const char* id) { return s_h && s_h->background && (!id || !strcmp(s_h->id, id)); }
+#endif
+
 void luaAppDismiss() {
   if (!s_h) return;
   if (s_h->in_lua) { s_h->want_close = true; return; }   // unwind first
+#if CAP_LUA_SDK_EXT
+  if (s_h->bg_allowed && !s_h->background && !s_h->error_close) {
+    s_h->want_close = false;
+    hostBackground();
+    return;
+  }
+#endif
   hostTeardown();
 }
 
 bool luaAppLaunch(const char* id, const char* title, const char* src, size_t len) {
+#if CAP_LUA_SDK_EXT
+  if (s_h && s_h->background) {
+    if (id && !strcmp(s_h->id, id)) { hostResume(); return true; }   // its page again, state intact
+    hostTeardown();                                                    // another app ends the service
+  }
+#endif
   if (s_h || !id || !src || len == 0 || len > kMaxSrc) return false;
 
   Host* h = new Host();
@@ -4222,55 +4711,7 @@ bool luaAppLaunch(const char* id, const char* title, const char* src, size_t len
   openSandbox(h->L);
   openWada(h->L);
 
-  // UI scaffold: full-screen overlay + a slim "< title" bar. The title identifies
-  // the app briefly, then collapses to Back-only so it cannot cover app content.
-  h->root = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(h->root);
-  lv_obj_set_size(h->root, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr));
-  // The app's logical ground is black, the same ground the rest of the night
-  // firmware paints (COLOR_BG in UITask.cpp) — an app page must not read as a
-  // lighter panel floating over the UI. luaInkColor() maps it to paper-white on
-  // the 1-bit e-paper boards and leaves it black everywhere else. Apps that want
-  // a raised surface draw one (wada.ui.colors.panel).
-  lv_obj_set_style_bg_color(h->root, lv_color_hex(luaInkColor(0x000000)), LV_PART_MAIN);
-  lv_obj_set_style_bg_opa(h->root, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_clear_flag(h->root, LV_OBJ_FLAG_SCROLLABLE);
-  // A plain lv_obj is CLICKABLE by default, and it has to stay so (it is the
-  // overlay that keeps touches off the screen underneath) — but it must not be
-  // a keyboard-nav focus target either: with only the body excluded, navCollect
-  // simply promoted the root and drew a cursor around the whole app (seen on the M9).
-  lv_obj_add_flag(h->root, NAV_PASSTHRU_FLAG);
-  lv_obj_add_event_cb(h->root, luaAppRootDeletedCb, LV_EVENT_DELETE, nullptr);
-
-  h->body = lv_obj_create(h->root);
-  lv_obj_remove_style_all(h->body);
-  // Install the page chrome BEFORE measuring it. appPageBeginSlim is what puts
-  // the bar into its slim state, so reading the height first measured the
-  // OUTGOING page's bar: launching an app from a tall-bar page sized the body
-  // for a tall bar and left a dead strip under the slim one (and the reverse
-  // overlapped). Same #236 reasoning, one step earlier.
-  snprintf(s_bar_title, sizeof s_bar_title, "%s", h->title);
-  appPageBeginSlim(s_bar_title, &luaAppDismiss);
-  // Ask for the bar's real height rather than assuming the 44 it happens to be
-  // at the default status-bar size and 100% UI scale (#236).
-  const int bar_h = (int)luaHostAppBarH();
-  h->body_w = lv_disp_get_hor_res(nullptr);
-  h->body_h = lv_disp_get_ver_res(nullptr) - bar_h;
-  lv_obj_set_pos(h->body, 0, bar_h);
-  lv_obj_set_size(h->body, h->body_w, h->body_h);
-  lv_obj_clear_flag(h->body, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(h->body, LV_OBJ_FLAG_CLICKABLE);
-  // Clickable for touch, but never a keyboard-nav focus target: on the M9 the
-  // nav collector harvested this body as a leaf and outlined the whole app.
-  // The flag leaves the app's own buttons reachable (see AppPage.h).
-  lv_obj_add_flag(h->body, NAV_PASSTHRU_FLAG);
-  lv_obj_add_event_cb(h->body, gestureCb, LV_EVENT_GESTURE, nullptr);
-  lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_PRESSED, nullptr);
-  lv_obj_add_event_cb(h->body, pressCb, LV_EVENT_RELEASED, nullptr);
-  for (lv_event_code_t c : { LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_PRESS_LOST,
-                             LV_EVENT_LONG_PRESSED, LV_EVENT_RELEASED })
-    lv_obj_add_event_cb(h->body, tapCb, c, nullptr);
-
+  buildPage(h);
   s_h = h;
   h->title_timer = lv_timer_create(titleTimerCb, kAppTitleMs, nullptr);
   if (h->title_timer) lv_timer_set_repeat_count(h->title_timer, 1);

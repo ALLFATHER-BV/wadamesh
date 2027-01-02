@@ -1,7 +1,7 @@
 # wadamesh language file
 # canonical source - translators: edit this file and PR it
 # code: pt-br
-# ver: 38
+# ver: 42
 # name: Português (BR)
 # base: pt-br
 Connect to Wi-Fi to download the emoji pack.	Conecte-se ao Wi-Fi para baixar o pacote de emojis.
@@ -1054,7 +1054,7 @@ Overwrite oldest non-favorite
 %d of %d on map	%d of %d on map
 1-character messages will be ignored	1-character messages will be ignored
 1-character messages will be shown	1-character messages will be shown
-All	All
+All	Tudo
 Allow	Allow
 Ignore 1-character messages	Ignore 1-character messages
 Join w/ password	Join w/ password
@@ -2893,3 +2893,474 @@ Turned to portrait.\nRestarting in %d s.	Virado para retrato.\nReiniciando em %d
 Turns the screen to match how you hold it. Flip only turns it upside down without a restart; All sides also offers to restart between portrait and landscape.	Gira a tela conforme você a segura. Só inverter vira de cabeça para baixo sem reiniciar; Todos os lados também oferece reiniciar entre retrato e paisagem.
 All sides	Todos os lados
 Use this setup	Usar esta configuração
+
+# Store categories (#1006)
+All apps	Todos os apps
+Category	Categoria
+No apps in this category	Nenhum app nesta categoria
+Network	Rede
+Outdoor	Ar livre
+Comms	Comunic.
+Utilities	Utilitários
+Games	Jogos
+Mesh Networking	Redes mesh
+Routing Analysis	Análise de roteamento
+Network Topology	Topologia de rede
+Node Monitoring	Monitoramento de nós
+Protocol Analysis	Análise de protocolo
+Traffic Analysis	Análise de tráfego
+Network Diagnostics	Diagnóstico de rede
+Connectivity Testing	Testes de conectividade
+Channel Monitoring	Monitoramento do canal
+Logging	Registro
+Error Monitoring	Monitoramento de erros
+Radio & RF Tools	Rádio e RF
+Signal Monitoring	Monitoramento de sinal
+RF Planning	Planejamento de RF
+Interference Monitoring	Monitoramento de interferência
+Coverage Mapping	Mapeamento de cobertura
+Outdoor & Navigation	Ar livre e navegação
+Trip Tracking	Registro de trajetos
+GPS Diagnostics	Diagnóstico de GPS
+Outdoor Instruments	Instrumentos ao ar livre
+Mapping & Geocaching	Mapas e geocaching
+Weather Forecasting	Previsão do tempo
+Communication	Comunicação
+Emergency Messaging	Mensagens de emergência
+Online Communities	Comunidades online
+Safety & Coordination	Segurança e coordenação
+Calculators	Calculadoras
+Text Processing	Processamento de texto
+Reading & Reference	Leitura e referência
+Media Players	Reprodutores de mídia
+Task Management	Gerenciamento de tarefas
+Security & Maintenance	Segurança e manutenção
+Development Tools	Ferramentas de desenvolvimento
+Arcade	Arcade
+Puzzle	Quebra-cabeças
+Strategy	Estratégia
+Casino & Cards	Cassino e cartas
+
+# Lock at startup (#1010)
+Lock at startup	Bloquear ao iniciar
+Starts locked after a reset or power-on.	Inicia bloqueado após um reset ou ao ligar.
+
+# Music: internet radio (#823)
+Internet radio	Rádio pela internet
+Add station	Adicionar estação
+Remove a station	Remover uma estação
+Tap a station to remove it	Toque em uma estação para removê-la
+Station name	Nome da estação
+Stream address (http://)	Endereço do stream (http://)
+Only http:// streams can play	Só streams http:// podem tocar
+Address too long	Endereço longo demais
+Up to %d stations	Até %d estações
+Buffering...	Carregando buffer...
+No Wi-Fi: connect in Settings	Sem Wi-Fi: conecte em Configurações
+
+# Set path (#1000), Discovered type filter (#59)
+Set path	Definir caminho
+Path (hex hops, empty = flood)	Caminho (saltos hex, vazio = inundação)
+Path set	Caminho definido
+Path set failed	Falha ao definir caminho
+Invalid path. Use hex hops like a1,3f,7c	Caminho inválido. Use saltos hex como a1,3f,7c
+No discovered nodes of this type.	Nenhum nó descoberto deste tipo.
+
+# Map traffic switch, M9 map zoom keys
+Traffic animations	Animações de tráfego
+Map pan: arrows pan, I and O zoom, Back exits	Mover mapa: setas movem, I e O dão zoom, Voltar sai
+
+# Automatic FEM LNA, screen flash on a new message
+Automatic	Automático
+Automatic is %s now: it adds %d dB here.	O automático está %s agora: acrescenta %d dB aqui.
+Helps in quiet places, not in noisy ones. Automatic measures every few minutes which this is.	Ajuda em lugares silenciosos, não em barulhentos. O automático mede a cada poucos minutos qual é o caso.
+Screen flash	Piscar a tela
+Flashes the screen when a message arrives, for a device kept silent.	A tela pisca quando chega uma mensagem, para um aparelho sem som.
+Three times	Três vezes
+Flash colour	Cor do piscar
+Flash speed	Velocidade do piscar
+Slow	Lento
+Fast	Rápido
+Full brightness	Brilho máximo
+Flashes at full brightness, whatever the screen is set to.	Pisca com brilho máximo, seja qual for o da tela.
+Try the flash	Testar o piscar
+
+# MeshPager X2: typing with the D-pad
+Arrows pick a key, OK types it, hold OK for a space. Back deletes, hold Back to finish.	As setas escolhem uma tecla, OK digita, segure OK para um espaço. Voltar apaga, segure Voltar para terminar.
+Move the map	Mover o mapa
+Map pan: arrows move the map, OK zooms in, hold OK zooms out, Back stops	Mover o mapa: as setas movem o mapa, OK aproxima, segure OK para afastar, Voltar encerra
+Unscoped	Sem escopo
+Region (#tag). Blank = default, * = unscoped.	Região (#tag). Vazio = padrão, * = sem escopo.
+Time zone set to Custom: UTC%+d h, no summer time	Fuso horário definido como Custom: UTC%+d h, sem horário de verão
+Changing it switches the time zone to Custom (UTC offset), which has no summer time.	Alterar muda o fuso horário para Custom (UTC offset), que não tem horário de verão.
+Lock (or press the power key)	Bloquear (ou aperte o botão liga/desliga)
+double-press power to unlock	aperte duas vezes o liga/desliga para desbloquear
+Locks when screen off\n(double-press power to unlock)	Bloqueia com a tela apagada\n(aperte duas vezes o liga/desliga para desbloquear)
+
+# Store: categories, one-line rows, detail page
+Categories	Categorias
+Open	Abrir
+Show %d apps this board cannot run	Mostrar %d apps que este aparelho não consegue executar
+Hide apps this board cannot run	Ocultar apps que este aparelho não consegue executar
+Not installed	Não instalado
+Update available	Atualização disponível
+Version	Versão
+Released	Lançado
+Needs	Requer
+Extended app SDK	SDK de apps estendido
+Speaker	Alto-falante
+Internet (HTTPS)	Internet (HTTPS)
+LoRa radio	Rádio LoRa
+# beta_117
+%d both ways, %d one way, heard directly by %d observers (3 days)	%d nos dois sentidos, %d em um, ouvido diretamente por %d observadores (3 dias)
+%d h ago	há %d h
+%d min ago	há %d min
+%d repeats	%d repetições
+%ds ago	há %d s
+Alerts	Alertas
+Asking the server	Consultando o servidor
+Bluetooth off when no phone	Bluetooth desligado sem telefone
+Bluetooth on/off	Bluetooth liga/desliga
+Buttons	Botões
+CoreScope server	Servidor CoreScope
+Could not reach the server: Wi-Fi off, or its certificate is not trusted.	Não foi possível acessar o servidor: Wi-Fi desligado ou o certificado não é confiável.
+First reminder after	Primeiro lembrete após
+GPS on/off	GPS liga/desliga
+Green: both ways. Amber: hears you.	Verde: nos dois sentidos. Âmbar: ouve você.
+Green: both ways. Amber: hears you. Grey: you hear it.	Verde: nos dois sentidos. Âmbar: ouve você. Cinza: você o ouve.
+Heard by %d observers, best %s, through %d repeaters on the map	Ouvido por %d observadores, melhor %s, por %d repetidores no mapa
+IO button, hold	Botão IO, segurar
+IO button, press	Botão IO, pressionar
+Look up	Consultar
+Looked up	Consultado
+Low battery switch-off	Desligar com bateria fraca
+Me	Eu
+No links in the last 3 days. Observers have not heard this radio, or its key is not unique on the server.	Sem ligações nos últimos 3 dias. Os observadores não ouviram este rádio ou a chave dele não é única no servidor.
+No observer has reported this packet.	Nenhum observador relatou este pacote.
+Nothing	Nada
+Nothing heard yet.	Nada ouvido ainda.
+Nothing sent since the radio started. Send a channel message first.	Nada enviado desde que o rádio ligou. Envie primeiro uma mensagem num canal.
+Off: with the screen dark, touches are ignored and a button or key wakes it, so it does not wake in a pocket.	Desligado: com a tela escura, os toques são ignorados e um botão ou tecla a acorda, para não acordar no bolso.
+Out and back, per hop	Ida e volta, por salto
+Packet hash or node key	Hash do pacote ou chave do nó
+Persistent	Persistente
+Persistent alerts remind you again after this, then at doubling intervals up to 15 minutes, for about an hour or until the chat is read.	Alertas persistentes lembram você de novo após isso, depois em intervalos que dobram até 15 minutos, por cerca de uma hora ou até o chat ser lido.
+Pick a frame to see where else it was heard.	Escolha um quadro para ver onde mais foi ouvido.
+Pick a message to see who heard it.	Escolha uma mensagem para ver quem a ouviu.
+Post	Publicar
+Post a link to Public? Everyone on the mesh around you gets it, and links there are often unwelcome.	Publicar um link no Public? Todos na rede ao seu redor o recebem, e links ali costumam ser malvistos.
+Silent	Silencioso
+Single	Uma vez
+Slows the processor while the screen is off (Bluetooth, Wi-Fi and the phone app keep working), lets the GPS rest between position checks and keeps a moving background still.	Desacelera o processador com a tela desligada (Bluetooth, Wi-Fi e o app do telefone continuam funcionando), deixa o GPS descansar entre verificações de posição e para um fundo animado.
+Switches the device off when the battery drops to 3.4 V, so it is never run flat.	Desliga o dispositivo quando a bateria cai para 3,4 V, para que nunca descarregue totalmente.
+Tap a dot for its name.	Toque num ponto para ver o nome.
+Tap a dot for its name. Faint: an uncertain hop.	Toque num ponto para ver o nome. Claro: um salto incerto.
+The answer was too big for this device.	A resposta era grande demais para este dispositivo.
+The server answered with an error (%d).	O servidor respondeu com um erro (%d).
+The server does not know this radio yet: send an advert where an observer can hear it.	O servidor ainda não conhece este rádio: envie um anúncio onde um observador possa ouvi-lo.
+The server has not seen it (yet).	O servidor não o viu (ainda).
+The server is busy. Try again in a few seconds.	O servidor está ocupado. Tente de novo em alguns segundos.
+This app needs newer firmware (wada.net.request and wada.json).	Este app precisa de um firmware mais novo (wada.net.request e wada.json).
+This firmware is too old for Who hears me.	Este firmware é antigo demais para Quem me ouve.
+Too many channels with their own alerts	Canais demais com alertas próprios
+Too many contacts with their own alerts	Contatos demais com alertas próprios
+Touch wakes the screen	Toque acorda a tela
+Two channels share this name: rename one first	Dois canais têm este nome: renomeie um primeiro
+Type a packet hash (16 hex digits) or a node key (64).	Digite um hash de pacote (16 dígitos hex) ou uma chave de nó (64).
+Who hears me	Quem me ouve
+Wi-Fi on/off	Wi-Fi liga/desliga
+With the screen dark and no phone connected, Bluetooth stops after this long. Waking the screen turns it back on, so the app can reconnect.	Com a tela escura e nenhum telefone conectado, o Bluetooth para após esse tempo. Acordar a tela o liga de novo, para o app poder reconectar.
+app busy	app ocupado
+both ways	nos dois sentidos
+hears you	ouve você
+you hear it	você o ouve
+Channel messages	Mensagens de canal
+A mention has its own level and sound, so it can get through when its channel is quiet.	Uma menção tem nível e som próprios, para passar quando o canal está em silêncio.
+Set server	Definir servidor
+Set a CoreScope server first (Set server).	Defina primeiro um servidor CoreScope (Definir servidor).
+Observer	Observador
+Upload packets as an observer	Enviar pacotes como observador
+Region code	Código da região
+The server's code for your area, often an airport code such as BRU	O código do servidor para sua área, muitas vezes um código de aeroporto como BRU
+Uploads every packet this radio hears, with its signal, the way MeshCore observers feed CoreScope. Channels the server knows can be read there. No position is sent. The server's operator gives you the broker and a login.	Envia cada pacote que este rádio ouve, com o sinal, como os observadores MeshCore alimentam o CoreScope. Canais que o servidor conhece podem ser lidos lá. Nenhuma posição é enviada. O operador do servidor fornece o broker e um login.
+Without GPS or Wi-Fi	Sem GPS nem Wi-Fi
+Use time from the mesh	Usar a hora da malha
+Shows the time once two different nodes agree on it. It can be a few minutes off; GPS, Wi-Fi or the phone replace it.	Mostra a hora quando dois nós diferentes concordam. Pode errar por alguns minutos; GPS, Wi-Fi ou o telefone a substituem.
+Also heard via	Também ouvido via
+Light sleep (experimental)	Sono leve (experimental)
+With the battery saver on, the chip sleeps between tasks while the screen is off, Wi-Fi and Bluetooth are off and it runs on battery. LoRa still wakes it.	Com a economia de bateria ligada, o chip dorme entre tarefas enquanto a tela está desligada, Wi-Fi e Bluetooth desligados e funcionando na bateria. O LoRa ainda o acorda.
+LoRa RX power saving (experimental)	Economia na recepção LoRa (experimental)
+Short preambles can be missed, and sending can interrupt reception. Incompatible radio settings use continuous receive.	Preâmbulos curtos podem ser perdidos e enviar pode interromper a recepção. Com ajustes incompatíveis a recepção é contínua.
+# 2026-12-31: placeholders for strings added since the last pass (spam filter, beta_117 apps)
+"%s": %d of %d	"%s": %d of %d
+%.1f h	%.1f h
+%.1f min	%.1f min
+%d contacts	%d contacts
+%d direct, farthest %s km	%d direct, farthest %s km
+%d frames, %d marked	%d frames, %d marked
+%d frames, %s ago	%d frames, %s ago
+%d heard directly	%d heard directly
+%d hops: %s	%d hops: %s
+%d messages	%d messages
+%d min	%d min
+%d min: %d frames, %s air, now %d/h	%d min: %d frames, %s air, now %d/h
+%d of %d contacts	%d of %d contacts
+%d of %d repeaters	%d of %d repeaters
+%d of %d repeaters %s	%d of %d repeaters %s
+%d of %d, %d marked	%d of %d, %d marked
+%d origins, last %d min	%d origins, last %d min
+%d over %d/h, %d origins, %d min	%d over %d/h, %d origins, %d min
+%d s	%d s
+%d transmitters	%d transmitters
+%d used, %d in view, avg %d dB	%d used, %d in view, avg %d dB
+%s needs help	%s needs help
+%s, %s ago	%s, %s ago
+%s: %d contacts	%s: %d contacts
+%s: 1 contact	%s: 1 contact
+%s: not a contact	%s: not a contact
+%s: reading contacts	%s: reading contacts
+(flood, entry repeater not given)	(flood, entry repeater not given)
+(heard directly, sender unknown)	(heard directly, sender unknown)
+(no text)	(no text)
+, %+.1f to trend	, %+.1f to trend
+, %.0f dB over the curve	, %.0f dB over the curve
+, %.1f to %.1f in %d	, %.1f to %.1f in %d
+, %d unplaced	, %d unplaced
+, %d%% near limit	, %d%% near limit
+, 80%% in %.0f to %.0f	, 80%% in %.0f to %.0f
+, as the noise floor gives	, as the noise floor gives
+, by path hash	, by path hash
+, longest %.1f s, peak %.0f dBm	, longest %.1f s, peak %.0f dBm
+... (hops the firmware left out)	... (hops the firmware left out)
+1 character	1 character
+50%: 	50%: 
+50%: -	50%: -
+95%: 	95%: 
+95%: -	95%: -
+A dark screen instead, while Do Not Disturb is on.	A dark screen instead, while Do Not Disturb is on.
+A sender who posts more than 5 messages in a minute is muted for an hour.	A sender who posts more than 5 messages in a minute is muted for an hour.
+A strong transmitter close to your channel. It can deafen the receiver: more distance from it, or a band-pass filter, helps.	A strong transmitter close to your channel. It can deafen the receiver: more distance from it, or a band-pass filter, helps.
+A trend needs %d nodes at different distances	A trend needs %d nodes at different distances
+Addressed frames with source byte %s	Addressed frames with source byte %s
+Adverts: %d, every %s, shortest gap %s	Adverts: %d, every %s, shortest gap %s
+Adverts: one so far, no gap to give yet	Adverts: one so far, no gap to give yet
+All frames	All frames
+Allow hardware access for Site check, then scan again.	Allow hardware access for Site check, then scan again.
+Altitude	Altitude
+Awake: off	Awake: off
+Awake: on	Awake: on
+Bearing	Bearing
+Blocked words saved	Blocked words saved
+Cancel help	Cancel help
+Chan	Chan
+Comes in by: 	Comes in by: 
+Comes in by: heard directly only	Comes in by: heard directly only
+Connect to Wi-Fi first: the language is downloaded from the Store.	Connect to Wi-Fi first: the language is downloaded from the Store.
+Could not save	Could not save
+Curve: expected at a noise floor of %.0f dBm	Curve: expected at a noise floor of %.0f dBm
+DOP P / H / V	DOP P / H / V
+Dark during Do Not Disturb	Dark during Do Not Disturb
+Date	Date
+Deleted.	Deleted.
+Disc: in the fix	Disc: in the fix
+Distance	Distance
+Downloading the language…	Downloading the language…
+Every %d s	Every %d s
+Far right of it: likely interference	Far right of it: likely interference
+Fetched	Fetched
+Filter (empty: all)	Filter (empty: all)
+Find (empty: all)	Find (empty: all)
+Fixes: %d (%s)	Fixes: %d (%s)
+Fixes: 0	Fixes: 0
+Floods that come in by this repeater; senders unknown	Floods that come in by this repeater; senders unknown
+Frames that name neither a sender nor a repeater	Frames that name neither a sender nor a repeater
+Grid locator	Grid locator
+HELP	HELP
+Hardware access is off for Site check: turn it on in Settings > App permissions.	Hardware access is off for Site check: turn it on in Settings > App permissions.
+Help call cancelled.	Help call cancelled.
+Help called. It repeats every 2 minutes until you cancel.	Help called. It repeats every 2 minutes until you cancel.
+Hidden since start	Hidden since start
+Hide repeats	Hide repeats
+High noise floor. Move the antenna away from computers, chargers, LED lights and solar inverters, or higher up.	High noise floor. Move the antenna away from computers, chargers, LED lights and solar inverters, or higher up.
+Hold the map to drop a waypoint.	Hold the map to drop a waypoint.
+It can also scan the radio band around the mesh channel, which takes this node off the mesh for a moment.	It can also scan the radio band around the mesh channel, which takes this node off the mesh for a moment.
+Keep listening	Keep listening
+Language downloaded: it applies after a restart	Language downloaded: it applies after a restart
+Lat 	Lat 
+Lat -	Lat -
+Limit	Limit
+Listening	Listening
+Listening. Each frame received adds a dot.	Listening. Each frame received adds a dot.
+Listening. Each frame received is counted by its SNR.	Listening. Each frame received is counted by its SNR.
+Listening. Nodes appear as their adverts arrive directly.	Listening. Nodes appear as their adverts arrive directly.
+Listening. Nodes appear as their packets arrive.	Listening. Nodes appear as their packets arrive.
+Listening. Origins appear as packets arrive.	Listening. Origins appear as packets arrive.
+Listening. The nodes heard so far have no known position.	Listening. The nodes heard so far have no known position.
+Listening. This device has no position yet, so nodes will be listed without a distance.	Listening. This device has no position yet, so nodes will be listed without a distance.
+Lon 	Lon 
+Lon -	Lon -
+Max: 	Max: 
+Max: -	Max: -
+Median %.1f dB	Median %.1f dB
+Mesh channel %.3f MHz	Mesh channel %.3f MHz
+Most mesh spam is a single character, because it is the cheapest message to send.	Most mesh spam is a single character, because it is the cheapest message to send.
+Mute floods	Mute floods
+My blocked words	My blocked words
+No bars on this firmware	No bars on this firmware
+No channel	No channel
+No channel to share on.	No channel to share on.
+No channel: add one for the team first.	No channel: add one for the team first.
+No contact matches the filter.	No contact matches the filter.
+No contacts with a key yet. Wait for an advert.	No contacts with a key yet. Wait for an advert.
+No data: GPS on? Savers off?	No data: GPS on? Savers off?
+No frame from this transmitter is left. Press Only to show every frame.	No frame from this transmitter is left. Press Only to show every frame.
+No frame in the log contains that text.	No frame in the log contains that text.
+No frame yet	No frame yet
+No hash matches the filter.	No hash matches the filter.
+No hops	No hops
+No message matches.	No message matches.
+No neighbour matches the filter.	No neighbour matches the filter.
+No node matches the filter.	No node matches the filter.
+No noise floor yet, so no curve	No noise floor yet, so no curve
+No noise floor yet: the radio reports one after a few receptions.	No noise floor yet: the radio reports one after a few receptions.
+No origin matches the filter.	No origin matches the filter.
+No pair matches the filter.	No pair matches the filter.
+No position yet.	No position yet.
+No repeater matches the filter.	No repeater matches the filter.
+No satellite heard yet	No satellite heard yet
+No sender matches the filter.	No sender matches the filter.
+No transmitter matches the filter.	No transmitter matches the filter.
+No waypoints yet. Hold the map, or press Here.	No waypoints yet. Hold the map, or press Here.
+Nobody heard yet. Roll call asks everyone on the channel.	Nobody heard yet. Roll call asks everyone on the channel.
+Noise floor %.0f dBm on %.3f MHz	Noise floor %.0f dBm on %.3f MHz
+Not a contact, so its position is not known. It gets a distance once it is a contact with a position.	Not a contact, so its position is not known. It gets a distance once it is a contact with a position.
+Not fetched yet	Not fetched yet
+Not mesh: 5 min %s, hour %s, %d bursts	Not mesh: 5 min %s, hour %s, %d bursts
+Only	Only
+Origin	Origin
+Over noise: %d dB	Over noise: %d dB
+Path, %d repeaters, first to last:	Path, %d repeaters, first to last:
+Pick a dot first	Pick a dot first
+Pick a waypoint first.	Pick a waypoint first.
+Pos: DD	Pos: DD
+Pos: DM	Pos: DM
+Pos: DMS	Pos: DMS
+Powering off… press the power key to turn on	Powering off… press the power key to turn on
+Press Scan to measure the band.	Press Scan to measure the band.
+Quiet %s: turn the savers off	Quiet %s: turn the savers off
+Quiet site: the receiver can hear weak signals here.	Quiet site: the receiver can hear weak signals here.
+Radio busy, the next scan runs shortly.	Radio busy, the next scan runs shortly.
+Ring: seen only	Ring: seen only
+Roll call	Roll call
+Roll call from %s	Roll call from %s
+Roll call sent. Answers arrive within seconds.	Roll call sent. Answers arrive within seconds.
+SH	SH
+SV	SV
+Sats used	Sats used
+Sats used / seen	Sats used / seen
+Sats: %d	Sats: %d
+Scale	Scale
+Scan failed: 	Scan failed: 
+Searching.	Searching.
+Sender not known	Sender not known
+Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer.	Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer.
+Shared list	Shared list
+Shared on %s	Shared on %s
+Signal there	Signal there
+Some noise. Weak nodes far away will be harder to hear here.	Some noise. Weak nodes far away will be harder to hear here.
+Sort: dB	Sort: dB
+Sort: sys	Sort: sys
+Source byte %s: %d contacts share it	Source byte %s: %d contacts share it
+Spam filter	Spam filter
+Status sent: %s	Status sent: %s
+Step through the nodes with < and >	Step through the nodes with < and >
+Strongest %.0f dBm at %.3f MHz	Strongest %.0f dBm at %.3f MHz
+Tap HELP again within 3 seconds to call for help.	Tap HELP again within 3 seconds to call for help.
+Tap a dot, or step with < and >	Tap a dot, or step with < and >
+Tap again	Tap again
+Tap your status to send it; tap HELP twice to call for help.	Tap your status to send it; tap HELP twice to call for help.
+Team	Team
+Team keeps listening when you close it, until you open another app.	Team keeps listening when you close it, until you open another app.
+Team stops when you close it.	Team stops when you close it.
+Team: help needed	Team: help needed
+The same text from the same sender again within 10 minutes, in a channel or room.	The same text from the same sender again within 10 minutes, in a channel or room.
+The server's answer was not understood.	The server's answer was not understood.
+This board cannot scan the band from an app.	This board cannot scan the band from an app.
+This board gives apps no GPS fix.	This board gives apps no GPS fix.
+This board has no map support.	This board has no map support.
+This contact has no position, so there is no distance.	This contact has no position, so there is no distance.
+This device had no position when the node was heard, so there is no distance.	This device had no position when the node was heard, so there is no distance.
+This device has no position. Set one for the node or turn GPS on, so that distances can be worked out.	This device has no position. Set one for the node or turn GPS on, so that distances can be worked out.
+This firmware is too old for Team.	This firmware is too old for Team.
+This firmware is too old to share waypoints.	This firmware is too old to share waypoints.
+This frame does not say who sent it	This frame does not say who sent it
+Time (UTC)	Time (UTC)
+Trend: %+.1f dB per 10x distance	Trend: %+.1f dB per 10x distance
+Types: 	Types: 
+Use the shared spam list	Use the shared spam list
+Wait %d s before sharing again.	Wait %d s before sharing again.
+Wait %d s, the radio is busy.	Wait %d s, the radio is busy.
+Waiting for a fix	Waiting for a fix
+Waiting for the receiver	Waiting for the receiver
+Watch	Watch
+Watching	Watching
+Waypoint	Waypoint
+Waypoint name	Waypoint name
+Words and bot names collected from wadamesh users, fetched over Wi-Fi about once a day. It adds to your own list below.	Words and bot names collected from wadamesh users, fetched over Wi-Fi about once a day. It adds to your own list below.
+bars: not mesh	bars: not mesh
+by age	by age
+by name	by name
+by signal	by signal
+dB avg / top 4	dB avg / top 4
+entries	entries
+frames per minute	frames per minute
+heard at any time	heard at any time
+in the fix	in the fix
+last %d of %d	last %d of %d
+left: not mesh, right: mesh	left: not mesh, right: mesh
+mesh %s, failed %s	mesh %s, failed %s
+no contacts to meter yet	no contacts to meter yet
+no fix now	no fix now
+no position here	no position here
+not in view now	not in view now
+now %.0f, noise %.0f dBm	now %.0f, noise %.0f dBm
+now -120, noise -120 dBm	now -120, noise -120 dBm
+other	other
+others %d	others %d
+relayed	relayed
+repeat	repeat
+seen only	seen only
+src %s	src %s
+src %s  (%d known)	src %s  (%d known)
+top: not mesh, bottom: mesh	top: not mesh, bottom: mesh
+via %s	via %s
+via %s  (%d known)	via %s  (%d known)
+word	word
+word, a phrase, prefix*	word, a phrase, prefix*
+Block someone from a message (hold it, then Block) or from their contact card. Their messages are dropped: no chat entry, no notification, no sound. Tap a name to unblock it.	Block someone from a message (hold it, then Block) or from their contact card. Their messages are dropped: no chat entry, no notification, no sound. Tap a name to unblock it.
+Blocking & spam	Blocking & spam
+Nobody is blocked	Nobody is blocked
+blocked	blocked
+(off)	(off)
+Add a list	Add a list
+Address of the list (http://)	Address of the list (http://)
+Block lists	Block lists
+Enter an http:// address	Enter an http:// address
+Last updated	Last updated
+Lists of spam words and bot names that others keep, like an ad blocker's lists. Fetched over Wi-Fi about once a day and combined with your own words below. Tap a list to see what is in it.	Lists of spam words and bot names that others keep, like an ad blocker's lists. Fetched over Wi-Fi about once a day and combined with your own words below. Tap a list to see what is in it.
+Loading the public lists…	Loading the public lists…
+My words	My words
+No list is on	No list is on
+Nothing here yet. It is fetched over Wi-Fi.	Nothing here yet. It is fetched over Wi-Fi.
+Recently hidden	Recently hidden
+Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer. name:Some Bot hides that sender only.	Separate with commas. A message is hidden when it, or the sender's name, contains one as a whole word, in any case. End a word with * to match its start, so spam* also hides spammer. name:Some Bot hides that sender only.
+This device can fetch http:// addresses only. An https:// list can be added to the public lists.	This device can fetch http:// addresses only. An https:// list can be added to the public lists.
+Too big	Too big
+Type an address	Type an address
+Update all now	Update all now
+Update failed	Update failed
+Update now	Update now
+Updating the lists…	Updating the lists…
+Updating the list…	Updating the list…
+View entries	View entries
+word, a phrase, prefix*, name:Some Bot	word, a phrase, prefix*, name:Some Bot

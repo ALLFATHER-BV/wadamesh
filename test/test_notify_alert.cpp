@@ -51,6 +51,30 @@ int main() {
   // The pattern plays once for a message, twice for a DM, three times for a mention.
   assert(vibBeats(MSG) == 1 && vibBeats(DM) == 2 && vibBeats(MEN) == 3);
 
+  // ---- notification levels (decideLevels) ----
+  {
+    auto L = [](uint8_t msg, uint8_t dm, uint8_t men) {
+      InL in{}; in.lvl_msg = msg; in.lvl_dm = dm; in.lvl_men = men; in.vibrate_on = true; return in;
+    };
+    // Single everywhere: the old behaviour, no reminders.
+    { InL in = L(LV_SINGLE, LV_SINGLE, LV_SINGLE); OutL o = decideLevels(in); assert(o.slot == MSG && o.sound && o.vib && !o.persist && !o.quiet); }
+    // Silent channel: nothing, and quiet (no glance, no flash).
+    { InL in = L(LV_SILENT, LV_SINGLE, LV_SINGLE); OutL o = decideLevels(in); assert(o.slot == NONE && !o.sound && o.quiet); }
+    // A mention in a Silent channel with mentions Single still alerts, as a mention.
+    { InL in = L(LV_SILENT, LV_SINGLE, LV_SINGLE); in.is_mention = true; OutL o = decideLevels(in); assert(o.slot == MEN && o.sound); }
+    // Mentions Silent: a plain message of the channel (if that is not Silent too).
+    { InL in = L(LV_SINGLE, LV_SINGLE, LV_SILENT); in.is_mention = true; assert(decideLevels(in).slot == MSG); }
+    { InL in = L(LV_SILENT, LV_SINGLE, LV_SILENT); in.is_mention = true; assert(decideLevels(in).quiet); }
+    // Persistent: the first alert plus reminders.
+    { InL in = L(LV_SINGLE, LV_PERSIST, LV_SINGLE); in.is_dm = true; OutL o = decideLevels(in); assert(o.slot == DM && o.persist); }
+    { InL in = L(LV_SINGLE, LV_SINGLE, LV_PERSIST); in.is_mention = true; assert(decideLevels(in).persist); }
+    // A Silent DM never falls back to the message slot.
+    { InL in = L(LV_SINGLE, LV_SILENT, LV_SINGLE); in.is_dm = true; OutL o = decideLevels(in); assert(o.slot == NONE && o.quiet); }
+    // DND and the master switch gate the outputs, not the decision (a reminder is armed).
+    { InL in = L(LV_PERSIST, LV_SINGLE, LV_SINGLE); in.dnd = true; OutL o = decideLevels(in); assert(!o.sound && !o.vib && o.persist && !o.quiet); }
+    { InL in = L(LV_SINGLE, LV_SINGLE, LV_SINGLE); in.sound_quiet = true; OutL o = decideLevels(in); assert(!o.sound && o.vib); }
+  }
+
   printf("test_notify_alert: ok\n");
   return 0;
 }

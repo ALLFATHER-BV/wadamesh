@@ -1,0 +1,29 @@
+# beta_115 - Seeed MeshPager X2, future-dated messages on the L2 and CrowPanels, unscoped channels, eighteen new apps. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+# Order: what this build is, new board, fixes, new, apps.
+
+Test build, on top of beta_114. The stable build stays beta_112.
+
+# --- New board ---
+Seeed MeshPager X2: a pager with no touchscreen, so the D-pad does everything. It moves through the screens, and on a text field OK brings up the on-screen keyboard: the arrows pick a key, OK types it, hold OK for a space, Back deletes and hold Back finishes. Hold Down for the tab bar, hold Up for the control panel, hold Left or Right to change tabs, and the map has a pan button for moving it with the arrows. Press the power key twice quickly to lock, and twice again to unlock; with the power menu open (hold the power key), one press locks. LoRa (LR2021), GPS, the speaker, the battery and Bluetooth keyboards work, and it starts in orange to match the unit. On the web flasher under Seeed Studio.
+
+# --- Fixes ---
+Wio Tracker L2, CrowPanel Advance 3.5 and 5.0: direct messages and room posts went out dated 2039 or 2091 on about half of all restarts, and a room server that keeps the newest time per client then refused that device's logins. The fix the other boards already had was missing from these three builds (found by guthip, #1040).
+The clock no longer runs an hour behind after a Wi-Fi sync when the Custom UTC offset was set under another time zone: changing the offset now switches the zone to Custom, and says so (#1032 by oumike, reported by HB3YDM in #1019).
+Turning Wi-Fi on after Bluetooth was switched off no longer asks you to turn Bluetooth off first: the idle Bluetooth stack is freed to make room, unless a Bluetooth keyboard is using it (#1026 by oumike, reported by shadowpanther in #1021).
+T-Deck: with the screensaver always on while charging, a screen flash for a new message no longer leaves the display black (#1023 by oumike, reported by mhackling in #1022).
+Web console on an iPhone: tapping the message box no longer zooms the page past the edges of the screen (reported by brenofthemtn).
+
+# --- New ---
+The power menu has Lock where Download mode was. Download mode often left a USB port that the flasher could not open, and the web flasher puts a board in download mode by itself.
+Channels: a channel can be sent unscoped while a default region is set. The region picker has an Unscoped entry, written as * (#1027 by oumike, asked for by shadowpanther in #1020).
+In a channel, typing @ suggests the people who post there first, then the nodes heard recently (#1030 by oumike, reported by TerryTel93 in #1028).
+The Store lists up to 160 apps, so the next batches of apps keep showing up.
+
+# --- Apps ---
+MeshReach 1.2 is new: it watches which repeaters you can still reach while you travel, with GPS coverage logs and optional trip reports (by Ryan Easte, #1017, packaged by oumike in #1018).
+MECP 1.3 follows MECP v1.6.0: codes for sending and asking for police, firefighters and ambulance, and messages with extra spaces or app tags are read (#1035 by Blake-Latchford).
+Meshlog is new: a log book for working stations on #qrz, with a grid map to colour in. Calendar, Shared Calendar, Period tracker, Maidenhead Map, Mesh Turf and Mesh Pet use far less memory when you move between their screens (#1031 by Wey2shop).
+Enigma is new: a chat on a private channel, enciphered on a simulated Enigma M3, for fun rather than security (#1036 by Wey2shop).
+Sudoku, Word search, Minesweeper and Four in a row are new (#1037 by Wey2shop).
+Nine 3D games are new: Dot Chase, Maze, Crypt, Road Race, Star Patrol, Block Drop, Lucky Reels, Penny Pusher and Smack a Node (#1039 by Wey2shop).

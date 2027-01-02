@@ -918,12 +918,7 @@ void setup() {
     {
       const int mx = (display.width()  - WADAMESH_MARK_W) / 2;
       const int my = (display.height() - WADAMESH_MARK_H) / 2;
-      uint16_t row[WADAMESH_MARK_W];
-      for (int y = 0; y < WADAMESH_MARK_H; ++y) {
-        const uint16_t* src = &WADAMESH_MARK_RGB565[(size_t)y * WADAMESH_MARK_W];
-        for (int x = 0; x < WADAMESH_MARK_W; ++x) row[x] = (uint16_t)~src[x];
-        display.writePixelsRGB565(mx, my + y, WADAMESH_MARK_W, 1, row);
-      }
+      wadamesh_mark_draw(display, mx, my, true);
     }
     display.setColor((ColorVal)0x0000);
     display.setTextSize(2);
@@ -941,9 +936,8 @@ void setup() {
     // whose DISPLAY_CLASS is a core driver the 1.17 core's palette makes that WHITE
     // (the boot logo grew a white border). Graphical pre-LVGL screens stay dark.
     display.startFrame((ColorVal)0x0000);
-    display.writePixelsRGB565((display.width()  - WADAMESH_MARK_W) / 2,
-                              (display.height() - WADAMESH_MARK_H) / 2,
-                              WADAMESH_MARK_W, WADAMESH_MARK_H, WADAMESH_MARK_RGB565);
+    wadamesh_mark_draw(display, (display.width()  - WADAMESH_MARK_W) / 2,
+                       (display.height() - WADAMESH_MARK_H) / 2);
     display.endFrame();
 #endif
   }
@@ -1586,6 +1580,11 @@ void setup() {
     char nodeHex[13] = {};
     for (int i = 0; i < 6; ++i) snprintf(nodeHex + i * 2, 3, "%02x", the_mesh.self_id.pub_key[i]);
     mqtt_bridge.begin(nodeHex);
+#if CAP_MQTT_OBSERVER
+    char pub64[65] = {};
+    for (int i = 0; i < 32; ++i) snprintf(pub64 + i * 2, 3, "%02x", the_mesh.self_id.pub_key[i]);
+    mqtt_bridge.setObserverIdentity(pub64, the_mesh.getNodePrefs()->node_name, FIRMWARE_VERSION);
+#endif
   }
 #endif
 
@@ -1965,6 +1964,11 @@ void loop() {
     if (wifi_screen_was_off && !off) wifi_rejoin.noteWake();
     wifi_screen_was_off = off;
   }
+#if defined(BLE_PIN_CODE) && defined(HAS_TOUCH_UI)
+  // Bluetooth power: slow advertising after the first 30 s, and the Battery profile's
+  // idle-off (MultiTransportCompanionInterface::tickBlePower).
+  serial_interface.tickBlePower(ui_task.isScreenOff(), (uint32_t)touchPrefsGetBleIdleMin() * 60000u);
+#endif
 #endif
   /* Run the saved Wi-Fi state machine whenever its radio preference is on.
    * Pager setup separately guarantees that Wi-Fi claims its coexistence
@@ -2173,8 +2177,11 @@ void loop() {
     // "0 networks" bug), repeated failures back off, and waking the screen asks for one
     // prompt attempt.
     {
-      const WifiRejoinPolicy::Inputs rejoin_in = {
+      WifiRejoinPolicy::Inputs rejoin_in = {
         true, wifiConfigHasRuntime(), WiFi.status() == WL_CONNECTED, wifiScanIsActive() };
+#ifdef DISPLAY_CLASS
+      rejoin_in.dark = ui_task.isScreenOff();
+#endif
       uint32_t now = millis();
       if (wifi_rejoin.shouldRejoin(rejoin_in, now)) {
         last_wifi_retry_ms = now;

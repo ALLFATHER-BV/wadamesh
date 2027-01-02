@@ -75,6 +75,8 @@ int main() {
   assert(readablePath("/transfer/archive.bin"));
   assert(readablePath("/wadamesh-crash.elf"));
   assert(readablePath("/wadamesh-crash.elf.txt"));
+  assert(readablePath("/wadamesh-crash.elf.gz"));      // #99
+  assert(readablePath("/wadamesh-crash.elf.gz.txt"));
   assert(readablePath("/meshcore-backup.json"));
   assert(readablePath("/meshcore-20260907-120000.json"));
   assert(readablePath("/meshcore-backup-123.json"));

@@ -6,7 +6,8 @@
 #include <helpers/MeshTouchTxTrace.h>
 #include "helpers/UiRequestSlot.h"
 #include "AbstractUITask.h"
-#include "ui-touch/RepeaterAdminProto.h"   // isPingCmd / formatPongStatus (DM "ping" to a repeater)
+#include "ui-touch/RepeaterAdminProto.h"
+#include "ui-touch/device_caps.h"       // CAP_RX_ALT_PATHS   // isPingCmd / formatPongStatus (DM "ping" to a repeater)
 
 // Node-discovery control packet (standard MeshCore — matches examples/simple_repeater
 // + simple_sensor): a zero-hop CTL_TYPE_NODE_DISCOVER_REQ that neighbouring repeaters
@@ -694,6 +695,8 @@ public:
   uint8_t  _echo_hop_n[UI_ECHO_SLOTS]  = {0};                 // count, 0..ECHO_MAX_HOPS
   uint8_t  _echo_idx = 0;
   uint32_t _last_sent_fp = 0;
+  uint8_t  _last_sent_hash[8] = {0};
+  bool     _has_sent_hash = false;
   uint8_t  _last_rx_path[MAX_PATH_SIZE] = {0};
   uint8_t  _last_rx_path_n  = 0;
   uint16_t _last_rx_scope     = 0;     // transport_codes[0] of the last RX flood ("scope")
@@ -785,6 +788,9 @@ public:
     uint8_t  last_hop_sz;
     uint8_t  last_hop[4];
     uint8_t  path[UI_RXLOG_PATH_MAX];
+    // The packet's MeshCore hash (Packet::calculatePacketHash, 8 bytes): what CoreScope
+    // and the observers index a packet by (beta_117, wada.mesh rx_log/on_packet `hash`).
+    uint8_t  hash[8];
   };
   static const int UI_RXLOG_MAX = 16;
   UiRxRec  _ui_rxlog[UI_RXLOG_MAX];
@@ -803,8 +809,10 @@ public:
   void uiRxLogPush(uint32_t ms, int8_t rssi, int8_t snr_q4,
                    uint8_t ptype, uint8_t route, uint8_t hops, uint8_t len,
                    uint8_t org_kind = 0, const uint8_t* org = nullptr,
-                   const uint8_t* path = nullptr, uint8_t path_bytes = 0, uint8_t path_hash_sz = 1) {
+                   const uint8_t* path = nullptr, uint8_t path_bytes = 0, uint8_t path_hash_sz = 1,
+                   const uint8_t* hash = nullptr) {
     UiRxRec& r = _ui_rxlog[_ui_rxlog_head];
+    if (hash) memcpy(r.hash, hash, sizeof r.hash); else memset(r.hash, 0, sizeof r.hash);
     r.ms = ms; r.rssi = rssi; r.snr_q4 = snr_q4;
     r.ptype = ptype; r.route = route; r.hops = hops; r.len = len;
     r.org_kind = org ? org_kind : 0;
@@ -826,6 +834,34 @@ public:
 
   /** Fingerprint of the most-recently originated flood TXT payload (0 if none). */
   uint32_t uiLastSentFp() const { return _last_sent_fp; }
+  /** MeshCore packet hash (8 bytes) of the most recently originated flood TXT, the key
+   *  CoreScope looks a packet up by; false if none yet. */
+  bool uiLastSentHash(uint8_t out[8]) const { if (!_has_sent_hash) return false; memcpy(out, _last_sent_hash, 8); return true; }
+  void uiNoteSentHash(const mesh::Packet* pkt, const uint8_t* chan_secret = nullptr) {
+    if (!pkt) return;
+    pkt->calculatePacketHash(_last_sent_hash);
+    _has_sent_hash = true;
+    UiSentRec& r = _ui_sent[_ui_sent_head];
+    memcpy(r.hash, _last_sent_hash, 8);
+    r.fp = _last_sent_fp;
+    r.epoch = getRTCClock() ? getRTCClock()->getCurrentTime() : 0;
+    r.is_chan = chan_secret != nullptr;
+    if (chan_secret) memcpy(r.chan_id, chan_secret, sizeof r.chan_id); else memset(r.chan_id, 0, sizeof r.chan_id);
+    _ui_sent_head = (uint8_t)((_ui_sent_head + 1) % UI_SENT_MAX);
+    if (_ui_sent_n < UI_SENT_MAX) _ui_sent_n++;
+  }
+  /** The last few messages this node originated as floods (beta_117), newest first:
+   *  their packet hash for a CoreScope lookup, the echo fingerprint, when, and for a
+   *  channel message the first bytes of its secret, only to name the channel. */
+  struct UiSentRec { uint8_t hash[8]; uint32_t fp; uint32_t epoch; bool is_chan; uint8_t chan_id[8]; };
+  static const int UI_SENT_MAX = 8;
+  UiSentRec _ui_sent[UI_SENT_MAX];
+  uint8_t _ui_sent_head = 0, _ui_sent_n = 0;
+  bool uiSentGet(uint8_t i, UiSentRec& out) const {
+    if (i >= _ui_sent_n) return false;
+    out = _ui_sent[(uint8_t)((_ui_sent_head + UI_SENT_MAX - 1 - i) % UI_SENT_MAX)];
+    return true;
+  }
 
   /** Echoes (repeater re-broadcasts) heard of the flood TXT with this payload
    *  fingerprint. 0 if unknown / evicted from the ring. */
@@ -871,10 +907,84 @@ public:
    *  history replay carries old send-times; without this the UI stamps "now").
    *  Returns 0 when nothing was stashed -> the caller keeps the delivery time. */
   uint32_t uiConsumeLastSenderTs() { uint32_t t = _last_sender_ts; _last_sender_ts = 0; return t; }
+#if CAP_RX_ALT_PATHS
+  // #1042: every path a received flood message arrived by, for the last RX_ALT_MSGS
+  // messages. uiStashRxMeta opens an entry with the first copy's path (keyed by the
+  // first 4 bytes of the packet hash), and logRxRaw adds each later copy that came by
+  // a different path. Entry 0 is the message's own path.
+  static const int RX_ALT_MSGS = 8, RX_ALT_PATHS = 6, RX_ALT_PATH_BYTES = 24;
+  struct RxAltPaths {
+    uint32_t fp;
+    uint8_t  n;
+    uint8_t  len[RX_ALT_PATHS];      // path bytes kept (whole hops, capped)
+    uint8_t  hops[RX_ALT_PATHS];     // true hop count
+    uint8_t  hsz[RX_ALT_PATHS];      // bytes per hop hash
+    int8_t   snr_q4[RX_ALT_PATHS];
+    uint8_t  path[RX_ALT_PATHS][RX_ALT_PATH_BYTES];
+  };
+  RxAltPaths _rx_alt[RX_ALT_MSGS] = {};
+  uint8_t    _rx_alt_next = 0;
+  int8_t     _last_rx_snr_q4 = 0;
+  uint32_t   _last_rx_fp = 0;
+  int rxAltFind(uint32_t fp) const {
+    if (!fp) return -1;
+    for (int i = 0; i < RX_ALT_MSGS; ++i) if (_rx_alt[i].fp == fp) return i;
+    return -1;
+  }
+  // Returns true when this copy's path was new and was added.
+  bool rxAltAdd(int e, const uint8_t* path, uint8_t bytes, uint8_t hsz, uint8_t hops, int8_t snr_q4) {
+    RxAltPaths& a = _rx_alt[e];
+    if (hsz == 0) hsz = 1;
+    if (bytes > RX_ALT_PATH_BYTES) bytes = (uint8_t)(RX_ALT_PATH_BYTES / hsz * hsz);
+    for (uint8_t i = 0; i < a.n; ++i)
+      if (a.hops[i] == hops && a.len[i] == bytes && (!bytes || memcmp(a.path[i], path, bytes) == 0)) return false;
+    if (a.n >= RX_ALT_PATHS) return false;
+    a.len[a.n] = bytes; a.hops[a.n] = hops; a.hsz[a.n] = hsz; a.snr_q4[a.n] = snr_q4;
+    if (bytes) memcpy(a.path[a.n], path, bytes);
+    ++a.n;
+    return true;
+  }
+public:
+  uint32_t uiLastRxFp() const { return _last_rx_fp; }
+  uint8_t  uiRxAltCount(uint32_t fp) const { const int e = rxAltFind(fp); return e < 0 ? 0 : _rx_alt[e].n; }
+  // Path i of a received message: its bytes (up to max), hop count, hash size, SNR x4.
+  uint8_t  uiRxAlt(uint32_t fp, uint8_t i, uint8_t* buf, uint8_t max, uint8_t* hops, uint8_t* hsz, int8_t* snr_q4) const {
+    const int e = rxAltFind(fp);
+    if (e < 0 || i >= _rx_alt[e].n) return 0;
+    const RxAltPaths& a = _rx_alt[e];
+    const uint8_t n = a.len[i] < max ? a.len[i] : max;
+    if (buf && n) memcpy(buf, a.path[i], n);
+    if (hops) *hops = a.hops[i];
+    if (hsz) *hsz = a.hsz[i];
+    if (snr_q4) *snr_q4 = a.snr_q4[i];
+    return n ? n : 0xFF;   // 0xFF: a valid entry heard straight from the sender (no path)
+  }
+#endif
   /** Capture route + scope of a just-received flood for the Info popup. Call
    *  synchronously right before the newMsg* notification. */
   void uiStashRxMeta(mesh::Packet* pkt) {
     _last_rx_path_n = 0;
+#if CAP_RX_ALT_PATHS
+    _last_rx_fp = 0;
+    if (pkt && pkt->isRouteFlood()) {
+      uint8_t h[MAX_HASH_SIZE];
+      pkt->calculatePacketHash(h);
+      uint32_t fp; memcpy(&fp, h, 4);
+      if (!fp) fp = 1;
+      _last_rx_fp = fp;
+      int e = rxAltFind(fp);
+      if (e < 0) {
+        e = _rx_alt_next;
+        _rx_alt_next = (uint8_t)((_rx_alt_next + 1) % RX_ALT_MSGS);
+        memset(&_rx_alt[e], 0, sizeof(_rx_alt[e]));
+        _rx_alt[e].fp = fp;
+      }
+      int nb = (int)pkt->getPathHashCount() * (int)pkt->getPathHashSize();
+      if (nb < 0) nb = 0;
+      rxAltAdd(e, pkt->path, (uint8_t)(nb > 255 ? 255 : nb), (uint8_t)pkt->getPathHashSize(),
+               (uint8_t)pkt->getPathHashCount(), _last_rx_snr_q4);
+    }
+#endif
     if (pkt && pkt->isRouteFlood()) {
       int nb = (int)pkt->getPathHashCount() * (int)pkt->getPathHashSize();
       if (nb > (int)sizeof(_last_rx_path)) nb = (int)sizeof(_last_rx_path);
@@ -1004,7 +1114,40 @@ public:
     _ui_trace_ping_tag = tag;
     mesh::Packet* pkt = createTrace(tag, 0, flags);
     if (!pkt) { _ui_trace_ping_tag = 0; return 0; }
+    uiNoteTraceRoute(pub_key, hash_sz, hash_sz);
     sendDirect(pkt, pub_key, hash_sz);
+    return tag;
+  }
+
+  /** The route the last trace was sent along (beta_117): hop i's hash is
+   *  route[i * hop_sz ..]; an app's on_ping lists it beside hop_snr. */
+  uint8_t _ui_trace_route[MAX_PATH_SIZE];
+  uint8_t _ui_trace_route_bytes = 0, _ui_trace_hop_sz = 1;
+  void uiNoteTraceRoute(const uint8_t* route, uint8_t bytes, uint8_t hop_sz) {
+    if (bytes > sizeof _ui_trace_route) bytes = 0;
+    if (bytes) memcpy(_ui_trace_route, route, bytes);
+    _ui_trace_route_bytes = bytes;
+    _ui_trace_hop_sz = hop_sz ? hop_sz : 1;
+  }
+  uint8_t uiLastTraceRoute(const uint8_t** route, uint8_t* hop_sz) const {
+    *route = _ui_trace_route; *hop_sz = _ui_trace_hop_sz; return _ui_trace_route_bytes;
+  }
+
+  /** A trace along a route the caller gives (an app's wada.mesh.trace): `route` is
+   *  bytes long, hop_sz 1, 2 or 4 bytes per hop. It ends at whoever hears its last
+   *  forwarder, so a caller wanting the answer back routes it out and back. */
+  uint32_t uiSendTraceAlong(const uint8_t* route, uint8_t bytes, uint8_t hop_sz) {
+    if (!route || !bytes || bytes > MAX_PATH_SIZE) return 0;
+    const uint8_t flags = hop_sz == 4 ? 2 : (hop_sz == 2 ? 1 : 0);
+    if ((uint8_t)(1 << flags) != hop_sz || bytes % hop_sz) return 0;
+    uint32_t tag = 0;
+    getRNG()->random((uint8_t*)&tag, sizeof(tag));
+    if (tag == 0) tag = 1;
+    _ui_trace_ping_tag = tag;
+    mesh::Packet* pkt = createTrace(tag, 0, flags);
+    if (!pkt) { _ui_trace_ping_tag = 0; return 0; }
+    uiNoteTraceRoute(route, bytes, hop_sz);
+    sendDirect(pkt, route, bytes);
     return tag;
   }
 
@@ -1044,8 +1187,10 @@ public:
       n += hop_sz;
       for (uint8_t i = hops; i > 0; --i, n += hop_sz)
         memcpy(&route[n], &c.out_path[(i - 1) * path_hash], hop_sz);
+      uiNoteTraceRoute(route, n, hop_sz);
       sendDirect(pkt, route, n);
     } else {
+      uiNoteTraceRoute(c.id.pub_key, hop_sz, hop_sz);
       sendDirect(pkt, c.id.pub_key, hop_sz);   // unknown path: single hop
     }
     return tag;
@@ -1194,7 +1339,8 @@ public:
   // Per-channel flood-scope override. pushChannelScope() derives a transient scope
   // from "#region" (SHA256) for the NEXT channel send and returns true (the caller
   // must popChannelScope() right after that send to restore); a blank/NULL name is
-  // a no-op returning false. Lets a channel override the default flood scope.
+  // a no-op returning false, and "*" sends unscoped. Lets a channel override the
+  // default flood scope.
   bool pushChannelScope(const char* region_name);
   void popChannelScope();
 
@@ -1239,6 +1385,21 @@ public:
     if (!slot) return false;
     slot->out_path_len = OUT_PATH_UNKNOWN;
     memset(slot->out_path, 0, sizeof(slot->out_path));
+    saveContacts();
+    return true;
+  }
+
+  /** Set a contact's outgoing path by hand. `path_len` is the packed byte
+   *  (low 6 bits hops, top 2 bits hash size - 1); `path` holds hops * size bytes.
+   *  False when the contact is gone or the path does not fit. */
+  bool uiSetContactPath(const uint8_t pub_key[32], const uint8_t* path, uint8_t path_len) {
+    ContactInfo* slot = lookupContactByPubKey(pub_key, PUB_KEY_SIZE);
+    if (!slot) return false;
+    const size_t bytes = (size_t)(path_len & 0x3F) * (size_t)(((path_len >> 6) & 0x03) + 1);
+    if (bytes > sizeof(slot->out_path) || (bytes && !path)) return false;
+    memset(slot->out_path, 0, sizeof(slot->out_path));
+    if (bytes) memcpy(slot->out_path, path, bytes);
+    slot->out_path_len = path_len;
     saveContacts();
     return true;
   }
@@ -1459,6 +1620,10 @@ public:
   // Used by the idle light-sleep gate (TouchSleep) to confirm no one is
   // actively talking to us before the node parks in light sleep.
   int getProtoNumClients() const { return proto_num_clients; }
+  // Milliseconds since a companion client last sent a command or a contact sync
+  // last ran. The battery saver parks with a client connected only once the link
+  // has been quiet for a while, so an app sync runs at full speed.
+  uint32_t msSinceClientActivity() const { return _ms->getMillis() - _last_client_io_ms; }
 
   // True if the radio is currently mid-receive of a packet (preamble→RxDone).
   // _radio is the protected Dispatcher::Radio pointer; isReceiving() returns false
@@ -1605,6 +1770,7 @@ private:
   int _contact_list_reply_target;  // reply target for this contact list (so CONTACT/END go to same client as START)
   uint32_t _active_ble_pin;
   bool _iter_started;
+  uint32_t _last_client_io_ms = 0;   // last companion command or contact-sync step (msSinceClientActivity)
   bool _cli_rescue;
   bool send_unscoped;   // force un-scoped flood (instead of using send_scope)
   bool scope_direct_floods = false;  // opt-in (#64): tag direct/login/admin floods with the default region scope

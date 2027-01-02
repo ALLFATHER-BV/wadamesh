@@ -1,5 +1,14 @@
 #pragma once
 
+// The theme colour a fresh install starts with (Settings > Theme > Reset goes back to it).
+// Brand teal, except where the device's own colour reads better: the MeshPager X2 is an
+// orange unit, so it starts on the picker's orange.
+#if defined(HAS_MESHPAGER_X2)
+  #define TOUCH_DEFAULT_ACCENT 0xE0823Cu
+#else
+  #define TOUCH_DEFAULT_ACCENT 0x15B6A6u
+#endif
+
 /* NVS-backed touch-UI prefs (screen timeout etc). Kept separate from
  * NodePrefs (which is file-persisted and shared across firmware variants)
  * so we don't risk breaking on-disk layout. */
@@ -207,6 +216,8 @@ bool touchPrefsSetAppGridLarge(bool on);
  *  screen is off and all activity gates pass. Default OFF. */
 bool touchPrefsGetSleepIdle();
 bool touchPrefsSetSleepIdle(bool on);
+bool touchPrefsGetLightSleep();      // automatic light sleep (PM builds, #960), default off
+void touchPrefsSetLightSleep(bool on);
 
 /* UI-size preset. Large-screen boards retain their 0..2 percentage mapping;
  * V4-R8 uses 0..2 font-only presets, and T-Pager uses four 0..3 semantic font
@@ -242,6 +253,8 @@ bool    touchPrefsSetScopeDirect(bool on);
  * noisy/urban areas. Only meaningful on V4.3 (board.femLnaControllable()). */
 bool    touchPrefsGetFemLna();
 bool    touchPrefsSetFemLna(bool on);
+uint8_t touchPrefsGetFemLnaMode();             // 0 off, 1 on, 2 automatic (measures where it helps)
+bool    touchPrefsSetFemLnaMode(uint8_t mode);
 
 /* New-message notify flash (T-Deck): briefly light the keyboard backlight + wake the screen when a
  * message arrives, like the Tanmatsu envelope LED. Opt-in (default off). */
@@ -299,6 +312,10 @@ bool    touchPrefsSetCompactChat(bool on);
  * (the missed-messages class). Opt-in, default off = stock receive path. */
 bool    touchPrefsGetRxQueue();
 bool    touchPrefsSetRxQueue(bool on);
+#if defined(WADA_RX_POWER_SAVING)
+bool    touchPrefsGetRxDutyCycle();
+bool    touchPrefsSetRxDutyCycle(bool on);
+#endif
 uint32_t touchPrefsGetAppHide();       // v46: app-drawer hide bitmask (Store page toggles)
 bool     touchPrefsSetAppHide(uint32_t mask);
 bool    touchPrefsGetRetryEcho();      // v44/v45: auto-retry sends until echoed/ACKed (opt-in)
@@ -536,7 +553,7 @@ bool touchPrefsFavoritesSnapshotContains(const uint8_t* snapshot, int count,
  *  • touchPrefsIsIgnored: true if the 6-byte prefix is stored.
  *  • touchPrefsSetIgnored: add/remove; returns the new ignored state.
  *  • touchPrefsCopyIgnored: copy all stored prefixes (for the manager UI). */
-constexpr int TOUCH_IGNORED_MAX = 32;
+constexpr int TOUCH_IGNORED_MAX = 64;   // was 32; full = Block silently did nothing
 constexpr int TOUCH_IGNORE_KEY_BYTES = 6;
 bool touchPrefsIsIgnored(const uint8_t* pub_key6);
 bool touchPrefsSetIgnored(const uint8_t* pub_key6, bool ignored);
@@ -564,7 +581,7 @@ bool touchPrefsSetNickname(const uint8_t* pub_key6, const char* nick);
  *  • touchPrefsIsNameIgnored / touchPrefsSetNameIgnored: membership + add/remove.
  *  • touchPrefsCopyIgnoredNames: copy every stored name into `out_buf`
  *    (>= TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN bytes); returns count. */
-constexpr int TOUCH_IGNORED_NAMES_MAX = 16;
+constexpr int TOUCH_IGNORED_NAMES_MAX = 48;   // was 16 (1536 B blob, under the SD 2048 cap)
 // Fixed NUL-padded slot, and it MUST stay >= UITask::MAX_SENDER_NAME + 1 — a slot narrower
 // than a sender stores a cut name that the full-width RX check can never match again, so
 // the block shows in the list and silently never fires. That invariant was prose only; it
@@ -593,6 +610,26 @@ uint16_t touchPrefsGetMapMarkerCap();
 void     touchPrefsSetMapMarkerCap(uint16_t n);
 bool    touchPrefsGetIgnoreTinyMsgs();
 void    touchPrefsSetIgnoreTinyMsgs(bool on);
+// Spam filter (Settings > Blocking & spam, SpamFilter.h). The personal word
+// list is stored as typed (comma or newline separated, at most TOUCH_SPAM_WORDS_MAX).
+// The shared list is fetched over Wi-Fi and kept on flash; it is ON by default.
+constexpr int TOUCH_SPAM_WORDS_MAX = 480;
+int     touchPrefsGetSpamWords(char* out, int cap);
+const char* touchPrefsSpamWordsPtr();          // the cached list itself (read-only)
+bool    touchPrefsSetSpamWords(const char* list);
+bool    touchPrefsGetSpamRepeats();            // default false
+void    touchPrefsSetSpamRepeats(bool on);
+bool    touchPrefsGetSpamFloods();             // default false
+void    touchPrefsSetSpamFloods(bool on);
+bool    touchPrefsGetSpamShared();             // legacy "shared list" switch: seeds the default list's on/off
+// Block lists (Settings > Blocking & spam), like an ad blocker's lists: one line per list,
+// "on|ts|count|id|name|url". Absent = the wadamesh list, on (or as the legacy switch says).
+constexpr int TOUCH_BLK_LISTS_MAX = 8;
+constexpr int TOUCH_BLK_CFG_MAX   = 1600;      // under the SD .kv 2048-byte value cap
+int     touchPrefsGetBlockLists(char* out, int cap);
+bool    touchPrefsSetBlockLists(const char* cfg);
+uint32_t touchPrefsGetSpamSharedTs();          // epoch of the last good shared-list fetch
+void    touchPrefsSetSpamSharedTs(uint32_t ts);
 bool    touchPrefsGetHideTakTexts();
 void    touchPrefsSetHideTakTexts(bool on);
 void    touchPrefsSetSoundMentions(bool on);
@@ -638,6 +675,8 @@ bool    touchPrefsGetCityOnHome();             // Home shows the city the GPS fi
 void    touchPrefsSetCityOnHome(bool on);
 bool    touchPrefsGetClock12h();               // 12-hour clock (default false = 24h)
 void    touchPrefsSetClock12h(bool on);
+bool    touchPrefsGetMeshClock();              // show the time two signed peers agree on (#939, default off)
+void    touchPrefsSetMeshClock(bool on);
 bool    touchPrefsGetNavMenubarKeys();         // show per-tab nav hotkey letters over the menubar (default false = hidden)
 void    touchPrefsSetNavMenubarKeys(bool on);
 bool    touchPrefsGetScrollReverse();          // invert trackball/scrollball direction (default false)
@@ -648,6 +687,8 @@ bool    touchPrefsGetTrackballOn();            // T-Deck trackball in use (defau
 void    touchPrefsSetTrackballOn(bool on);
 bool    touchPrefsGetLockOnScreenOff();        // idle screen-off auto-locks (default false; forced on for Pro/Max e-paper)
 void    touchPrefsSetLockOnScreenOff(bool on);
+bool    touchPrefsGetLockOnBoot();             // start locked after a reset or power-on (default false; a PIN locks at boot anyway)
+void    touchPrefsSetLockOnBoot(bool on);
 // Optional unlock PIN: four characters, digits and letters (letters match in either
 // case). Only a salted SHA-256 of it is stored. touchPrefsPinSet(nullptr) removes it.
 static constexpr int TOUCH_PIN_LEN = 4;
@@ -679,6 +720,8 @@ uint8_t touchPrefsGetScreensaverRange();
 void    touchPrefsSetScreensaverRange(uint8_t idx);
 bool    touchPrefsGetScreensaverFavOnly();
 void    touchPrefsSetScreensaverFavOnly(bool on);
+bool    touchPrefsGetScreensaverDndDark();   // dark instead of the screensaver during DND (#1046), default off
+void    touchPrefsSetScreensaverDndDark(bool on);
 bool    touchPrefsGetLockPreviews();           // message text on the lock screen's unread cards (default true)
 void    touchPrefsSetLockPreviews(bool on);
 bool    touchPrefsGetGlanceWhenLocked();       // "at a glance" also fires while manually/idle locked, not just unlocked+dimmed (default false)
@@ -711,9 +754,11 @@ void     touchPrefsSetBattDayMah(uint32_t v); // (0xFFFF = not known). Not in th
 uint32_t touchPrefsGetBattUse();             // average draw on battery: 0.1 mA low 16 bits, minutes seen high
 void     touchPrefsSetBattUse(uint32_t v);
 #endif
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_M9_IMU)
-bool     touchPrefsGetLowBattWarn();         // warn at 20 / 10 %, switch off at 3 % (default on)
+// Low battery warning / switch-off (default on): Pager and M9 by state of charge, and
+// since beta_117 the T-Deck and V4 by voltage (CAP_LOWBATT_GUARD).
+bool     touchPrefsGetLowBattWarn();
 void     touchPrefsSetLowBattWarn(bool on);
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_M9_IMU)
 bool     touchPrefsGetFaceDownQuiet();       // lying face down: screen off, no sound or vibration (default off)
 void     touchPrefsSetFaceDownQuiet(bool on);
 bool     touchPrefsGetPickupWake();          // lifting it off a table lights the screen (default off)
@@ -734,6 +779,9 @@ constexpr int TOUCH_CHMUTE_NAME = 32;
 constexpr uint8_t TOUCH_CHMUTE_MSG = 0x1;
 constexpr uint8_t TOUCH_CHMUTE_MEN = 0x2;
 uint8_t touchPrefsGetChannelMute(const char* name);
+int  touchPrefsChannelMuteCount();
+bool touchPrefsChannelMuteAt(int i, char* name, size_t cap, uint8_t* flags);
+void touchPrefsClearChannelMutes();
 void    touchPrefsSetChannelMute(const char* name, uint8_t flags);
 bool    touchPrefsGetChannelEmoji(const char* name, char* out, size_t cap);  // a conversation's avatar emoji (channel or chat); false/empty = its glyph
 bool    touchPrefsSetChannelEmoji(const char* name, const char* utf8);       // empty/null clears back to the glyph; false when the table is full
@@ -853,6 +901,18 @@ enum : uint8_t { TOUCH_BG_AURORA = 0, TOUCH_BG_AURORA_MOVING = 1, TOUCH_BG_COLOR
                  TOUCH_BG_NONE = 4 };   // NONE: the plain theme (black by night, its light grey-white by day)
 // Settings > GPS > Save battery: the receiver rests between position checks, this
 // often (index into 2 / 5 / 15 / 30 minutes). The battery saver implies it.
+// Bluetooth idle-off (beta_117, the Battery profile): minutes of dark screen with no phone
+// connected before advertising stops; it resumes when the screen wakes. 0 = never.
+// Touch wakes the screen (beta_117, #87): 0 = with the screen dark, touches are ignored
+// and only a button or key wakes it (accidental touches in a pocket). Default on.
+bool    touchPrefsGetTouchWakes();
+void    touchPrefsSetTouchWakes(bool on);
+// The Heltec V4 Expansion Kit's IO button (beta_117, #419): the action for a press and for
+// a hold (UITask's kBtnActions; 0 = the default, Back / Home).
+uint8_t touchPrefsGetIoButton(bool hold);
+void    touchPrefsSetIoButton(bool hold, uint8_t action);
+uint8_t touchPrefsGetBleIdleMin();
+void    touchPrefsSetBleIdleMin(uint8_t min);
 bool    touchPrefsGetGpsSaver();
 void    touchPrefsSetGpsSaver(bool on);
 uint8_t touchPrefsGetGpsSaverEvery();

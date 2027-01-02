@@ -25,6 +25,24 @@
 #include "WiFiConfig.h"
 #if defined(ESP32) && defined(HAS_TOUCH_UI)
 #include "helpers/esp32/TouchPrefsStore.h"
+#elif defined(ESP32)
+#include <Preferences.h>
+// No touch UI, so no settings store of its own (web/node's wadamesh-node): the one value
+// kept there, the AGC reset interval, goes straight to NVS.
+static size_t touchPrefsGetBlob(const char* key, uint8_t* out, size_t maxlen) {
+  Preferences p;
+  if (!p.begin("mesh", true)) return 0;
+  const size_t n = p.isKey(key) ? p.getBytes(key, out, maxlen) : 0;
+  p.end();
+  return n;
+}
+static bool touchPrefsSetBlob(const char* key, const uint8_t* data, size_t len) {
+  Preferences p;
+  if (!p.begin("mesh", false)) return false;
+  const bool ok = p.putBytes(key, data, len) == len;
+  p.end();
+  return ok;
+}
 #endif
 #ifdef ESP32
 #if defined(WIFI_SSID) || defined(MULTI_TRANSPORT_COMPANION)
@@ -2366,6 +2384,7 @@ void MyMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
 
   const int8_t   snr_q4 = (int8_t)(snr * 4.0f);
   const uint32_t now_ms = millis();
+  bool rx_alt_new = false;   // #1042: a known message heard again by a new path
   // Parse route + path length (hop count). Header byte layout is
   //   [version:2][payload_type:4][route_type:2]
   // with 4 transport-code bytes following iff route is a TRANSPORT_* one; the
@@ -2421,10 +2440,56 @@ void MyMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
   // Recent-RX ring for the Monitor app (see UiRxRec): log THIS packet's actual
   // SNR/RSSI regardless of hop count, newest-first.
   if (len > 0) {
+    // The MeshCore packet hash, computed as Packet::calculatePacketHash does: the
+    // payload type, the raw path-length byte for a TRACE, then the payload.
+    uint8_t phash[8];
+    const uint8_t* ph = nullptr;
+    {
+      const bool xp = (rt == ROUTE_TYPE_TRANSPORT_FLOOD || rt == ROUTE_TYPE_TRANSPORT_DIRECT);
+      const int  ps = 1 + (xp ? 4 : 0);
+      if (ps < len) {
+        const uint8_t plb = raw[ps];
+        const int pay = ps + 1 + (int)(plb & 0x3F) * (int)(((plb >> 6) & 0x03) + 1);
+        if (pay <= len) {
+          SHA256 sha;
+          const uint8_t t = (uint8_t)((raw[0] >> 2) & 0x0F);
+          sha.update(&t, 1);
+          if (t == PAYLOAD_TYPE_TRACE) sha.update(&plb, 1);
+          sha.update(&raw[pay], len - pay);
+          sha.finalize(phash, sizeof phash);
+          ph = phash;
+        }
+      }
+    }
     uiRxLogPush(now_ms, (int8_t)rssi, snr_q4,
                 (uint8_t)((raw[0] >> 2) & 0x0F), rt, hops,
                 (uint8_t)(len > 255 ? 255 : len), org_kind, org,
-                flood_path, flood_path_bytes, flood_path_sz);
+                flood_path, flood_path_bytes, flood_path_sz, ph);
+#if CAP_RX_ALT_PATHS
+    // #1042: this frame's SNR for uiStashRxMeta (first copy), and later copies of a
+    // message we already took join its entry when they came by another path.
+    _last_rx_snr_q4 = snr_q4;
+    if (ph && flood_path) {
+      uint32_t fp; memcpy(&fp, ph, 4);
+      if (!fp) fp = 1;
+      const int e = rxAltFind(fp);
+      if (e >= 0) rx_alt_new = rxAltAdd(e, flood_path, flood_path_bytes, flood_path_sz, hops, snr_q4);
+    }
+#endif
+#if defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION)
+    // Observer upload (beta_117, MqttBridge::publishRaw): the frame as heard, with its signal.
+    if (mqtt_bridge.observerOn()) {
+      char hx[17] = "";
+      if (ph) for (int b = 0; b < 8; ++b) snprintf(hx + b * 2, 3, "%02x", ph[b]);
+      const bool xp = (rt == ROUTE_TYPE_TRANSPORT_FLOOD || rt == ROUTE_TYPE_TRANSPORT_DIRECT);
+      const int ps = 1 + (xp ? 4 : 0);
+      const uint8_t plb = ps < len ? raw[ps] : 0;
+      const int pay = ps + 1 + (int)(plb & 0x3F) * (int)(((plb >> 6) & 0x03) + 1);
+      const bool direct = (rt == ROUTE_TYPE_DIRECT || rt == ROUTE_TYPE_TRANSPORT_DIRECT);
+      mqtt_bridge.publishRaw(raw, len, (float)snr_q4 / 4.0f, (int)rssi, ph ? hx : nullptr,
+                             (uint8_t)((raw[0] >> 2) & 0x0F), direct ? 'D' : 'F', pay <= len ? len - pay : 0);
+    }
+#endif
   }
 #if defined(DISPLAY_CLASS)
   // Diagnostic: log EVERY received frame so we can prove what reaches the
@@ -2548,6 +2613,10 @@ void MyMesh::logRxRaw(float snr, float rssi, const uint8_t raw[], int len) {
         const uint32_t fp = fnv1a32(raw + pay, len - pay);
         bool seen = false;
         for (uint32_t f : s_ble_msg_fp) if (f == fp) { seen = true; break; }
+        // #1042: a copy that came by a new path also reaches the app (at most
+        // RX_ALT_PATHS per message), so it can list every path as stock firmware's
+        // apps do; identical repeats stay off Bluetooth.
+        if (seen && rx_alt_new) MultiTransportCompanionInterface::bleAllowNextRxLog();
         if (!seen) {
           s_ble_msg_fp[s_ble_msg_fp_next] = fp;
           s_ble_msg_fp_next = (uint8_t)((s_ble_msg_fp_next + 1) % 8);
@@ -3439,6 +3508,7 @@ static inline uint32_t txtFloodFp(mesh::Packet* pkt) {
 
 void MyMesh::sendFloodScoped(const TransportKey& scope, mesh::Packet* pkt, uint32_t delay_millis) {
   uiTrackSentFp(txtFloodFp(pkt));
+  if (pkt && isMsgFloodType(pkt->getPayloadType())) uiNoteSentHash(pkt);   // CoreScope key (beta_117)
   const uint8_t phs = floodPathHashSize();
   if (scope.isNull()) {
     sendFlood(pkt, delay_millis, phs);
@@ -3452,6 +3522,7 @@ void MyMesh::sendFloodScoped(const TransportKey& scope, mesh::Packet* pkt, uint3
 
 void MyMesh::sendFloodScoped(const ContactInfo& recipient, mesh::Packet* pkt, uint32_t delay_millis) {
   uiTrackSentFp(txtFloodFp(pkt));
+  if (pkt && isMsgFloodType(pkt->getPayloadType())) uiNoteSentHash(pkt);   // CoreScope key (beta_117)
   // UNICAST floods (login, DM when out_path is unknown, status/telemetry reqs,
   // acks, path-returns) must be able to reach their specific target regardless of
   // our 'home' Region, so they are NOT tagged with the default region scope —
@@ -3478,6 +3549,7 @@ void MyMesh::sendFloodScoped(const ContactInfo& recipient, mesh::Packet* pkt, ui
 }
 void MyMesh::sendFloodScoped(const mesh::GroupChannel& channel, mesh::Packet* pkt, uint32_t delay_millis) {
   uiTrackSentFp(txtFloodFp(pkt));
+  if (pkt && isMsgFloodType(pkt->getPayloadType())) uiNoteSentHash(pkt, channel.secret);   // CoreScope key (beta_117)
   // TODO: have per-channel send_scope
   if (send_unscoped) {
     sendFlood(pkt, delay_millis, floodPathHashSize());  // app has explicitly requested un-scoped
@@ -3639,6 +3711,19 @@ void MyMesh::onChannelDataRecv(const mesh::GroupChannel &channel, mesh::Packet *
                        (uint32_t)data_len, (uint32_t)MAX_CHANNEL_DATA_LENGTH);
     return;
   }
+#if defined(DISPLAY_CLASS) && defined(HAS_TOUCH_UI)
+  // An app's channel datagram (beta_117, wada.mesh.send_data): the developer namespace
+  // with wadamesh's "wA" marker. The running app gets its own; the phone app still gets
+  // every datagram below, as before.
+  if (data_type == DATA_TYPE_DEV && data_len >= 4 && data[0] == 'w' && data[1] == 'A') {
+    extern void uiAppChannelData(const char* chan, const uint8_t* d, size_t n, int8_t snr_q4, uint8_t hops);
+    ChannelDetails cd;
+    const uint8_t idx = findChannelIdx(channel);
+    if (getChannel(idx, cd) && cd.name[0])
+      uiAppChannelData(cd.name, data, data_len, (int8_t)(pkt->getSNR() * 4),
+                       pkt->isRouteFlood() ? (uint8_t)(pkt->path_len & 63) : 0);
+  }
+#endif
 
   int i = 0;
   out_frame[i++] = RESP_CODE_CHANNEL_DATA_RECV;
@@ -3742,6 +3827,8 @@ uint8_t MyMesh::onContactRequest(const ContactInfo &contact, uint32_t sender_tim
 
 void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, uint8_t len) {
   if (!data || len < 4) return;
+  // The largest frame built below is an 8-byte header plus (len - 4) bytes (MeshCore #3839).
+  if (len > MAX_FRAME_SIZE - 4) len = MAX_FRAME_SIZE - 4;
   uint32_t tag;
   memcpy(&tag, data, 4);
 
@@ -3850,13 +3937,13 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
     int i = 0;
     bool ok = false;
     uint8_t perms = 0;
-    if (memcmp(&data[4], "OK", 2) == 0) { // legacy Repeater login OK response
+    if (len >= 6 && memcmp(&data[4], "OK", 2) == 0) { // legacy Repeater login OK response
       out_frame[i++] = PUSH_CODE_LOGIN_SUCCESS;
       out_frame[i++] = 0; // legacy: is_admin = false
       memcpy(&out_frame[i], contact.id.pub_key, 6);
       i += 6;                                     // pub_key_prefix
       ok = true;
-    } else if (data[4] == RESP_SERVER_LOGIN_OK) { // new login response
+    } else if (len >= 8 && data[4] == RESP_SERVER_LOGIN_OK) { // new login response (MeshCore #3839: bounds)
       uint16_t keep_alive_secs = ((uint16_t)data[5]) * 16;
       if (keep_alive_secs > 0) {
         startConnection(contact, keep_alive_secs);
@@ -3878,13 +3965,13 @@ void MyMesh::onContactResponse(const ContactInfo &contact, const uint8_t *data, 
       memcpy(&out_frame[i], &tag, 4);
       i += 4; // NEW: include server timestamp
       out_frame[i++] = data[7]; // NEW (v7): ACL permissions
-      out_frame[i++] = data[12]; // FIRMWARE_VER_LEVEL
+      out_frame[i++] = (len >= 13) ? data[12] : 0; // FIRMWARE_VER_LEVEL
       ok = true;
       perms = data[6];
 #ifdef DISPLAY_CLASS
       memcpy(_ui_last_login.pub4, contact.id.pub_key, 4);
       _ui_last_login.acl      = data[7];
-      _ui_last_login.fw_level = data[12];
+      _ui_last_login.fw_level = (len >= 13) ? data[12] : 0;
       _ui_last_login.valid    = true;
 #endif
     } else {
@@ -4270,6 +4357,10 @@ bool MyMesh::pushChannelScope(const char* region_name) {
   memcpy(&_chan_scope_saved, &send_scope, sizeof(send_scope));
   _chan_scope_saved_unscoped = send_unscoped;
   _chan_scope_pushed = true;
+  if (strcmp(tag, "#*") == 0) {   // "*": this channel is unscoped even with a default region (#1020)
+    send_unscoped = true;
+    return true;
+  }
   SHA256 sha;
   sha.update(tag, strlen(tag));
   sha.finalize(send_scope.key, sizeof(send_scope.key));
@@ -6661,6 +6752,7 @@ void MyMesh::checkSerialInterface() {
     handled_cmd = true;
     handleCmdFrame(len);
   }
+  if (handled_cmd || _iter_started) _last_client_io_ms = _ms->getMillis();
   if (!handled_cmd && _iter_started              // check if our ContactsIterator is 'running'
              && !_serial->isWriteBusy() // don't spam the Serial Interface too quickly!
   ) {

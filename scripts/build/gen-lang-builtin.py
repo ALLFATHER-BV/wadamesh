@@ -95,7 +95,11 @@ def check_objects(build_dir):
     langs = load_langs()
     allkeys = set().union(*[set(r) for r in langs.values()])
     keep = lang_reach.reachable_keys(ROOT, allkeys) | (FIRMWARE_TOO & allkeys)
-    miss = lang_reach.oracle_missing(build_dir, allkeys, keep)
+    # Only keys some language really translates can be "trimmed": a placeholder row
+    # (value == key) bakes to nothing. Judging those flagged "Date", a new Store-app
+    # placeholder that also occurs as a plain string in the V4's objects (2026-12-31).
+    translated = {k for r in langs.values() for k, v in r.items() if v != k}
+    miss = lang_reach.oracle_missing(build_dir, translated, keep)
     if miss:
         print('i18n: %d key(s) in the V4 objects were trimmed from i18n_builtin.h:' % len(miss))
         for k in miss[:40]:

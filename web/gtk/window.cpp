@@ -596,7 +596,7 @@ struct MainWindow::Impl {
     while (wadaDeskTakeIncoming(in)) notify(in);
     WadaDeskLogin login{};
     if (wadaDeskTakeLogin(login)) roomLogin(login);
-    char trace[256];
+    char trace[512];
     if (wadaDeskTakeTraceRoute(trace, sizeof trace)) traceRouteResult(trace);
     const int open = wadaDeskTakeOpenThread();
     if (open >= 0) {

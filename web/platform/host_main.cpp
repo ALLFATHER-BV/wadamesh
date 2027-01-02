@@ -25,6 +25,7 @@
 void simPagerHoldKey(uint8_t c, uint32_t ms);   // web/sim_pager/SimPager.cpp
 #endif
 #include "miniz.h"
+bool luaAppLaunchFile(const char*, const char*, const char*, size_t);   // the script's "app ID" verb
 #include <SDL.h>
 #include <string>
 #include <vector>
@@ -211,6 +212,11 @@ void scriptStep() {
       s_script.wait_until = now + 50; return;
     }
     if (cmd == "shot") { std::string n; in >> n; savePng(s_shot_dir + "/" + n + ".png"); continue; }
+    if (cmd == "app") {   // app ID: launch an installed app (/apps/ID.lua) as the drawer would
+      std::string id; in >> id;
+      if (!luaAppLaunchFile(id.c_str(), id.c_str(), nullptr, 0)) fprintf(stderr, "[script] app %s did not start\n", id.c_str());
+      s_script.wait_until = now + 300; return;
+    }
     if (cmd == "quit") { s_quit = true; return; }
     fprintf(stderr, "[script] unknown command '%s'\n", cmd.c_str());
   }

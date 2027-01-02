@@ -1,0 +1,9 @@
+# wadamesh community block list
+# Every device has this list in Settings > Blocking & spam (on by default; anyone can
+# turn it off, and tap it to see every entry). Fetched over Wi-Fi about once a day.
+# One entry per line:
+#   a word or phrase   hides messages containing it (whole words, any case)
+#   word*              matches the start of a word
+#   name:Some Bot      hides that sender only (exact name, any case)
+# Lines starting with # are comments. At most 32 KB. Format: deploy/apps/spam/README.md.
+# Publish with scripts/deploy-apps.sh.

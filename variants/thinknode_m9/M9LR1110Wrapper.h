@@ -9,6 +9,7 @@
 
 #include <helpers/radiolib/CustomLR1110.h>
 #include <helpers/radiolib/RadioLibWrappers.h>
+#include "M9RxDutyCycle.h"
 #if defined(ESP32)
 #include <esp_system.h>
 #endif
@@ -38,11 +39,70 @@ inline void m9Lr11x0ResetAGC(LR11x0* radio, float freqMHz, bool rx_boost_gain) {
   radio->setRxBoostedGainMode(rx_boost_gain);
 }
 
+class M9LR1110Radio : public CustomLR1110 {
+public:
+  M9LR1110Radio(Module* module) : CustomLR1110(module) { }
+
+  RadioLibTime_t getTimeOnAir(size_t len) override {
+    // getTimeOnAir() would query the modem over SPI while it may be asleep.
+    return getToA(len, RADIOLIB_MODEM_LORA);
+  }
+
+  int16_t startReceive() override {
+    const int16_t err = stopRxDutyCycle();
+    return err == RADIOLIB_ERR_NONE ? CustomLR1110::startReceive() : err;
+  }
+
+  bool rxDutyIrqPending() const {
+    return mod->hal->digitalRead(mod->getIrq()) != 0;
+  }
+
+  int16_t startRxDutyCycle() {
+    // Old transceiver firmware cannot hold DIO1 low while sleeping.
+    if (versionCombined < 0x0308) return RADIOLIB_ERR_UNSUPPORTED;
+
+    M9RxDutyCycle window{};
+    if (!m9RxDutyCycle(spreadingFactor, bandwidthKhz, preambleLengthLoRa,
+                       tcxoDelay + 1000, window)) return RADIOLIB_ERR_INVALID_SLEEP_PERIOD;
+
+    int16_t err = standby(RADIOLIB_LR11X0_STANDBY_RC, true);
+    RADIOLIB_ASSERT(err);
+    _rx_duty_clock_changed = true;
+    err = configLfClock(RADIOLIB_LR11X0_LF_CLK_RC | RADIOLIB_LR11X0_LF_BUSY_RELEASE_ENABLED);
+    RADIOLIB_ASSERT(err);
+
+    RadioModeConfig_t config{};
+    config.receive.timeout = RADIOLIB_LR11X0_RX_TIMEOUT_INF;
+    config.receive.irqFlags = RADIOLIB_IRQ_RX_DEFAULT_FLAGS | (1UL << RADIOLIB_IRQ_PREAMBLE_DETECTED);
+    config.receive.irqMask = (1UL << RADIOLIB_IRQ_RX_DONE) | (1UL << RADIOLIB_IRQ_TIMEOUT) |
+                             (1UL << RADIOLIB_IRQ_CRC_ERR) | (1UL << RADIOLIB_IRQ_HEADER_ERR);
+    err = stageMode(RADIOLIB_RADIO_MODE_RX, &config);
+    RADIOLIB_ASSERT(err);
+    return setRxDutyCycle(window.rx_ticks, window.sleep_ticks, RADIOLIB_LR11X0_RX_DUTY_CYCLE_MODE_RX);
+  }
+
+  int16_t stopRxDutyCycle() {
+    if (!_rx_duty_clock_changed) return RADIOLIB_ERR_NONE;
+    const int16_t standby_err = standby(RADIOLIB_LR11X0_STANDBY_RC, true);
+    RADIOLIB_ASSERT(standby_err);
+    const int16_t clock_err = configLfClock(RADIOLIB_LR11X0_LF_CLK_RC |
+                                           RADIOLIB_LR11X0_LF_BUSY_RELEASE_DISABLED);
+    if (clock_err == RADIOLIB_ERR_NONE) _rx_duty_clock_changed = false;
+    return clock_err;
+  }
+
+private:
+  bool _rx_duty_clock_changed = false;
+};
+
 class M9LR1110Wrapper : public RadioLibWrapper {
 public:
-  M9LR1110Wrapper(CustomLR1110& radio, mesh::MainBoard& board) : RadioLibWrapper(radio, board) { }
+  M9LR1110Wrapper(M9LR1110Radio& radio, mesh::MainBoard& board) : RadioLibWrapper(radio, board) { }
 
   void setParams(float freq, float bw, uint8_t sf, uint8_t cr) override {
+    radioAcquire();
+    if (rxDutyCycleActive()) idle();
+    _rx_duty_failures = 0;
     ((CustomLR1110 *)_radio)->setFrequency(freq);
     ((CustomLR1110 *)_radio)->setSpreadingFactor(sf);
     ((CustomLR1110 *)_radio)->setBandwidth(bw);
@@ -51,15 +111,22 @@ public:
     PacketMillis pm = calcMaxPacketMillis(sf, bw, cr, preambleLengthForSF(sf));
     ((CustomLR1110 *)_radio)->setPreambleMillis(pm.preambleMillis);
     ((CustomLR1110 *)_radio)->setMaxPayloadMillis(pm.payloadMillis);
+    radioRelease();
   }
 
   bool isReceivingPacket() override {
-    return ((CustomLR1110 *)_radio)->isReceiving();
+    auto* radio = static_cast<M9LR1110Radio*>(_radio);
+    return rxDutyCycleActive() ? radio->rxDutyIrqPending() : radio->isReceiving();
   }
 
   float getCurrentRSSI() override {
-    float rssi = -110;
-    ((CustomLR1110 *)_radio)->getRssiInst(&rssi);
+    radioAcquire();
+    float rssi = -120;
+    if (!rxDutyCycleActive()) {
+      rssi = -110;
+      ((CustomLR1110 *)_radio)->getRssiInst(&rssi);
+    }
+    radioRelease();
     return rssi;
   }
 
@@ -87,12 +154,15 @@ public:
   void powerOff() override {
     rxQueueEnable(false);
     radioAcquire();
+    if (rxDutyCycleActive()) idle();
     ((CustomLR1110 *)_radio)->sleep(false, 0);
     radioRelease();
   }
 
   bool pollRxDone() override {
-    return (((CustomLR1110 *)_radio)->getIrqStatus() & RADIOLIB_LR11X0_IRQ_RX_DONE) != 0;
+    auto* radio = static_cast<M9LR1110Radio*>(_radio);
+    if (rxDutyCycleActive()) return radio->rxDutyIrqPending();
+    return (radio->getIrqStatus() & RADIOLIB_LR11X0_IRQ_RX_DONE) != 0;
   }
 
 #if defined(ESP32)
@@ -103,7 +173,11 @@ public:
 #endif
 
   bool setRxBoostedGainMode(bool en) override {
-    return ((CustomLR1110 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    radioAcquire();
+    if (rxDutyCycleActive()) idle();
+    const bool ok = ((CustomLR1110 *)_radio)->setRxBoostedGainMode(en) == RADIOLIB_ERR_NONE;
+    radioRelease();
+    return ok;
   }
 
   bool getRxBoostedGainMode() const override {
@@ -112,5 +186,14 @@ public:
 
   void doResetAGC() override {
     m9Lr11x0ResetAGC((LR11x0 *)_radio, ((CustomLR1110 *)_radio)->getFreqMHz(), getRxBoostedGainMode());
+  }
+
+protected:
+  int16_t armRxDutyCycle() override {
+    return static_cast<M9LR1110Radio*>(_radio)->startRxDutyCycle();
+  }
+
+  int16_t stopRxDutyCycleHardware() override {
+    return static_cast<M9LR1110Radio*>(_radio)->stopRxDutyCycle();
   }
 };

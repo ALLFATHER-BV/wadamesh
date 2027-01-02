@@ -32,6 +32,7 @@ bool c6at_is_dead(void);      // worker gave up bringing the link up (AT probe e
 // "AT" ping), took it down and is resetting the C6 (with 30 s .. 5 min backoff between resets).
 // c6at_is_up() is false meanwhile; the UI shows "reconnecting" and the worker rejoins by itself.
 bool c6at_is_recovering(void);
+unsigned c6at_reset_total(void);   // runtime C6 resets since boot (the [STAT] line)
 
 // ---- async requests (enqueue only; the worker executes) -----------------------------------------
 void c6at_req_scan(void);

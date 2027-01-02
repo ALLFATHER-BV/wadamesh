@@ -74,7 +74,12 @@
   // size themselves from the display (as on the portrait CrowPanel and the P4). Driven by
   // a mouse or a finger. The mesh behind it is a backend (the demo or a companion node),
   // so nothing radio- or hardware-bound is advertised.
+#if defined(MPX2_KEYS)
+  #define CAP_TOUCH        0   // WADA_HOST_BOARD=x2: the D-pad is the only input, as on the X2,
+                               // so touch-only paths (a tap on the composer) cannot hide a gap
+#else
   #define CAP_TOUCH        1   // mouse / touch
+#endif
   #define CAP_ROTATABLE    0   // no rotation setting: the page follows the window, and a turn
                                // of the phone restarts the UI in the other layout (data kept)
   #define CAP_LARGE_SCREEN 1   // large-panel layouts and the UI-size fonts at every size
@@ -88,7 +93,11 @@
   #define CAP_GPS          1   // the computer's / phone's location (web/platform/WebLocation.h)
   #define CAP_GPS_RECEIVER 0   // ...not a serial receiver: no baud rate, no rest between checks
   #define CAP_OTA          0   // updated by reloading the page
+#if defined(MPX2_KEYS)
+  #define CAP_LOCK_SCREEN  1   // WADA_HOST_BOARD=x2: the power key locks and unlocks, as on the X2
+#else
   #define CAP_LOCK_SCREEN  0   // no unlock button (the Cardputer Zero's desktop locks itself)
+#endif
 #if defined(WADA_ZERO_DESKTOP)
   #define CAP_BATTERY      1   // the Cardputer Zero's HDMI desktop app: its fuel gauge (web/zero)
 #else
@@ -220,6 +229,22 @@
   #define CAP_GPS          1   // CC1167Q on UART
   #define CAP_OTA          1   // 16 MB flash, dual A/B app slots (see partitions_tdeck_touch.csv)
   #define CAP_LOCK_SCREEN  1
+
+#elif defined(HAS_MESHPAGER_X2)             // ===== meshpager_x2 (ESP32-S3R8) =====
+  // Keypad handheld: five front keys (four directions + confirm) and a Return
+  // key on a TCA6424A, and a power key on GPIO9. No touch panel and no keyboard:
+  // the seven keys drive the focus group (mpx2NavPump in UITask.cpp). Board
+  // values and what is still unknown: variants/meshpager_x2/MeshPagerX2Config.h.
+  #define CAP_TOUCH        0
+  #define CAP_ROTATABLE    0   // fixed landscape, as the panel is mounted under the keys
+  #define CAP_LARGE_SCREEN 0   // 320x240 (a 240x320 ST7789 run in landscape)
+  // The microSD is 1-bit SDIO (SD_MMC), not the Arduino-SD SPI path CAP_SD means,
+  // and it is not mounted yet: internal SPIFFS is the store.
+  #define CAP_SD           0
+  #define CAP_FILESYSTEM   1   // internal SPIFFS + tiles LittleFS
+  #define CAP_GPS          1   // AG3335 on UART1, rails on the expander
+  #define CAP_OTA          1   // dual-OTA partition layout
+  #define CAP_LOCK_SCREEN  1   // power key: a double press locks and unlocks, one press locks from the power menu
 
 #elif defined(HAS_RAK_TAP_V2)         // ===== RAK WisMesh Tap V2 (ESP32-S3) =====
   #define CAP_TOUCH        1   // FT5x06 capacitive touch
@@ -431,6 +456,13 @@
   #define CAP_UI_SIZE 0
 #endif
 
+// The MeshPager X2's key path (its keys driving the focus group, and typing with the
+// D-pad) apart from its hardware, so the host build can compile it alone
+// (web/CMakeLists.txt WADA_HOST_BOARD=x2).
+#if defined(HAS_MESHPAGER_X2) && !defined(MPX2_KEYS)
+  #define MPX2_KEYS 1
+#endif
+
 // ---- Derived input capabilities ---------------------------------------------
 // Physical keyboard: T-Deck matrix, Tanmatsu keypad, the pager's TCA8418, or
 // the ThinkNode M9 keyboard.
@@ -488,7 +520,7 @@
 // Touchscreen-only boards that take a Bluetooth, CardKB or clip-on keyboard join
 // too: the group stays empty (and invisible) until a keyboard connects.
 #if defined(HAS_TANMATSU) || defined(HAS_TDECK_TRACKBALL) || defined(HAS_TDECK_PRO) || defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(ATTAKY_MESH_SERIES) || \
-    (CAP_EXT_KEYBOARD && !CAP_KEYBOARD) || (defined(WADA_WEB) && defined(HAS_M9_KEYBOARD))
+    defined(MPX2_KEYS) || (CAP_EXT_KEYBOARD && !CAP_KEYBOARD) || (defined(WADA_WEB) && defined(HAS_M9_KEYBOARD))
   // (The last term is the M9 flavour of the host build, web/CMakeLists.txt WADA_HOST_BOARD=m9:
   // the ThinkNode M9's key path on the web board, for scripted navigation tests.)
   #define CAP_KEYPAD_NAV 1
@@ -590,7 +622,7 @@
 // speeds when the receiver does not answer and saves the one that works. The
 // Settings choice is only where it starts (#613: the P4 "reverted" to 9600 because
 // that is the speed its receiver talks).
-#if defined(TLORA_PAGER) || defined(HAS_TDECK_PRO) || defined(HAS_TDISPLAY_P4)
+#if defined(TLORA_PAGER) || defined(HAS_TDECK_PRO) || defined(HAS_TDISPLAY_P4) || defined(HAS_MESHPAGER_X2)
   #define CAP_GPS_BAUD_AUTO 1
 #else
   #define CAP_GPS_BAUD_AUTO 0
@@ -601,6 +633,15 @@
 // depending on the unit, newer ThinkNode M9s 115200. The speed it locks on is kept
 // apart from the user's choice (touchPrefsSetGpsBaudFound), and a picked speed is
 // used as it is, never probed past.
+// Low battery switch-off from the voltage divider (beta_117, lowBatteryGuardTick in
+// UITask.cpp): the boards that have power-off but no fuel gauge or board-level guard of
+// their own. The Pager, M9 and X2 have their own.
+#if !defined(WADA_WEB) && ((defined(HAS_TDECK_GT911) && !defined(HAS_TDECK_PRO)) || defined(HELTEC_LORA_V4_TFT) || defined(HELTEC_LORA_V4))
+  #define CAP_LOWBATT_GUARD 1
+#else
+  #define CAP_LOWBATT_GUARD 0
+#endif
+
 #if (defined(HAS_TDECK_GT911) && !defined(HAS_TDECK_PRO)) || defined(HAS_THINKNODE_M9)
   #define CAP_GPS_BAUD_FIND 1
 #else
@@ -615,6 +656,18 @@
   #define CAP_ANTENNA_SELECT 1
 #else
   #define CAP_ANTENNA_SELECT 0
+#endif
+
+// The board holds its own power through a latch the firmware keeps asserted,
+// has a dedicated power key that turns it on, and its own board.powerOff() that
+// switches the peripherals down in the right order and sleeps until that key
+// is pressed (MeshPager X2: the latch, expander 20, stays asserted so the RTC keeps
+// time; the rails go off; ext1 ANY_HIGH on GPIO9). The Power menu offers Power
+// off on it without a wakeable PIN_USER_BTN.
+#if defined(HAS_MESHPAGER_X2)
+  #define CAP_POWER_LATCH 1
+#else
+  #define CAP_POWER_LATCH 0
 #endif
 
 // ---- Capabilities aliased to existing device-neutral macros -----------------
@@ -706,7 +759,7 @@
 #endif
 
 // Notification-chime hardware: T-Deck I2S speaker, Pager codec, Heltec V4 / M9 GPIO
-// piezo, T-Display P4 / T-Deck Max / Wio Tracker L2 ES8311. Kept in step with the HAS_UI_SOUND definition in
+// piezo, T-Display P4 / T-Deck Max / Wio Tracker L2 / MeshPager X2 ES8311. Kept in step with the HAS_UI_SOUND definition in
 // UITask.cpp, which now derives FROM this rather than duplicating the list.
 //
 // This used to read `#if defined(HAS_UI_SOUND)`, but HAS_UI_SOUND is defined inside
@@ -717,7 +770,7 @@
 // compiler command line, so they are all genuinely visible at this point.
 #if defined(HAS_TDECK_GT911) || defined(HELTEC_V4_BUZZER_PIN) || defined(TLORA_PAGER) || \
     defined(THINKNODE_M9_BUZZER_PIN) || defined(HAS_TDISPLAY_P4) || defined(HAS_TDECK_MAX) || \
-    defined(HAS_WIO_TRACKER_L2) || defined(WADA_ZERO_DESKTOP) || defined(ATTAKY_MESH_SERIES_BUZZER_PIN)
+    defined(HAS_WIO_TRACKER_L2) || defined(WADA_ZERO_DESKTOP) || defined(ATTAKY_MESH_SERIES_BUZZER_PIN) || defined(HAS_MESHPAGER_X2)
   #define CAP_SOUND 1
 #else
   #define CAP_SOUND 0
@@ -743,7 +796,8 @@
 // Sustained PCM output for media playback. This is deliberately independent
 // of storage: Lua app files may live on internal flash, SD, or SD_MMC.
 #if defined(HAS_TDECK_GT911) || defined(TLORA_PAGER) || \
-    defined(HAS_TDISPLAY_P4) || defined(HAS_TANMATSU) || defined(HAS_TDECK_MAX)
+    defined(HAS_TDISPLAY_P4) || defined(HAS_TANMATSU) || defined(HAS_TDECK_MAX) || \
+    defined(HAS_WIO_TRACKER_L2) || defined(HAS_MESHPAGER_X2)
   #define CAP_AUDIO_STREAM 1
 #else
   #define CAP_AUDIO_STREAM 0
@@ -885,6 +939,18 @@
   #endif
 #endif
 
+// wada.audio.play("http://...") (#823): an Icecast/Shoutcast MP3 stream over
+// Wi-Fi, through the same decoder and speaker path as a local .mp3.
+// Not on the Tanmatsu: the stream code is ~8 KB and its app sits ~10 KB under the
+// launcher's 3,276,800 B ceiling, past which it never starts.
+#ifndef CAP_LUA_AUDIO_STREAM
+  #if CAP_LUA_AUDIO && defined(ESP32) && defined(MULTI_TRANSPORT_COMPANION) && !defined(HAS_TANMATSU)
+    #define CAP_LUA_AUDIO_STREAM 1
+  #else
+    #define CAP_LUA_AUDIO_STREAM 0
+  #endif
+#endif
+
 // ---- Extended Lua SDK ------------------------------------------------------
 // The BASE SDK (drawing, timers, key/value store, read-only mesh + radio stats,
 // http_get) is board-agnostic and ships everywhere CAP_LUA_APPS is on.
@@ -912,6 +978,30 @@
     #define CAP_LUA_SDK_EXT 0   // 2 MB V4 (and anything marked low-resource)
   #else
     #define CAP_LUA_SDK_EXT 1   // 8 MB boards incl. the V4-R8
+  #endif
+#endif
+
+// Every path a received message arrived by (#1042): the Message info popup lists them
+// and the Bluetooth app gets each new one. ~1.4 KB of RAM; not on the 2 MB V4.
+#ifndef CAP_RX_ALT_PATHS
+  #if defined(WADA_LOW_RESOURCE_BOARD) || (defined(HELTEC_LORA_V4_TFT) && !defined(HELTEC_LORA_V4_R8)) || \
+      defined(WADA_WEB) || /* the browser build's MyMesh stand-in has no receive log of its own */ \
+      defined(HAS_TANMATSU)   /* the AppFS 50-page ceiling: ~1 KB short (beta_117) */
+    #define CAP_RX_ALT_PATHS 0
+  #else
+    #define CAP_RX_ALT_PATHS 1
+  #endif
+#endif
+
+// Observer upload over the MQTT bridge (Settings > MQTT bridge > Observer, beta_117):
+// every received packet as meshcoretomqtt JSON for CoreScope / LetsMesh. An internet
+// tool, so the weak boards are left out (the 2 MB V4 has no flash for it).
+#ifndef CAP_MQTT_OBSERVER
+  #if defined(WADA_LOW_RESOURCE_BOARD) || (defined(HELTEC_LORA_V4_TFT) && !defined(HELTEC_LORA_V4_R8)) || \
+      defined(HAS_TANMATSU) || defined(HAS_TDISPLAY_P4) || defined(HAS_CROWPANEL_P4_101) || defined(WADA_WEB)
+    #define CAP_MQTT_OBSERVER 0   // also the boards whose MqttBridge is the no-op stub
+  #else
+    #define CAP_MQTT_OBSERVER 1
   #endif
 #endif
 

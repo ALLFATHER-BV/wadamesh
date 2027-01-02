@@ -50,7 +50,7 @@ static const uint8_t  TOUCH_CFG_VER   = TouchPrefsSchema::CURRENT_VERSION;  // v
 // before this merged, so the field moved to the tail behind them.
 // Defaults (kept identical to the historical per-key defaults).
 static const uint16_t DEFAULT_SCREEN_TIMEOUT_S = 30;
-static const uint8_t  DEFAULT_BRIGHTNESS       = 100;
+static const uint8_t  DEFAULT_BRIGHTNESS       = 70;    // beta_117 (was 100): the backlight is most of the screen-on draw; new installs only
 #if defined(HAS_TDECK_MAX)
 static const uint8_t  DEFAULT_KB_BL            = 0;          // T-Deck Max: off -- no light ever comes on by itself
 #else
@@ -59,7 +59,7 @@ static const uint8_t  DEFAULT_KB_BL            = 2;          // auto
 static const uint8_t  DEFAULT_KB_LAYOUT        = 0;          // English
 static const uint8_t  DEFAULT_KB_SECONDARY     = 0;          // None
 static const uint32_t DEFAULT_LOCK_COLOR       = 0xE6F2FFu;  // soft white
-static const uint32_t DEFAULT_ACCENT           = 0x15B6A6u;  // brand teal
+static const uint32_t DEFAULT_ACCENT           = TOUCH_DEFAULT_ACCENT;  // brand teal (per board: TouchPrefsStore.h)
 static const bool     DEFAULT_DC_SHOW          = true;
 static const uint8_t  DEFAULT_SIG_PROBE_EN     = 1;          // signal discover probe ON
 // 15, was 5: the reading is mostly the signal icon, passive RX from any direct neighbour keeps
@@ -207,7 +207,7 @@ static void cfgSetDefaults(TouchCfg& c) {
   c.retry_echo        = 0;      // OFF: auto-retry is opt-in (toggle in Radio & Mesh)
   c.app_hide          = (1u << 12);  // APPHIDE_MQTT: the MQTT bridge starts hidden (experimental + privacy)
   memset(c.lang_file, 0, sizeof c.lang_file);   // no file language: built-in ui_lang column
-  c.sleep_idle        = 0;      // default: idle light-sleep OFF
+  c.sleep_idle        = 1;      // v75: the battery saver is ON by default
 #if defined(TLORA_PAGER)
   { const char* d = "mchas"; for (int i = 0; i < 5; i++) c.nav_keys[i] = (uint8_t)d[i]; }  // Pager tab mnemonics M/C/H/A/S (#591)
 #else
@@ -346,6 +346,9 @@ static void cfgLoadOrMigrate() {
         }
         if (stored_version < 73) s_cfg.chats_unread_only = 0;   // v73 new trailing field: never stored before
         if (stored_version < 74) s_cfg.spell_check = 1;   // v74 trailing field: suggestions on
+        // v75: the battery saver becomes the default (it now runs with the phone app
+        // connected too). One-time flip of existing installs; turning it off persists.
+        if (stored_version < 75) s_cfg.sleep_idle = 1;
         if (stored_version < 29 && s_cfg.ui_scale == 0) s_cfg.ui_scale = 1;   // bump old 100% default -> Large (150%)
         if (stored_version < 30) s_cfg.boot_advert = 0;   // #76 new trailing field: advert-on-boot off by default
         // v51 new trailing field. Anything older than 51 never stored it, so it
@@ -507,11 +510,14 @@ static bool s_rgn_scope_cached = false;
 // already loaded + cached the cfg blob from legacy NVS, so without this the
 // file-saved values (theme accent, brightness, language, …) would be ignored
 // until a later boot, and a theme change would appear to "revert" on restart.
+// Bluetooth idle-off minutes, read every main-loop pass, so cached (-1 = not read yet).
+static int16_t s_ble_idle_min = -1;
 void touchPrefsReload() {
   s_prefs.end();
   s_begun = false;
   s_cfg_loaded = false;
   s_rgn_scope_cached = false;
+  s_ble_idle_min = -1;
   touchPrefsBegin();
 }
 
@@ -739,7 +745,7 @@ bool touchPrefsSetRegionScope(const char* name) {
 
 // Per-channel region-scope override, keyed by channel slot (0..63). Overrides the
 // default flood scope for that channel's outgoing messages. Blank = inherit the
-// default. Stored as "csc<slot>" -> region name.
+// default, "*" = unscoped. Stored as "csc<slot>" -> region name.
 static void chanScopeKey(int slot, char out[8]) {
   snprintf(out, 8, "csc%d", slot & 0x3F);
 }
@@ -1179,6 +1185,8 @@ bool touchPrefsSetSleepIdle(bool on) {
   s_cfg.sleep_idle = on ? 1 : 0;
   return cfgFlush();
 }
+bool touchPrefsGetLightSleep() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lt_sleep", 0) != 0; }
+void touchPrefsSetLightSleep(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lt_sleep", on ? 1 : 0); }
 
 bool touchPrefsGetMapShowCoords() {
   if (!s_begun) touchPrefsBegin();
@@ -1322,6 +1330,17 @@ bool touchPrefsGetFemLna() {
 bool touchPrefsSetFemLna(bool on) {
   if (!s_begun) touchPrefsBegin();
   s_cfg.fem_lna = on ? 1 : 0;
+  return cfgFlush();
+}
+// fem_lna holds the mode: 0 off, 1 on, 2 automatic. Firmware before the automatic mode reads
+// any non-zero value as on, which is what auto starts as.
+uint8_t touchPrefsGetFemLnaMode() {
+  if (!s_begun) touchPrefsBegin();
+  return s_cfg.fem_lna > 2 ? 1 : s_cfg.fem_lna;
+}
+bool touchPrefsSetFemLnaMode(uint8_t mode) {
+  if (!s_begun) touchPrefsBegin();
+  s_cfg.fem_lna = mode > 2 ? 1 : mode;
   return cfgFlush();
 }
 
@@ -2390,39 +2409,60 @@ static bool ignNamesWriteAll(const char* buf, int count) {
   return ok;
 }
 
+// The names are checked on every channel and room post, so they are read once into a
+// heap copy (PSRAM where there is some) and kept in step by the setter below. It used to
+// be a stack buffer and an NVS read per message; at 48 names that is 1.5 KB of stack deep
+// inside the receive path.
+static char* s_ign_nm = nullptr;
+static int   s_ign_nm_n = -1;   // -1 = not read yet
+static char* ignNamesCache() {
+  if (!s_ign_nm) {
+    const size_t sz = (size_t)TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN;
+    s_ign_nm = (char*)heap_caps_calloc(1, sz, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_ign_nm) s_ign_nm = (char*)calloc(1, sz);
+    if (!s_ign_nm) return nullptr;
+  }
+  if (s_ign_nm_n < 0) s_ign_nm_n = ignNamesReadAll(s_ign_nm);
+  return s_ign_nm;
+}
+
 bool touchPrefsIsNameIgnored(const char* name) {
   if (!name || !name[0]) return false;
-  char buf[TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN];
-  int n = ignNamesReadAll(buf);
-  for (int i = 0; i < n; ++i)
+  const char* buf = ignNamesCache();
+  if (!buf) return false;
+  for (int i = 0; i < s_ign_nm_n; ++i)
     if (strncmp(&buf[i * TOUCH_IGNORED_NAME_LEN], name, TOUCH_IGNORED_NAME_LEN) == 0) return true;
   return false;
 }
 
 int touchPrefsCopyIgnoredNames(char* out_buf) {
   if (!out_buf) return 0;
-  return ignNamesReadAll(out_buf);
+  const char* buf = ignNamesCache();
+  if (!buf) return ignNamesReadAll(out_buf);
+  memcpy(out_buf, buf, (size_t)s_ign_nm_n * TOUCH_IGNORED_NAME_LEN);
+  return s_ign_nm_n;
 }
 
 bool touchPrefsSetNameIgnored(const char* name, bool ignored) {
   if (!name || !name[0]) return false;
-  char buf[TOUCH_IGNORED_NAMES_MAX * TOUCH_IGNORED_NAME_LEN];
-  int n = ignNamesReadAll(buf);
+  char* buf = ignNamesCache();
+  if (!buf) return false;
+  int n = s_ign_nm_n;
   int found = -1;
   for (int i = 0; i < n; ++i)
     if (strncmp(&buf[i * TOUCH_IGNORED_NAME_LEN], name, TOUCH_IGNORED_NAME_LEN) == 0) { found = i; break; }
   if (ignored) {
     if (found >= 0) return true;
-    if (n >= TOUCH_IGNORED_NAMES_MAX) return false;   // cap reached, silently refuse
+    if (n >= TOUCH_IGNORED_NAMES_MAX) return false;   // full: the caller says so
     char* slot = &buf[n * TOUCH_IGNORED_NAME_LEN];
     memset(slot, 0, TOUCH_IGNORED_NAME_LEN);
     strncpy(slot, name, TOUCH_IGNORED_NAME_LEN - 1);
-    ++n; ignNamesWriteAll(buf, n); return true;
+    ++n; ignNamesWriteAll(buf, n); s_ign_nm_n = n; return true;
   } else {
     if (found < 0) return false;
     for (int i = found; i < n - 1; ++i)
       memcpy(&buf[i * TOUCH_IGNORED_NAME_LEN], &buf[(i + 1) * TOUCH_IGNORED_NAME_LEN], TOUCH_IGNORED_NAME_LEN);
-    --n; ignNamesWriteAll(buf, n); return false;
+    --n; ignNamesWriteAll(buf, n); s_ign_nm_n = n; return false;
   }
 }
 
@@ -2498,6 +2538,71 @@ bool touchPrefsGetIgnoreTinyMsgs() {
   return s_prefs.getUChar("ign_tiny", 0) != 0;
 }
 void touchPrefsSetIgnoreTinyMsgs(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ign_tiny", on ? 1 : 0); }
+// Spam filter. The word list is read once and cached: it is consulted for every message.
+static char s_spam_words[TOUCH_SPAM_WORDS_MAX + 1];
+static bool s_spam_words_cached = false;
+int touchPrefsGetSpamWords(char* out, int cap) {
+  if (!out || cap <= 0) return 0;
+  if (!s_spam_words_cached) {
+    if (!s_begun) touchPrefsBegin();
+    String v = prefsGetStr("spam_words", String(""));
+    snprintf(s_spam_words, sizeof s_spam_words, "%s", v.c_str());
+    s_spam_words_cached = true;
+  }
+  snprintf(out, (size_t)cap, "%s", s_spam_words);
+  return (int)strlen(out);
+}
+const char* touchPrefsSpamWordsPtr() {
+  char tmp[1];
+  if (!s_spam_words_cached) touchPrefsGetSpamWords(tmp, sizeof tmp);
+  return s_spam_words;
+}
+bool touchPrefsSetSpamWords(const char* list) {
+  if (!s_begun) touchPrefsBegin();
+  char v[TOUCH_SPAM_WORDS_MAX + 1];
+  snprintf(v, sizeof v, "%s", list ? list : "");
+  s_prefs.end();
+  if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); return false; }
+  bool ok = v[0] ? s_prefs.putString("spam_words", v) > 0 : (s_prefs.remove("spam_words"), true);
+  s_prefs.end();
+  s_begun = s_prefs.begin(TOUCH_NS, true);
+  s_spam_words_cached = false;
+  return ok;
+}
+bool touchPrefsGetSpamRepeats() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("spam_rep", 0) != 0; }
+void touchPrefsSetSpamRepeats(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("spam_rep", on ? 1 : 0); }
+bool touchPrefsGetSpamFloods() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("spam_flood", 0) != 0; }
+void touchPrefsSetSpamFloods(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("spam_flood", on ? 1 : 0); }
+bool touchPrefsGetSpamShared() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("spam_shared", 1) != 0; }
+int touchPrefsGetBlockLists(char* out, int cap) {
+  if (!out || cap <= 0) return 0;
+  if (!s_begun) touchPrefsBegin();
+  if (s_prefs.isKey("blk_lists")) {
+    String v = s_prefs.getString("blk_lists", "");
+    snprintf(out, (size_t)cap, "%s", v.c_str());
+  } else {
+    snprintf(out, (size_t)cap, "%d|0|0|wadamesh|wadamesh community list|http://firmware.wadamesh.com/apps/spam/list.txt\n",
+             touchPrefsGetSpamShared() ? 1 : 0);
+  }
+  return (int)strlen(out);
+}
+bool touchPrefsSetBlockLists(const char* cfg) {
+  if (!s_begun) touchPrefsBegin();
+  s_prefs.end();
+  if (!s_prefs.begin(TOUCH_NS, false)) { s_begun = s_prefs.begin(TOUCH_NS, true); return false; }
+  const bool ok = s_prefs.putString("blk_lists", cfg ? cfg : "") > 0 || !(cfg && cfg[0]);
+  s_prefs.remove("spam_sh");   // the one-list store this replaced
+  s_prefs.end();
+  s_begun = s_prefs.begin(TOUCH_NS, true);
+  return ok;
+}
+uint32_t touchPrefsGetSpamSharedTs() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUInt("spam_sh_ts", 0); }
+void touchPrefsSetSpamSharedTs(uint32_t ts) {
+  if (!s_begun) touchPrefsBegin();
+  s_prefs.end();
+  if (s_prefs.begin(TOUCH_NS, false)) { s_prefs.putUInt("spam_sh_ts", ts); s_prefs.end(); }
+  s_begun = s_prefs.begin(TOUCH_NS, true);
+}
 // Off by default for the same reason: it changes what other people's messages look like.
 bool touchPrefsGetHideTakTexts() {
   if (!s_begun) touchPrefsBegin();
@@ -2535,6 +2640,8 @@ bool touchPrefsGetCityOnHome()      { if (!s_begun) touchPrefsBegin(); return s_
 void touchPrefsSetCityOnHome(bool on)      { if (!s_begun) touchPrefsBegin(); prefsPutUChar("city_home", on ? 1 : 0); }
 bool touchPrefsGetClock12h()        { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("clk_12h", 0) != 0; }
 void touchPrefsSetClock12h(bool on)        { if (!s_begun) touchPrefsBegin(); prefsPutUChar("clk_12h", on ? 1 : 0); }
+bool touchPrefsGetMeshClock()       { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("clk_mesh", 0) != 0; }
+void touchPrefsSetMeshClock(bool on)       { if (!s_begun) touchPrefsBegin(); prefsPutUChar("clk_mesh", on ? 1 : 0); }
 bool touchPrefsGetNavMenubarKeys()         { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("nav_mbk", 0) != 0; }
 void touchPrefsSetNavMenubarKeys(bool on)  { if (!s_begun) touchPrefsBegin(); prefsPutUChar("nav_mbk", on ? 1 : 0); }
 bool touchPrefsGetScrollReverse()   { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("tb_rev", 0) != 0; }
@@ -2545,6 +2652,8 @@ bool touchPrefsGetTrackballOn()     { if (!s_begun) touchPrefsBegin(); return s_
 void touchPrefsSetTrackballOn(bool on)     { if (!s_begun) touchPrefsBegin(); prefsPutUChar("tb_on", on ? 1 : 0); }
 bool touchPrefsGetLockOnScreenOff() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lock_off", 0) != 0; }
 void touchPrefsSetLockOnScreenOff(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lock_off", on ? 1 : 0); }
+bool touchPrefsGetLockOnBoot() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lock_boot", 0) != 0; }
+void touchPrefsSetLockOnBoot(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lock_boot", on ? 1 : 0); }
 bool touchPrefsGetScreensaver() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ssaver", 1) != 0; }
 void touchPrefsSetScreensaver(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ssaver", on ? 1 : 0); }
 // ---- Unlock PIN ----------------------------------------------------------------
@@ -2642,6 +2751,8 @@ uint8_t touchPrefsGetScreensaverRange() {
 void touchPrefsSetScreensaverRange(uint8_t idx) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ssaver_rng", idx > 3 ? 0 : idx); }
 bool touchPrefsGetScreensaverFavOnly() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ssaver_fav", 0) != 0; }
 void touchPrefsSetScreensaverFavOnly(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ssaver_fav", on ? 1 : 0); }
+bool touchPrefsGetScreensaverDndDark() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ssaver_dnd", 0) != 0; }
+void touchPrefsSetScreensaverDndDark(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ssaver_dnd", on ? 1 : 0); }
 bool touchPrefsGetLockPreviews() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("lock_prev", 1) != 0; }
 void touchPrefsSetLockPreviews(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("lock_prev", on ? 1 : 0); }
 bool touchPrefsGetGlanceWhenLocked() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("glance_lck", 0) != 0; }
@@ -2687,9 +2798,9 @@ void     touchPrefsSetBattDayMah(uint32_t v) { if (!s_begun) touchPrefsBegin(); 
 uint32_t touchPrefsGetBattUse()          { if (!s_begun) touchPrefsBegin(); return s_prefs.getUInt("bat_use", 0); }
 void     touchPrefsSetBattUse(uint32_t v) { if (!s_begun) touchPrefsBegin(); prefsPutUInt("bat_use", v); }
 #endif
-#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_M9_IMU)
 bool touchPrefsGetLowBattWarn()         { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("low_batt", 1) != 0; }
 void touchPrefsSetLowBattWarn(bool on)  { if (!s_begun) touchPrefsBegin(); prefsPutUChar("low_batt", on ? 1 : 0); }
+#if defined(TLORA_PAGER) || defined(HAS_THINKNODE_M9) || defined(HAS_M9_IMU)
 bool touchPrefsGetFaceDownQuiet()       { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("face_down", 0) != 0; }
 void touchPrefsSetFaceDownQuiet(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("face_down", on ? 1 : 0); }
 bool touchPrefsGetPickupWake()         { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("pick_wake", 0) != 0; }
@@ -2745,10 +2856,32 @@ bool touchPrefsGetMuteTint() { if (!s_begun) touchPrefsBegin(); return s_prefs.g
 void touchPrefsSetMuteTint(bool whole) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ui_mute_wh", whole ? 1 : 0); }
 bool touchPrefsGetGlassTiles() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("glass", 1) != 0; }
 void touchPrefsSetGlassTiles(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("glass", on ? 1 : 0); }
+#if defined(WADA_RX_POWER_SAVING)
+bool touchPrefsGetRxDutyCycle() {
+  if (!s_begun) touchPrefsBegin();
+  return s_prefs.getUChar("rx_duty", 0) == 1;
+}
+bool touchPrefsSetRxDutyCycle(bool on) {
+  if (!s_begun) touchPrefsBegin();
+  return prefsPutUChar("rx_duty", on ? 1 : 0);
+}
+#endif
 bool touchPrefsGetAntExtAlways() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("ant_ext", 0) == 1; }
 void touchPrefsSetAntExtAlways(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ant_ext", on ? 1 : 0); }
 static void prefsPutUInt(const char* key, uint32_t v);   // the re-open dance, below with its siblings
-bool touchPrefsGetGpsSaver() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("gps_save", 0) != 0; }
+bool touchPrefsGetTouchWakes() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("tch_wake", 1) != 0; }
+void touchPrefsSetTouchWakes(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("tch_wake", on ? 1 : 0); }
+uint8_t touchPrefsGetIoButton(bool hold) { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar(hold ? "io_hold" : "io_press", 0); }
+void touchPrefsSetIoButton(bool hold, uint8_t action) { if (!s_begun) touchPrefsBegin(); prefsPutUChar(hold ? "io_hold" : "io_press", action); }
+uint8_t touchPrefsGetBleIdleMin() {
+  if (s_ble_idle_min < 0) { if (!s_begun) touchPrefsBegin(); s_ble_idle_min = s_prefs.getUChar("ble_idle", 0); }
+  return (uint8_t)s_ble_idle_min;
+}
+void touchPrefsSetBleIdleMin(uint8_t min) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("ble_idle", min); s_ble_idle_min = min; }
+// ON by default since beta_117 (a key never written reads as on): the receiver rests
+// 5 min between fixes, and stays awake whenever the map, GPS page, Discover, a GPS app
+// or track recording wants it.
+bool touchPrefsGetGpsSaver() { if (!s_begun) touchPrefsBegin(); return s_prefs.getUChar("gps_save", 1) != 0; }
 void touchPrefsSetGpsSaver(bool on) { if (!s_begun) touchPrefsBegin(); prefsPutUChar("gps_save", on ? 1 : 0); }
 uint8_t touchPrefsGetGpsSaverEvery() {
   if (!s_begun) touchPrefsBegin();
@@ -2902,6 +3035,22 @@ uint8_t touchPrefsGetChannelMute(const char* name) {
   if (!name || !name[0]) return 0;
   int i = chmFind(name);
   return i < 0 ? 0 : s_chm[i * CHM_ENTRY + TOUCH_CHMUTE_NAME];
+}
+// The legacy list, for its one-time move to the notification levels (NotifyPrefs).
+int touchPrefsChannelMuteCount() { chmLoad(); return s_chm_n; }
+bool touchPrefsChannelMuteAt(int i, char* name, size_t cap, uint8_t* flags) {
+  chmLoad();
+  if (i < 0 || i >= s_chm_n || !name || !cap) return false;
+  snprintf(name, cap, "%.*s", (int)(TOUCH_CHMUTE_NAME - 1), (const char*)&s_chm[i * CHM_ENTRY]);
+  if (flags) *flags = s_chm[i * CHM_ENTRY + TOUCH_CHMUTE_NAME];
+  return true;
+}
+void touchPrefsClearChannelMutes() {
+  chmLoad();
+  s_chm_n = 0;
+  s_prefs.end();
+  if (s_prefs.begin(TOUCH_NS, false)) { s_prefs.remove(KEY_CHM); s_prefs.end(); }
+  s_begun = s_prefs.begin(TOUCH_NS, true);
 }
 void touchPrefsSetChannelMute(const char* name, uint8_t flags) {
   if (!name || !name[0]) return;
@@ -3255,7 +3404,7 @@ static int backupKeys(BkKey* out, int cap) {
   add(KEY_CFG, 'b');
   static const char* const k_u8[] = {
     "snd_msg", "snd_men", "snd_dm", "snd_vol", "vibrate", "vib_pat", "ign_tiny", "hide_tak", "dsc_evict", "dsc_hops",
-    "ent_send", "clk_12h", "nav_mbk", "tb_rev", "tb_edgesc", "lock_off", "glance_lck",
+    "ent_send", "clk_12h", "nav_mbk", "tb_rev", "tb_edgesc", "lock_off", "lock_boot", "glance_lck",
     "glance_en", "msg_led", "dnd_en", "dnd_ss", "dnd_es", "kbd_bl",
 #if defined(TLORA_PAGER)
     "vib_in", "vib_str", "vib_pm", "vib_pd", "vib_pn",   // the Pager's vibration settings ("vibrate" is above)
@@ -3267,7 +3416,7 @@ static int backupKeys(BkKey* out, int cap) {
 #if defined(HAS_TDISPLAY_P4)
     "auto_rot",                                          // accelerometer auto-rotate mode
 #endif
-    "nav_fixed", "chat_icons", "col_more", "col_style", "col_rb", "bg_kind", "gps_save", "gps_every",
+    "nav_fixed", "chat_icons", "col_more", "col_style", "col_rb", "bg_kind", "gps_save", "gps_every", "ble_idle", "tch_wake", "io_hold", "io_press",
     "glass", "bg_dim", "lock_dim", "sig_mv",   // NOT "ant_ext": a restore must never point a unit at an empty antenna socket
   };
   for (const char* k : k_u8) add(k, 'c');

@@ -90,6 +90,16 @@ catalog is the third.
   (name, id and description) and a sort button (A → Z, Z → A, Newest); apps
   with an update are pinned on top in every mode. Match and order logic:
   `src/ui-touch/StoreFilter.h`, host test `test/test_store_filter.cpp`.
+- Each catalog row also carries `"cat"` and `"sub"` (#1006), ids from the
+  category table in `src/ui-touch/StoreCategories.h` (7 categories, each with
+  subcategories). The Apps toolbar has a category filter between search and
+  sort: "All" lists every app under its category heading, one category lists
+  its apps under subcategory headings. Search and sort work inside the filter;
+  sideloaded apps carry no category and show only under All. An unknown or
+  missing id lands under "Other", so a newer catalog never hides an app from
+  older firmware, and older firmware ignores the fields. The website's apps page
+  (`scripts/build/gen-apps-page.py`) groups by the same table, and
+  `scripts/deploy-apps.sh` refuses a row whose ids are not in it.
 - The Store page also lists the **built-in removable apps** (Snake, Airtime,
   RF Monitor, later more) with the same install/uninstall verbs — for
   built-ins that just toggles drawer visibility + services (MQTT bridge gets

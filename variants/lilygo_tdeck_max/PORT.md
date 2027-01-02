@@ -44,6 +44,23 @@ The A7682E modem, the DRV2605 haptic and the BHI260AP IMU are powered or muxed b
 
 Notification chimes, custom WAV notification sounds and Lua `wada.audio` WAV/MP3 playback run through the ES8311 codec at 0x18 plus the NS4150B amp, mirroring LilyGo's `examples/ES8311/playWAV` bring-up: I2S MCLK 38 / BCLK 39 / LRCK 18 with the shared-speaker mux (XL9555 line 10) held LOW for the ES8311 and the amp enable (XL9555 line 6) bracketed HIGH only around playback via `TDeckMaxBoard::setAmpEnabled()`. Data-pin caveat (GlomarGadaffi/tdeck-max-phone#34, measured with pull-probe + A/B capture): despite the header names `BOARD_ES8311_ASDOUT=40` / `DSDIN=17`, the ESP32 must drive GPIO40 for playback and read GPIO17 — LilyGo's own `playWAV` passes `setPins(MCLK, SCLK, LRCK, ASDOUT, DSDIN)` with the last two args as ESP32-side dout/din. This env therefore uses `PIN_I2S_DOUT=40` / `PIN_I2S_SDIN=17`. The DAC register sequence reuses the pager's shared `Es8311Codec` driver (compiled into this env from `variants/lilygo_tlora_pager/`). Boot logs `[BOOT] T-Deck Max es8311 ok` from a probe-only check; `Settings > Sound` volume and per-slot WAV pickers are enabled via `CAP_SOUND`/`CAP_SOUND_FILES`/`CAP_AUDIO_STREAM`.
 
+## Power off / deep sleep
+
+The generic power-off path only configured the wake button, which is not enough
+on the Max: its peripheral rails are XL9555 outputs, and the expander keeps its
+latches (and stays powered) in deep sleep. `powerOffNow()` therefore parks the
+Max before sleeping: the SX1262 is put to sleep and its select held HIGH in the
+RTC domain, the GPS rail (XL9555 line 2), speaker amp (line 6) and front-light
+are switched off, the e-paper is powered down, and the keyboard backlight goes
+out. The wake button is the user button on GPIO0; waking is a full reboot, and
+`TDeckMaxBoard::begin()` releases the NSS hold and re-applies the XL9555 boot
+state (LoRa on, GPS off, amp off) before the radio is re-initialised.
+
+Measured on hardware: the overnight power-off drain fell from about 40 mA on
+stock beta_112 to about 6 mA with this park (5 % of the 1400 mAh pack over
+11 h; the gauge reports SOC in 1 % steps, so the residual is roughly 5-8 mA).
+The wake button has been cycled repeatedly.
+
 ## Validation status
 
-Exercised on a T-Deck Max (CST3530 touch revision) on 2026-09-21: boot, XL9555 and BQ27220 probes, e-paper full and partial refresh, touch (interrupt-driven), the three front pads, TCA8418 keyboard including the both-Shifts chord, radio TX/RX (channel messages sent and received), contacts and channels on the SD card, battery reporting, front-light, idle sleep and wake. Not yet exercised: GPS fix, OTA, deep sleep.
+Exercised on a T-Deck Max (CST3530 touch revision) on 2026-09-21: boot, XL9555 and BQ27220 probes, e-paper full and partial refresh, touch (interrupt-driven), the three front pads, TCA8418 keyboard including the both-Shifts chord, radio TX/RX (channel messages sent and received), contacts and channels on the SD card, battery reporting, front-light, idle sleep and wake. Not yet exercised: GPS fix, OTA. Deep sleep was measured (about 40 mA down to about 6 mA) and wake-cycle-tested on 2026-12-11.

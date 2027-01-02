@@ -1,0 +1,24 @@
+{
+  "guild": "1520005808144777266",
+  "bug_forum": "1520011484200046714",
+  "docs_url": "https://wadamesh.com/docs.html",
+  "release_roles": [
+    {
+      "emoji": "🧪",
+      "role": "Test builds",
+      "label": "Test builds",
+      "description": "**Test builds**: every beta, the moment it is out (posted in #beta-releases)"
+    },
+    {
+      "emoji": "📦",
+      "role": "Stable releases",
+      "label": "Stable releases",
+      "description": "**Stable releases**: only when a build is promoted to stable (#stable-releases)"
+    }
+  ],
+  "optin_text": "**Release pings.** React below to get pinged when a new WADAMESH build is out:",
+  "flash_text": "**Install WADAMESH:** open <https://wadamesh.com/#install> in Chrome or Edge on a computer, plug the board in by USB, pick your board and press Install. Stable is the default; the Beta toggle gives you the test build. Later updates install on the device itself: Settings → Device → Install update.",
+  "boss_ids": [
+    "242590853149753344"
+  ]
+}

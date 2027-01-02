@@ -1,0 +1,1 @@
+{"id":"waypoints","name":"Waypoints","ver":"1.0","desc":"Mark places on the map and share them on a channel with others who run Waypoints: hold the map to drop one, see distance and direction, receive theirs.","requires":"sdk_ext","icon":"gps"}

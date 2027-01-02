@@ -30,7 +30,7 @@ DEST="${WADAMESH_VPS:-}"; DEST_PATH="${WADAMESH_VPS_PATH:-/srv/wadamesh/firmware
 # All S3/PIO boards. The ESP32-P4 IDF builds (T-Display P4, CrowPanel P4, Tanmatsu standalone)
 # are built by scripts/build/p4-release.sh into out/p4_<tag> and injected in step 2c,
 # because this loop is PlatformIO-only.
-ENVS="heltec_v4_tft_companion_radio_usb_tcp_touch:wadamesh-heltec-v4-tft LilyGo_TDeck_companion_radio_touch:wadamesh-tdeck ThinkNode_M9_companion_radio_touch:wadamesh-thinknode-m9 rak_tap_v2_companion_radio_touch:wadamesh-rak-tap-v2 heltec_v4_r8_tft_companion_radio_usb_tcp_touch:wadamesh-heltec-v4-r8-tft tlora_pager_lr1121_companion_radio_touch:wadamesh-tlora-pager-lr1121 tlora_pager_sx1262_companion_radio_touch:wadamesh-tlora-pager-sx1262 attaky_mesh_series_companion_radio_touch:wadamesh-attaky attaky_mesh_series_v19_companion_radio_touch:wadamesh-attaky-v19 wio_tracker_l2_companion_radio_touch:wadamesh-wio-tracker-l2 crowpanel_35_companion_radio_touch:wadamesh-crowpanel-35 crowpanel_50_companion_radio_touch:wadamesh-crowpanel-50 LilyGo_TDeck_Pro_v1_0_companion_radio_touch:wadamesh-tdeck-pro-v1-0 LilyGo_TDeck_Pro_v1_1_companion_radio_touch:wadamesh-tdeck-pro-v1-1 LilyGo_TDeck_Max_companion_radio_touch:wadamesh-tdeck-max sensecap_indicator_companion_radio_touch:wadamesh-sensecap-indicator t_watch_s3_companion_radio_touch:wadamesh-twatch-s3"
+ENVS="heltec_v4_tft_companion_radio_usb_tcp_touch:wadamesh-heltec-v4-tft LilyGo_TDeck_companion_radio_touch:wadamesh-tdeck ThinkNode_M9_companion_radio_touch:wadamesh-thinknode-m9 rak_tap_v2_companion_radio_touch:wadamesh-rak-tap-v2 heltec_v4_r8_tft_companion_radio_usb_tcp_touch:wadamesh-heltec-v4-r8-tft tlora_pager_lr1121_companion_radio_touch:wadamesh-tlora-pager-lr1121 tlora_pager_sx1262_companion_radio_touch:wadamesh-tlora-pager-sx1262 attaky_mesh_series_companion_radio_touch:wadamesh-attaky attaky_mesh_series_v19_companion_radio_touch:wadamesh-attaky-v19 wio_tracker_l2_companion_radio_touch:wadamesh-wio-tracker-l2 crowpanel_35_companion_radio_touch:wadamesh-crowpanel-35 crowpanel_50_companion_radio_touch:wadamesh-crowpanel-50 LilyGo_TDeck_Pro_v1_0_companion_radio_touch:wadamesh-tdeck-pro-v1-0 LilyGo_TDeck_Pro_v1_1_companion_radio_touch:wadamesh-tdeck-pro-v1-1 LilyGo_TDeck_Max_companion_radio_touch:wadamesh-tdeck-max sensecap_indicator_companion_radio_touch:wadamesh-sensecap-indicator t_watch_s3_companion_radio_touch:wadamesh-twatch-s3 meshpager_x2_companion_radio_touch:wadamesh-meshpager-x2"
 
 # Per-channel destination paths.
 if [ "$MODE" = "stable" ]; then
@@ -97,13 +97,26 @@ if [ "$MODE" = "beta" ] && [ -z "${WADA_REPLACE_PUBLISHED:-}" ] && command -v gh
   fi
 fi
 
+# The core must come from its pushed GitHub tag: a local dev archive (file://) would
+# build bins nobody else can reproduce, and the tag may not even exist yet.
+CORE_ARCHIVE="$(sed -nE 's/^core_archive[[:space:]]*=[[:space:]]*(.*)$/\1/p' platformio.ini | head -1)"
+case "$CORE_ARCHIVE" in
+  https://github.com/ALLFATHER-BV/meshcomod/archive/refs/tags/*) ;;
+  *) echo "ERROR: platformio.ini core_archive is not the GitHub tag URL ($CORE_ARCHIVE)."
+     echo "       Push the core tag (scripts/cut-core-tag.sh) and restore the URL first."; exit 1 ;;
+esac
+# Nor any other package from this machine (the light-sleep framework while it is local).
+if grep -nE '^[^;]*(file|symlink):///' platformio.ini; then
+  echo "ERROR: platformio.ini uses a local package (above). Publish it and use its URL first."; exit 1
+fi
+
 if [ "$MODE" = "beta" ]; then
   # 2b. TEST build: compile all PlatformIO boards (tag + version embedded) into the beta archive + feed.
   # Firmware data (About screen + the app's device info) is derived here, never
   # hand-maintained: the tag, the core version actually pinned in platformio.ini,
   # and today's build date. Every staged binary is verified to carry them below —
   # beta_60 shipped with a stale in-tree default and About read "v1.16.0-touch".
-  CORE_VER="$(grep -oE 'meshcomod\.git#core-v[0-9.]+' platformio.ini | head -1 | sed 's/.*#core-//')"
+  CORE_VER="$(sed -nE 's/^core_tag[[:space:]]*=[[:space:]]*core-(v[0-9.]+)[[:space:]]*$/\1/p' platformio.ini)"
   [ -n "$CORE_VER" ] || { echo "ERROR: no core-v* pin found in platformio.ini"; exit 1; }
   # The meshcomod release that core IS (core-v1.19.0 = meshcomod v1.19.0): its own
   # companion version string, from the pinned core the last build pulled. About shows

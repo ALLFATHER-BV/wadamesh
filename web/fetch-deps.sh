@@ -14,8 +14,8 @@ TP="$WEB/third_party"
 FORCE=0; [ "${1:-}" = "--force" ] && FORCE=1
 mkdir -p "$TP"
 
-# MeshCore core pin, straight from the firmware's lib_deps (first touch env wins; all agree).
-CORE_TAG="$(grep -m1 -oE 'meshcomod\.git#core-v[0-9][0-9.]*' "$REPO/platformio.ini" | sed 's/.*#//')"
+# Use the same meshcomod tag as the firmware archive.
+CORE_TAG="$(sed -nE 's/^core_tag[[:space:]]*=[[:space:]]*(core-v[0-9.]+)[[:space:]]*$/\1/p' "$REPO/platformio.ini")"
 [ -n "$CORE_TAG" ] || { echo "!! could not read the core tag from platformio.ini"; exit 1; }
 
 LVGL_TAG="v8.4.0"            # platformio.ini: lvgl/lvgl @ ^8.3.11 -> 8.4.0 (last 8.x)

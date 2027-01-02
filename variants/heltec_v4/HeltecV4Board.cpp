@@ -55,6 +55,7 @@ void HeltecV4Board::begin() {
 #ifdef P_LORA_TX_LED
     digitalWrite(P_LORA_TX_LED, HIGH);   // turn TX LED on
 #endif
+    _fem_tx = true;
     loRaFEMControl.setTxModeEnable();
   }
 
@@ -63,6 +64,7 @@ void HeltecV4Board::begin() {
     digitalWrite(P_LORA_TX_LED, LOW);   // turn TX LED off
 #endif
     loRaFEMControl.setRxModeEnable();
+    _fem_tx = false;
   }
 
   void HeltecV4Board::enterDeepSleep(uint32_t secs, int pin_wake_btn) {

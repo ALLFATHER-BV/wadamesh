@@ -7,7 +7,9 @@ void TDeckBoard::begin() {
   
   ESP32Board::begin();
   
-  // Enable peripheral power
+  // Enable peripheral power. The touch UI's power-off holds this pin LOW through deep
+  // sleep so the rail is really off; release that hold first or the pin stays latched low.
+  rtc_gpio_hold_dis((gpio_num_t)PIN_PERF_POWERON);
   pinMode(PIN_PERF_POWERON, OUTPUT);
   digitalWrite(PIN_PERF_POWERON, HIGH);
 

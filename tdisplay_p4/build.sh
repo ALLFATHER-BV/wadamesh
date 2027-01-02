@@ -117,6 +117,11 @@ migrate_panic() {
   fi
 }
 migrate_panic sdkconfig
+# Power management (beta_117): a generated sdkconfig keeps its saved "not set".
+if [ -f sdkconfig ] && grep -q '^# CONFIG_PM_ENABLE is not set$' sdkconfig; then
+  sed -i '' 's/^# CONFIG_PM_ENABLE is not set$/CONFIG_PM_ENABLE=y/' sdkconfig
+  echo "[build.sh] enabled CONFIG_PM_ENABLE (frequency scaling while dark)"
+fi
 
 # A fresh clone has no managed_components yet. Configure once to download them,
 # then apply the compatibility patches below before the first compilation.

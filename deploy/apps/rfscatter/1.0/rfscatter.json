@@ -1,0 +1,1 @@
+{"id":"rfscatter","name":"RF Scatter","ver":"1.0","desc":"Plots SNR against RSSI for each frame heard, to tell interference from a weak signal.","icon":"chart"}

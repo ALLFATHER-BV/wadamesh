@@ -69,7 +69,8 @@ so they can leave edit mode, move the caret or selection, and activate controls.
 ## Map pan mode
 
 On the Map tab, press **MAP** again: the arrows now pan the map instead of
-moving focus. **MAP** or **BACK** exits. Pan mode switches itself off whenever
+moving focus, and **I** or **+** zooms in, **O** or **-** zooms out. **MAP** or
+**BACK** exits. Pan mode switches itself off whenever
 you leave the map or anything opens over it, so a stale pan can never eat a
 key press later. Auto-follow pauses while you pan and resumes when you exit.
 Entering the map fresh always starts in normal navigation.

@@ -1,0 +1,21 @@
+[Unit]
+Description=WADABOT, the wadamesh Discord helper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=wadabot
+WorkingDirectory=/srv/wadabot
+EnvironmentFile=/etc/wadabot.env
+ExecStart=/srv/wadabot/venv/bin/python /srv/wadabot/bot.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/wadabot
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

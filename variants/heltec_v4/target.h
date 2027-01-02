@@ -26,8 +26,11 @@ extern "C" void set_boot_phase(int phase);
   #include <helpers/ui/MomentaryButton.h>
 #endif
 
+#include <LightSleepRadio.h>
+
+using TargetRadioWrapper = LightSleepRadio<WRAPPER_CLASS, P_LORA_DIO_1>;
 extern HeltecV4Board board;
-extern WRAPPER_CLASS radio_driver;
+extern TargetRadioWrapper radio_driver;
 extern RADIO_CLASS radio;   // raw SX1262 — driven directly by the Spectrum analyzer sweep
 extern ClockFloorRTC rtc_clock;
 extern EnvironmentSensorManager sensors;

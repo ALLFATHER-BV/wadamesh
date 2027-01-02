@@ -86,6 +86,15 @@ for a in apps:
         undated.append(f'{a["id"]} v{a["ver"]}: {d!r}')
 if undated:
     sys.exit('ABORT: apps.json entries need "released": "YYYY-MM-DD": ' + ", ".join(undated))
+
+# Store categories (#1006): "cat" and "sub" must name an entry in
+# src/ui-touch/StoreCategories.h, or the app files under "Other" on device.
+sys.path.insert(0, os.path.join(root, "scripts", "build"))
+import store_categories
+taxonomy = store_categories.load()
+uncat = [p for p in (store_categories.check_app(a, taxonomy) for a in apps) if p]
+if uncat:
+    sys.exit('ABORT: apps.json entries need a known "cat" and "sub": ' + "; ".join(uncat))
 print(f"catalogs ok: {len(langs)} languages and {len(apps)} apps, every referenced file present")
 PY
 

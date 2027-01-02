@@ -12,10 +12,12 @@ public:
   bool init(uint8_t brightness) override;
   void setBrightness(uint8_t brightness) override;
   uint8_t getBrightness() const { return _brightness; }
+  void refresh();   // re-write every register (a reset chip comes back)
 
 private:
   bool writeRegister(uint8_t reg, uint8_t value);
   uint8_t _brightness = 160;
+  bool _in_init = false;
 };
 
 class WioTrackerL2Display : public DisplayDriver {
@@ -50,5 +52,7 @@ private:
   lgfx::Touch_GT911 _touch;
   lgfx::LGFX_Device _lcd;
   bool _isOn = false;
+  uint32_t _light_ms = 0;     // last full light refresh (getTouchPoint)
+  uint8_t _on_level = 160;    // the level a wake restores
   uint16_t _color = 0xFFFF;
 };
