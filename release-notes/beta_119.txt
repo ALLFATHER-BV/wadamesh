@@ -1,0 +1,19 @@
+# beta_119 - navigation bar on pages with a Back button, channel and contact lists safer through a power cut, the Cardputer Zero desktop app. TEST BUILD.
+# One user-facing note per non-blank, non-# line; # lines are section comments.
+
+Test build, on top of beta_118. The stable build stays beta_116. This one is mostly community work by oumike.
+
+# --- Navigation bar ---
+Settings > Display > Layout has two new switches under the navigation bar, both off by default. Always show the navigation bar keeps it on screen in chats, settings pages and tools, in all four positions, and a tab tapped there closes the open page first. Back button on the navigation bar adds a Back key at its far left (the top of a side rail): it closes the open page or chat, and on a main tab it goes Home (#1052 by oumike, asked for in #1049 by Jess-39). Changing either restarts the device. Touch boards only.
+
+# --- Channels and contacts ---
+The channel list is saved the way the contact list already was: written beside the old one and swapped in once complete, so a power cut in the middle of a save no longer empties it. A list that is there but fails to open at start is tried again and kept, instead of being taken for an empty one and overwritten by the next save (#1051 by oumike, looking into #1034 by angeorgieff).
+
+# --- M5Stack Cardputer Zero ---
+The HDMI desktop app is now a native GTK desktop program, wadamesh-gtk, with its own Chats, Contacts, Home, Map and Settings screens in the look of the Zero's app launcher, right-click and long-press menus like the device's, and WADAMESH's own settings pages (#983 by oumike, closes #980, #984, #986 and #950).
+On the Zero, WADAMESH shows the real battery, GPS, brightness, volume and screen timeout, Wi-Fi and Bluetooth are set in the system's own settings, and the package ships the radio's companion and sets up the Cap LoRa-1262 (#983 by oumike).
+The Zero's package is in the desktop menu's Radio submenu as soon as it is installed, and WADAMESH says when the CardputerZero store has a newer version (#983 by oumike).
+
+# --- Fixes ---
+Repeater admin: the password is copied before the on-screen keyboard closes, on the boards whose keyboard mirrors the text field.
+Translations: every language is version 43, with the new texts of this build. On the largest downloaded languages RF Monitor and Wardrive stay in English so the file still fits the device's download buffer.
