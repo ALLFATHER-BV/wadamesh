@@ -891,6 +891,9 @@ bool wadaDeskHomeIsDrawer();      // Home opens on the drawer
 // ("home_gtk"). Get: its length, 0 when none was saved. Set with len 0 clears it.
 size_t wadaDeskHomeLayoutGet(uint8_t* out, size_t cap);
 void   wadaDeskHomeLayoutSet(const uint8_t* data, size_t len);
+// The width of the list beside a chat, a contact or a settings page; 0: never set.
+uint16_t wadaDeskListWidth();
+void     wadaDeskSetListWidth(uint16_t w);
 // luaTileHideConfirmed / luaTileRemoveConfirmed, with their toasts.
 void wadaDeskAppHide(int act);
 void wadaDeskAppRemove(int act);

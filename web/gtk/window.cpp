@@ -324,14 +324,13 @@ struct MainWindow::Impl {
 
   MainWindow& w;
   Gtk::Overlay overlay;
-  Gtk::Stack root;
   Gtk::Box mainBox{Gtk::ORIENTATION_VERTICAL};
   Gtk::Box body{Gtk::ORIENTATION_HORIZONTAL};   // the screens, and a rail beside them
   Gtk::Stack pages;
   StatusBar status;
   TabBar tabbar;
   Page* page[TAB_COUNT] = {};
-  ConvPage* conv = nullptr;
+  ChatsBase* chats = nullptr;   // page[TAB_CHATS]
 
   Gtk::Revealer toastRev;
   Gtk::Box toastBox;
@@ -374,7 +373,7 @@ struct MainWindow::Impl {
   bool gensValid = false, pokeNow = false, fullscreen = false;
   gint64 lastGens = 0, lastTick = 0;
 
-  Page* visible() { return w.conv_open_ ? static_cast<Page*>(conv) : page[w.tab_]; }
+  Page* visible() { return page[w.tab_]; }
 
   // -- The background
   void makeBg() {
@@ -555,7 +554,6 @@ struct MainWindow::Impl {
     status.queue_resize();
     tabbar.queue_resize();
     for (Page* p : page) p->build();
-    conv->build();
     visible()->update(gens, true);
     makeBg();
     syncAnim();
@@ -599,10 +597,7 @@ struct MainWindow::Impl {
     char trace[512];
     if (wadaDeskTakeTraceRoute(trace, sizeof trace)) traceRouteResult(trace);
     const int open = wadaDeskTakeOpenThread();
-    if (open >= 0) {
-      w.closeConv();
-      w.openThread(open);
-    }
+    if (open >= 0) w.openThread(open);
     const gint64 now = g_get_monotonic_time();
     if (pokeNow || now - lastGens >= 250000) {
       pokeNow = false;
@@ -632,16 +627,12 @@ MainWindow::MainWindow() : m_(new Impl(*this)) {
   m.body.pack_start(m.pages, true, true);
   m.mainBox.pack_start(m.body, true, true);
   m.placeNav();
-  m.page[TAB_CHATS] = makeChats();
+  m.page[TAB_CHATS] = m.chats = makeChats();
   m.page[TAB_CONTACTS] = makeContacts();
   m.page[TAB_HOME] = makeHome();
   m.page[TAB_MAP] = makeMap();
   m.page[TAB_SETTINGS] = makeSettings();
   for (int i = 0; i < TAB_COUNT; ++i) m.pages.add(*m.page[i], "tab" + std::to_string(i));
-  m.conv = makeConv();
-  m.root.set_transition_type(Gtk::STACK_TRANSITION_TYPE_NONE);
-  m.root.add(m.mainBox, "main");
-  m.root.add(*m.conv, "chat");
 
   m.toastLabel.set_line_wrap(true);
   m.toastLabel.set_max_width_chars(48);
@@ -654,7 +645,7 @@ MainWindow::MainWindow() : m_(new Impl(*this)) {
   m.toastRev.set_halign(Gtk::ALIGN_CENTER);
   m.toastRev.set_valign(Gtk::ALIGN_END);
 
-  m.overlay.add(m.root);
+  m.overlay.add(m.mainBox);
   m.dropLayer.set_visible_window(false);
   m.dropLayer.set_no_show_all(true);
   m.dropLayer.add(m.dropFixed);
@@ -703,7 +694,6 @@ MainWindow::MainWindow() : m_(new Impl(*this)) {
 
   m.checkGens();   // builds every screen in the theme as it stands
   show_all();
-  m.root.set_visible_child("main");
   showTab(TAB_HOME);
   m.pump();
   Glib::signal_timeout().connect(sigc::mem_fun(m, &Impl::pump), 10);
@@ -720,12 +710,12 @@ MainWindow::~MainWindow() {
 
 void MainWindow::on_size_allocate(Gtk::Allocation& a) {
   Gtk::ApplicationWindow::on_size_allocate(a);
+  // Beside a rail, even while an open chat hides it: what shows must not decide the layout.
+  Split::available(m_->overlay.get_allocated_width() - (m_->tabbar.rail() ? S.z(kRailW) : 0));
   m_->sized();
 }
 
-void MainWindow::showTab(int t) {
-  if (t < 0 || t >= TAB_COUNT) return;
-  if (conv_open_) closeConv();
+void MainWindow::switchTab(int t) {
   if (tab_ == TAB_MAP && t != TAB_MAP) wadaDeskRouteClear();   // goToTab drops the replay
   if (tab_ != t) m_->page[tab_]->left();
   tab_ = t;
@@ -735,9 +725,41 @@ void MainWindow::showTab(int t) {
   barsChanged();
 }
 
+void MainWindow::showTab(int t) {
+  if (t < 0 || t >= TAB_COUNT) return;
+  if (conv_open_) {
+    if (t != TAB_CHATS) {
+      const int idx = Split::narrow() ? -1 : wadaDeskActiveThread();
+      char name[WADA_DESK_NAME] = "", shown[WADA_DESK_SHOWN] = "";
+      bool channel = false;
+      if (idx >= 0 && wadaDeskThreadName(idx, &channel, name, sizeof name, shown, sizeof shown)) {
+        resume_ = idx;
+        resume_name_ = std::string(channel ? "#" : "@") + name;
+      }
+      endConv();
+    } else if (Split::narrow()) {
+      endConv();   // Chats again: its list
+    } else {
+      return;      // the list is there beside it
+    }
+  }
+  switchTab(t);
+  if (t != TAB_CHATS || resume_ < 0) return;
+  const int idx = resume_;
+  resume_ = -1;
+  char name[WADA_DESK_NAME] = "", shown[WADA_DESK_SHOWN] = "";
+  bool channel = false;
+  if (!Split::narrow() && wadaDeskThreadName(idx, &channel, name, sizeof name, shown, sizeof shown) &&
+      resume_name_ == std::string(channel ? "#" : "@") + name)   // the slot may be another chat's now
+    openThread(idx);
+}
+
 void MainWindow::openThread(int idx) {
   if (idx < 0) return;
-  wadaDeskOpenThread(idx);
+  if (!conv_open_ || wadaDeskActiveThread() != idx) {
+    if (conv_open_) wadaDeskCloseThread();   // the one open now is read
+    wadaDeskOpenThread(idx);
+  }
   showConv();
 }
 
@@ -748,27 +770,33 @@ void MainWindow::openThreadFromNotification(int idx) {
 
 void MainWindow::showConv() {
   const int idx = wadaDeskActiveThread();
-  if (idx < 0) return;
-  if (tab_ == TAB_MAP && !conv_open_) wadaDeskRouteClear();   // the map was left
-  if (!conv_open_) m_->page[tab_]->left();
+  if (idx < 0) {
+    if (conv_open_) closeConv();
+    return;
+  }
+  conv_from_ = tab_;
+  resume_ = -1;
+  const bool again = conv_open_ && conv_idx_ == idx;
   conv_open_ = true;
-  m_->conv->opened();
-  m_->root.set_visible_child("chat");
-  m_->conv->focusComposer();
+  conv_idx_ = idx;
+  if (tab_ != TAB_CHATS) switchTab(TAB_CHATS);
+  m_->chats->convOpened(again);
   if (auto app = notifier()) app->withdraw_notification(notifyId(idx));
   barsChanged();
   poke();
 }
 
-void MainWindow::closeConv() {
-  if (!conv_open_) return;
+void MainWindow::endConv() {
   conv_open_ = false;
   wadaDeskCloseThread();
-  m_->root.set_visible_child("main");
-  m_->page[tab_]->update(m_->gens, false);
-  m_->page[tab_]->shown();
-  barsChanged();
+  m_->chats->convClosed();
   poke();
+}
+
+void MainWindow::closeConv() {
+  if (!conv_open_) return;
+  endConv();
+  switchTab(conv_from_);
 }
 
 void MainWindow::toast(const std::string& text, bool alert, unsigned ms) {
@@ -800,11 +828,14 @@ void MainWindow::restarting() {
 }
 
 void MainWindow::barsChanged() {
+  const bool bars = !conv_open_ || !Split::narrow();   // a narrow window's chat has it all
+  m_->status.set_visible(bars);
+  m_->tabbar.set_visible(bars);
   m_->status.queue_draw();
   m_->tabbar.queue_draw();
 }
 
-int MainWindow::chrome() const { return conv_open_ ? 0 : m_->page[tab_]->chrome(); }
+int MainWindow::chrome() const { return m_->page[tab_]->chrome(); }
 
 int MainWindow::navPos() const { return m_->tabbar.pos(); }
 
@@ -941,14 +972,13 @@ bool MainWindow::on_key_press_event(GdkEventKey* e) {
     else                fullscreen();
     return true;
   }
-  if (!conv_open_ && m_->page[tab_]->key(e)) return true;
+  if (m_->page[tab_]->key(e)) return true;
   if (Gtk::ApplicationWindow::on_key_press_event(e)) return true;
   if (e->keyval == GDK_KEY_Escape && !mods) {
-    if (conv_open_) {
-      closeConv();
-      return true;
-    }
-    return m_->page[tab_]->back();
+    if (m_->page[tab_]->back()) return true;
+    if (!conv_open_) return false;
+    closeConv();
+    return true;
   }
   return false;
 }

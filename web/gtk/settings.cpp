@@ -108,6 +108,7 @@ std::string themeValue(const ThemeState& ts) {
   return tr(ts.day ? "Day" : "Night");
 }
 
+}  // namespace
 bool focusVisible(Gtk::Widget& w) {
   auto* top = dynamic_cast<Gtk::Window*>(w.get_toplevel());
   return top && top->get_focus_visible();
@@ -120,6 +121,7 @@ Gtk::Widget* findNamed(Gtk::Widget& w, const std::string& name) {
       if (Gtk::Widget* f = findNamed(*ch, name)) return f;
   return nullptr;
 }
+namespace {
 
 }  // namespace
 
@@ -627,6 +629,12 @@ public:
       return true;
     });
   }
+  int page() const { return page_; }
+  void setOn(bool on) {   // its page is the one beside the list
+    if (on == on_) return;
+    on_ = on;
+    queue_draw();
+  }
   void setValue(const std::string& v) {
     if (v == value_) return;
     value_ = v;
@@ -637,9 +645,9 @@ public:
 protected:
   int heightFor(int) override { return rowH(*this); }
   void paint(const Cr& cr, int w, int h) override {
-    if (hovered() || pressed()) {
+    if (on_ || hovered() || pressed()) {
       rrect(cr, 0, 0, w, h, S.sc(10));
-      color(cr, T.text, pressed() ? 0.10 : 0.05);
+      color(cr, T.text, on_ || pressed() ? 0.10 : 0.05);
       cr->fill();
     }
     const int ts = S.sc(32), x0 = S.sc(8);
@@ -674,6 +682,7 @@ protected:
 
 private:
   int page_;
+  bool on_ = false;
   std::string value_;
   uint32_t hue_;
   std::string clipped_;   // the name and value in full when they don't fit, for the tooltip
@@ -735,35 +744,47 @@ void restoreScroll(Gtk::ScrolledWindow& sw, double want) {
 
 class SettingsTab : public Page {
 public:
+  SettingsTab() : split_(list_, page_) {
+    pack_start(split_, true, true);
+    split_.show();
+    show();
+  }
   ~SettingsTab() override {
     regionsPoll_.disconnect();
     gpsPoll_.disconnect();
-    netPoll_.disconnect();
   }
   void build() override;
   bool back() override {
+    if (split_.closeList()) return true;
     if (cur_ == SET_LANDING) return false;
     open(parentOf(cur_));
     return true;
   }
   void update(const WadaDeskGens& g, bool force) override {
     (void)g;
-    // The link and the device's model can change under the landing page and Device.
+    // The link and the device's model can change under the list and Device.
     if (force) return;
-    if ((cur_ == SET_LANDING || cur_ == SET_DEVICE) && linkSeen_ != linkKey()) build();
+    refreshList();
+    if (cur_ == SET_DEVICE && linkSeen_ != linkKey()) page();
   }
+  void tick() override { refreshList(); }   // what a page beside it sets, the GPS, the system's Wi-Fi
+  void left() override { split_.closeList(); }
   void open(int p) {
     if (p < 0 || p >= SET_PAGES) p = SET_LANDING;
     if (!pageShown(p)) p = SET_LANDING;
-    if (p == cur_ && sw_) return;
-    from_ = cur_;
+    split_.closeList();
+    if (p == cur_) return;
     cur_ = p;
-    build();
+    page();
   }
 
 private:
-  int cur_ = SET_LANDING, built_ = -1, from_ = -1;
-  double landingAt_ = 0;   // the landing page's scroll, for coming back to it
+  int cur_ = SET_LANDING, built_ = -1;   // SET_LANDING: no page is open, the list alone
+  Gtk::Box list_{Gtk::ORIENTATION_VERTICAL}, page_{Gtk::ORIENTATION_VERTICAL};
+  Split split_;
+  Gtk::ScrolledWindow* listSw_ = nullptr;
+  std::vector<CatRow*> cats_;
+  std::vector<std::vector<int>> listed_;   // the pages in the list, by group
   double radioAt_ = 0;     // Radio & Mesh's, for coming back from Known regions or Send advert
   Gtk::ScrolledWindow* sw_ = nullptr;
   std::string linkSeen_;
@@ -774,8 +795,7 @@ private:
   Gtk::Label* scanStatus_ = nullptr;
   uint32_t regionsGen_ = 0;
   sigc::connection regionsPoll_;
-  sigc::connection gpsPoll_;   // the GPS page's line, or the landing's GPS row, kept up with the GPS
-  sigc::connection netPoll_;   // the landing's Wi-Fi and Bluetooth rows, kept up with the system's
+  sigc::connection gpsPoll_;   // the GPS page's line, kept up with the GPS
 
   // Wi-Fi and Bluetooth are the system's, on the Cardputer Zero alone.
   static bool pageShown(int p) {
@@ -789,6 +809,13 @@ private:
   }
 
   static std::string linkKey() { return std::string(g_link.up ? "1" : "0") + g_link.node + "|" + g_link.via; }
+  void page();        // the open page again
+  void buildList();
+  void refreshList();
+  void markList();
+  std::string focused();
+  static std::vector<std::vector<int>> groups();
+  static std::string valueOf(int p);
   void landing(Gtk::Box& col, const ThemeState& ts);
   void device(Gtk::Box& col);
   void replies(Gtk::Box& col);
@@ -817,7 +844,7 @@ private:
   void mqtt(Gtk::Box& col);
 };
 
-void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
+std::string SettingsTab::valueOf(int p) {
   char dev[96] = "";
   wadaDeskDeviceSummary(dev, sizeof dev);
   const int lang = i18nGetLang();
@@ -829,8 +856,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
   wadaDeskRadio(radio);
   WadaDeskGps gps;
   wadaDeskGps(gps);
-  auto value = [&](int p) -> std::string {
-    switch (p) {
+  switch (p) {
       case SET_DEVICE: return wadaDeskUpdateAvailable() ? tr("Update available") : utf8(dev);
       case SET_PROFILE: return utf8(prof.name);
       case SET_RADIO: return std::string(radio.freq) + " MHz";
@@ -839,7 +865,7 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
       case SET_WIFI: return sysWifiBrief();
       case SET_BLUETOOTH: return sysBtBrief();
 #endif
-      case SET_THEME: return themeValue(ts);
+      case SET_THEME: return themeValue(ThemeState());
       case SET_DISPLAY: {
         static const char* const kSizes[3] = {"Normal", "Large", "Huge"};
         return tr(kSizes[std::min<uint32_t>(get(WADA_DESK_SET_TEXT_SIZE), 2)]);
@@ -851,8 +877,10 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
       case SET_CLOCK: return tr(on(WADA_DESK_SET_CLOCK_12H) ? "12-hour" : "24-hour");
       default: return "";
     }
-  };
-  struct Group { const char* title; std::vector<int> pages; };
+}
+
+// The list's pages: Device, then the groups landing() names.
+std::vector<std::vector<int>> SettingsTab::groups() {
   std::vector<int> system = {SET_GENERAL, SET_BACKUPS};
   if (wadaDeskAppPermsOnBoard()) system.push_back(SET_APPPERMS);
   std::vector<int> connections;
@@ -860,13 +888,21 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
     if (pageShown(p)) connections.push_back(p);
   connections.push_back(SET_GPS);
   if (wadaDeskMqttListed()) connections.push_back(SET_MQTT);
-  const std::vector<Group> groups = {
-      {"Mesh", {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES}},
-      {"Connections", connections},
-      {"Display & lock", {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK}},
-      {"System", system},
-  };
-  std::vector<std::pair<int, CatRow*>> live;   // Wi-Fi and Bluetooth, kept up with the system
+  return {{SET_DEVICE},
+          {SET_PROFILE, SET_RADIO, SET_AUTOADD, SET_REPLIES},
+          connections,
+          {SET_DISPLAY, SET_THEME, SET_SOUND, SET_KEYBOARD, SET_LANGUAGE, SET_CLOCK},
+          system};
+}
+
+void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
+  listed_ = groups();
+  cats_.clear();
+  struct Group { const char* title; std::vector<int> pages; };
+  const std::vector<Group> groups = {{"Mesh", listed_[1]},
+                                     {"Connections", listed_[2]},
+                                     {"Display & lock", listed_[3]},
+                                     {"System", listed_[4]}};
   auto rows = [&](Gtk::Box& into, const char* title, const std::vector<int>& pages) {
     if (title) {
       Gtk::Label* t = sectionLabel(into, title);
@@ -877,23 +913,11 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
     auto* c = cardBox(into, nullptr, S.z(4));
     c->set_spacing(0);
     for (int p : pages) {
-      auto* r = Gtk::manage(new CatRow(p, value(p), catHue(p, ts)));
+      auto* r = Gtk::manage(new CatRow(p, valueOf(p), catHue(p, ts)));
       r->set_name(fmt("k:cat:%d", p));
       r->on_click = [this, p] { later([this, p] { open(p); }); };
       c->pack_start(*r, false, false);
-      // The GPS's state changes on its own (a fix, a search), as settingsLandingRefresh's
-      // live rows do.
-      if (p == SET_GPS)
-        gpsPoll_ = Glib::signal_timeout().connect(
-            [r] {
-              if (!r->get_mapped()) return true;
-              WadaDeskGps now;
-              wadaDeskGps(now);
-              r->setValue(utf8(now.state));
-              return true;
-            },
-            1000);
-      if (p == SET_WIFI || p == SET_BLUETOOTH) live.emplace_back(p, r);
+      cats_.push_back(r);
     }
   };
   // Device on its own across the top, as LVGL's untitled group spans both columns. Below
@@ -918,21 +942,11 @@ void SettingsTab::landing(Gtk::Box& col, const ThemeState& ts) {
     }
   }
   // Each column needs room for a row's name and value (LVGL's two_cols, hor >= 440).
-  const int two = 2 * S.z(340) + S.z(14), at = get_allocated_width();
+  const int two = 2 * S.z(340) + S.z(14), at = list_.get_allocated_width();
   auto* cols = Gtk::manage(new LandingCols(two, at <= 1 || at - 2 * S.z(6) >= two));
   for (int i = 0; i < n; ++i)
     rows(i < split ? cols->left() : cols->right(), groups[(size_t)i].title, groups[(size_t)i].pages);
   col.pack_start(*cols, false, false);
-#if defined(WADA_GTK_ZERO)
-  if (!live.empty())
-    netPoll_ = Glib::signal_timeout().connect(
-        [live] {
-          for (const auto& l : live)
-            if (l.second->get_mapped()) l.second->setValue(l.first == SET_WIFI ? sysWifiBrief() : sysBtBrief());
-          return true;
-        },
-        2000);
-#endif
 }
 
 // ---- Device, Profile, Contact Management, Quick replies -----------------------------
@@ -1754,7 +1768,7 @@ void SettingsTab::sound(Gtk::Box& col) {
   switchRow(*s, "Sound", "Off silences everything below.", snd, true,
             [this](bool v) {
               put(WADA_DESK_SET_SOUND, v);
-              later([this] { build(); });   // the rows under it follow
+              later([this] { page(); });   // the rows under it follow
             },
             nullptr);
   bool muted = false;
@@ -1871,7 +1885,7 @@ void pickTimezone(std::function<void()> done) {
 void SettingsTab::clock(Gtk::Box& col) {
   auto* c = cardBox(col, "Time zone");
   auto* tz = actionRow(*c, UI_ICON_GLOBE, tr("Time zone"), utf8(touchPrefsTimezoneLabel((int)get(WADA_DESK_SET_TIMEZONE))));
-  tz->signal_clicked().connect([this] { later([this] { pickTimezone([this] { build(); }); }); });
+  tz->signal_clicked().connect([this] { later([this] { pickTimezone([this] { page(); }); }); });
   stepperRow(*c, "Custom UTC offset", "Used only when the time zone is Custom (UTC offset).", "-1 h", "+1 h", [](int dir) {
     int off = (int)(int32_t)get(WADA_DESK_SET_TIME_OFFSET);
     if (dir) {
@@ -2244,7 +2258,7 @@ void SettingsTab::adoptBackup(const std::string& src) {
     if (w) w->toast(e.what(), true);
     return;
   }
-  if (cur_ == SET_BACKUPS) build();   // among the saved backups now
+  if (cur_ == SET_BACKUPS) page();   // among the saved backups now
   confirmImport("int:/" + name);
 }
 
@@ -2295,7 +2309,7 @@ void SettingsTab::backups(Gtk::Box& col) {
     b->signal_clicked().connect([this] {
       wadaDeskBackupExport();
       if (MainWindow* w = win()) w->poke();
-      later([this] { build(); });   // its file in the list
+      later([this] { page(); });   // its file in the list
     });
     switchRow(*c, "Append timestamp", "Off reuses meshcore-backup.json, the file name the MeshCore app uses.",
               on(WADA_DESK_SET_BACKUP_STAMP), true, setter(WADA_DESK_SET_BACKUP_STAMP), nullptr);
@@ -2341,7 +2355,7 @@ void SettingsTab::backups(Gtk::Box& col) {
         confirm(*w, tr("Delete this backup file?\nThis cannot be undone."), tr("Delete"), true, [this, path, i] {
           wadaDeskBackupDelete(path.c_str());
           if (MainWindow* m = win()) m->poke();
-          build();
+          page();
           // Under the keyboard: on the row that took its place, else the one above, else Export.
           if (!focusVisible(*this) || findNamed(*this, fmt("k:del:%d", (int)i))) return;
           Gtk::Widget* f = i > 0 ? findNamed(*this, fmt("k:del:%d", (int)i - 1)) : nullptr;
@@ -2417,7 +2431,7 @@ void SettingsTab::appPerms(Gtk::Box& col) {
         later([this, id] {
           const bool keys = focusVisible(*this);
           permsOpen_.insert(id);
-          build();
+          page();
           if (Gtk::Widget* f = keys ? findNamed(*this, "k:perm:" + id + ":0") : nullptr) f->grab_focus();
         });
       });
@@ -2580,22 +2594,70 @@ void SettingsTab::mqtt(Gtk::Box& col) {
 }
 
 // ---- The tab --------------------------------------------------------------------------
+// The focused widget's name, when the keyboard put it there: a rebuild keeps its place.
+std::string SettingsTab::focused() {
+  auto* top = dynamic_cast<Gtk::Window*>(get_toplevel());
+  Gtk::Widget* f = top ? top->get_focus() : nullptr;
+  return f && focusVisible(*this) && f->is_ancestor(*this) ? std::string(f->get_name()) : std::string();
+}
+
 void SettingsTab::build() {
+  const std::string focus = focused();   // a theme change redraws everything
+  split_.setEmpty(tr("Pick a setting"));
+  buildList();
+  page();
+  split_.lay();
+  if (focus.compare(0, 2, "k:") == 0)
+    if (Gtk::Widget* f = findNamed(*this, focus)) f->grab_focus();
+}
+
+void SettingsTab::buildList() {
+  const double keep = listSw_ ? listSw_->get_vadjustment()->get_value() : 0;
+  for (Gtk::Widget* w : list_.get_children()) {
+    list_.remove(*w);
+    delete w;   // remove() leaves a managed widget to us (Page::clear)
+  }
+  list_.pack_start(*headerRow(tr("Settings"), nullptr), false, false);
+  listSw_ = scroller();
+  auto* body = Gtk::manage(new Clamp(S.z(788)));
+  body->set_valign(Gtk::ALIGN_START);
+  body->set_margin_start(S.z(6));
+  body->set_margin_end(S.z(6));
+  body->set_margin_top(S.z(2));
+  body->set_margin_bottom(S.z(10));
+  landing(*body, ThemeState());
+  listSw_->add(*body);
+  list_.pack_start(*listSw_, true, true);
+  list_.show_all();
+  restoreScroll(*listSw_, keep);
+  markList();
+}
+
+void SettingsTab::refreshList() {
+  if (groups() != listed_) {   // a page came or went
+    buildList();
+    return;
+  }
+  for (CatRow* r : cats_) r->setValue(valueOf(r->page()));
+}
+
+// The row of the open page, or of the one it opens from.
+void SettingsTab::markList() {
+  int top = cur_;
+  while (top != SET_LANDING && parentOf(top) != SET_LANDING) top = parentOf(top);
+  for (CatRow* r : cats_) r->setOn(r->page() == top);
+}
+
+void SettingsTab::page() {
   double keep = 0;
   if (sw_) {
     const double at = sw_->get_vadjustment()->get_value();
     if (built_ == cur_) keep = at;
-    else if (built_ == SET_LANDING) landingAt_ = at;
     else if (built_ == SET_RADIO) radioAt_ = at;
   }
-  if (cur_ == SET_LANDING && built_ != SET_LANDING) keep = landingAt_;
   if (cur_ == SET_RADIO && (built_ == SET_REGIONS || built_ == SET_ADVERT)) keep = radioAt_;
-  // A rebuild under the keyboard (a theme change redraws everything) keeps its place.
   std::string focus;
-  if (auto* top = dynamic_cast<Gtk::Window*>(get_toplevel())) {
-    Gtk::Widget* f = top->get_focus();
-    if (f && built_ == cur_ && focusVisible(*this) && f->is_ancestor(*this)) focus = f->get_name();
-  }
+  if (built_ == cur_) focus = focused();
   // Back from a page the keyboard opened: on the row that opened it.
   if (built_ >= 0 && built_ != cur_ && cur_ == parentOf(built_) && focusVisible(*this))
     focus = fmt("k:cat:%d", built_);
@@ -2603,17 +2665,25 @@ void SettingsTab::build() {
   // it and leaving it both stop one. Rebuilding it in place lets it run on.
   regionsPoll_.disconnect();
   gpsPoll_.disconnect();
-  netPoll_.disconnect();
   regionList_ = nullptr;
   scanBtn_ = nullptr;
   scanStatus_ = nullptr;
   if (built_ != cur_ && (built_ == SET_REGIONS || cur_ == SET_REGIONS)) wadaDeskRegionScanStop();
   if (cur_ != SET_APPPERMS) permsOpen_.clear();   // they open again from their summaries
-  clear();
+  for (Gtk::Widget* w : page_.get_children()) {
+    page_.remove(*w);
+    delete w;
+  }
   sw_ = nullptr;
+  split_.picked(cur_ != SET_LANDING);
+  markList();
   if (cur_ == SET_LANDING) {
-    pack_start(*headerRow(tr("Settings"), nullptr), false, false);
-  } else {
+    built_ = cur_;
+    if (!focus.empty())
+      if (Gtk::Widget* f = findNamed(*this, focus)) f->grab_focus();
+    return;
+  }
+  {
     auto* hdr = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.z(4)));
     hdr->set_size_request(-1, S.sc(28));
     hdr->set_margin_start(S.z(6));
@@ -2625,21 +2695,22 @@ void SettingsTab::build() {
     back->set_size_request(S.z(34), S.z(34));
     back->signal_clicked().connect([this] { later([this] { open(parentOf(cur_)); }); });
     hdr->pack_start(*back, false, false);
+    hdr->pack_start(*split_.listButton(), false, false);
+    if (parentOf(cur_) == SET_LANDING) split_.narrowOnly(*back);   // its list is beside it
     auto* t = label(tr(kTitles[cur_]), "title");
     t->set_valign(Gtk::ALIGN_CENTER);
     t->set_ellipsize(Pango::ELLIPSIZE_END);
     hdr->pack_start(*t, true, true);
-    pack_start(*hdr, false, false);
+    page_.pack_start(*hdr, false, false);
   }
   sw_ = scroller();
-  auto* body = Gtk::manage(new Clamp(S.z(cur_ == SET_LANDING ? 788 : 778)));
+  auto* body = Gtk::manage(new Clamp(S.z(778)));
   body->set_valign(Gtk::ALIGN_START);
   body->set_margin_start(S.z(6));
   body->set_margin_end(S.z(6));
   body->set_margin_top(S.z(2));
   body->set_margin_bottom(S.z(10));
-  // The landing's Device row and the Device page show the link: update() rebuilds them when
-  // it changes, and only then.
+  // The Device page shows the link: update() rebuilds it when it changes, and only then.
   linkSeen_ = linkKey();
   const ThemeState ts;
   switch (cur_) {
@@ -2666,11 +2737,11 @@ void SettingsTab::build() {
     case SET_WIFI: sysWifiPage(*body); break;
     case SET_BLUETOOTH: sysBtPage(*body); break;
 #endif
-    default: landing(*body, ts); break;
+    default: break;
   }
   sw_->add(*body);
-  pack_start(*sw_, true, true);
-  show_all();
+  page_.pack_start(*sw_, true, true);
+  page_.show_all();
   restoreScroll(*sw_, keep);
   if (!focus.empty() && focus.compare(0, 2, "k:") == 0)
     if (Gtk::Widget* f = findNamed(*this, focus)) f->grab_focus();

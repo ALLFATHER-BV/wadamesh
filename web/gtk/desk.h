@@ -163,6 +163,7 @@ struct MenuItem {
   bool separator = false, sensitive = true;
   bool markup = false;           // text is Pango markup (an icon in a lucide span)
   std::vector<MenuItem> sub;     // a submenu, opened from this item
+  const char* glyph = nullptr;   // its icon where the items are a page's rows (menus show none)
 };
 // A menu under `at` (or, with an event, at the pointer).
 void popupMenu(Gtk::Widget& at, const std::vector<MenuItem>& items, const GdkEvent* ev = nullptr);

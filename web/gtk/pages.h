@@ -5,6 +5,7 @@
 #pragma once
 
 #include <algorithm>
+#include <functional>
 
 #include "desk.h"
 
@@ -51,7 +52,44 @@ protected:
   void clear();                           // drops every child, before a build
 };
 
-Page* makeChats();
+// A list beside what was picked from it, or, in a narrow window, one of them with the
+// list sliding over the other (split.cpp). Every screen's list has the same width.
+class Split : public Gtk::Overlay {
+public:
+  Split(Gtk::Widget& list, Gtk::Widget& detail);
+  ~Split() override;
+  static void available(int w);           // the width the screens have now (MainWindow)
+  static bool narrow();                   // one at a time
+  void setEmpty(const std::string& text); // beside the list while nothing is picked
+  void picked(bool on);                   // something is, or nothing
+  void lay();                             // again: the theme's sizes changed
+  // Narrow: the button that slides the list in, for the picked one's header. Hidden
+  // while there is room for both.
+  Gtk::Button* listButton();
+  void narrowOnly(Gtk::Widget& w);        // shows while there is no room for both
+  bool closeList();                       // true: it was open
+
+private:
+  Gtk::Widget& list_;
+  Gtk::Paned paned_{Gtk::ORIENTATION_HORIZONTAL};
+  Gtk::Box listSlot_, detailSlot_, detailBox_, drawer_;
+  Gtk::Label empty_;
+  Gtk::EventBox scrim_;
+  Gtk::Revealer slide_;
+  sigc::signal<void, bool> turned_;
+  bool picked_ = false, placing_ = false;
+  void openList();
+  bool listOpen() const;
+  void dragged();
+};
+
+// Chats: the list, and the open conversation beside it or over it.
+class ChatsBase : public Page {
+public:
+  virtual void convOpened(bool again) = 0;   // the thread wadaDeskActiveThread() names (again: it was open)
+  virtual void convClosed() = 0;
+};
+ChatsBase* makeChats();
 Page* makeContacts();
 Page* makeHome();
 Page* makeMap();
@@ -91,13 +129,14 @@ void threadMenu(Gtk::Widget& at, int idx, const GdkEvent* ev = nullptr);
 void roomLogin(const WadaDeskLogin& l);
 void traceRouteResult(const char* body);   // Info's Trace route came back (openTraceResultPopup)
 
-// The open conversation, over the whole window as on the device.
+// The open conversation.
 class ConvPage : public Page {
 public:
   virtual void opened() = 0;              // the thread wadaDeskActiveThread() names was entered
   virtual void focusComposer() = 0;
 };
-ConvPage* makeConv();
+// `list`: the button that slides the chats in, for its header.
+ConvPage* makeConv(std::function<Gtk::Button*()> list, std::function<void(Gtk::Widget&)> narrowOnly);
 
 // ---- Settings' rows (settings.cpp), for the pages laid out as it is -------------------
 // A column no wider than the LVGL page's, centred in a wide window.
@@ -164,6 +203,8 @@ Page* makeRemoteApp();   // the phone app link (zero_phone.h)
 #endif
 Page* makeLuaApp(int act, const std::string& name);   // a Lua app or Web; null when it would not start
 
+Gtk::Widget* findNamed(Gtk::Widget& w, const std::string& name);   // by set_name(), in or under w
+bool focusVisible(Gtk::Widget& w);                                // the keyboard is in use
 // A list that is rebuilt keeps its place: call before taking the rows down; the
 // value comes back once the new rows have their size.
 void keepScroll(Gtk::ScrolledWindow& sw);
@@ -180,8 +221,8 @@ public:
   void showTab(int tab);
   int tab() const { return tab_; }
   void openThread(int idx);               // enters it and shows it
-  void showConv();                        // shows the thread already entered
-  void closeConv();
+  void showConv();                        // shows the thread already entered, on the Chats tab
+  void closeConv();                       // back to the screen it was opened from
   bool convOpen() const { return conv_open_; }
   void toast(const std::string& text, bool alert = false, unsigned ms = 2200);
   void poke();                            // something changed here: look at the generations now
@@ -202,7 +243,15 @@ private:
   struct Impl;
   Impl* m_;
   int tab_ = TAB_HOME;
-  bool conv_open_ = false;
+  bool conv_open_ = false;                // only while on the Chats tab
+  int conv_idx_ = -1;                     // its thread
+  int conv_from_ = 0;                     // the tab it was opened from (TAB_CHATS)
+  // The conversation that was open beside the list when another tab was shown: it opens
+  // again on coming back. Closed meanwhile, so that what arrives counts as unread.
+  int resume_ = -1;
+  std::string resume_name_;
+  void switchTab(int tab);
+  void endConv();
   bool restarting_ = false;
 
   bool on_key_press_event(GdkEventKey* e) override;

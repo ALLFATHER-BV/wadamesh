@@ -41,7 +41,7 @@ protected:
   void paint(const Cr& cr, int w, int h) override {
     const bool compact = T.compact_chat, unread = t.unread > 0;
     const double r = S.sc(10);
-    if (pressed()) {
+    if (pressed() || t.idx == wadaDeskActiveThread()) {   // ... or the one that is open
       rrect(cr, 0, 0, w, h, r);
       color(cr, T.control);
       cr->fill();
@@ -139,8 +139,7 @@ protected:
 
 static void openChannel(int idx) {
   if (!win()) return;
-  win()->closeConv();   // the one open now is read
-  win()->openThread(idx);
+  win()->openThread(idx);   // the one open now is read
 }
 
 // A channel form as the device's (createSettingsModal): its hint, one-line fields under
@@ -534,7 +533,8 @@ void threadMenu(Gtk::Widget& at, int idx, const GdkEvent* ev) {
   popupMenu(at, items, ev);
 }
 
-class ChatsPage : public Page {
+// The list of chats.
+class ChatList : public Page {
 public:
   void build() override {
     clear();
@@ -678,8 +678,6 @@ private:
     empty_->set_visible(n == 0);
   }
 };
-
-Page* makeChats() { return Gtk::manage(new ChatsPage()); }
 
 // ---- The conversation ------------------------------------------------------------------
 // The links in a message, as the device finds them (byte ranges of its text): web
@@ -1341,8 +1339,9 @@ protected:
     char clk[32] = "";
     const bool set = wadaDeskClock(clk, sizeof clk);
     Layout cl = layout(*this, utf8(clk), f12(SEMI));
-    const int cx = w - S.z(14) - layoutW(cl);
-    wd::draw(cr, cl, cx, S.z(6), set ? T.text : T.warn);
+    const bool clock = Split::narrow();   // beside the list the status bar shows it
+    const int cx = clock ? w - S.z(14) - layoutW(cl) : w;
+    if (clock) wd::draw(cr, cl, cx, S.z(6), set ? T.text : T.warn);
     const int tw = std::max(S.z(40), cx - S.z(12) - x);
     Layout nl = layout(*this, name, f14(SEMI), tw);
     Layout sl = layout(*this, sub, f12(), tw);
@@ -1355,6 +1354,8 @@ protected:
 
 class ConvPageImpl : public ConvPage {
 public:
+  ConvPageImpl(std::function<Gtk::Button*()> list, std::function<void(Gtk::Widget&)> narrowOnly)
+      : listButton_(std::move(list)), narrowOnly_(std::move(narrowOnly)) {}
   ~ConvPageImpl() override {
     unpin();
     s_composerInsert = nullptr;
@@ -1382,6 +1383,8 @@ public:
       if (idx >= 0) threadMenu(*h, idx, (const GdkEvent*)e);
     };
     hdr->pack_start(*back, false, false);
+    hdr->pack_start(*listButton_(), false, false);
+    narrowOnly_(*back);   // beside the list there is nothing to go back to
     hdr->pack_start(*header_, true, true);
     pack_start(*hdr, false, false);
 
@@ -1516,7 +1519,43 @@ public:
     if (header_) header_->queue_draw();
   }
 
+protected:
+  // A new width wraps the messages anew: the view stays on the message it was on, or at
+  // the end.
+  void on_size_allocate(Gtk::Allocation& a) override {
+    if (sw_ && width_ > 1 && a.get_width() != width_ && !rows_.empty() && !pin_.connected()) {
+      const double at = sw_->get_vadjustment()->get_value();
+      MsgRow* top = nullptr;
+      double into = 0;
+      for (MsgRow* r : rows_) {
+        int x = 0, y = 0;
+        if (!r->translate_coordinates(*list_, 0, 0, x, y)) break;
+        const int h = std::max(1, r->get_allocated_height());
+        if (y + h <= at) continue;
+        top = r;
+        into = (at - y) / h;
+        break;
+      }
+      if (atEnd() || !top) {
+        scrollEnd();
+      } else {
+        pin([this, top, into, at] {
+          int x = 0, y = 0;
+          if (std::find(rows_.begin(), rows_.end(), top) == rows_.end() ||
+              !top->translate_coordinates(*list_, 0, 0, x, y))
+            return at;
+          return y + into * top->get_allocated_height();
+        });
+      }
+    }
+    width_ = a.get_width();
+    ConvPage::on_size_allocate(a);
+  }
+
 private:
+  std::function<Gtk::Button*()> listButton_;
+  std::function<void(Gtk::Widget&)> narrowOnly_;
+  int width_ = 0;
   ConvHeader* header_ = nullptr;
   Gtk::ScrolledWindow* sw_ = nullptr;
   Gtk::Box* list_ = nullptr;
@@ -1720,6 +1759,54 @@ private:
   }
 };
 
-ConvPage* makeConv() { return Gtk::manage(new ConvPageImpl()); }
+ConvPage* makeConv(std::function<Gtk::Button*()> list, std::function<void(Gtk::Widget&)> narrowOnly) {
+  return Gtk::manage(new ConvPageImpl(std::move(list), std::move(narrowOnly)));
+}
+
+// ---- The tab: the list and the open conversation ---------------------------------------
+class ChatsTab : public ChatsBase {
+public:
+  ChatsTab()
+      : conv_(makeConv([this] { return split_.listButton(); }, [this](Gtk::Widget& w) { split_.narrowOnly(w); })),
+        split_(list_, *conv_) {
+    pack_start(split_, true, true);
+    split_.show();
+    show();
+  }
+  void build() override {
+    list_.build();
+    conv_->build();
+    split_.setEmpty(tr("Pick a chat"));
+    split_.lay();
+  }
+  void update(const WadaDeskGens& g, bool force) override {
+    list_.update(g, force);
+    if (win() && win()->convOpen()) conv_->update(g, force);
+  }
+  void tick() override {
+    if (win() && win()->convOpen()) conv_->tick();
+  }
+  bool back() override { return split_.closeList(); }
+  void left() override { split_.closeList(); }
+
+  void convOpened(bool again) override {
+    split_.closeList();
+    if (!again) conv_->opened();
+    split_.picked(true);
+    conv_->focusComposer();
+    list_.queue_draw();   // the open one is marked
+  }
+  void convClosed() override {
+    split_.picked(false);
+    list_.queue_draw();
+  }
+
+private:
+  ChatList list_;
+  ConvPage* conv_;
+  Split split_;
+};
+
+ChatsBase* makeChats() { return Gtk::manage(new ChatsTab()); }
 
 }  // namespace wd

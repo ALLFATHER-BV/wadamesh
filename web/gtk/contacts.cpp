@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wadamesh-gtk (#980): Contacts, laid out as UITask.cpp's makeContactsTab and
-// refreshContactsList lay it out. A contact's sheet is a menu here, and the
-// Discovered list a popover.
+// refreshContactsList lay it out. A contact's sheet is a page beside the list (and a
+// menu on a right click), and the Discovered list a popover.
 #include "pages.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 #include "i18n.h"
 #include "ui_icons.h"
@@ -62,6 +63,7 @@ private:
 class ContactRow : public Painted {
 public:
   WadaDeskContact c{};
+  bool on = false;   // the one shown beside the list
   ContactRow() { setClickable(true); }
 
 protected:
@@ -71,7 +73,7 @@ protected:
 
   void paint(const Cr& cr, int w, int h) override {
     const double r = S.sc(10);
-    if (pressed() || has_focus()) {
+    if (on || pressed() || has_focus()) {
       rrect(cr, 0, 0, w, h, r);
       color(cr, T.control);
       cr->fill();
@@ -157,8 +159,8 @@ static void nicknameDialog(int idx) {
   d->show_all();
 }
 
-// A contact's sheet, as a menu: what openContactActionSheet offers here.
-void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const GdkEvent* ev) {
+// What openContactActionSheet offers here; Delete comes last, after a separator.
+static std::vector<MenuItem> contactItems(const WadaDeskContact& c, bool fromMap) {
   const int idx = c.mesh_idx;
   auto act = [idx](uint8_t a) {
     return [idx, a] {
@@ -246,11 +248,153 @@ void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const 
     });
   };
   items.push_back(it);
-  popupMenu(at, items, ev);
+  static const struct { const char* name; const char* glyph; } glyphs[] = {
+      {"Join", UI_ICON_LOCK_OPEN},      {"Open chat", UI_ICON_MESSAGE_SQUARE},
+      {"Message", UI_ICON_MESSAGE_SQUARE}, {"Admin", UI_ICON_SLIDERS_HORIZONTAL},
+      {"Ping", UI_ICON_ACTIVITY},       {"Telemetry", UI_ICON_THERMOMETER},
+      {"Show on map", UI_ICON_MAP_PIN}, {"Trace SNR", UI_ICON_ROUTE},
+      {"Range test", UI_ICON_SIGNAL},   {"Sightline", UI_ICON_EYE},
+      {"Favorite", UI_ICON_STAR},       {"Unfavorite", UI_ICON_STAR},
+      {"Nickname", UI_ICON_PENCIL},     {"Share my loc", UI_ICON_CROSSHAIR},
+      {"Stop sharing loc", UI_ICON_CROSSHAIR}, {"Reset path", UI_ICON_REFRESH_CW},
+      {"Share contact", UI_ICON_SHARE_2}, {"Block", UI_ICON_BAN},
+      {"Unblock", UI_ICON_BAN},         {"Copy public key", UI_ICON_COPY},
+      {"Delete", UI_ICON_TRASH_2},
+  };
+  for (MenuItem& m : items)
+    for (const auto& g : glyphs)
+      if (!m.separator && m.text == tr(g.name)) m.glyph = g.glyph;
+  return items;
 }
 
-class ContactsPage : public Page {
+void contactMenu(Gtk::Widget& at, const WadaDeskContact& c, bool fromMap, const GdkEvent* ev) {
+  popupMenu(at, contactItems(c, fromMap), ev);
+}
+
+// The top of a contact's page: its icon, name and kind, when it was heard and how far away.
+class ContactHead : public Painted {
 public:
+  WadaDeskContact c{};
+  ContactHead() { set_can_focus(false); }
+
+protected:
+  int heightFor(int) override {
+    return std::max(S.sc(56), lineH(*this, f16(SEMI)) + 2 * lineH(*this, f12()) + S.sc(4));
+  }
+  void paint(const Cr& cr, int w, int h) override {
+    const int av = S.sc(48);
+    avatar(cr, *this, c.avatar, 0, std::round((h - av) / 2.0), av);
+    const int tx = av + S.z(14), px = std::max(8, S.icon() * 7 / 8);
+    const int tw = std::max(S.z(40), w - tx - (c.fav ? px + S.z(6) : 0));
+    Layout nl = layout(*this, utf8(c.name), f16(SEMI), tw);
+    Layout sl = layout(*this, utf8(c.sub), f12(), tw);
+    std::string heard = c.age[0] && c.age[0] != '?' ? tr("Last heard") + ": " + utf8(c.age) : "";
+    if (c.dist[0]) heard += (heard.empty() ? "" : "  \xC2\xB7  ") + utf8(c.dist);
+    Layout hl = layout(*this, heard, f12(), tw);
+    double y = std::round((h - layoutH(nl) - layoutH(sl) - (heard.empty() ? 0 : layoutH(hl))) / 2.0);
+    wd::draw(cr, nl, tx, y, c.blocked ? T.danger_text : T.text);
+    if (c.fav) icon(cr, *this, UI_ICON_STAR, tx + layoutW(nl) + S.z(6) + px / 2.0, y + layoutH(nl) / 2.0, px, c.star_fg);
+    y += layoutH(nl);
+    wd::draw(cr, sl, tx, y, c.sub_fg);
+    if (!heard.empty()) wd::draw(cr, hl, tx, y + layoutH(sl), T.sub);
+  }
+};
+
+// A contact's page: what its sheet offers, as rows.
+class ContactPage : public Page {
+public:
+  ContactPage(Split& split, std::function<void()> close) : split_(split), close_(std::move(close)) {}
+
+  void build() override {
+    clear();
+    head_ = nullptr;
+    sw_ = nullptr;
+    said_.clear();
+    auto* hdr = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_HORIZONTAL, S.z(4)));
+    hdr->set_size_request(-1, S.sc(28));
+    hdr->set_margin_start(S.z(6));
+    hdr->set_margin_top(S.z(2));
+    hdr->set_margin_bottom(S.z(4));
+    auto* back = iconButton(UI_ICON_CHEVRON_LEFT, tr("Back") + "  (Esc)", "flat");
+    back->set_valign(Gtk::ALIGN_CENTER);
+    back->set_size_request(S.z(34), S.z(34));
+    back->signal_clicked().connect([this] { later(close_); });
+    split_.narrowOnly(*back);
+    hdr->pack_start(*back, false, false);
+    hdr->pack_start(*split_.listButton(), false, false);
+    pack_start(*hdr, false, false);
+    sw_ = scroller();
+    auto* body = Gtk::manage(new Clamp(S.z(560)));
+    body->set_valign(Gtk::ALIGN_START);
+    body->set_margin_start(S.z(12));
+    body->set_margin_end(S.z(12));
+    body->set_margin_bottom(S.z(10));
+    head_ = Gtk::manage(new ContactHead());
+    head_->set_margin_bottom(S.z(14));
+    body->pack_start(*head_, false, false);
+    rows_ = Gtk::manage(new Gtk::Box(Gtk::ORIENTATION_VERTICAL));
+    body->pack_start(*rows_, false, false);
+    sw_->add(*body);
+    pack_start(*sw_, true, true);
+    show_all();
+  }
+
+  void set(const WadaDeskContact& c, bool other) {
+    head_->c = c;
+    head_->queue_draw();
+    if (other) sw_->get_vadjustment()->set_value(0);
+    const std::vector<MenuItem> items = contactItems(c, false);
+    std::string said = std::to_string(c.mesh_idx) + "\n" + utf8(c.name);   // what the rows say and act on
+    for (const MenuItem& it : items) said += "\n" + it.text;
+    if (said == said_) return;
+    said_ = said;
+    std::string focus;
+    if (auto* top = dynamic_cast<Gtk::Window*>(get_toplevel()))
+      if (Gtk::Widget* f = top->get_focus())
+        if (!other && f->is_ancestor(*rows_)) focus = f->get_name();
+    for (Gtk::Widget* w : rows_->get_children()) {
+      rows_->remove(*w);
+      delete w;   // remove() leaves a managed widget to us (Page::clear)
+    }
+    Gtk::Box* card = cardBox(*rows_, nullptr);
+    int i = 0;
+    for (const MenuItem& it : items) {
+      if (it.separator) {
+        card = cardBox(*rows_, nullptr);
+        continue;
+      }
+      const char* glyph = it.glyph ? it.glyph : UI_ICON_CHEVRON_RIGHT;
+      Gtk::Button* b = &it == &items.back() ? wideButton(*card, glyph, it.text, "dangerbtn")
+                       : i == 0             ? wideButton(*card, glyph, it.text, "primary")
+                                            : actionRow(*card, glyph, it.text, "", false);
+      b->set_name("k:ct:" + std::to_string(i++));
+      b->signal_clicked().connect([fn = it.fn] { later(fn); });   // it may take these rows down
+    }
+    rows_->show_all();
+    if (!focus.empty())
+      if (Gtk::Widget* f = findNamed(*rows_, focus)) f->grab_focus();
+  }
+
+private:
+  Split& split_;
+  std::function<void()> close_;
+  ContactHead* head_ = nullptr;
+  Gtk::ScrolledWindow* sw_ = nullptr;
+  Gtk::Box* rows_ = nullptr;
+  std::string said_;
+};
+
+// The list of contacts.
+class ContactList : public Page {
+public:
+  std::function<void(const WadaDeskContact&)> on_pick;
+  std::function<void()> on_refill;
+  void mark(const uint8_t* key6) {   // the one shown beside it; null: none
+    marked_ = key6 != nullptr;
+    if (key6) memcpy(mark_, key6, sizeof mark_);
+    for (ContactRow* r : rows_) syncMark(*r);
+  }
+
   void build() override {
     clear();
     rows_.clear();
@@ -380,6 +524,12 @@ private:
   // What the list shows: kept across a rebuild, not across a restart (as on the device).
   uint8_t filter_ = WADA_DESK_CT_ALL, sort_ = WADA_DESK_SORT_LAST_HEARD;
   bool desc_ = false, searchOpen_ = false, valid_ = false;
+  uint8_t mark_[6] = {};
+  bool marked_ = false;
+  void syncMark(ContactRow& r) {
+    r.on = marked_ && memcmp(r.c.key6, mark_, sizeof mark_) == 0;
+    r.queue_draw();
+  }
   std::string query_;
   uint32_t drawn_ = 0;
   int lastDisc_ = -1, ages_ = 0;
@@ -490,7 +640,7 @@ private:
     }
     while ((int)rows_.size() < n) {
       auto* r = Gtk::manage(new ContactRow());
-      r->on_click = [r] { contactMenu(*r, r->c, false); };
+      r->on_click = [this, r] { if (on_pick) on_pick(r->c); };
       r->on_menu = [r](GdkEventButton* e) { contactMenu(*r, r->c, false, (const GdkEvent*)e); };
       list_->pack_start(*r, false, false);
       r->show();
@@ -498,6 +648,7 @@ private:
     }
     for (int i = 0; i < n; ++i) {
       rows_[i]->c = buf_[i];
+      syncMark(*rows_[i]);
       rows_[i]->queue_draw();
     }
     if (n) {
@@ -508,6 +659,7 @@ private:
                                                    : tr("Nothing to show"));
       empty_->show();
     }
+    if (on_refill) on_refill();
   }
 
   // ---- Discovered ----
@@ -596,6 +748,78 @@ private:
   }
 };
 
-Page* makeContacts() { return Gtk::manage(new ContactsPage()); }
+// ---- The tab: the list and the picked contact ------------------------------------------
+class ContactsTab : public Page {
+public:
+  ContactsTab() : page_(split_, [this] { unpick(); }), split_(list_, page_) {
+    list_.on_pick = [this](const WadaDeskContact& c) { pick(c); };
+    list_.on_refill = [this] { sync(false); };
+    pack_start(split_, true, true);
+    split_.show();
+    show();
+  }
+  void build() override {
+    list_.build();
+    page_.build();
+    split_.setEmpty(tr("Pick a contact"));
+    split_.lay();
+    sync(false);
+  }
+  void update(const WadaDeskGens& g, bool force) override { list_.update(g, force); }
+  void tick() override { list_.tick(); }
+  void left() override { split_.closeList(); }
+  bool key(GdkEventKey* e) override {
+    return (!Split::narrow() || !picked_) && list_.key(e);   // its search, while it is there
+  }
+  bool back() override {
+    if (split_.closeList()) return true;
+    if (Split::narrow() && picked_) {
+      unpick();
+      return true;
+    }
+    if (list_.back()) return true;
+    if (!picked_) return false;
+    unpick();
+    return true;
+  }
+
+private:
+  ContactList list_;
+  ContactPage page_;
+  Split split_;
+  bool picked_ = false;
+  uint8_t key_[6] = {};
+
+  void pick(const WadaDeskContact& c) {
+    const bool other = !picked_ || memcmp(key_, c.key6, sizeof key_) != 0;
+    picked_ = true;
+    memcpy(key_, c.key6, sizeof key_);
+    split_.closeList();
+    split_.picked(true);
+    list_.mark(key_);
+    sync(other);
+  }
+  void unpick() {
+    picked_ = false;
+    list_.mark(nullptr);
+    split_.picked(false);
+  }
+  // The page as the contact is now: the list may be filtered to others, and it may be gone.
+  void sync(bool other) {
+    if (!picked_) return;
+    std::vector<WadaDeskContact> all((size_t)std::max(16, wadaDeskContactCount()));
+    int total = 0;
+    const int n = wadaDeskContacts(WADA_DESK_CT_ALL, WADA_DESK_SORT_LAST_HEARD, false, "", all.data(), (int)all.size(),
+                                   &total);
+    for (int i = 0; i < n; ++i)
+      if (memcmp(all[(size_t)i].key6, key_, sizeof key_) == 0) {
+        page_.set(all[(size_t)i], other);
+        return;
+      }
+    unpick();
+  }
+};
+
+Page* makeContacts() { return Gtk::manage(new ContactsTab()); }
 
 }  // namespace wd

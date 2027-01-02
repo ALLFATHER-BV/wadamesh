@@ -227,6 +227,13 @@ static std::string buildCss() {
   c += "tooltip, tooltip.background { background-color: " + raised + "; border: 1px solid " + border +
        "; border-radius: " + px(S.z(6)) + "; box-shadow: none; }\n";
   c += "tooltip * { color: " + text + "; }\n";
+  // A screen's list and the divider beside it (Split): a hairline in a handle wide enough
+  // to take hold of; and the list as it slides over a narrow window.
+  c += "paned.horizontal > separator.wide { min-width: " + px(S.z(9)) + "; margin: 0; padding: 0; border: none; "
+       "background-color: transparent; background-image: linear-gradient(" + border + ", " + border +
+       "); background-size: 1px 100%; background-position: center; background-repeat: no-repeat; }\n";
+  c += ".scrim { background-color: rgba(0, 0, 0, 0.45); }\n";
+  c += ".drawer { background-color: " + bg + "; border-right: 1px solid " + border + "; }\n";
   c += "separator { background-color: " + border + "; min-width: 1px; min-height: 1px; }\n";
   // Scroll bars: a thin rail (settingsLandingTrackCb)
   c += "scrollbar, scrollbar.overlay-indicator, scrollbar trough { background-color: transparent; "
