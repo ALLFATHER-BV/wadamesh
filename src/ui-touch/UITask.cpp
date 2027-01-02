@@ -3150,6 +3150,13 @@ static inline bool sbTwoRow() {
 #if defined(HELTEC_LORA_V4_R8)
 static void r8ResizeContentBelowStatusBar(lv_coord_t top);
 #endif
+// "Always show the navigation bar" (#1049): what the kept bar takes off a page, all 0
+// (and pageW() the screen's width) while the option is off. Defined with TABBAR_H.
+static lv_coord_t navKeepTopH();
+static lv_coord_t navKeepBottomH();
+static lv_coord_t pageW();
+static lv_coord_t pageX();
+static void navKeepDock();
 static void statusBarSetTall(bool tall) {
 #if defined(HAS_TDECK_PRO)
   // Settings pages keep the bar one row: "‹" at the top left, level with the clock
@@ -3168,6 +3175,7 @@ static void statusBarSetTall(bool tall) {
   // first row of the tab view. Keep visible content below its live hitbox.
   r8ResizeContentBelowStatusBar(statusBarCurH());
 #endif
+  navKeepDock();
   // (updateGlobalStatusBar drives this every tick + refreshes the left zone; it must
   // NOT be called from here — it calls back into statusBarSetTall = recursion.)
 }
@@ -3179,6 +3187,11 @@ void reserveTileFetchStack();   // fwd: claim the worker stack before Wi-Fi eats
 // modules (SnakeGame) build the same page as the in-file tool
 // pages instead of hand-rolling it against a hardcoded bar height.
 lv_coord_t appPageContentTop() {
+  if (navKeepTopH()) return (lv_coord_t)(STATUSBAR_H * (CAP_ROUND_CORNERS ? 1 : 2) + navKeepTopH());
+  return appPageFullTop();
+}
+
+lv_coord_t appPageFullTop() {
 #if defined(HELTEC_LORA_V4_R8)
   // appPageCreateRoot() runs before appPageBegin(), so reserve the height the
   // latter is about to activate rather than reading the current one-row state.
@@ -3188,14 +3201,14 @@ lv_coord_t appPageContentTop() {
 #endif
 }
 lv_coord_t appPageContentH() {
-  return (lv_coord_t)(lv_disp_get_ver_res(nullptr) - appPageContentTop());
+  return (lv_coord_t)(lv_disp_get_ver_res(nullptr) - appPageContentTop() - navKeepBottomH());
 }
 
 lv_obj_t* appPageCreateRoot(uint32_t bg_color) {
   lv_obj_t* root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(root);
-  lv_obj_set_size(root, lv_disp_get_hor_res(nullptr), appPageContentH());
-  lv_obj_set_pos(root, 0, appPageContentTop());
+  lv_obj_set_size(root, pageW(), appPageContentH());
+  lv_obj_set_pos(root, pageX(), appPageContentTop());
   lv_obj_set_style_bg_color(root, lv_color_hex(bg_color), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
@@ -3260,11 +3273,11 @@ static lv_obj_t* settingsSubPageOpen(const char* title, void (*close_fn)()) {
   s_apppage_close = close_fn;
   s_apppage_slim  = false;
   statusBarSetTall(true);
-  const lv_coord_t top = statusBarCurH();   // measured once tall, like Known regions
+  const lv_coord_t top = statusBarCurH() + navKeepTopH();   // measured once tall, like Known regions
   lv_obj_t* root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(root);
-  lv_obj_set_size(root, lv_disp_get_hor_res(nullptr), lv_disp_get_ver_res(nullptr) - top);
-  lv_obj_set_pos(root, 0, top);
+  lv_obj_set_size(root, pageW(), lv_disp_get_ver_res(nullptr) - top - navKeepBottomH());
+  lv_obj_set_pos(root, pageX(), top);
   lv_obj_set_style_bg_color(root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
@@ -3626,6 +3639,36 @@ static inline lv_coord_t tabContentH() { return lv_disp_get_ver_res(nullptr) - S
 // (the app drawer, Mentions) start here.
 static inline lv_coord_t tabContentX()   { return s_nav_left ? TABBAR_W : 0; }
 static inline lv_coord_t tabContentTop() { return STATUSBAR_H + (s_nav_top ? TABBAR_H : 0); }
+// Settings > Display > "Always show the navigation bar" and "Back button on the navigation
+// bar" (#1049), read once in buildUiTree. Touch boards only: elsewhere the bar is not
+// something to tap, so the pages keep the room.
+constexpr uint8_t NAV_OPT_KEEP = 1, NAV_OPT_BACK = 2;
+#if CAP_TOUCH
+static uint8_t s_nav_opts = 0;
+static lv_coord_t s_nav_back_w = 0;   // the Back button's share of the bar (its height on a rail)
+#else
+static constexpr uint8_t s_nav_opts = 0;
+#endif
+static inline bool navKeep() { return (s_nav_opts & NAV_OPT_KEEP) != 0; }
+static lv_coord_t navKeepTopH()    { return navKeep() && s_nav_top ? TABBAR_H : 0; }
+static lv_coord_t navKeepBottomH() { return navKeep() && !s_nav_top ? TABBAR_H : 0; }
+static lv_coord_t pageW()          { return lv_disp_get_hor_res(nullptr) - (navKeep() ? TABBAR_W : 0); }
+static lv_coord_t pageX()          { return navKeep() ? tabContentX() : 0; }
+// A page that starts right under the status bar: its y, and the screen height to lay it out
+// for (the page is pageScreenH() - STATUSBAR_H tall). Along the top the kept bar sits below
+// the whole status bar, so a page under a tall one starts below its second row too, and
+// pageGlass() drops the inset that row needs when it lies over the page.
+static lv_coord_t pageTop(bool tall = true) {
+  return navKeepTopH() ? (lv_coord_t)(STATUSBAR_H * (tall && !CAP_ROUND_CORNERS ? 2 : 1) + navKeepTopH()) : (lv_coord_t)STATUSBAR_H;
+}
+static lv_coord_t pageScreenH(bool tall = true) {
+  return lv_disp_get_ver_res(nullptr) - (pageTop(tall) - STATUSBAR_H) - navKeepBottomH();
+}
+// In a chat the on-screen keyboard covers a bar at the bottom; one along the top gives its
+// row to the composer meanwhile, which a 240 px tall screen has no room for otherwise.
+static bool s_chat_keys_up = false;
+static inline lv_coord_t chatNavTopH() { return s_chat_keys_up ? 0 : navKeepTopH(); }
+static inline lv_coord_t pageGlass(lv_coord_t h) { return navKeepTopH() ? 0 : h; }
 // Usable area for a centered modal below the global status bar (small margin).
 // Popups were sized for the 320-tall portrait screen; these let them shrink to
 // fit the 240-tall landscape one. Backdrops should use the full screen so the
@@ -3636,7 +3679,7 @@ static inline lv_coord_t modalAvailH() { return lv_disp_get_ver_res(nullptr) - S
 // tracks rotation. The keyboard is half the screen tall in landscape (matches
 // kbApplyLayoutForRotation), full CHAT_KB_H in portrait.
 static inline bool       chatLandscape() { return lv_disp_get_hor_res(nullptr) > lv_disp_get_ver_res(nullptr); }
-static inline lv_coord_t chatScreenW()   { return lv_disp_get_hor_res(nullptr); }
+static inline lv_coord_t chatScreenW()   { return pageW(); }
 // CrowPanel 5.0: all three composer buttons are the text box's height (CHAT_COMP_H
 // less the row's 2-px vertical pads), with the 20-px app icons.
 #if defined(HAS_CROWPANEL_50)
@@ -3748,9 +3791,9 @@ static inline lv_coord_t chatBarH()      { return (lv_coord_t)(STATUSBAR_H * 2);
 #endif
 #if defined(HAS_TDECK_PRO) || defined(HELTEC_LORA_V4_R8) || CAP_ROUND_CORNERS
 // E-paper, R8 and the round panel start chat content below the complete chat header.
-static inline lv_coord_t chatContentTop(){ return chatBarH(); }
+static inline lv_coord_t chatContentTop(){ return chatBarH() + chatNavTopH(); }
 #else
-static inline lv_coord_t chatContentTop(){ return STATUSBAR_H; }
+static inline lv_coord_t chatContentTop(){ return chatNavTopH() ? chatBarH() + chatNavTopH() : STATUSBAR_H; }
 #endif
 #if defined(HAS_THINKNODE_M9)
 // The M9 conversation header (#627): the title and subtitle from 3 px down, 2 px under
@@ -3770,7 +3813,7 @@ static inline lv_coord_t chatHeadFootY() {
   return chatBarH();
 #endif
 }
-static inline lv_coord_t chatScreenH()   { return lv_disp_get_ver_res(nullptr) - chatContentTop(); }
+static inline lv_coord_t chatScreenH()   { return lv_disp_get_ver_res(nullptr) - chatContentTop() - navKeepBottomH(); }
 #if defined(HAS_MESHPAGER_X2) || defined(MPX2_KEYS)
 // The X2's panel is landscape by nature, but its keyboard is not rotated: it keeps the
 // portrait height (kbApplyLayoutForRotation), 10 px more than half the screen, so with
@@ -3786,9 +3829,9 @@ static inline lv_coord_t chatKbH()       { return chatLandscape() ? (lv_disp_get
 // composer's current, possibly grown, height; chatComposerAutoGrow keeps the inset.)
 static inline lv_coord_t chatMsgHOpen()  { return chatScreenH() - CHAT_HDR_H; }
 static inline lv_coord_t chatCompYOpen() { return chatScreenH() - s_comp_h; }
-// with keyboard shown:
-static inline lv_coord_t chatMsgHKb()    { return chatScreenH() - CHAT_HDR_H - chatKbH(); }
-static inline lv_coord_t chatCompYKb()   { return chatScreenH() - s_comp_h - chatKbH() - KB_BOTTOM_LIFT; }
+// with keyboard shown (it covers a kept navigation bar at the bottom):
+static inline lv_coord_t chatMsgHKb()    { return chatScreenH() + navKeepBottomH() - CHAT_HDR_H - chatKbH(); }
+static inline lv_coord_t chatCompYKb()   { return chatScreenH() + navKeepBottomH() - s_comp_h - chatKbH() - KB_BOTTOM_LIFT; }
 
 // ---- Thread list button context ----
 struct LvThreadButtonCtx { int idx; bool channel; };
@@ -7990,7 +8033,11 @@ static void navMenubarKeysSync() {
   lv_obj_t* bar = lv_tabview_get_tab_btns(g_lv.tabview);
   if (!bar) return;
   const int bw = lv_obj_get_width(bar);
+#if CAP_TOUCH
+  const int cw = bw > 0 ? (bw - (s_nav_rail ? 0 : s_nav_back_w)) / 5 : 0;
+#else
   const int cw = bw > 0 ? bw / 5 : 0;
+#endif
   bool show = s_kbd_nav && s_nav_mbar_keys;
 #if CAP_EXT_KEYBOARD
   show = show || s_ble_kbd_hotkeys;   // an external keyboard always gets them
@@ -11511,6 +11558,10 @@ static void kbApplyLayoutForRotation(uint8_t rot) {
       lv_obj_set_size(s_kb_panel->overlay, chatScreenW(), chatScreenH());
     if (s_kb_panel->msgs)
       lv_obj_set_size(s_kb_panel->msgs, chatScreenW(), chatMsgHKb());
+    if (navKeepTopH() && s_kb_panel->overlay && s_kb_panel->msgs) {   // the kept top bar goes, or comes back
+      lv_obj_set_y(s_kb_panel->overlay, chatContentTop());
+      lv_obj_set_style_pad_top(s_kb_panel->msgs, LV_MAX(0, chatHeadFootY() - chatContentTop()), LV_PART_MAIN);
+    }
     if (s_kb_panel->composer_row) {
       lv_obj_set_size(s_kb_panel->composer_row, chatScreenW(), s_comp_h);
       lv_obj_set_y(s_kb_panel->composer_row, chatCompYKb());
@@ -11984,6 +12035,7 @@ static void hideKb() {
   const bool base_is_landscape =
       (s_ui_rotation == LV_DISP_ROT_90 || s_ui_rotation == LV_DISP_ROT_270);
   const bool was_landscape = kb_was_landscape && !base_is_landscape;
+  s_chat_keys_up = false;
   kbApplyRotation(s_ui_rotation);
   // Landscape forced the modal/chat scroll containers down to keep the field
   // visible above the rotated keyboard; reset them to the top so the user
@@ -12047,6 +12099,7 @@ static void showKb(LvChatPanel* p, bool reveal) {
   if (!reveal) return;
   lv_obj_clear_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN);
   lv_obj_move_foreground(g_lv.keyboard);
+  s_chat_keys_up = true;
   // Shrink message area to keep composer visible above keyboard.
   lv_obj_set_height(p->msgs,         chatMsgHKb());
   lv_obj_set_y(p->composer_row,      chatCompYKb());
@@ -12128,7 +12181,7 @@ static void chatComposerAutoGrow(LvChatPanel* p) {
   // X2's 240 px) four lines reached above the header while the line being typed sat under
   // the keys. Never triggers where there is room for every line.
   const bool kb_up = g_lv.keyboard && !lv_obj_has_flag(g_lv.keyboard, LV_OBJ_FLAG_HIDDEN);
-  const lv_coord_t row_max = chatScreenH() - chatKbH() - KB_BOTTOM_LIFT - CHAT_HDR_H;
+  const lv_coord_t row_max = chatScreenH() + navKeepBottomH() - chatKbH() - KB_BOTTOM_LIFT - CHAT_HDR_H;
   auto rowFor = [&](int n) -> lv_coord_t {
     const lv_coord_t t = base_ta + (lv_coord_t)(n - chatComposerMinLines()) * lh;
     return slim ? chatComposerSlimRowH(t) : t + chatComposerChromeH();
@@ -15529,9 +15582,20 @@ static void navTopPlaceBadge(lv_obj_t* badge) {
   lv_coord_t badge_h = lv_obj_get_style_height(badge, LV_PART_MAIN);
   if (badge_h <= 0 || badge_h > 64) badge_h = 16;   // content-sized: the pills are 16 px
   // On the bottom bar the badge's bottom sits 17 px under the bar's top edge.
-  const lv_coord_t y = STATUSBAR_H + 17 - badge_h;
+  const lv_coord_t y = (navKeep() ? statusBarCurH() : STATUSBAR_H) + 17 - badge_h;
   lv_obj_align(badge, al == LV_ALIGN_BOTTOM_RIGHT ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT, x, y);
 }
+
+#if CAP_TOUCH
+// With a Back button the tabs are narrower and start further right: put a badge the fixed
+// fractions of the screen width placed back over its own icon.
+static void navBackPlaceBadge(lv_obj_t* badge, int tab) {
+  lv_area_t c;
+  if (!s_nav_back_w || !badge || !tabBtnScreenArea(tab, &c)) return;
+  lv_obj_align(badge, LV_ALIGN_BOTTOM_LEFT, LV_MIN((c.x1 + c.x2) / 2 + 7, c.x2 - 16),
+               lv_obj_get_style_y(badge, LV_PART_MAIN));
+}
+#endif
 
 // MORE COLORS!: each tab in its section's colour (Home in the text colour); Taste the
 // rainbow: each its own hue. The calm look keeps grey icons and the glow.
@@ -15712,7 +15776,7 @@ static void tabChangedCb(lv_event_t* e) {
     const lv_coord_t hor = lv_disp_get_hor_res(nullptr);
     const lv_coord_t ver = lv_disp_get_ver_res(nullptr);
     if (g_lv.tabview) {
-      lv_obj_set_pos(g_lv.tabview, 0, STATUSBAR_H);
+      lv_obj_set_pos(g_lv.tabview, 0, navKeepTopH() ? statusBarCurH() : STATUSBAR_H);
       lv_obj_set_size(g_lv.tabview, hor, (lv_coord_t)(ver - STATUSBAR_H));
     }
     if (g_statusbar.root) lv_obj_clear_flag(g_statusbar.root, LV_OBJ_FLAG_HIDDEN);
@@ -16760,7 +16824,7 @@ static lv_obj_t* settingsCardIn(lv_obj_t* parent, const char* title) {
   // Leave a right gutter for the page scrollbar (6 px bar + 2 px pad): the grouped
   // card + its wide buttons used to run under the scrollbar. 8 px left margin, 14 px
   // right (the extra 6 clears the bar) — close enough to centred, scrollbar-clear.
-  const lv_coord_t card_w    = lv_disp_get_hor_res(nullptr) - 22;
+  const lv_coord_t card_w    = pageW() - 22;
   const lv_coord_t card_pad  = 8;
   const lv_coord_t content_w = card_w - card_pad * 2;
 
@@ -16824,15 +16888,15 @@ static lv_obj_t* createSettingsModal(const char* title, SettingsModalKind kind) 
   if (s_settings_inline_parent) return settingsCardIn(s_settings_inline_parent, title && title[0] ? TR(title) : "");
   closeSettingsModal();
 
-  lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  lv_coord_t sw = pageW();
+  lv_coord_t sh = pageScreenH(s_statusbar_tall);
   lv_obj_t* root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(root);
   // Root sits BELOW the global status bar (always on top, drawn on
   // lv_layer_sys). Without this offset the modal's own header (title +
   // Close button at y=0) was clipped behind the time/battery row.
   lv_obj_set_size(root, sw, sh - STATUSBAR_H);
-  lv_obj_set_pos(root, 0, STATUSBAR_H);
+  lv_obj_set_pos(root, pageX(), pageTop(s_statusbar_tall));
   styleSurface(root, COLOR_BG, 0);
   lv_obj_set_style_pad_all(root, 0, LV_PART_MAIN);
   lv_obj_set_style_border_width(root, 0, LV_PART_MAIN);
@@ -17303,15 +17367,15 @@ static void advertHomeCb(lv_event_t* e) {
 
 static void openAdvertPage() {
   closeAdvertPage();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = pageScreenH();
 
   // Full-screen app page using the GLOBAL tall status bar ("‹ Send advert", tap = Back) — same
   // chrome as RF Monitor / Spectrum, instead of a modal with its own header.
   s_advert_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_advert_root);
   lv_obj_set_size(s_advert_root, sw, sh - STATUSBAR_H);
-  lv_obj_set_pos(s_advert_root, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_advert_root, pageX(), pageTop());
   lv_obj_set_style_bg_color(s_advert_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_advert_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_advert_root, LV_OBJ_FLAG_SCROLLABLE);
@@ -17328,7 +17392,7 @@ static void openAdvertPage() {
   // Same on the Pager, whose bar is always one row (statusBarSetTall).
   const int top = 8;
 #else
-  const int top = statusBarCurH() - STATUSBAR_H + 8;   // clear the tall bar's second row, which overlaps the root
+  const int top = pageGlass(statusBarCurH() - STATUSBAR_H) + 8;   // clear the tall bar's second row, which overlaps the root
                                                       // (none on a T-Deck Pro settings page: one row)
 #endif
 #if CAP_TOUCH
@@ -18193,7 +18257,7 @@ static lv_obj_t* setColumn(const char* title) {
   (void)title;
 #endif
   lv_obj_remove_style_all(col);
-  lv_obj_set_size(col, lv_disp_get_hor_res(nullptr) - 22, LV_SIZE_CONTENT);   // the card width (settingsCardIn)
+  lv_obj_set_size(col, pageW() - 22, LV_SIZE_CONTENT);   // the card width (settingsCardIn)
   lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
   lv_obj_clear_flag(col, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
   return col;
@@ -19361,7 +19425,7 @@ static void openDropdownPicker(lv_obj_t* dd) {
   const char* title = (const char*)lv_obj_get_user_data(dd);
   s_dd_picker = settingsSubPageOpen(TR(title && title[0] ? title : "Select"), ddPickerClose);
   s_dd_picker_dd = dd;
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
+  const lv_coord_t sw = pageW();
 
   lv_obj_t* list = lv_obj_create(s_dd_picker);
   lv_obj_remove_style_all(list);
@@ -21974,13 +22038,13 @@ static void closeLocalSensorsPage() {
 static void openLocalSensorsPage() {
   if (s_local_sensors_root) { lv_obj_move_foreground(s_local_sensors_root); return; }
 
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = pageScreenH(false);
   const int H = sh - STATUSBAR_H;
   s_local_sensors_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_local_sensors_root);
   lv_obj_set_size(s_local_sensors_root, sw, H);
-  lv_obj_set_pos(s_local_sensors_root, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_local_sensors_root, pageX(), pageTop(false));
   lv_obj_set_style_bg_color(s_local_sensors_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_local_sensors_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_local_sensors_root, LV_OBJ_FLAG_SCROLLABLE);
@@ -22395,6 +22459,18 @@ static void navPosPickCb(lv_event_t* e) {
   rebootWithNotice(TR("Moving the navigation bar, restarting\xE2\x80\xA6"));
 }
 #endif
+#if CAP_TOUCH
+// The bar on pages and its Back button (#1049): one bit each (user data), built at boot too.
+static void navOptToggleCb(lv_event_t* e) {
+  if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+  const uint8_t bit = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
+  uint8_t v = 0;
+  if (touchPrefsGetBlob("nav_opts", &v, 1) != 1) v = 0;
+  v = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED) ? (v | bit) : (v & ~bit);
+  touchPrefsSetBlob("nav_opts", &v, 1);
+  rebootWithNotice(TR("Restarting to apply it\xE2\x80\xA6"));
+}
+#endif
 
 static void displayBrightnessRow(lv_obj_t* card);   // defined with the Control Center brightness
 
@@ -22507,6 +22583,12 @@ static UI_COLD void buildDisplayPage() {
       setChoiceRow(c, "Navigation bar", "On the left or right it becomes a rail.",
                    where, 4, picked, navPosPickCb);
     }
+#endif
+#if CAP_TOUCH
+    setSwitchRow(c, "Always show the navigation bar", "Also in chats, settings pages and tools.",
+                 navKeep(), navOptToggleCb, (void*)(uintptr_t)NAV_OPT_KEEP);
+    setSwitchRow(c, "Back button on the navigation bar", "Closes the open page; on a tab, goes Home.",
+                 (s_nav_opts & NAV_OPT_BACK) != 0, navOptToggleCb, (void*)(uintptr_t)NAV_OPT_BACK);
 #endif
     setActionRow(c, UI_ICON_LAYOUT_GRID, "Launcher layout", nullptr, [](lv_event_t* e) {
       if (lv_event_get_code(e) == LV_EVENT_CLICKED) openAppGridSheet();
@@ -25562,8 +25644,8 @@ static void wifiSheetCloseCb(lv_event_t* e)    { if (lv_event_get_code(e) == LV_
 // card on a dimmed backdrop, which was cramped, scrolled badly under the
 // on-screen keyboard and had no obvious close affordance.
 static lv_obj_t* wifiSheetOpenFullscreen(const char* title) {
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = pageScreenH(s_statusbar_tall);
 
   // On the BASE layer (lv_scr_act), NOT lv_layer_top: the status bar lives on
   // lv_layer_top and its tall-mode glass lower row — which carries the bottom
@@ -25574,7 +25656,7 @@ static lv_obj_t* wifiSheetOpenFullscreen(const char* title) {
   s_wifi_sheet = lv_obj_create(lv_scr_act());
   lv_obj_remove_style_all(s_wifi_sheet);
   lv_obj_set_size(s_wifi_sheet, sw, sh - STATUSBAR_H);
-  lv_obj_set_pos(s_wifi_sheet, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_wifi_sheet, pageX(), pageTop(s_statusbar_tall));
   lv_obj_set_style_bg_color(s_wifi_sheet, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_wifi_sheet, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_wifi_sheet, LV_OBJ_FLAG_SCROLLABLE);
@@ -25594,7 +25676,7 @@ static lv_obj_t* wifiSheetOpenFullscreen(const char* title) {
   lv_obj_set_style_pad_all(body, 12, LV_PART_MAIN);
   // Clear the tall bar's glass lower row (it overlays the top of this sheet,
   // same as prepSettingsPage's inset on the category pages).
-  lv_obj_set_style_pad_top(body, statusBarCurH() - STATUSBAR_H + 8, LV_PART_MAIN);   // T-Deck Pro: one row
+  lv_obj_set_style_pad_top(body, pageGlass(statusBarCurH() - STATUSBAR_H) + 8, LV_PART_MAIN);   // T-Deck Pro: one row
   // Generous bottom padding so the last field/button can scroll clear of the
   // on-screen keyboard (attachSettingsTaEvents scrolls the focused field into view).
   lv_obj_set_style_pad_bottom(body, SC(64), LV_PART_MAIN);
@@ -26869,14 +26951,14 @@ static void openAdminConsole(const ContactInfo& c) {
   copyUtf8ReplacingMissingGlyphs(&g_font_14, s_admin_name, sizeof(s_admin_name),
                                   c.name[0] ? contactShownName(c.id.pub_key, c.name) : "repeater");
 
-  lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  lv_coord_t sw = pageW();
+  lv_coord_t sh = pageScreenH(s_statusbar_tall);
   s_admin_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_admin_root);
   // Start below the global status bar so the "Admin: <name>" header + Close
   // button at y=0 aren't clipped by the time/battery row.
   lv_obj_set_size(s_admin_root, sw, sh - STATUSBAR_H);
-  lv_obj_set_pos(s_admin_root, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_admin_root, pageX(), pageTop(s_statusbar_tall));
   styleSurface(s_admin_root, COLOR_BG, 0);
   lv_obj_clear_flag(s_admin_root, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -30746,12 +30828,12 @@ static void fullscreenHomeCb(lv_event_t* e) {
 
 static lv_obj_t* openFullscreenView(const char* title) {
   closeFullscreenView();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = pageScreenH(false);
   s_fullscreen_view = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_fullscreen_view);
   lv_obj_set_size(s_fullscreen_view, sw, sh - STATUSBAR_H);   // keep the status bar visible
-  lv_obj_set_pos(s_fullscreen_view, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_fullscreen_view, pageX(), pageTop(false));
   lv_obj_set_style_bg_color(s_fullscreen_view, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_fullscreen_view, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_fullscreen_view, LV_OBJ_FLAG_SCROLLABLE);
@@ -31983,8 +32065,8 @@ static void buildTerminal(lv_obj_t* body) {
     lv_obj_set_style_bg_color(body, lv_color_white(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(body, LV_OPA_COVER, LV_PART_MAIN);
   }
-  const lv_coord_t bw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t bh = (lv_disp_get_ver_res(nullptr) - STATUSBAR_H);  // body fills the view
+  const lv_coord_t bw = pageW();
+  const lv_coord_t bh = (pageScreenH(false) - STATUSBAR_H);  // body fills the view
   const lv_coord_t row_h = 40;
 
   s_term_log_box = lv_obj_create(body);
@@ -33532,12 +33614,12 @@ static void fmOpenAudio(const char* name) {
   s_fm_snd_path[sizeof s_fm_snd_path - 1] = '\0';
   s_fm_snd_on_sd = fmIsSd(s_fm_fs);
   fmSndClose();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = pageScreenH(false);
   s_fm_snd_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_fm_snd_root);
   lv_obj_set_size(s_fm_snd_root, sw, sh - STATUSBAR_H);
-  lv_obj_set_pos(s_fm_snd_root, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_fm_snd_root, pageX(), pageTop(false));
   lv_obj_set_style_bg_color(s_fm_snd_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_fm_snd_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_fm_snd_root, LV_OBJ_FLAG_SCROLLABLE);
@@ -34275,8 +34357,8 @@ static void buildFileManager(lv_obj_t* body) {
   }
   lv_obj_set_style_pad_all(body, 0, LV_PART_MAIN);
   lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
-  const lv_coord_t bw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t bh = (lv_disp_get_ver_res(nullptr) - STATUSBAR_H);
+  const lv_coord_t bw = pageW();
+  const lv_coord_t bh = (pageScreenH(false) - STATUSBAR_H);
   const lv_coord_t HDR_H = 34, BTN_W = 38, BTN_H = 28, HOME_RES = 48;
 
   // Back button (far left): closes search if open, else goes up a folder.
@@ -35086,10 +35168,10 @@ static void readerLinkClickCb(lv_event_t* e) {
 // Show/hide the address bar: expanded = URL field + Go (entry); collapsed = a thin
 // button showing the loaded URL (so the page text gets almost the whole screen).
 static const int kReaderNavH = 14;                     // bottom toolbar height (thin)
-static inline int readerEditTop() { return STATUSBAR_H + 4; }  // edit row sits BELOW the tall bar (live: STATUSBAR_H scales)
+static inline int readerEditTop() { return pageGlass(STATUSBAR_H) + 4; }  // edit row sits BELOW the tall bar (live: STATUSBAR_H scales)
 static void readerSetAddrExpanded(bool exp) {
   if (!s_reader_root) return;
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr), sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW(), sh = pageScreenH();
   const int H = sh - STATUSBAR_H;
   auto vis = [](lv_obj_t* o, bool show) { if (!o) return; if (show) lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); };
   vis(s_reader_url_ta, exp); vis(s_reader_go, exp); vis(s_reader_status, exp);
@@ -35100,7 +35182,7 @@ static void readerSetAddrExpanded(bool exp) {
   s_apppage_title  = "Web";
   s_reader_bar_url = false;
   updateGlobalStatusBar();
-  const int body_y = exp ? (readerEditTop() + 72) : (STATUSBAR_H + 2);
+  const int body_y = exp ? (readerEditTop() + 72) : (pageGlass(STATUSBAR_H) + 2);
   if (s_reader_scroll) { lv_obj_set_pos(s_reader_scroll, 4, body_y);
     lv_obj_set_size(s_reader_scroll, sw - 8, (H - kReaderNavH) - body_y - 4); }
   readerUpdateNavButtons();
@@ -35286,13 +35368,13 @@ static void readerEditBtnCb(lv_event_t* e) {
 }
 static void openReaderPage(const char* initial_url = nullptr) {
   closeReaderPage();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = pageScreenH();
   const int H = sh - STATUSBAR_H;
   s_reader_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_reader_root);
   lv_obj_set_size(s_reader_root, sw, H);
-  lv_obj_set_pos(s_reader_root, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_reader_root, pageX(), pageTop());
   lv_obj_set_style_bg_color(s_reader_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_reader_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_reader_root, LV_OBJ_FLAG_SCROLLABLE);
@@ -35914,13 +35996,13 @@ static void closeDiscoverPage() {
 
 static void openDiscoverPage() {
   closeDiscoverPage();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = pageScreenH();
   const int H = sh - STATUSBAR_H;
   s_discover_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_discover_root);
   lv_obj_set_size(s_discover_root, sw, H);
-  lv_obj_set_pos(s_discover_root, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_discover_root, pageX(), pageTop());
   lv_obj_set_style_bg_color(s_discover_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_discover_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_discover_root, LV_OBJ_FLAG_SCROLLABLE);
@@ -35929,7 +36011,7 @@ static void openDiscoverPage() {
   s_apppage_close = closeDiscoverPage;
   statusBarSetTall(true);
   updateGlobalStatusBar();
-  const int top = statusBarCurH() - STATUSBAR_H + 8;   // below the tall bar's lower row, if it has one
+  const int top = pageGlass(statusBarCurH() - STATUSBAR_H) + 8;   // below the tall bar's lower row, if it has one
 
   s_discover_status = lv_label_create(s_discover_root);
   lv_label_set_text(s_discover_status, TR("Scanning\xE2\x80\xA6"));
@@ -37910,12 +37992,12 @@ static void openFileTransferPage() {
   closeFileTransferPage();
   if (!fileTransferSessionStart()) return;
 
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
+  const lv_coord_t sw = pageW();
   s_file_transfer_root = appPageCreateRoot(COLOR_BG);
 #if defined(HELTEC_LORA_V4_R8)
   lv_obj_set_style_pad_top(s_file_transfer_root, 10, LV_PART_MAIN);
 #else
-  lv_obj_set_style_pad_top(s_file_transfer_root, STATUSBAR_H + 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_top(s_file_transfer_root, pageGlass(STATUSBAR_H) + 10, LV_PART_MAIN);
 #endif
   lv_obj_set_style_pad_left(s_file_transfer_root, 14, LV_PART_MAIN);
   lv_obj_set_style_pad_right(s_file_transfer_root, 14, LV_PART_MAIN);
@@ -38468,15 +38550,15 @@ static void remoteFixedToggleCb(lv_event_t* e) {
 
 static void openRemotePage() {
   closeRemotePage();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = pageScreenH();
   s_remote_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_remote_root);
   lv_obj_set_size(s_remote_root, sw, sh - STATUSBAR_H);
-  lv_obj_set_pos(s_remote_root, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_remote_root, pageX(), pageTop());
   lv_obj_set_style_bg_color(s_remote_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_remote_root, LV_OPA_COVER, LV_PART_MAIN);
-  lv_obj_set_style_pad_top(s_remote_root, STATUSBAR_H + 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_top(s_remote_root, pageGlass(STATUSBAR_H) + 10, LV_PART_MAIN);
   lv_obj_set_style_pad_left(s_remote_root, 14, LV_PART_MAIN);
   lv_obj_set_style_pad_right(s_remote_root, 14, LV_PART_MAIN);
   lv_obj_set_style_pad_bottom(s_remote_root, 14, LV_PART_MAIN);
@@ -38856,8 +38938,8 @@ static void spectrumConfigureModem(float start, float stop) {
 static void openSpectrumPage() {
   closeSpectrumPage();
   spectrumTakeRadio();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = pageScreenH();
   const int H = sh - STATUSBAR_H;
 
   // ---- claim the radio + compute the band BEFORE building UI ----
@@ -38886,7 +38968,7 @@ static void openSpectrumPage() {
   s_spec_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_spec_root);
   lv_obj_set_size(s_spec_root, sw, H);
-  lv_obj_set_pos(s_spec_root, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_spec_root, pageX(), pageTop());
   lv_obj_set_style_bg_color(s_spec_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_spec_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_spec_root, LV_OBJ_FLAG_SCROLLABLE);
@@ -38911,7 +38993,7 @@ static void openSpectrumPage() {
   s_apppage_close = closeSpectrumPage;
   statusBarSetTall(true);
   updateGlobalStatusBar();
-  const int top = statusBarCurH() - STATUSBAR_H + 8;   // below the tall bar's lower row, if it has one
+  const int top = pageGlass(statusBarCurH() - STATUSBAR_H) + 8;   // below the tall bar's lower row, if it has one
   // Top of the spectrum itself (RBW/span line, chart, waterfall). The peak readout
   // stays on the `top` line. On the narrow P4 portrait panel the right-aligned peak ran
   // over the RBW/span line, and the tall panel has room to spare, so the spectrum
@@ -39329,6 +39411,32 @@ static void statusBarUnreadCb(lv_event_t* e) {
 static fixed_drawer::Page s_drawer_page;   // fixed navigation: the drawer's open folder and page
 #endif
 static lv_obj_t* s_appdrawer_root = nullptr;
+// A kept bar along the top or down a side starts below the whole status bar: when a page or
+// chat makes that two rows tall, the bar moves down with it (and back). A rail only closes
+// up, by its top padding, so the tab under the page is not laid out again.
+static void navKeepDock() {
+  static lv_coord_t docked = STATUSBAR_H;
+  const lv_coord_t y = statusBarCurH();
+  if (!navKeep() || !g_lv.tabview || y == docked || !(s_nav_rail || s_nav_top)) return;
+  if (s_nav_rail) {
+#if !defined(HELTEC_LORA_V4_R8)   // there the whole tab view has moved already
+    lv_obj_t* bar = lv_tabview_get_tab_btns(g_lv.tabview);
+    lv_obj_set_style_pad_top(bar, lv_obj_get_style_pad_top(bar, LV_PART_MAIN) + y - docked, LV_PART_MAIN);
+#endif
+    railPlaceBadge(s_update_badge, SETTINGS_TAB_INDEX);
+    railPlaceBadge(s_chat_unread_badge, CHAT_INBOX_TAB_INDEX);
+#if CAP_KEYPAD_NAV
+    navMenubarKeysSync();
+#endif
+  } else {
+    lv_obj_set_y(g_lv.tabview, y);
+    if (s_appdrawer_root) lv_obj_set_y(s_appdrawer_root, y + TABBAR_H);   // under the bar, as tabContentTop()
+    navTopPlaceBadge(s_update_badge);
+    navTopPlaceBadge(s_chat_unread_badge);
+  }
+  docked = y;
+  updateTabIndicator();
+}
 #if CAP_KEYPAD_NAV
 static lv_obj_t* appDrawerRoot() { return s_appdrawer_root; }   // for navOnMainPage, far above
 #endif
@@ -49210,7 +49318,7 @@ static void makeChatDetail(LvChatPanel& p) {
   // Most boards start below the solid row and let the glass title row overlap the
   // list. T-Deck Pro and R8 start below both rows: e-paper needs opaque separation,
   // while R8 must not show tappable content beneath the bar's touch hitbox.
-  lv_obj_set_pos(p.overlay, 0, chatContentTop());
+  lv_obj_set_pos(p.overlay, pageX(), chatContentTop());
   styleSurface(p.overlay, COLOR_BG, 0);
   lv_obj_set_style_pad_all(p.overlay, 0, LV_PART_MAIN);   // prevent child-position offset
   lv_obj_clear_flag(p.overlay, LV_OBJ_FLAG_SCROLLABLE);
@@ -50611,11 +50719,11 @@ static UI_COLD void blkViewOpen(int idx) {
   if (!s_blk || idx < 0 || idx >= s_blk_cnt) return;
   blkViewClose();
   const BlkList& b = s_blk[idx];
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr), sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW(), sh = lv_disp_get_ver_res(nullptr) - navKeepTopH() - navKeepBottomH();
   s_blkview_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_blkview_root);
   lv_obj_set_size(s_blkview_root, sw, sh - chatBarH());
-  lv_obj_set_pos(s_blkview_root, 0, chatBarH());
+  lv_obj_set_pos(s_blkview_root, pageX(), chatBarH() + navKeepTopH());
   lv_obj_set_style_bg_color(s_blkview_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_blkview_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_pad_all(s_blkview_root, 8, LV_PART_MAIN);
@@ -51028,8 +51136,8 @@ static void openSettingsCategory(int cat) {
   if (settingsModalIsOpen()) closeSettingsModal();
   closeSettingsCategory();   // close any prior sheet first
 
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = lv_disp_get_ver_res(nullptr) - navKeepBottomH();
 
   // On the BASE screen layer (like the chat overlay), so the status bar remains
   // above it. The R8 keeps the entire sheet below the bar's live touch hitbox.
@@ -51042,20 +51150,20 @@ static void openSettingsCategory(int cat) {
   s_settings_open_cat = cat;
   statusBarSetTall(true);
 #if defined(HELTEC_LORA_V4_R8)
-  const lv_coord_t settings_top = statusBarCurH();
+  const lv_coord_t settings_top = statusBarCurH() + navKeepTopH();
   const lv_coord_t settings_pad_top = 8;
 #elif defined(HAS_TDECK_PRO)
-  const lv_coord_t settings_top = STATUSBAR_H;      // the bar stays one row here (statusBarSetTall)
+  const lv_coord_t settings_top = STATUSBAR_H + navKeepTopH();      // the bar stays one row here (statusBarSetTall)
   const lv_coord_t settings_pad_top = 8;
 #elif defined(TLORA_PAGER)
   const lv_coord_t settings_top = STATUSBAR_H;   // one-row bar: no glass row to clear
   const lv_coord_t settings_pad_top = 4;
 #else
-  const lv_coord_t settings_top = STATUSBAR_H;
-  const lv_coord_t settings_pad_top = STATUSBAR_H + 8;
+  const lv_coord_t settings_top = pageTop();
+  const lv_coord_t settings_pad_top = pageGlass(STATUSBAR_H) + 8;
 #endif
   lv_obj_set_size(root, sw, sh - settings_top);
-  lv_obj_set_pos(root, 0, settings_top);
+  lv_obj_set_pos(root, pageX(), settings_top);
   styleSurface(root, COLOR_BG, 0);
   lv_obj_set_style_pad_all(root, 0, LV_PART_MAIN);
   lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE);
@@ -69371,14 +69479,14 @@ static UI_COLD void luaStoreRebuildList() {
 static UI_COLD void openLuaStorePage() {
   luaStoreTablesReady();
   closeLuaStorePage();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr), sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW(), sh = pageScreenH(false);
   // lv_layer_top, below the status bar, exactly like the Monitor/Discover pages:
   // created AFTER the app drawer (also on layer_top), so it stacks above it and
   // closing reveals the drawer again.
   s_luastore_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_luastore_root);
   lv_obj_set_size(s_luastore_root, sw, sh - STATUSBAR_H);
-  lv_obj_set_pos(s_luastore_root, 0, STATUSBAR_H);
+  lv_obj_set_pos(s_luastore_root, pageX(), pageTop(false));
   lv_obj_set_style_bg_color(s_luastore_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_luastore_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_luastore_root, LV_OBJ_FLAG_SCROLLABLE);
@@ -69875,9 +69983,9 @@ static void openUsbFilesPage() {
     return;
   }
 
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
+  const lv_coord_t sw = pageW();
   s_usbfiles_root = appPageCreateRoot(COLOR_BG);
-  lv_obj_set_style_pad_top(s_usbfiles_root, STATUSBAR_H + 10, LV_PART_MAIN);
+  lv_obj_set_style_pad_top(s_usbfiles_root, pageGlass(STATUSBAR_H) + 10, LV_PART_MAIN);
   lv_obj_set_style_pad_left(s_usbfiles_root, 14, LV_PART_MAIN);
   lv_obj_set_style_pad_right(s_usbfiles_root, 14, LV_PART_MAIN);
   lv_obj_set_style_pad_bottom(s_usbfiles_root, 14, LV_PART_MAIN);
@@ -70107,6 +70215,97 @@ static void tabBarGestureCb(lv_event_t* e) {
   }
 }
 
+#if CAP_TOUCH
+// ---- The bar on pages (#1049) ----
+static bool popupRegistryAnyOver();   // the popup registry at EOF
+static void settingsStatusBack();
+
+// The Back button: one press, one layer, as the status bar's own Back; on a main tab, Home.
+static bool navBarCanGoBack() {
+  return s_apppage_close || popupRegistryAnyOver() || s_ct_select_mode || s_map_pick_active ||
+         s_fullscreen_view || g_lv.dm.detail_open || g_lv.ch.detail_open || getActiveTab() != HOME_TAB_INDEX || s_appdrawer_root;
+}
+// On touch-down, like the other Back controls: the swipe detector can drop a CLICKED.
+static void navBarBackCb(lv_event_t*) {
+  if (s_apppage_close && !s_confirm_modal) s_apppage_close();
+  else if (popupRegistryAnyOver() || s_ct_select_mode || s_map_pick_active) {
+    if (s_settings_sheet && !s_confirm_modal && !settingsModalIsOpen()) settingsStatusBack();
+    else popupRegistryDismissTop();
+  }
+  else if (s_fullscreen_view) closeFullscreenView();   // Terminal: not in every board's registry
+  else if (g_lv.dm.detail_open) closeChatPanel(&g_lv.dm);
+  else if (g_lv.ch.detail_open) closeChatPanel(&g_lv.ch);
+#if CAP_FIXED_NAVIGATION
+  else if (fixedNavigationEnabled() && s_fixed_landing_group >= 0 && getActiveTab() == SETTINGS_TAB_INDEX)
+    fixedSettingsLandingShow(-1);
+#endif
+  else if (getActiveTab() != HOME_TAB_INDEX) goToTab(HOME_TAB_INDEX);
+  else popupRegistryDismissTop();   // the app drawer, if it is open
+}
+
+// A tab tapped while a page is up: close the page(s) first, before the tab view switches,
+// so the tab is not changed unseen underneath. A page that asks something on the way out
+// stays, and so does the tab.
+static void navKeepTabCb(lv_event_t* e) {
+  bool closed = false, stay = false;
+  for (int i = 0; i < 12 && !stay; ++i) {
+    if (s_apppage_close) s_apppage_close();
+    else {
+      const int r = popupRegistryDismissTopAboveAppDrawer();
+      if (r < 0) stay = true;
+      if (!r && s_fullscreen_view) closeFullscreenView();   // not in every board's registry
+      else if (r <= 0) break;
+    }
+    closed = true;
+    if (s_confirm_modal) stay = true;
+  }
+  if (stay || s_apppage_close) {
+    lv_btnmatrix_set_btn_ctrl(lv_event_get_target(e), (uint16_t)getActiveTab(), LV_BTNMATRIX_CTRL_CHECKED);
+    lv_event_stop_processing(e);
+    lv_event_stop_bubbling(e);
+    s_tab_changed = true;
+    return;
+  }
+  if (g_lv.dm.detail_open || g_lv.ch.detail_open) closed = true;
+  closeChatPanel(&g_lv.dm);
+  closeChatPanel(&g_lv.ch);
+  if (closed) s_tab_changed = true;   // Home tapped from a page over Home: not the drawer toggle
+}
+
+// Adds the Back button before the tabs: the bar's own padding makes the room for it.
+static lv_obj_t* s_nav_back_btn = nullptr;
+static void navBarAddBack(lv_obj_t* bar, int tabs) {
+  const lv_coord_t pl = lv_obj_get_style_pad_left(bar, LV_PART_MAIN), pt = lv_obj_get_style_pad_top(bar, LV_PART_MAIN);
+  const lv_coord_t pr = lv_obj_get_style_pad_right(bar, LV_PART_MAIN), pb = lv_obj_get_style_pad_bottom(bar, LV_PART_MAIN);
+  const lv_coord_t len = s_nav_rail ? lv_disp_get_ver_res(nullptr) - STATUSBAR_H - pt - pb
+                                    : lv_disp_get_hor_res(nullptr) - pl - pr;
+  s_nav_back_w = len / (tabs + 1);
+  if (s_nav_rail) lv_obj_set_style_pad_top(bar, pt + s_nav_back_w, LV_PART_MAIN);
+  else            lv_obj_set_style_pad_left(bar, pl + s_nav_back_w, LV_PART_MAIN);
+  lv_obj_t* b = s_nav_back_btn = lv_btn_create(bar);
+  lv_obj_remove_style_all(b);
+  lv_obj_add_flag(b, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT);
+  lv_obj_set_size(b, s_nav_rail ? TABBAR_W - pl - pr : s_nav_back_w, s_nav_rail ? s_nav_back_w : TABBAR_H - pt - pb);
+  lv_obj_align(b, LV_ALIGN_TOP_LEFT, s_nav_rail ? 0 : -s_nav_back_w, s_nav_rail ? -s_nav_back_w : 0);
+  lv_obj_add_event_cb(b, navBarBackCb, LV_EVENT_PRESSED, nullptr);
+  lv_obj_t* l = lv_label_create(b);
+  lv_label_set_text(l, LV_SYMBOL_LEFT);
+  lv_obj_center(l);
+}
+// In the text colour, easier to see than the tab icons' grey (on the map in theirs, which
+// contrasts with the tiles), and dim while there is nowhere to go.
+static void navBarBackTick() {
+  if (!s_nav_back_btn) return;
+  const lv_color_t c = getActiveTab() == MAP_TAB_INDEX && !s_nav_rail
+      ? lv_obj_get_style_text_color(lv_obj_get_parent(s_nav_back_btn), LV_PART_ITEMS) : lv_color_hex(COLOR_TEXT);
+  const lv_opa_t   o = navBarCanGoBack() ? LV_OPA_COVER : LV_OPA_40;
+  if (c.full != lv_obj_get_style_text_color(s_nav_back_btn, LV_PART_MAIN).full)
+    lv_obj_set_style_text_color(s_nav_back_btn, c, LV_PART_MAIN);
+  if (o != lv_obj_get_style_text_opa(s_nav_back_btn, LV_PART_MAIN))
+    lv_obj_set_style_text_opa(s_nav_back_btn, o, LV_PART_MAIN);
+}
+#endif
+
 // ===== @-mentions screen ===================================================
 // Lists every channel message that @mentions you (textMentionsMe), newest first;
 // tapping a row jumps to that channel. Opened from the drawer's @ tile, floating
@@ -70207,8 +70406,11 @@ static void openMentionsScreen() {
   const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
   s_mentions_root = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_mentions_root);
-  lv_obj_set_size(s_mentions_root, sw, sh - STATUSBAR_H - TABBAR_H);   // tab bar stays visible
-  lv_obj_set_pos(s_mentions_root, tabContentX(), tabContentTop());
+  // A kept top bar moves below the "‹ Mentions" bar's second row, and this page with it.
+  const lv_coord_t m_top = navKeepTopH() ? pageTop() : tabContentTop();
+  const lv_coord_t m_h   = navKeepTopH() ? sh - m_top : sh - STATUSBAR_H - TABBAR_H;
+  lv_obj_set_size(s_mentions_root, sw, m_h);   // tab bar stays visible
+  lv_obj_set_pos(s_mentions_root, tabContentX(), m_top);
   lv_obj_set_style_bg_color(s_mentions_root, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_mentions_root, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_mentions_root, LV_OBJ_FLAG_SCROLLABLE);
@@ -70221,10 +70423,10 @@ static void openMentionsScreen() {
   appPageBegin(TR("@  Mentions"), closeMentionsScreen);   // existing key: translated in every language
   // Where the tall bar is two rows over the page (square panels), start below it;
   // the round panel's bar keeps its height, so no extra offset there.
-  const lv_coord_t header_h = statusBarCurH() - STATUSBAR_H;
+  const lv_coord_t header_h = pageGlass(statusBarCurH() - STATUSBAR_H);
   lv_obj_t* list = lv_obj_create(s_mentions_root);
   lv_obj_remove_style_all(list);
-  lv_obj_set_size(list, sw, (sh - STATUSBAR_H - TABBAR_H) - header_h);
+  lv_obj_set_size(list, sw, m_h - header_h);
   lv_obj_set_pos(list, 0, header_h);
   lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_all(list, 8, LV_PART_MAIN);
@@ -72988,6 +73190,7 @@ static void updateGlobalStatusBar() {
     if (chat_open != s_round_chat_bar) {
       s_round_chat_bar = chat_open;
       lv_obj_set_height(g_statusbar.root, statusBarCurH());
+      navKeepDock();
     }
 #endif
     // Glass lower row on double-height bars (settings detail, inbox/chat overview,
@@ -80807,7 +81010,7 @@ static void themeMiniDotsCb(lv_event_t* e) {
 // The bar under the title: Apply and restart, beside six dots in the picked look. It
 // sits over the top of the page, opaque, so the rows scroll under it.
 static void themeMiniBuild(lv_obj_t* root, lv_obj_t* page) {
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
+  const lv_coord_t sw = pageW();
   const lv_coord_t bh = SC(28), pv = SC(6);
   lv_obj_t* bar = lv_obj_create(root);
   lv_obj_remove_style_all(bar);
@@ -81799,8 +82002,8 @@ static void regionsRenderList() {
 
 static void openRegionsModal() {
   regionsModalClose();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = lv_disp_get_ver_res(nullptr) - navKeepBottomH();
 
   // Go tall BEFORE measuring, and measure with statusBarCurH() rather than
   // chatBarH(). They disagree on the Pager: chatBarH() is one row there (that
@@ -81812,12 +82015,12 @@ static void openRegionsModal() {
   s_apppage_title = TR("Known regions");
   s_apppage_close = regionsModalClose;
   statusBarSetTall(true);
-  const lv_coord_t top = statusBarCurH();
+  const lv_coord_t top = statusBarCurH() + navKeepTopH();
 
   s_regions_modal = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_regions_modal);
   lv_obj_set_size(s_regions_modal, sw, sh - top);
-  lv_obj_set_pos(s_regions_modal, 0, top);
+  lv_obj_set_pos(s_regions_modal, pageX(), top);
   lv_obj_set_style_bg_color(s_regions_modal, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_regions_modal, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_regions_modal, LV_OBJ_FLAG_SCROLLABLE);
@@ -81881,8 +82084,8 @@ static void openRegionsModal() {
 
 static void openBlockedUsersModal() {
   blockedModalClose();
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = lv_disp_get_ver_res(nullptr) - navKeepTopH() - navKeepBottomH();
   // Full-screen page under the GLOBAL tall status bar ("‹ Blocked users", tap = Back) —
   // same chrome as RF Monitor / advert, so it works opened from anywhere. The bug from
   // the Contacts overflow was that it never activated the tall bar AND the page (created
@@ -81890,7 +82093,7 @@ static void openBlockedUsersModal() {
   s_blocked_modal = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_blocked_modal);
   lv_obj_set_size(s_blocked_modal, sw, sh - chatBarH());
-  lv_obj_set_pos(s_blocked_modal, 0, chatBarH());
+  lv_obj_set_pos(s_blocked_modal, pageX(), chatBarH() + navKeepTopH());
   lv_obj_set_style_bg_color(s_blocked_modal, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_blocked_modal, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_blocked_modal, LV_OBJ_FLAG_SCROLLABLE);
@@ -82025,14 +82228,14 @@ static void openChannelScopeModal(int slot, const char* name) {
   chanScopeClose();
   s_chanscope_slot = slot;
   snprintf(s_chanscope_name, sizeof s_chanscope_name, "%s", (name && name[0]) ? name : "");
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
-  const lv_coord_t sh = lv_disp_get_ver_res(nullptr);
+  const lv_coord_t sw = pageW();
+  const lv_coord_t sh = lv_disp_get_ver_res(nullptr) - navKeepTopH() - navKeepBottomH();
   s_chanscope_modal = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(s_chanscope_modal);
   // Sit below the DOUBLE-height status bar (this modal only opens from a chat) so no
   // content hides under the bar.
   lv_obj_set_size(s_chanscope_modal, sw, sh - chatBarH());
-  lv_obj_set_pos(s_chanscope_modal, 0, chatBarH());
+  lv_obj_set_pos(s_chanscope_modal, pageX(), chatBarH() + navKeepTopH());
   lv_obj_set_style_bg_color(s_chanscope_modal, lv_color_hex(COLOR_BG), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(s_chanscope_modal, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_clear_flag(s_chanscope_modal, LV_OBJ_FLAG_SCROLLABLE);
@@ -82726,6 +82929,9 @@ static UI_COLD void buildUiTree() {
     s_nav_rail = np == TOUCH_NAV_LEFT || np == TOUCH_NAV_RIGHT;
     s_nav_left = np == TOUCH_NAV_LEFT;
     s_nav_top  = np == TOUCH_NAV_TOP;
+#if CAP_TOUCH
+    if (touchPrefsGetBlob("nav_opts", &s_nav_opts, 1) != 1) s_nav_opts = 0;
+#endif
   }
 #endif
   TABBAR_H = s_nav_rail ? 0 : TABBAR_BOTTOM_H;
@@ -82823,6 +83029,17 @@ static UI_COLD void buildUiTree() {
     lv_obj_set_style_text_line_space(tab_btns, -2, LV_PART_ITEMS);
   }
   lv_obj_add_event_cb(tab_btns, tabBarLookDrawCb, LV_EVENT_DRAW_PART_BEGIN, nullptr);   // MORE COLORS! tab hues
+#if CAP_TOUCH
+  if (navKeep()) lv_obj_add_event_cb(tab_btns, navKeepTabCb,
+                                     (lv_event_code_t)(LV_EVENT_VALUE_CHANGED | LV_EVENT_PREPROCESS), nullptr);
+  if (s_nav_opts & NAV_OPT_BACK) {
+#if defined(HAS_EXPANSION_KIT)
+    navBarAddBack(tab_btns, sensorsUiWanted() ? 6 : 5);
+#else
+    navBarAddBack(tab_btns, 5);
+#endif
+  }
+#endif
   lv_obj_add_event_cb(tab_btns, homeTabClickedCb, LV_EVENT_CLICKED, nullptr);   // Home re-tap toggles the drawer
   lv_obj_add_event_cb(tab_btns, tabLongPressCb, LV_EVENT_LONG_PRESSED, nullptr);   // hold Home: launcher options; Settings: control panel
   lv_obj_add_event_cb(tab_btns, tabBarGestureCb, LV_EVENT_GESTURE, nullptr);    // swipe up from the bar opens the drawer
@@ -82939,6 +83156,9 @@ static UI_COLD void buildUiTree() {
   lv_obj_align(s_update_badge, LV_ALIGN_BOTTOM_RIGHT, -8, -(TABBAR_H - 16));
 #endif
 #endif
+#if CAP_TOUCH
+  if (!s_nav_rail) navBackPlaceBadge(s_update_badge, SETTINGS_TAB_INDEX);
+#endif
   if (s_nav_rail) railPlaceBadge(s_update_badge, SETTINGS_TAB_INDEX);
   else if (s_nav_top) navTopPlaceBadge(s_update_badge);
   lv_obj_add_flag(s_update_badge, LV_OBJ_FLAG_HIDDEN);
@@ -82978,6 +83198,9 @@ static UI_COLD void buildUiTree() {
                -(TABBAR_H - 17));   // 5 tabs inside the round-corner inset: half-cell over Chats
 #else
                lv_disp_get_hor_res(nullptr) / 10 + 7, -(TABBAR_H - 17));   // 5 tabs: half-cell over Chats
+#endif
+#if CAP_TOUCH
+  if (!s_nav_rail) navBackPlaceBadge(s_chat_unread_badge, CHAT_INBOX_TAB_INDEX);
 #endif
   if (s_nav_rail) railPlaceBadge(s_chat_unread_badge, CHAT_INBOX_TAB_INDEX);
   else if (s_nav_top) navTopPlaceBadge(s_chat_unread_badge);
@@ -97575,6 +97798,9 @@ void UITask::loop() {
   // ignore clicks so a stray finger landing on it mid-scroll can't change tabs.
   // Deliberate tab taps when not scrolling are unaffected.
   {
+#if CAP_TOUCH
+    navBarBackTick();
+#endif
     static unsigned long s_tabbar_lock_until = 0;
     static bool s_tabbar_locked = false;
     lv_indev_t* indev = lv_indev_get_next(nullptr);

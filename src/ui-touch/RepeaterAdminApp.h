@@ -608,7 +608,7 @@ bool raTwoCol() {
 #endif
 }
 lv_coord_t raColW() {
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
+  const lv_coord_t sw = pageW();
   return raTwoCol() ? (sw - 34) / 2 : sw - 22;
 }
 // A card under a section name, s_settings_content_w set for the kit's rows.
@@ -665,13 +665,13 @@ void raNewPage() {
     s_ra_page = nullptr;
   }
   s_ra_col[0] = s_ra_col[1] = nullptr;
-  const lv_coord_t sw = lv_disp_get_hor_res(nullptr);
+  const lv_coord_t sw = pageW();
   s_ra_page = lv_obj_create(s_ra_root);
   lv_obj_remove_style_all(s_ra_page);
   lv_obj_set_size(s_ra_page, sw, appPageContentH());
   lv_obj_set_pos(s_ra_page, 0, 0);
   // The tall bar's glass row covers the top of the page: start the content below it.
-  const lv_coord_t bar_cover = (lv_coord_t)(STATUSBAR_H * 2) - appPageContentTop();
+  const lv_coord_t bar_cover = (lv_coord_t)(STATUSBAR_H * 2) - appPageContentTop();   // < 0 under a kept top bar
   lv_obj_set_style_pad_top(s_ra_page, LV_MAX(0, bar_cover) + 8, LV_PART_MAIN);
   lv_obj_set_style_pad_bottom(s_ra_page, 12, LV_PART_MAIN);
   lv_obj_set_style_pad_left(s_ra_page, 8, LV_PART_MAIN);

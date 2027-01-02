@@ -32,6 +32,8 @@
 
 /** y of the first usable content row below the target's reserved status-bar area. */
 lv_coord_t appPageContentTop();
+// The same for a page that covers a kept navigation bar too (#1049), e.g. a game.
+lv_coord_t appPageFullTop();
 
 /** Usable content height below the status bar. */
 lv_coord_t appPageContentH();

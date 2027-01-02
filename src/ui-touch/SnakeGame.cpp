@@ -163,6 +163,11 @@ bool SnakeGame::open() {
   // carries "< Snake" as the way back. NOTE: no backdrop-tap-to-close here (unlike Airtime)
   // — a tap on the playfield restarts after a game over, so the bar is the only exit.
   root_ = appPageCreateRoot(0x0E1216);
+  // A game takes the whole screen, as the Lua apps do: also over a navigation bar kept on
+  // pages (#1049), where a swipe that strays would change tabs.
+  const lv_coord_t top = appPageFullTop();
+  lv_obj_set_size(root_, sw, sh - top);
+  lv_obj_set_pos(root_, 0, top);
   lv_obj_add_event_cb(root_, gestureCb, LV_EVENT_GESTURE, this);
   lv_obj_add_event_cb(root_, tapCb,     LV_EVENT_CLICKED, this);
 // The bar title is stored by POINTER for as long as the page is up, so it must own its
@@ -175,7 +180,7 @@ bool SnakeGame::open() {
 
   // Fill the unoccupied screen below a 24-px score row. Whole cells only.
   const int avail_w = (int)sw;
-  const int avail_h = (int)appPageContentH() - 24;
+  const int avail_h = (int)(sh - top) - 24;
   cols_ = avail_w / kCellPx; if (cols_ > kMaxCols) cols_ = kMaxCols; if (cols_ < 6) cols_ = 6;
   rows_ = avail_h / kCellPx; if (rows_ > kMaxRows) rows_ = kMaxRows; if (rows_ < 6) rows_ = 6;
   const int pw = cols_ * kCellPx, ph = rows_ * kCellPx;
