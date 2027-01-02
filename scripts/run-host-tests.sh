@@ -52,6 +52,8 @@ extra_flags() {
     # Same provider; a receiver that reports the true UTC time (its own MicroNMEA/RTClib/UART).
     test_gps_time_sync) echo "-DESP32 -I test/gps_time_fakes -I test/gps_probe_fakes" ;;
     test_spell) echo "src/ui-touch/spell.cpp" ;;
+    # The real DataStore.cpp over a fake filesystem that can cut power mid-save (#1034).
+    test_datastore_lists) echo "-DESP32 -I test/datastore_fakes src/DataStore.cpp" ;;
     *) echo "" ;;
   esac
 }
