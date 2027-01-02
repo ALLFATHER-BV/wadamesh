@@ -33862,7 +33862,7 @@ static bool fmIsSystemPath(const char* full) {
   if (!strncmp(full, "/bl/", 4) || !strcmp(full, "/bl")) return true;
   const char* base = strrchr(full, '/'); base = base ? base + 1 : full;
   static const char* const kSys[] = {
-    "contacts3", "channels2", "adv_blobs", "com_prefs", "new_prefs", "node_prefs",
+    "contacts3", "channels2", "channels2.bad", "adv_blobs", "com_prefs", "new_prefs", "node_prefs",
     "regions2", "s_contacts", "packet_log", "log", "identity", "ui_chat_history_v1.bin",
   };
   for (unsigned i = 0; i < sizeof(kSys)/sizeof(kSys[0]); ++i)
