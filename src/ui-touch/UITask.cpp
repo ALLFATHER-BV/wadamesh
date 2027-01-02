@@ -3679,7 +3679,10 @@ static inline lv_coord_t modalAvailH() { return lv_disp_get_ver_res(nullptr) - S
 // tracks rotation. The keyboard is half the screen tall in landscape (matches
 // kbApplyLayoutForRotation), full CHAT_KB_H in portrait.
 static inline bool       chatLandscape() { return lv_disp_get_hor_res(nullptr) > lv_disp_get_ver_res(nullptr); }
-static inline lv_coord_t chatScreenW()   { return pageW(); }
+// A kept rail leaves a 240 px wide chat no room to type in: the chat covers it there.
+static inline bool       chatOverRail()  { return pageW() < 220; }
+static inline lv_coord_t chatScreenW()   { return chatOverRail() ? lv_disp_get_hor_res(nullptr) : pageW(); }
+static inline lv_coord_t chatScreenX()   { return chatOverRail() ? 0 : pageX(); }
 // CrowPanel 5.0: all three composer buttons are the text box's height (CHAT_COMP_H
 // less the row's 2-px vertical pads), with the 20-px app icons.
 #if defined(HAS_CROWPANEL_50)
@@ -22461,12 +22464,14 @@ static void navPosPickCb(lv_event_t* e) {
 #endif
 #if CAP_TOUCH
 // The bar on pages and its Back button (#1049): one bit each (user data), built at boot too.
+// Back is for the pages, so it brings the bar there with it, and goes when the bar does.
 static void navOptToggleCb(lv_event_t* e) {
   if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
   const uint8_t bit = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
   uint8_t v = 0;
   if (touchPrefsGetBlob("nav_opts", &v, 1) != 1) v = 0;
-  v = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED) ? (v | bit) : (v & ~bit);
+  v = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED) ? (v | bit | NAV_OPT_KEEP) : (v & ~bit);
+  if (!(v & NAV_OPT_KEEP)) v = 0;
   touchPrefsSetBlob("nav_opts", &v, 1);
   rebootWithNotice(TR("Restarting to apply it\xE2\x80\xA6"));
 }
@@ -49318,7 +49323,7 @@ static void makeChatDetail(LvChatPanel& p) {
   // Most boards start below the solid row and let the glass title row overlap the
   // list. T-Deck Pro and R8 start below both rows: e-paper needs opaque separation,
   // while R8 must not show tappable content beneath the bar's touch hitbox.
-  lv_obj_set_pos(p.overlay, pageX(), chatContentTop());
+  lv_obj_set_pos(p.overlay, chatScreenX(), chatContentTop());
   styleSurface(p.overlay, COLOR_BG, 0);
   lv_obj_set_style_pad_all(p.overlay, 0, LV_PART_MAIN);   // prevent child-position offset
   lv_obj_clear_flag(p.overlay, LV_OBJ_FLAG_SCROLLABLE);
